@@ -100,7 +100,9 @@ describe('ограничения значений', () => {
 
 describe('каждый параметр доходит до геометрии', () => {
     it('city.capDepth меняет город с вырезом, но не монастырь и не дорогу', () => {
-        const shapes = { city: { capDepth: 30 } };
+        const current = GEOMETRY_PARAMS.shapes.city.capDepth;
+        const capDepth = current >= 25 ? current - 10 : current + 10;
+        const shapes = { city: { capDepth } };
         expect(signature(CITY_CAP, shapes)).not.toBe(baseline(CITY_CAP));
         expect(signature(MONASTERY, shapes)).toBe(baseline(MONASTERY));
         expect(signature(ROAD_STRAIGHT, shapes)).toBe(baseline(ROAD_STRAIGHT));

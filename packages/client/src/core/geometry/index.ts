@@ -102,7 +102,7 @@ export {
     easeOutBack, wallGrowthAt,
 } from './wallParams';
 export type {
-    WallParams, WallParamsInput, WallBodyParams, TowerParams, GateParams, MerlonParams, WallColors,
+    WallParams, WallParamsInput, WallBodyParams, TowerParams, GateParams, MerlonParams,
 } from './wallParams';
 
 // Типы из shared

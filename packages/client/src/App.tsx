@@ -4,7 +4,6 @@ import { useGameStore } from '@/state/useGameStore';
 import { getValidPlacementCells } from '@fiefdom/shared/core/tileUtils';
 import { HOTKEY_DEFINITIONS } from '@fiefdom/shared/core/hotkeys';
 import { useHotkeys } from '@/hooks/useHotkeys';
-import { RenderProfileProvider } from '@/renderer3d/RenderProfileProvider';
 
 // Статические импорты 
 import { GameHUD } from '@/components/GameHUD';
@@ -239,45 +238,43 @@ function AppScreens() {
   // 🎨 РЕНДЕР
   // ============================================
   return (
-    <RenderProfileProvider>
-      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: '#111' }}>
-        <ReconnectingOverlay />
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: '#111' }}>
+      <ReconnectingOverlay />
 
-        {/* 🖼️ Единый GameHUD — НЕ рендерим при gameOver */}
-        {phase !== 'gameOver' && (
-          <ErrorBoundary name="GameHUD">
-            <GameHUD />
-          </ErrorBoundary>
-        )}
-
-        {/* 🤲 Панель действий */}
-        <ErrorBoundary name="ActionPanel">
-          <ActionPanel />
+      {/* 🖼️ Единый GameHUD — НЕ рендерим при gameOver */}
+      {phase !== 'gameOver' && (
+        <ErrorBoundary name="GameHUD">
+          <GameHUD />
         </ErrorBoundary>
+      )}
 
-        {/* 🗺️ Игровое поле (3D) */}
-        <ErrorBoundary name="Board">
-          <Suspense fallback={<LazyFallback />}>
-            <GameBoard3D onGridClick={handleBoardClick} validCells={validCells} />
-          </Suspense>
-        </ErrorBoundary>
+      {/* 🤲 Панель действий */}
+      <ErrorBoundary name="ActionPanel">
+        <ActionPanel />
+      </ErrorBoundary>
 
-        {/* 🐛 Рендерим дебаг-панель поверх всего */}
+      {/* 🗺️ Игровое поле (3D) */}
+      <ErrorBoundary name="Board">
         <Suspense fallback={<LazyFallback />}>
-          <ErrorBoundary name="DebugPanel">
-            <DebugPanel />
+          <GameBoard3D onGridClick={handleBoardClick} validCells={validCells} />
+        </Suspense>
+      </ErrorBoundary>
+
+      {/* 🐛 Рендерим дебаг-панель поверх всего */}
+      <Suspense fallback={<LazyFallback />}>
+        <ErrorBoundary name="DebugPanel">
+          <DebugPanel />
+        </ErrorBoundary>
+      </Suspense>
+
+      {/* 🏁 Конец игры */}
+      {phase === 'gameOver' && (
+        <Suspense fallback={<LazyFallback />}>
+          <ErrorBoundary name="GameOverScreen">
+            <GameOverScreen />
           </ErrorBoundary>
         </Suspense>
-
-        {/* 🏁 Конец игры */}
-        {phase === 'gameOver' && (
-          <Suspense fallback={<LazyFallback />}>
-            <ErrorBoundary name="GameOverScreen">
-              <GameOverScreen />
-            </ErrorBoundary>
-          </Suspense>
-        )}
-      </div>
-    </RenderProfileProvider>
+      )}
+    </div>
   );
 }

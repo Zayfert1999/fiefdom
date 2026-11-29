@@ -8,7 +8,6 @@ function mesh(positions: number[], up: number[]): TileMeshData {
     positions: Float32Array.from(positions),
     normals: Float32Array.from(up.flatMap((y) => [0, y, 0])),
     indices: Uint32Array.from(up, (_, i) => i),
-    colors: new Float32Array(positions.length),
     groups: [],
     stats: { vertices: up.length, triangles: up.length / 3, topTriangles: 0, wallQuads: 0, maxTopDeviation: 0, skippedBoundaryEdges: 0 },
   };

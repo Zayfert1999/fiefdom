@@ -16,8 +16,7 @@ import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { findMeshGroup, tileYaw, type MeshGroup, type TileMeshData } from '@/core/geometry/tileMesh';
 import type { FieldRegionMesh } from '@/core/geometry/fieldRegions';
-import { useRenderProfile } from '@/renderer3d/renderProfile';
-import { getPainterlyAttributes } from '@/renderer3d/painterlySurfaces';
+import { getSurfaceAttributes } from '@/renderer3d/surfaceAttributes';
 import { useSurfaceMaterial } from '@/renderer3d/surfaceMaterials';
 
 /** Сторона тайла в мировых единицах */
@@ -44,24 +43,18 @@ export interface InstanceHit {
 // 📐 ГЕОМЕТРИЯ
 // ============================================
 export function useMeshGeometry(mesh: TileMeshData): THREE.BufferGeometry {
-  const profile = useRenderProfile();
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(mesh.colors, 3));
+    const paint = new THREE.InterleavedBuffer(getSurfaceAttributes(mesh), 5);
+    g.setAttribute('aPaintColor', new THREE.InterleavedBufferAttribute(paint, 3, 0));
+    g.setAttribute('aPaintSurface', new THREE.InterleavedBufferAttribute(paint, 2, 3));
     g.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
     g.computeBoundingSphere();
     return g;
   }, [mesh]);
 
-  useLayoutEffect(() => {
-    if (profile === 'painterly' && !geometry.hasAttribute('aPaintColor')) {
-      const paint = new THREE.InterleavedBuffer(getPainterlyAttributes(mesh), 5);
-      geometry.setAttribute('aPaintColor', new THREE.InterleavedBufferAttribute(paint, 3, 0));
-      geometry.setAttribute('aPaintSurface', new THREE.InterleavedBufferAttribute(paint, 2, 3));
-    }
-  }, [geometry, mesh, profile]);
 
   // dispose только освобождает GPU-буферы; при повторном использовании three загрузит их снова
   useEffect(() => () => geometry.dispose(), [geometry]);

@@ -85,7 +85,6 @@ export const useSandboxParams = () => {
           ...prev.mesh,
           ...patch,
           heights: { ...prev.mesh.heights, ...patch.heights },
-          colors: { ...prev.mesh.colors, ...patch.colors },
         }),
       })),
     []

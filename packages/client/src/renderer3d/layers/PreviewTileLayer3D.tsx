@@ -26,7 +26,6 @@ import { FrameOutline } from '../primitives';
 import { useRegionHighlights } from '../useRegionHighlights';
 import { getBundle, getSolidMesh } from '../tileBundles';
 import { PREVIEW_COLOR, useSurfaceMaterial } from '../surfaceMaterials';
-import { useRenderProfile } from '../renderProfile';
 import type { ShieldResources } from '../models/ShieldModel';
 import { TileShields } from './ShieldsLayer3D';
 
@@ -57,7 +56,6 @@ const PreviewBody = memo(({ bundle, templateId, x, y, displayRotation, shields, 
   useCursor(hovered);
 
   const material = useSurfaceMaterial('preview');
-  const painterly = useRenderProfile() === 'painterly';
 
   const lifted = useRef<THREE.Group>(null);
   const yaw = useRef(tileYaw(displayRotation));
@@ -75,7 +73,7 @@ const PreviewBody = memo(({ bundle, templateId, x, y, displayRotation, shields, 
     group.rotation.y = yaw.current;
     group.position.y = lift.current + Math.sin(t * 2) * BOB;
     const glow = (hovered ? 0.28 : 0.1) + 0.06 * Math.sin((t / 2) * Math.PI * 2);
-    material.emissiveIntensity = painterly ? glow * 0.55 : glow;
+    material.emissiveIntensity = glow * 0.55;
   });
 
   return (

@@ -46,7 +46,6 @@ const withChanges = (changes: Parameters<typeof resolveGeometryParams>[0] = {}):
             ...GEOMETRY_PARAMS.mesh,
             ...changes.mesh,
             heights: { ...GEOMETRY_PARAMS.mesh.heights, ...changes.mesh?.heights },
-            colors: { ...GEOMETRY_PARAMS.mesh.colors, ...changes.mesh?.colors },
         },
         walls: mergeWallParams(GEOMETRY_PARAMS.walls, changes.walls ?? {}),
         noiseByType: changes.noiseByType ?? GEOMETRY_PARAMS.noiseByType,
@@ -110,22 +109,29 @@ describe('parseGeometryParams', () => {
         expect(params.noise.edgeFadeCurve).toBe(DEFAULT_GEOMETRY_PARAMS.noise.edgeFadeCurve);
     });
 
-    it('неверный цвет меша отбрасывается', () => {
-        const { params, warnings } = parseGeometryParams({ version: 1, mesh: { colors: { road: 'красный' } } });
-        expect(warnings.some((w) => w.includes('mesh.colors.road'))).toBe(true);
-        expect(params.mesh.colors.road).toBe(DEFAULT_GEOMETRY_PARAMS.mesh.colors.road);
-    });
-
-    it('секция walls: значения вне диапазона обрезаются с замечанием, неверный цвет отбрасывается', () => {
+    it('читает старые пресеты и сохраняет только параметры геометрии', () => {
         const { params, warnings } = parseGeometryParams({
             version: 1,
-            walls: { wall: { height: 9999 }, colors: { tower: 'синий' }, unknownKey: 1 },
+            mesh: { colors: { road: '#0011ff' }, terrain: { amplitude: 16, heightTint: 0.9 } },
+            walls: { colors: { tower: '#00aabb' }, tower: { height: 26 } },
+            town: { colors: { roofA: '#eeff00' } },
+        });
+        expect(warnings).toEqual([]);
+        expect(params.mesh.terrain.amplitude).toBe(16);
+        expect(params.walls.tower.height).toBe(26);
+        const saved = serializeGeometryParams(params);
+        expect(saved).not.toContain('"colors"');
+        expect(saved).not.toContain('"heightTint"');
+    });
+
+    it('секция walls: значения вне диапазона обрезаются с замечанием', () => {
+        const { params, warnings } = parseGeometryParams({
+            version: 1,
+            walls: { wall: { height: 9999 }, unknownKey: 1 },
         });
         expect(warnings.some((w) => w.includes('walls.wall.height'))).toBe(true);
-        expect(warnings.some((w) => w.includes('walls.colors.tower'))).toBe(true);
         expect(warnings.some((w) => w.includes('walls.unknownKey'))).toBe(true);
         expect(params.walls.wall.height).toBe(80);
-        expect(params.walls.colors.tower).toBe(DEFAULT_GEOMETRY_PARAMS.walls.colors.tower);
     });
 
     it('секция spots: значения вне диапазона обрезаются, лишние ключи игнорируются', () => {
@@ -158,7 +164,7 @@ describe('parseGeometryParams', () => {
             shapes: { road: { width: 24 } },
             noise: { areaAmplitude: 3.5 },
             noiseByType: { monastery: { areaAmplitude: 1, areaFrequency: 0.09 } },
-            mesh: { heights: { road: 3 }, colors: { city: '#112233' } },
+            mesh: { heights: { road: 3 } },
             tiles: { tile_CCFC: { seed: 'другой', shieldAnchor: 'SW', noise: { areaAmplitude: 6 } } },
         });
         const roundTrip = parseGeometryParams(JSON.parse(serializeGeometryParams(params)));

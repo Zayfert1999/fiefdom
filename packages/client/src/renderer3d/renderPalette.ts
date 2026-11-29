@@ -8,6 +8,10 @@ export const PAINTERLY_PALETTE = {
   road: '#c2b18b',
   houseWall: '#c6b99a',
   background: '#30352f',
+  boardFloor: '#3b473e',
+  grid: '#434b41',
+  axis: '#474e45',
+  boardEdge: '#a66a55',
 } as const;
 
 export const PAINTERLY_TILE_COLORS = {

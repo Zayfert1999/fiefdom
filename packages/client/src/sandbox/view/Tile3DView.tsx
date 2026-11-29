@@ -9,13 +9,13 @@
 //   • Исправлено зеркало: раньше rotateX(-π/2) отправлял y формы в −z,
 //     и тайл был перевёрнут по оси север-юг относительно 2D.
 //     Теперь (x, y) → (x, высота, y): юг = низ экрана, как в SVG.
-//     (цвета теперь в MeshParams).
 //   • Рельеф полей (mesh.terrain): поля тайла строятся тем же путём, что и на доске —
 //     общим мешем региона (здесь регион из одного тайла в клетке 0,0). Шум мировой,
 //     поэтому одиночный тайл выглядит как кусок той же местности, что и на доске.
 // ============================================
 import { memo, useMemo } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { TILE_SIZE } from '@fiefdom/shared/core/constants';
+import { BoardCanvas } from '@/renderer3d/BoardCanvas';
 import { OrbitControls } from '@react-three/drei';
 import type { TileGeometryResult } from '@/core/geometry';
 import {
@@ -73,34 +73,15 @@ export const Tile3DView = memo(({ result, size, features, meshParams, wireframe 
         overflow: 'hidden',
       }}
     >
-      <Canvas
+      <BoardCanvas
         camera={{
           position: [0, 120, 120],
           fov: 45,
           near: 0.1,
           far: 1000,
         }}
-        shadows
-        style={{ background: '#1a1a2e' }}
+        shadowBounds={{ width: TILE_SIZE, depth: TILE_SIZE }}
       >
-        {/* Освещение */}
-        <ambientLight intensity={0.5} />
-        <directionalLight
-          position={[50, 80, 50]}
-          intensity={1.0}
-          castShadow
-          shadow-mapSize-width={2048}
-          shadow-mapSize-height={2048}
-          shadow-camera-left={-60}
-          shadow-camera-right={60}
-          shadow-camera-top={60}
-          shadow-camera-bottom={-60}
-          shadow-camera-near={1}
-          shadow-camera-far={250}
-          shadow-bias={-0.001}
-        />
-        <directionalLight position={[-30, 40, -30]} intensity={0.3} />
-
         <TileMeshObject mesh={mesh} wireframe={wireframe} />
         {regions.map((region) => (
           <TileMeshObject key={region.signature} mesh={region.mesh} wireframe={wireframe} />
@@ -115,7 +96,7 @@ export const Tile3DView = memo(({ result, size, features, meshParams, wireframe 
           enableDamping
           dampingFactor={0.05}
         />
-      </Canvas>
+      </BoardCanvas>
     </div>
   );
 });

@@ -3,7 +3,7 @@
 // 🧱 МЕШ ГОРОДСКИХ СТЕН ИЗ РАСКЛАДКИ
 // ============================================
 // Чистый модуль (без three и React). Строит ОДИН меш на город в формате TileMeshData
-// (тот же материал и те же буферы, что у тайлов): вершинные цвета, плоские и сглаженные
+// (тот же материал и те же буферы, что у тайлов): материальные группы, плоские и сглаженные
 // нормали, группы `wall`, `tower`, `gate`, `merlon`.
 //
 // Координаты — мировые по x и z; высота y отсчитывается от поверхности города:
@@ -17,7 +17,7 @@
 //   • ворота    — блок с проходом: прямые стойки, полукруглый свод, без пола;
 //   • зубец     — бокс без дна.
 // ============================================
-import { hexToLinear, type MeshGroup, type MeshPaintPart, type TileMeshData } from './tileMesh';
+import type { MeshGroup, MeshPaintPart, TileMeshData } from './tileMesh';
 import type { GateSpec, MerlonSpec, TowerSpec, WallLayout, WallRun } from './wallLayout';
 import type { GateParams, WallBodyParams, WallParams } from './wallParams';
 
@@ -30,18 +30,15 @@ type V3 = readonly [number, number, number];
 class MeshBuilder {
     private readonly pos: number[] = [];
     private readonly nor: number[] = [];
-    private readonly col: number[] = [];
     private readonly idx: number[] = [];
     private readonly groups: MeshGroup[] = [];
     private readonly paintParts: MeshPaintPart[] = [];
     private groupId = '';
     private groupStart = 0;
-    private color: V3 = [1, 1, 1];
 
-    begin(featureId: string, hex: string): void {
+    begin(featureId: string): void {
         this.groupId = featureId;
         this.groupStart = this.idx.length;
-        this.color = hexToLinear(hex);
     }
 
     end(): void {
@@ -60,7 +57,6 @@ class MeshBuilder {
         this.pos.push(p[0], p[1], p[2]);
         const len = Math.hypot(n[0], n[1], n[2]) || 1;
         this.nor.push(n[0] / len, n[1] / len, n[2] / len);
-        this.col.push(this.color[0], this.color[1], this.color[2]);
         return this.pos.length / 3 - 1;
     }
 
@@ -99,7 +95,6 @@ class MeshBuilder {
         return {
             positions: new Float32Array(this.pos),
             normals: new Float32Array(this.nor),
-            colors: new Float32Array(this.col),
             indices: new Uint32Array(this.idx),
             groups: this.groups,
             paintParts: this.paintParts,
@@ -350,25 +345,25 @@ export function buildWallMesh(layout: WallLayout, params: WallParams): TileMeshD
 
     const b = new MeshBuilder();
 
-    b.begin('wall', params.colors.wall);
+    b.begin('wall');
     for (const run of layout.runs) {
         b.stone(`wall:${run.points[0]}`, () => addRibbon(b, run, params.wall));
     }
     b.end();
 
-    b.begin('tower', params.colors.tower);
+    b.begin('tower');
     for (const tower of layout.towers) {
         b.stone(`tower:${tower.x},${tower.z}`, () => addCylinder(b, tower, params.wall.sink, params.tower.segments));
     }
     b.end();
 
-    b.begin('gate', params.colors.gate);
+    b.begin('gate');
     for (const gate of layout.gates) {
         b.stone(`gate:${gate.cx},${gate.cz}`, () => addGate(b, gate, params.gate, params.wall.sink));
     }
     b.end();
 
-    b.begin('merlon', params.colors.merlon);
+    b.begin('merlon');
     for (const merlon of layout.merlons) {
         b.stone(`merlon:${merlon.x},${merlon.z}`, () => addBox(b, merlon));
     }

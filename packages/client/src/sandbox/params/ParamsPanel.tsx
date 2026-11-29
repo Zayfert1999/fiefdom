@@ -7,6 +7,7 @@
 // из useSandboxParams; своего состояния параметров у неё нет.
 // ============================================
 import { useCallback, useMemo } from 'react';
+import { PAINTERLY_PALETTE } from '@/renderer3d/renderPalette';
 import type { ShieldAnchor } from '@/core/geometry';
 import type { GeometryParams } from '@/core/geometry/geometryParams';
 import { GEOMETRY_PARAMS_WARNINGS } from '@/core/geometry/loadedGeometryParams';
@@ -254,6 +255,24 @@ export const ParamsPanel = ({
       {/* 3D */}
       {/* ======================================== */}
       <ParamCategory title="3D">
+        <div style={{ fontSize: 11, color: '#ccc' }}>
+          Палитра Painterly
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px', marginTop: 4 }}>
+            {[
+              ['Поля', PAINTERLY_PALETTE.grass],
+              ['Город', PAINTERLY_PALETTE.cityEarth],
+              ['Дороги', PAINTERLY_PALETTE.road],
+              ['Камень', PAINTERLY_PALETTE.stone],
+              ['Фасады', PAINTERLY_PALETTE.houseWall],
+              ['Крыши', PAINTERLY_PALETTE.roof],
+            ].map(([label, color]) => (
+              <span key={label} title={color} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 2, background: color }} />
+                {label}
+              </span>
+            ))}
+          </div>
+        </div>
         <ParamGroup id="mesh" title="🧱 Меш" changed={changed.mesh}>
           <MeshControls params={meshParams} onChange={patchMesh} onReset={resetMesh} />
         </ParamGroup>

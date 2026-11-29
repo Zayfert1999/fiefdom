@@ -67,8 +67,8 @@ function geometryParamsSavePlugin(): Plugin {
               typeof data === 'object' &&
               data !== null &&
               record.version === 1 &&
-              ['generation', 'tessellation', 'noise', 'plaza', 'mesh'].every(
-                (key) => typeof record[key] === 'object' && record[key] !== null
+              [record.shapes ? 'shapes' : 'generation', 'tessellation', 'noise', 'plaza', 'mesh'].every(
+                (key) => typeof record[key] === 'object' && record[key] !== null && !Array.isArray(record[key])
               );
             if (!isShapeOk) return reply(400, { error: 'Неожиданная структура JSON' });
 

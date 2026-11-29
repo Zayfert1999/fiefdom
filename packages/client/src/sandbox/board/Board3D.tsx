@@ -22,7 +22,9 @@
 // Мипплы, оверлеи регионов и превью тайла — следующие шаги.
 // ============================================
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, type ThreeEvent } from '@react-three/fiber';
+import type { ThreeEvent } from '@react-three/fiber';
+import { BoardCanvas } from '@/renderer3d/BoardCanvas';
+import { PAINTERLY_PALETTE } from '@/renderer3d/renderPalette';
 import { Line, MapControls } from '@react-three/drei';
 import type { MeshGroup, MeshSurface, TileBundle } from '@/core/geometry/tileMesh';
 import {
@@ -324,33 +326,20 @@ export const Board3D = memo(({
     [centerX, centerZ, placements, emit]
   );
 
-  // Тень покрывает всю доску
-  const shadowSize = extent * 0.75;
+  const width = cols * TILE_SIZE;
+  const depth = rows * TILE_SIZE;
 
   return (
     <div style={{ width: '100%', height, borderRadius: 8, overflow: 'hidden' }}>
-      <Canvas
+      <BoardCanvas
         shadows={shadows}
-        dpr={[1, 2]}
+        shadowBounds={{ width, depth }}
         camera={{ position: [0, extent * 1.05 + 100, extent * 0.8 + 80], fov: 40, near: 1, far: 10000 }}
-        style={{ background: '#0b1020' }}
       >
-        <ambientLight intensity={0.55} />
-        <directionalLight
-          position={[shadowSize * 0.8, shadowSize * 1.6, shadowSize * 0.55]}
-          intensity={1.0}
-          castShadow={shadows}
-          shadow-mapSize-width={4096}
-          shadow-mapSize-height={4096}
-          shadow-camera-left={-shadowSize}
-          shadow-camera-right={shadowSize}
-          shadow-camera-top={shadowSize}
-          shadow-camera-bottom={-shadowSize}
-          shadow-camera-near={1}
-          shadow-camera-far={shadowSize * 5}
-          shadow-bias={-0.0005}
-        />
-        <directionalLight position={[-shadowSize * 0.5, shadowSize * 0.8, -shadowSize * 0.5]} intensity={0.3} />
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]} receiveShadow>
+          <planeGeometry args={[extent * 8, extent * 8]} />
+          <meshStandardMaterial color={PAINTERLY_PALETTE.boardFloor} roughness={1} />
+        </mesh>
 
         <group position={[-centerX, 0, -centerZ]}>
           {groups.map(([tileId, list]) => {
@@ -423,7 +412,7 @@ export const Board3D = memo(({
           maxDistance={extent * 3}
           maxPolarAngle={Math.PI / 2.15}
         />
-      </Canvas>
+      </BoardCanvas>
     </div>
   );
 });

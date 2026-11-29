@@ -13,8 +13,6 @@ import { memo, useMemo } from 'react';
 import { getBundle, getTileDefinition } from '@/renderer3d/tileBundles';
 import { buildTileSvgModel } from '@/core/geometry/tileSvg';
 import { Shield } from '@/components/Shield';
-import { COLORS } from '@/sandbox/view/colors';
-import { useRenderProfile } from '@/renderer3d/renderProfile';
 import { PAINTERLY_TILE_COLORS } from '@/renderer3d/renderPalette';
 
 /** Размер щита в логических единицах тайла (тайл = 100) */
@@ -28,8 +26,6 @@ interface ProceduralTileProps {
 }
 
 export const ProceduralTile = memo(({ id, size = 100 }: ProceduralTileProps) => {
-    const painterly = useRenderProfile() === 'painterly';
-    const fills = painterly ? PAINTERLY_TILE_COLORS : COLORS;
     const model = useMemo(() => {
         const bundle = getBundle(id);
         return bundle ? buildTileSvgModel(bundle, getTileDefinition(id)) : null;
@@ -45,15 +41,15 @@ export const ProceduralTile = memo(({ id, size = 100 }: ProceduralTileProps) => 
             style={{ display: 'block', overflow: 'hidden' }}
         >
             {/* Подложка цвета поля: фон на случай мелких щелей между контурами */}
-            <rect x={-50} y={-50} width={100} height={100} fill={fills.field} />
+            <rect x={-50} y={-50} width={100} height={100} fill={PAINTERLY_TILE_COLORS.field} />
 
             {model?.layers.map((layer) => (
                 <path
                     key={layer.key}
                     d={layer.d}
-                    fill={fills[layer.kind]}
+                    fill={PAINTERLY_TILE_COLORS[layer.kind]}
                     fillRule="evenodd"
-                    stroke={painterly ? 'rgba(50,44,32,0.2)' : 'rgba(255,255,255,0.18)'}
+                    stroke="rgba(50,44,32,0.2)"
                     strokeWidth={0.35}
                 />
             ))}

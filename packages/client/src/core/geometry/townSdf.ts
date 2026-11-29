@@ -21,7 +21,6 @@
 //
 // Координаты — мировые [x, z]; плейн лежит на высоте `lift` над поверхностью города.
 // ============================================
-import { hexToLinear } from './tileMesh';
 import type { TownLayout, TownStreet } from './townGeometry';
 import type { TownParams } from './townParams';
 
@@ -50,10 +49,6 @@ export interface TownSdfPlane {
         readonly normals: Float32Array;
         readonly indices: Uint32Array;
     };
-    /** Цвета слоёв #rrggbb */
-    readonly colors: { readonly main: string; readonly side: string; readonly square: string };
-    /** Те же цвета в линейном пространстве (как вершинные цвета остальных мешей): прямо в uniform шейдера */
-    readonly linear: { readonly main: readonly [number, number, number]; readonly side: readonly [number, number, number]; readonly square: readonly [number, number, number] };
 }
 
 /** Расстояние от точки до отрезка */
@@ -165,12 +160,6 @@ export function buildTownSdf(layout: TownLayout, params: TownParams): TownSdfPla
         lift: Z.lift,
         bounds: [minX, minZ, maxX, maxZ],
         quad,
-        colors: { main: params.colors.mainStreet, side: params.colors.sideStreet, square: params.colors.square },
-        linear: {
-            main: hexToLinear(params.colors.mainStreet),
-            side: hexToLinear(params.colors.sideStreet),
-            square: hexToLinear(params.colors.square),
-        },
     };
 }
 

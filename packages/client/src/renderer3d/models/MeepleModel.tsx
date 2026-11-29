@@ -17,7 +17,6 @@
 // ============================================
 import { memo, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { useRenderProfile } from '../renderProfile';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { meepleOutline } from './meepleOutline';
 
@@ -124,22 +123,21 @@ export interface MeepleMaterialOptions {
 
 /** Материал мипла: пересоздаётся при смене цвета, освобождается при размонтировании */
 export function useMeepleMaterial(color: string, options: MeepleMaterialOptions = {}): THREE.MeshStandardMaterial {
-  const painterly = useRenderProfile() === 'painterly';
   const { emissive = '#000000', emissiveIntensity = 0, opacity = 1, transparent = opacity < 1 } = options;
 
   const material = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
         color,
-        roughness: painterly ? 0.85 : 0.5,
-        metalness: painterly ? 0 : 0.08,
-        toneMapped: !painterly,
+        roughness: 0.85,
+        metalness: 0,
+        toneMapped: false,
         emissive,
         emissiveIntensity,
         transparent,
         opacity,
       }),
-    [color, emissive, emissiveIntensity, opacity, painterly, transparent]
+    [color, emissive, emissiveIntensity, opacity, transparent]
   );
 
   useEffect(() => () => material.dispose(), [material]);

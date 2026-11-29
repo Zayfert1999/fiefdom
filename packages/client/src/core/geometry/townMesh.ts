@@ -3,7 +3,7 @@
 // 🧱 МЕШ ЗАСТРОЙКИ ГОРОДА ИЗ РАСКЛАДКИ
 // ============================================
 // Чистый модуль (без three и React). Строит меши в формате TileMeshData (тот же материал
-// и те же буферы, что у тайлов и стен): вершинные цвета, плоские нормали.
+// и те же буферы, что у тайлов и стен): материальные группы, плоские нормали.
 //
 // Два вида вывода:
 //   • roads — площадь и улицы одним SDF-плейном (townSdf.ts): плоскость с текстурой расстояний,
@@ -19,7 +19,7 @@
 // слегка смещена, поэтому крыши разные.
 // ============================================
 
-import { hexToLinear, type MeshGroup, type MeshPaintPart, type TileMeshData } from './tileMesh';
+import type { MeshGroup, MeshPaintPart, TileMeshData } from './tileMesh';
 import type { TownHouse, TownLayout } from './townGeometry';
 import { buildTownSdf, type TownSdfPlane } from './townSdf';
 import type { TownParams } from './townParams';
@@ -33,13 +33,11 @@ type V3 = readonly [number, number, number];
 class MeshBuilder {
     private readonly pos: number[] = [];
     private readonly nor: number[] = [];
-    private readonly col: number[] = [];
     private readonly idx: number[] = [];
     private readonly groups: MeshGroup[] = [];
     private readonly paintParts: MeshPaintPart[] = [];
     private groupId = '';
     private groupStart = 0;
-    private color: V3 = [1, 1, 1];
 
     begin(featureId: string): void {
         this.groupId = featureId;
@@ -49,12 +47,6 @@ class MeshBuilder {
     end(): void {
         const count = this.idx.length - this.groupStart;
         if (count > 0) this.groups.push({ featureId: this.groupId, surface: 'city', start: this.groupStart, count });
-    }
-
-    /** Цвет следующих вершин (линейный), с множителем оттенка */
-    paint(hex: string, tone = 1): void {
-        const c = hexToLinear(hex);
-        this.color = [Math.min(1, c[0] * tone), Math.min(1, c[1] * tone), Math.min(1, c[2] * tone)];
     }
 
     housePart(surface: 'houseWall' | 'roof', house: TownHouse, emit: () => void): void {
@@ -70,7 +62,6 @@ class MeshBuilder {
         this.pos.push(p[0], p[1], p[2]);
         const len = Math.hypot(n[0], n[1], n[2]) || 1;
         this.nor.push(n[0] / len, n[1] / len, n[2] / len);
-        this.col.push(this.color[0], this.color[1], this.color[2]);
         return this.pos.length / 3 - 1;
     }
 
@@ -114,7 +105,6 @@ class MeshBuilder {
         return {
             positions: new Float32Array(this.pos),
             normals: new Float32Array(this.nor),
-            colors: new Float32Array(this.col),
             indices: new Uint32Array(this.idx),
             groups: this.groups,
             paintParts: this.paintParts,
@@ -225,8 +215,6 @@ export interface TownBucket {
 
 /** Меши застройки города или null, если строить нечего */
 export function buildTownMeshes(layout: TownLayout, params: TownParams): TownMeshes | null {
-    const C = params.colors;
-
     // --- Площадь и улицы: SDF-плейн ---
     const roads = buildTownSdf(layout, params);
 
@@ -235,20 +223,17 @@ export function buildTownMeshes(layout: TownLayout, params: TownParams): TownMes
     const parts: TownHouse[][] = Array.from({ length: count }, () => []);
     for (const house of layout.houses) parts[Math.min(count - 1, Math.floor(house.delay * count))].push(house);
 
-    const roofColors = [C.roofA, C.roofB, C.roofC];
     const buckets: TownBucket[] = [];
     for (const part of parts) {
         if (part.length === 0) continue;
         const b = new MeshBuilder();
         b.begin('town-house-wall');
         for (const h of part) {
-            b.paint(C.wall, h.tone);
             b.housePart('houseWall', h, () => addHouseWalls(b, h, params));
         }
         b.end();
         b.begin('town-house-roof');
         for (const h of part) {
-            b.paint(roofColors[h.roof % roofColors.length], h.tone);
             b.housePart('roof', h, () => addHouseRoof(b, h, params));
         }
         b.end();

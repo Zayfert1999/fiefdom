@@ -1,4 +1,5 @@
 // packages/client/src/sandbox/view/colors.ts
+import { PAINTERLY_TILE_COLORS } from '@/renderer3d/renderPalette';
 import type { TileFeature } from '@fiefdom/shared/core/types';
 
 // ============================================
@@ -6,11 +7,7 @@ import type { TileFeature } from '@fiefdom/shared/core/types';
 // ============================================
 
 export const COLORS = {
-  field: '#6a994e',
-  road: '#c9b38c',
-  city: '#a67c52',
-  monastery: '#d47843',
-  plaza: '#ac9978',
+  ...PAINTERLY_TILE_COLORS,
   shield: '#ffd700',
   meeple: '#ffffff',
 } as const;

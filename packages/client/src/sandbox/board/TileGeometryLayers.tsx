@@ -9,15 +9,7 @@
 import { memo } from 'react';
 import { toPathD, ringToPathD } from '@/core/geometry';
 import type { TileAudit } from '@/core/geometry/geometryAudit';
-
-export const GEOMETRY_COLORS = {
-  field: '#6a994e',
-  road: '#c9b38c',
-  city: '#a67c52',
-  monastery: '#d47843',
-  plaza: '#ac9978',
-} as const;
-
+import { PAINTERLY_TILE_COLORS } from '@/renderer3d/renderPalette';
 interface TileGeometryLayersProps {
   audit: Pick<TileAudit, 'features' | 'geometry'> & Partial<Pick<TileAudit, 'spots'>>;
   /** Рисовать вершины тесселяции */
@@ -46,7 +38,7 @@ export const TileGeometryLayers = memo(({
         <path
           key={`field-${i}`}
           d={toPathD(polygon)}
-          fill={GEOMETRY_COLORS.field}
+          fill={PAINTERLY_TILE_COLORS.field}
           fillRule="evenodd"
           stroke={STROKE}
           strokeWidth={0.35}
@@ -62,7 +54,7 @@ export const TileGeometryLayers = memo(({
           <path
             key={`road-${feature.id}-${i}`}
             d={toPathD(polygon)}
-            fill={GEOMETRY_COLORS.road}
+            fill={PAINTERLY_TILE_COLORS.road}
             fillRule="evenodd"
             stroke={STROKE}
             strokeWidth={0.35}
@@ -75,7 +67,7 @@ export const TileGeometryLayers = memo(({
         if (feature.type !== 'city' && feature.type !== 'monastery') return null;
         const multi = tessellation.areas.get(feature.id);
         if (!multi) return null;
-        const fill = feature.type === 'city' ? GEOMETRY_COLORS.city : GEOMETRY_COLORS.monastery;
+        const fill = feature.type === 'city' ? PAINTERLY_TILE_COLORS.city : PAINTERLY_TILE_COLORS.monastery;
         return multi.map((polygon, i) => (
           <path
             key={`area-${feature.id}-${i}`}
@@ -90,7 +82,7 @@ export const TileGeometryLayers = memo(({
 
       {/* Площади на перекрёстках */}
       {decorations.plazas.map((plaza, i) => (
-        <path key={`plaza-${i}`} d={ringToPathD(plaza)} fill={GEOMETRY_COLORS.plaza} />
+        <path key={`plaza-${i}`} d={ringToPathD(plaza)} fill={PAINTERLY_TILE_COLORS.plaza} />
       ))}
 
       {/* Споты мипла (голубой круг размером с фигурку) и щита (жёлтый квадрат) */}

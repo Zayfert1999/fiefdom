@@ -117,16 +117,6 @@ export interface TownHouseParams {
     squareRing: boolean;
 }
 
-export interface TownColors {
-    square: string;
-    mainStreet: string;
-    sideStreet: string;
-    wall: string;
-    roofA: string;
-    roofB: string;
-    roofC: string;
-}
-
 export interface TownSdfParams {
     /** Разрешение текстуры расстояний: текселей на единицу мира (2 — тексель 0.5) */
     texelsPerUnit: number;
@@ -159,7 +149,6 @@ export interface TownParams {
     square: TownSquareParams;
     streets: TownStreetParams;
     houses: TownHouseParams;
-    colors: TownColors;
     /** Отрисовка площади и улиц: плоскость с текстурой расстояний (одна на город), чёткий край при любом зуме */
     sdf: TownSdfParams;
     animation: TownAnimationParams;
@@ -173,7 +162,6 @@ export interface TownParamsInput {
     square?: Partial<TownSquareParams>;
     streets?: Partial<TownStreetParams>;
     houses?: Partial<TownHouseParams>;
-    colors?: Partial<TownColors>;
     sdf?: Partial<TownSdfParams>;
     animation?: Partial<TownAnimationParams>;
 }
@@ -228,15 +216,6 @@ export const DEFAULT_TOWN_PARAMS: Readonly<TownParams> = {
         roofOverhang: 0.12,
         sink: 0.5,
         squareRing: true,
-    },
-    colors: {
-        square: '#d9c79c',
-        mainStreet: '#cdb892',
-        sideStreet: '#c2aa80',
-        wall: '#e4d6b5',
-        roofA: '#b5523b',
-        roofB: '#9c4a35',
-        roofC: '#c4683f',
     },
     sdf: { texelsPerUnit: 1, maxSize: 2048, softness: 0.3, lift: 0.3 },
     animation: { riseFraction: 0.7, startDelay: 0.15, stagger: 0.35, buckets: 8 },
@@ -298,8 +277,6 @@ export const TOWN_PARAM_LIMITS = {
     },
 } as const;
 
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-
 const clamp = (value: unknown, fallback: number, min: number, max: number): number => {
     const n = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
     return Math.min(max, Math.max(min, n));
@@ -309,9 +286,6 @@ const clampInt = (value: unknown, fallback: number, min: number, max: number): n
     Math.round(clamp(value, fallback, min, max));
 
 const bool = (value: unknown, fallback: boolean): boolean => (typeof value === 'boolean' ? value : fallback);
-
-const color = (value: unknown, fallback: string): string =>
-    typeof value === 'string' && HEX_COLOR.test(value) ? value.toLowerCase() : fallback;
 
 /** Достраивает любой ввод до полного набора параметров застройки, значения приводятся к диапазонам */
 export function resolveTownParams(input: TownParamsInput = {}): TownParams {
@@ -415,16 +389,6 @@ export function resolveTownParams(input: TownParamsInput = {}): TownParams {
         squareRing: bool(h?.squareRing, d.houses.squareRing),
     };
 
-    const colors: TownColors = {
-        square: color(input.colors?.square, d.colors.square),
-        mainStreet: color(input.colors?.mainStreet, d.colors.mainStreet),
-        sideStreet: color(input.colors?.sideStreet, d.colors.sideStreet),
-        wall: color(input.colors?.wall, d.colors.wall),
-        roofA: color(input.colors?.roofA, d.colors.roofA),
-        roofB: color(input.colors?.roofB, d.colors.roofB),
-        roofC: color(input.colors?.roofC, d.colors.roofC),
-    };
-
     const A = L.animation;
     const Z = L.sdf;
     return {
@@ -434,7 +398,6 @@ export function resolveTownParams(input: TownParamsInput = {}): TownParams {
         square,
         streets,
         houses,
-        colors,
         sdf: {
             texelsPerUnit: clamp(input.sdf?.texelsPerUnit, d.sdf.texelsPerUnit, Z.texelsPerUnit.min, Z.texelsPerUnit.max),
             maxSize: clampInt(input.sdf?.maxSize, d.sdf.maxSize, Z.maxSize.min, Z.maxSize.max),
@@ -458,7 +421,6 @@ export function mergeTownParams(current: TownParams, patch: TownParamsInput): To
         square: { ...current.square, ...patch.square },
         streets: { ...current.streets, ...patch.streets },
         houses: { ...current.houses, ...patch.houses },
-        colors: { ...current.colors, ...patch.colors },
         sdf: { ...current.sdf, ...patch.sdf },
         animation: { ...current.animation, ...patch.animation },
     });

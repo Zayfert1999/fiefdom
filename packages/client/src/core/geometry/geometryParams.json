@@ -77,14 +77,6 @@
       "city": 2,
       "monastery": 4
     },
-    "colors": {
-      "base": "#8b7355",
-      "field": "#6a994e",
-      "road": "#c9b38c",
-      "plaza": "#ac9978",
-      "city": "#a67c52",
-      "monastery": "#d47843"
-    },
     "wallCreaseAngle": 35,
     "boundaryWalls": true,
     "terrain": {
@@ -98,8 +90,7 @@
       "contrast": 1.2,
       "featureFade": 10,
       "gridStep": 6,
-      "maxVertices": 6000,
-      "heightTint": 0.3
+      "maxVertices": 6000
     }
   },
   "walls": {
@@ -133,12 +124,6 @@
       "gap": 2.5,
       "height": 3,
       "depth": 0.7
-    },
-    "colors": {
-      "wall": "#b8aa8f",
-      "tower": "#a99b82",
-      "gate": "#9d8f77",
-      "merlon": "#c2b69c"
     }
   },
   "town": {
@@ -191,15 +176,6 @@
       "roofOverhang": 0.12,
       "sink": 0.5,
       "squareRing": true
-    },
-    "colors": {
-      "square": "#d9c79c",
-      "mainStreet": "#cdb892",
-      "sideStreet": "#c2aa80",
-      "wall": "#e4d6b5",
-      "roofA": "#b5523b",
-      "roofB": "#9c4a35",
-      "roofC": "#c4683f"
     },
     "sdf": {
       "texelsPerUnit": 1,

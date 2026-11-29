@@ -13,9 +13,9 @@
 // Клики: ЛКМ — клетка (перетаскивание камеры отличается по event.delta),
 //        Ctrl/Cmd+клик — debug-выбор тайла, как в SVG.
 // ============================================
-import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import * as THREE from 'three';
-import { Canvas, type CanvasProps, type ThreeEvent, useThree } from '@react-three/fiber';
+import type { CanvasProps, ThreeEvent } from '@react-three/fiber';
 import { MapControls, useCursor } from '@react-three/drei';
 import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/core/constants';
 import { useGameStore } from '@/state/useGameStore';
@@ -36,10 +36,7 @@ import { PreviewTileLayer3D } from './layers/PreviewTileLayer3D';
 import { CompletionOverlay3D, RegionOverlayLayer3D } from './layers/RegionOverlayLayer3D';
 import { ShieldsLayer3D } from './layers/ShieldsLayer3D';
 import { TilesLayer3D } from './layers/TilesLayer3D';
-import { BoardLights } from './BoardLights';
-import { PainterlyLights } from './PainterlyLights';
-import { PAINTERLY_LIGHT, PAINTERLY_QUALITY, RenderProfileContext, useRenderProfile } from './renderProfile';
-import { BoardSurfaceMaterialsContext, createBoardSurfaceMaterials } from './surfaceMaterials';
+import { BoardCanvas } from './BoardCanvas';
 import { PAINTERLY_PALETTE } from './renderPalette';
 
 /** Длительность анимации установки (как таймер в SVG Board) */
@@ -66,47 +63,36 @@ type BoardProps = {
   validCells: Set<string>;
 };
 
-const COMPACT_DISPLAY = '(max-width: 760px), (pointer: coarse) and (max-width: 1200px)';
-const isCompactDisplay = () => window.matchMedia(COMPACT_DISPLAY).matches;
-function subscribeToDisplay(callback: () => void) {
-  const query = window.matchMedia(COMPACT_DISPLAY);
-  query.addEventListener('change', callback);
-  return () => query.removeEventListener('change', callback);
-}
-
 // ============================================
 // 🌍 ПОЛ, СЕТКА, ГРАНИЦА МИРА (аналог BoardBackground)
 // ============================================
 const BoardFloor = memo(() => {
-  const painterly = useRenderProfile() === 'painterly';
-  const grid = painterly ? '#434b41' : '#363636';
-  const axis = painterly ? '#474e45' : '#444444';
   return (
     <group position={[WORLD_CENTER_X, 0, WORLD_CENTER_Z]}>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]} receiveShadow>
         <planeGeometry args={[WORLD_WIDTH + TILE_SIZE * 4, WORLD_DEPTH + TILE_SIZE * 4]} />
-        <meshStandardMaterial color={painterly ? '#3b473e' : '#202020'} roughness={1} metalness={0} />
+        <meshStandardMaterial color={PAINTERLY_PALETTE.boardFloor} roughness={1} metalness={0} />
       </mesh>
 
       {/* Линии сетки идут по границам тайлов (центры тайлов — в кратных TILE_SIZE) */}
       <gridHelper
-        args={[WORLD_WIDTH, WORLD_TILES_X, grid, grid]}
-        position={[0, painterly ? 0.2 : 0.03, 0]}
-        material-toneMapped={!painterly}
+        args={[WORLD_WIDTH, WORLD_TILES_X, PAINTERLY_PALETTE.grid, PAINTERLY_PALETTE.grid]}
+        position={[0, 0.2, 0]}
+        material-toneMapped={false}
       />
 
       {/* Осевые линии */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, -WORLD_CENTER_Z]}>
         <planeGeometry args={[WORLD_WIDTH, 2]} />
-        <meshBasicMaterial color={axis} toneMapped={!painterly} />
+        <meshBasicMaterial color={PAINTERLY_PALETTE.axis} toneMapped={false} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, Math.PI / 2]} position={[-WORLD_CENTER_X, 0.04, 0]}>
         <planeGeometry args={[WORLD_DEPTH, 2]} />
-        <meshBasicMaterial color={axis} toneMapped={!painterly} />
+        <meshBasicMaterial color={PAINTERLY_PALETTE.axis} toneMapped={false} />
       </mesh>
 
       {/* Граница мира */}
-      <FrameOutline size={WORLD_WIDTH} thickness={8} color={painterly ? '#a66a55' : '#ff0000'} opacity={0.3} y={0.05} />
+      <FrameOutline size={WORLD_WIDTH} thickness={8} color={PAINTERLY_PALETTE.boardEdge} opacity={0.3} y={0.05} />
     </group>
   );
 });
@@ -115,17 +101,7 @@ BoardFloor.displayName = 'BoardFloor';
 // ============================================
 // 🎬 СЦЕНА
 // ============================================
-const Scene = ({ onGridClick, validCells, shadowSize }: BoardProps & { shadowSize: number }) => {
-  const painterly = useRenderProfile() === 'painterly';
-  const gl = useThree((s) => s.gl);
-  const surfaceMaterials = useMemo(() => createBoardSurfaceMaterials(), []);
-  useEffect(() => () => surfaceMaterials.dispose(), [surfaceMaterials]);
-  useLayoutEffect(() => {
-    gl.outputColorSpace = THREE.SRGBColorSpace;
-    gl.toneMapping = THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = painterly ? PAINTERLY_LIGHT.exposure : 1;
-  }, [gl, painterly]);
-
+const Scene = ({ onGridClick, validCells }: BoardProps) => {
   const setDebugSelectedTile = useGameStore((s) => s.setDebugSelectedTile);
   const shieldResources = useShieldResources();
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(null);
@@ -164,9 +140,7 @@ const Scene = ({ onGridClick, validCells, shadowSize }: BoardProps & { shadowSiz
   }, []);
 
   return (
-    <BoardSurfaceMaterialsContext.Provider value={surfaceMaterials}>
-      <color attach="background" args={[painterly ? PAINTERLY_PALETTE.background : '#1a1a1a']} />
-      {!painterly && <BoardLights />}
+    <>
       <BoardFloor />
 
       <TilesLayer3D onTileClick={handleCell} />
@@ -210,8 +184,7 @@ const Scene = ({ onGridClick, validCells, shadowSize }: BoardProps & { shadowSiz
         {...(LIMITS.enableRotate ? {} : { mouseButtons: LOCKED_BUTTONS, touches: LOCKED_TOUCHES })}
       />
       <CameraRig />
-      {painterly && <PainterlyLights shadowSize={shadowSize} />}
-    </BoardSurfaceMaterialsContext.Provider>
+    </>
   );
 };
 
@@ -221,9 +194,6 @@ const Scene = ({ onGridClick, validCells, shadowSize }: BoardProps & { shadowSiz
 export const GameBoard3D = ({
   onGridClick, validCells, onCreated, frameloop,
 }: BoardProps & Pick<CanvasProps, 'onCreated' | 'frameloop'>) => {
-  const { profile, toggle } = useContext(RenderProfileContext);
-  const compact = useSyncExternalStore(subscribeToDisplay, isCompactDisplay);
-  const quality = compact ? PAINTERLY_QUALITY.mobile : PAINTERLY_QUALITY.desktop;
   const phase = useGameStore((s) => s.phase);
   const placementAnimation = useGameStore((s) => s.placementAnimation);
   const setPlacementAnimation = useGameStore((s) => s.setPlacementAnimation);
@@ -242,14 +212,12 @@ export const GameBoard3D = ({
       className="board-3d"
       style={{
         pointerEvents: isBoardLocked ? 'none' : 'auto',
-        background: profile === 'painterly' ? PAINTERLY_PALETTE.background : undefined,
+        background: PAINTERLY_PALETTE.background,
       }}
     >
-      <Canvas
+      <BoardCanvas
         onCreated={onCreated}
         frameloop={frameloop}
-        shadows="soft"
-        dpr={[1, profile === 'painterly' ? quality.dpr : 2]}
         camera={{
           position: [DEFAULT_CAMERA_OFFSET.x, DEFAULT_CAMERA_OFFSET.y, DEFAULT_CAMERA_OFFSET.z],
           fov: CAMERA_PRESET.fov,
@@ -257,18 +225,8 @@ export const GameBoard3D = ({
           far: 8000,
         }}
       >
-        <Scene onGridClick={onGridClick} validCells={validCells} shadowSize={quality.shadowSize} />
-      </Canvas>
-      {import.meta.env.DEV && toggle && (
-        <button
-          type="button"
-          className="board-3d-profile"
-          aria-label="Переключить профиль рендера"
-          onClick={toggle}
-        >
-          {profile === 'painterly' ? 'Painterly' : 'Classic'}
-        </button>
-      )}
+        <Scene onGridClick={onGridClick} validCells={validCells} />
+      </BoardCanvas>
     </div>
   );
 };

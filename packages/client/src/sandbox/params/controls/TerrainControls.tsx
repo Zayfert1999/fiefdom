@@ -2,10 +2,6 @@
 // ============================================
 // ⛰️ ПАНЕЛЬ РЕЛЬЕФА ПОЛЕЙ (песочница геометрии)
 // ============================================
-// «Глупый» компонент: получает ПОЛНЫЕ параметры рельефа и отдаёт наружу
-// ПОЛНЫЙ обновлённый объект. Поэтому patchMesh песочницы (он подмешивает
-// только heights и colors) править не нужно.
-//
 // Подключается в ParamsPanel отдельным блоком <ParamGroup title="⛰️ Рельеф полей">;
 // заголовок и рамку рисует ParamGroup.
 // ============================================
@@ -90,11 +86,6 @@ export const TerrainControls = memo(({ params, onChange }: TerrainControlsProps)
         <ParamSlider
           label="Лимит вершин на полигон" value={params.maxVertices} min={500} max={20000} step={500} disabled={off}
           onChange={(maxVertices) => patch({ maxVertices })}
-        />
-        <ParamSlider
-          label="Подсветка высот цветом" value={params.heightTint} min={0} max={1} step={0.05} disabled={off}
-          hint="Возвышенности чуть светлее — рельеф читается и без теней."
-          onChange={(heightTint) => patch({ heightTint })}
         />
       </ParamSection>
 

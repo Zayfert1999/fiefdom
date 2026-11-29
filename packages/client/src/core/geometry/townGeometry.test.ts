@@ -61,7 +61,6 @@ function overlap(a: TownHouse, b: TownHouse): boolean {
 function expectValidMesh(mesh: TileMeshData): void {
     const vertexCount = mesh.positions.length / 3;
     expect(mesh.normals.length).toBe(mesh.positions.length);
-    expect(mesh.colors.length).toBe(mesh.positions.length);
     expect(mesh.indices.length % 3).toBe(0);
     expect(mesh.positions.every((v) => Number.isFinite(v))).toBe(true);
     expect(mesh.indices.every((i) => i < vertexCount)).toBe(true);
@@ -177,7 +176,6 @@ describe('townParams', () => {
             edgeInset: 1000,
             square: { minRadius: 30, maxRadius: 5, minCityArea: Number.NaN, fullSizeArea: 0 },
             houses: { widthMin: 12, widthMax: 6, fill: 5 },
-            colors: { wall: 'красный', roofA: '#ABCDEF' },
             animation: { buckets: 3.7 },
         });
         expect(p.edgeInset).toBe(TOWN_PARAM_LIMITS.edgeInset.max);
@@ -186,8 +184,6 @@ describe('townParams', () => {
         expect(p.square.fullSizeArea).toBeGreaterThanOrEqual(p.square.minCityArea + 0.1);
         expect(p.houses.widthMax).toBeGreaterThanOrEqual(p.houses.widthMin);
         expect(p.houses.fill).toBe(1);
-        expect(p.colors.wall).toBe(DEFAULT_TOWN_PARAMS.colors.wall);
-        expect(p.colors.roofA).toBe('#abcdef');
         expect(p.animation.buckets).toBe(4);
     });
 
@@ -207,11 +203,9 @@ describe('townParams', () => {
     });
 
     it('mergeTownParams дополняет вложенные группы, а не заменяет их', () => {
-        const merged = mergeTownParams(params, { streets: { mainWidth: 12 }, colors: { square: '#112233' } });
+        const merged = mergeTownParams(params, { streets: { mainWidth: 12 } });
         expect(merged.streets.mainWidth).toBe(12);
         expect(merged.streets.sideWidth).toBe(params.streets.sideWidth);
-        expect(merged.colors.square).toBe('#112233');
-        expect(merged.colors.wall).toBe(params.colors.wall);
     });
 
     it('ключ кэша не зависит от анимации (кроме числа частей роста)', () => {
@@ -629,7 +623,6 @@ describe('SDF-плейн площади и улиц', () => {
             expect(gy).toBeGreaterThan(0);
             expect(n[a * 3 + 1]).toBe(1);
         }
-        expect(plane.colors).toEqual({ main: params.colors.mainStreet, side: params.colors.sideStreet, square: params.colors.square });
         expect(plane.lift).toBe(params.sdf.lift);
     });
 

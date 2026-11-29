@@ -2,21 +2,11 @@
 import { memo } from 'react';
 import { TEXT, FIELD_BG, FIELD_BORDER, ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
-import { TOWN_PARAM_LIMITS, type TownColors, type TownParams, type TownParamsInput } from '@/core/geometry/townParams';
+import { TOWN_PARAM_LIMITS, type TownParams, type TownParamsInput } from '@/core/geometry/townParams';
 
 // ============================================
 // 🏘 ЗАСТРОЙКА ГОРОДОВ
 // ============================================
-
-const TOWN_COLOR_LABELS: ReadonlyArray<{ key: keyof TownColors; label: string }> = [
-  { key: 'square', label: 'Площадь' },
-  { key: 'mainStreet', label: 'Главные улицы' },
-  { key: 'sideStreet', label: 'Второстепенные улицы' },
-  { key: 'wall', label: 'Стены домов' },
-  { key: 'roofA', label: 'Крыша A' },
-  { key: 'roofB', label: 'Крыша B' },
-  { key: 'roofC', label: 'Крыша C' },
-];
 
 interface TownControlsProps {
   params: TownParams;
@@ -335,23 +325,6 @@ export const TownControls = memo(({ params, onChange, onReset }: TownControlsPro
           hint="На сколько ступеней разбита волна (отдельный меш на каждую). Больше — плавнее, но дороже."
           onChange={(v) => onChange({ animation: { buckets: v } })}
         />
-      </ParamSection>
-
-      <ParamSection title="Цвета" defaultOpen={false}>
-        {TOWN_COLOR_LABELS.map(({ key, label }) => (
-          <label
-            key={key}
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, color: TEXT }}
-          >
-            <span>{label}</span>
-            <input
-              type="color"
-              value={params.colors[key]}
-              onChange={(e) => onChange({ colors: { [key]: e.target.value } })}
-              style={{ width: 48, height: 24, border: FIELD_BORDER, background: FIELD_BG, padding: 0 }}
-            />
-          </label>
-        ))}
       </ParamSection>
 
       <div><ResetButton onClick={onReset} label="↺ Сбросить застройку" /></div>

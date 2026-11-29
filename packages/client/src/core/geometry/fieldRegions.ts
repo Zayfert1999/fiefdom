@@ -151,7 +151,7 @@ export class FieldRegionMeshCache {
 
 /**
  * Регионы полей доски → меши. С кэшем перестраиваются только изменившиеся регионы.
- * Параметры берутся как у тайловых мешей (mesh.terrain, цвета, высоты).
+ * Параметры берутся как у тайловых мешей (mesh.terrain, высоты).
  */
 export function buildFieldRegionMeshes(
     tiles: readonly FieldRegionTile[],

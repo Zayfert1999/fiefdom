@@ -148,7 +148,6 @@ describe('findInverted (самопроверка теста)', () => {
     const synthetic = (positions: number[]): TileMeshData => ({
         positions: new Float32Array(positions),
         normals: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), // все вершины смотрят вверх
-        colors: new Float32Array(9),
         indices: new Uint32Array([0, 1, 2]),
         groups: [{ featureId: 'f', surface: 'field', start: 0, count: 3 }],
         stats: {

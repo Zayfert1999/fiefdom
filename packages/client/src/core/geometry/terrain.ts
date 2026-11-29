@@ -41,8 +41,6 @@ export interface TerrainParams {
     gridStep: number;
     /** Лимит вершин верха на площадь одного тайла (для региона из N тайлов лимит растёт в N раз) */
     maxVertices: number;
-    /** Осветление вершин на возвышенностях (0 — без подсветки рельефа цветом) */
-    heightTint: number;
 }
 
 export const DEFAULT_TERRAIN_PARAMS: Readonly<TerrainParams> = {
@@ -57,7 +55,6 @@ export const DEFAULT_TERRAIN_PARAMS: Readonly<TerrainParams> = {
     featureFade: 8,
     gridStep: 3.5,
     maxVertices: 6000,
-    heightTint: 0.3,
 };
 
 const finite = (v: unknown, fallback: number): number =>
@@ -81,7 +78,6 @@ export function resolveTerrainParams(partial?: Partial<TerrainParams>): TerrainP
         featureFade: clamp(finite(partial?.featureFade, d.featureFade), 0, 30),
         gridStep: clamp(finite(partial?.gridStep, d.gridStep), 1.5, 25),
         maxVertices: Math.round(clamp(finite(partial?.maxVertices, d.maxVertices), 500, 30000)),
-        heightTint: clamp(finite(partial?.heightTint, d.heightTint), 0, 1),
     };
 }
 

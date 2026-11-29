@@ -153,31 +153,27 @@ try {
     assert.ok(state.shields > 0 && state.calls > 0 && state.triangles > 0);
     const { data } = await call('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(output, `${name}.png`), Buffer.from(data, 'base64'));
-    const { meshes, ...metrics } = state;
-    captures.push({ name, ...metrics });
+    captures.push({ name, ...state });
     console.log(`${name}: ${state.calls} draw calls`);
-    return { ...metrics, meshes };
+    return state;
   }
 
-  const profileButton = 'button[aria-label="Переключить профиль рендера"]';
   const deckButton = 'button[title^="Посмотреть колоду"]';
-  const toggle = () => evaluate(`document.querySelector(${JSON.stringify(profileButton)}).click()`);
   for (const viewport of viewports) {
     await call('Emulation.setDeviceMetricsOverride', {
       width: viewport.width, height: viewport.height, deviceScaleFactor: viewport.dpr, mobile: false,
     });
     await call('Emulation.setTouchEmulationEnabled', { enabled: viewport.name === 'mobile' });
-    await call('Page.navigate', { url: `${origin}/scripts/visual/scene.html?renderProfile=painterly` });
+    await call('Page.navigate', { url: `${origin}/scripts/visual/scene.html` });
     await waitFor(() => evaluate('window.visualCheck?.ready()'), 'game board renderer');
-    const painterly = new Map();
     for (const view of views) {
-      const frame = await capture(`${viewport.name}-painterly-${view}`, view);
+      const frame = await capture(`${viewport.name}-${view}`, view);
       assert.equal(frame.exposure, 1.15);
       assert.equal(frame.dpr, viewport.dpr);
       assert.equal(frame.shadowSize, viewport.shadowSize);
       assert.ok(frame.structures > 0 && Math.abs(frame.depthOffset - 0.025) < 1e-8);
       assert.deepEqual(frame.tileColors, ['#718d50']);
-      painterly.set(view, frame);
+      assert.ok(frame.paintedMeshes > 0);
     }
 
     if (process.argv.includes('--diagnose-shadows')) {
@@ -187,18 +183,7 @@ try {
       }
       await evaluate('window.visualCheck.shadowDiagnostic("default")');
     }
-    await toggle();
-    for (const view of views) {
-      const frame = await capture(`${viewport.name}-classic-${view}`, view);
-      assert.equal(frame.exposure, 1);
-      assert.equal(frame.shadowSize, 4096);
-      assert.deepEqual(frame.tileColors, ['#6a994e']);
-      assert.deepEqual(frame.meshes, painterly.get(view).meshes);
-      frame.camera.forEach((coordinate, axis) => assert.ok(Math.abs(coordinate - painterly.get(view).camera[axis]) < 1e-6));
-    }
-    await toggle();
-
-    const scoring = await capture(`${viewport.name}-painterly-score`, 'city', 900);
+    const scoring = await capture(`${viewport.name}-score`, 'city', 900);
     assert.match(scoring.badge, /^\+[1-9]\d*$/);
     assert.ok(scoring.badgeOpacity > 0.9);
     assert.ok(scoring.completions.length > 1);
@@ -215,11 +200,75 @@ try {
 
     await evaluate(`document.querySelector(${JSON.stringify(deckButton)}).click()`);
     await waitFor(() => evaluate('window.visualCheck.inspect().tileColors.length > 1'), 'deck modal');
-    const deck = await capture(`${viewport.name}-painterly-deck`, 'board');
+    const deck = await capture(`${viewport.name}-deck`, 'board');
     assert.ok(deck.tileColors.every((color) => color === '#718d50'));
-    await toggle();
-    await waitFor(() => evaluate('window.visualCheck.inspect().tileColors.every(color => color === "#6a994e")'), 'classic deck palette');
   }
+  // Enter the sandbox through its dev hotkey and exercise the real UI.
+  await call('Emulation.setDeviceMetricsOverride', {
+    width: 1280, height: 800, deviceScaleFactor: 1.5, mobile: false,
+  });
+  await call('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await call('Page.navigate', { url: origin });
+  await waitFor(() => evaluate('document.querySelector("h1")?.textContent === "Fiefdom"'), 'main menu');
+  await evaluate('window.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }))');
+  await waitFor(() => evaluate('document.querySelector("canvas")?.width > 300'), 'sandbox tile renderer');
+
+  async function captureSandbox(name) {
+    await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))');
+    const { data } = await call('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(output, `${name}.png`), Buffer.from(data, 'base64'));
+    console.log(name);
+  }
+
+  async function clickButton(label) {
+    await evaluate(`[...document.querySelectorAll("button")].find(button => button.textContent.includes(${JSON.stringify(label)})).click()`);
+  }
+
+  async function setCheckbox(label, checked) {
+    const state = await evaluate(`(() => {
+      const input = [...document.querySelectorAll("label")]
+        .find(element => element.textContent.trim() === ${JSON.stringify(label)})?.querySelector("input[type=checkbox]");
+      if (input && input.checked !== ${checked}) input.click();
+      return input?.checked;
+    })()`);
+    assert.equal(state, checked);
+  }
+
+  assert.ok(await evaluate('document.body.textContent.includes("Палитра Painterly")'));
+  assert.equal(await evaluate('document.querySelectorAll("input[type=color]").length'), 0);
+  await evaluate(`(() => {
+    const select = [...document.querySelectorAll("select")].find(element => [...element.options]
+      .some(option => option.value === "tile_CCFC"));
+    select.value = "tile_CCFC";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  await captureSandbox('sandbox-tile');
+  await clickButton('3D доска');
+  await waitFor(() => evaluate('document.querySelector("canvas")?.width > 300'), 'sandbox board renderer');
+  await clickButton('Найти доску с городом');
+  await waitFor(() => evaluate('/стены: городов [1-9]/.test(document.body.textContent)'), 'sandbox closed city');
+  await waitFor(() => evaluate('/застройка: городов [1-9]/.test(document.body.textContent)'), 'sandbox city buildings');
+  await captureSandbox('sandbox-board');
+  await setCheckbox('Тени', false);
+  await setCheckbox('Каркас', true);
+  await captureSandbox('sandbox-wireframe');
+  await setCheckbox('Каркас', false);
+  await setCheckbox('Тени', true);
+
+  await evaluate(`(() => {
+    const data = new DataTransfer();
+    data.items.add(new File([JSON.stringify({
+      version: 1, mesh: { baseHeight: 9, colors: { field: "#ff00ff" }, terrain: { heightTint: 0.9 } },
+      town: { colors: { roofA: "#00ff00" } },
+    })], "legacy.json", { type: "application/json" }));
+    const input = document.querySelector('input[type=file]');
+    input.files = data.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  await waitFor(() => evaluate('document.body.textContent.includes("Загружено: legacy.json")'), 'legacy sandbox preset');
+  assert.ok(await evaluate('document.body.textContent.includes("несохранённые изменения")'));
+  assert.ok(await evaluate('Array.from(document.querySelectorAll("input[type=range]")).some(input => input.value === "9" && input.parentElement.parentElement.textContent.includes("Подложка"))'));
+
   assert.deepEqual(issues, [], 'Browser reported rendering issues');
   console.log(`Visual check passed. Artifacts: ${output}`);
   void call('Browser.close').catch(() => {});

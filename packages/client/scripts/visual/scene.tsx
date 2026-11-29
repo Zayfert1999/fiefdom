@@ -7,7 +7,6 @@ import { ActionPanel } from '@/components/ActionPanel';
 import { GameHUD } from '@/components/GameHUD';
 import { syncCssVariables } from '@/core/cssVariables';
 import { GameBoard3D } from '@/renderer3d/GameBoard3D';
-import { RenderProfileProvider } from '@/renderer3d/RenderProfileProvider';
 import { DEFAULT_OFFSET } from '@/renderer3d/cameraPreset';
 import { parseFeatureKey } from '@/renderer3d/boardMath';
 import { useGameStore } from '@/state/useGameStore';
@@ -40,7 +39,7 @@ const scoringFocus = {
 function inspect() {
   if (!root) throw new Error('WebGL renderer did not initialize');
   const { gl, scene, camera } = root.get();
-  const meshes: string[] = [];
+  let paintedMeshes = 0;
   const completions: number[] = [];
   const sweepPositions: number[] = [];
   let markers = 0;
@@ -53,7 +52,7 @@ function inspect() {
   scene.traverse((object) => {
     if ('isMesh' in object && 'geometry' in object) {
       const geometry = object.geometry as import('three').BufferGeometry;
-      if (geometry.hasAttribute('color') && object.name !== 'completion-overlay') meshes.push(object.uuid);
+      if (geometry.hasAttribute('aPaintColor') && geometry.hasAttribute('aPaintSurface')) paintedMeshes++;
     }
     if (object.name === 'shield-marker' && object.visible) shields++;
     if (object.name === 'last-tile-marker' && 'geometry' in object) {
@@ -63,7 +62,7 @@ function inspect() {
     }
     if ('material' in object) {
       const material = object.material as import('three').ShaderMaterial;
-      if (material.customProgramCacheKey?.() === 'painterly-structure' && object.visible) structures++;
+      if (material.customProgramCacheKey?.() === 'surface-structure' && object.visible) structures++;
       if (object.name === 'completion-overlay' && object.visible) {
         completions.push(Number(material.uniforms.uOpacity.value));
         sweepPositions.push(Number(material.uniforms.uSweepPosition.value));
@@ -81,7 +80,7 @@ function inspect() {
     seed: SEED,
     tiles: useGameStore.getState().board.size,
     camera: camera.position.toArray(),
-    meshes,
+    paintedMeshes,
     calls: gl.info.render.calls,
     triangles: gl.info.render.triangles,
     dpr: gl.getPixelRatio(),
@@ -150,8 +149,8 @@ Object.assign(window, {
         if ('material' in object) {
           const material = object.material as import('three').Material;
           const kind = material.customProgramCacheKey?.();
-          if (kind === 'painterly-terrain') object.castShadow = mode !== 'no-terrain-cast';
-          if (kind === 'painterly-structure') object.receiveShadow = mode !== 'no-structure-receive';
+          if (kind === 'surface-terrain') object.castShadow = mode !== 'no-terrain-cast';
+          if (kind === 'surface-structure') object.receiveShadow = mode !== 'no-structure-receive';
         }
       });
     },
@@ -159,7 +158,7 @@ Object.assign(window, {
 });
 
 createRoot(document.getElementById('root')!).render(
-  <RenderProfileProvider>
+  <>
     <GameHUD />
     <ActionPanel />
     <GameBoard3D
@@ -168,5 +167,5 @@ createRoot(document.getElementById('root')!).render(
       onCreated={(state) => { root = state; }}
       frameloop="never"
     />
-  </RenderProfileProvider>
+  </>
 );

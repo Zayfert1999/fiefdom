@@ -205,6 +205,8 @@ export interface ParseGeometryParamsResult {
     readonly warnings: string[];
 }
 
+const LEGACY_RENDER_PARAMS = new Set(['mesh.colors', 'mesh.terrain.heightTint', 'walls.colors', 'town.colors']);
+
 /** Оставляет у секции только известные ключи нужного типа, остальное — в предупреждения */
 function sanitizeSection(
     path: string,
@@ -221,6 +223,7 @@ function sanitizeSection(
     const defaultsRecord = defaults as Record<string, unknown>;
     const result: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(input)) {
+        if (LEGACY_RENDER_PARAMS.has(`${path}.${key}`)) continue;
         if (!(key in defaultsRecord)) {
             warnings.push(`${path}.${key}: неизвестный параметр, проигнорирован`);
             continue;
@@ -254,8 +257,6 @@ function reportClamped(path: string, input: unknown, output: unknown, warnings: 
         for (const key of Object.keys(input)) reportClamped(`${path}.${key}`, input[key], output[key], warnings);
     }
 }
-
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 /** Разбирает произвольные данные (например, содержимое JSON) в полный набор параметров */
 export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
@@ -311,39 +312,6 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
                 } else {
                     warnings.push(`generation.${key}: ожидалось число, получено ${JSON.stringify(value)}`);
                 }
-            }
-        }
-    }
-
-    // Цвета меша должны быть #rrggbb
-    const colors = input.mesh?.colors as Record<string, unknown> | undefined;
-    if (colors) {
-        for (const [surface, value] of Object.entries(colors)) {
-            if (typeof value !== 'string' || !HEX_COLOR.test(value)) {
-                warnings.push(`mesh.colors.${surface}: ожидался цвет #rrggbb, получено ${JSON.stringify(value)}`);
-                delete colors[surface];
-            }
-        }
-    }
-
-    // Цвета стен тоже #rrggbb
-    const wallColors = input.walls?.colors as Record<string, unknown> | undefined;
-    if (wallColors) {
-        for (const [part, value] of Object.entries(wallColors)) {
-            if (typeof value !== 'string' || !HEX_COLOR.test(value)) {
-                warnings.push(`walls.colors.${part}: ожидался цвет #rrggbb, получено ${JSON.stringify(value)}`);
-                delete wallColors[part];
-            }
-        }
-    }
-
-    // Цвета застройки тоже #rrggbb
-    const townColors = input.town?.colors as Record<string, unknown> | undefined;
-    if (townColors) {
-        for (const [part, value] of Object.entries(townColors)) {
-            if (typeof value !== 'string' || !HEX_COLOR.test(value)) {
-                warnings.push(`town.colors.${part}: ожидался цвет #rrggbb, получено ${JSON.stringify(value)}`);
-                delete townColors[part];
             }
         }
     }

@@ -3,7 +3,7 @@
 // 🧱 МЕШ ТАЙЛА: ТРИАНГУЛЯЦИЯ ЧЕРЕЗ EARCUT
 // ============================================
 // Превращает результат процессора (полигоны фич) в готовые буферы
-// для three: positions / normals / colors / indices + группы по фичам.
+// для three: positions / normals / indices + группы по фичам.
 //
 // Модуль чистый: без three и React, поэтому его можно тестировать
 // в node и кэшировать как данные.
@@ -67,8 +67,6 @@ export interface MeshParams {
     baseHeight: number;
     /** Толщина слоя каждой поверхности НАД подложкой (юниты) */
     heights: Record<Exclude<MeshSurface, 'base'>, number>;
-    /** Цвета в sRGB (#rrggbb) */
-    colors: Record<MeshSurface, string>;
     /** Угол складки стен (градусы): мягче — сглаженные нормали, острее — отдельные */
     wallCreaseAngle: number;
     /** Строить ли стены на рёбрах, лежащих на границе тайла (и подложку) */
@@ -81,14 +79,6 @@ export interface MeshParams {
 export const DEFAULT_MESH_PARAMS: Readonly<MeshParams> = {
     baseHeight: 4,
     heights: { field: 4, road: 2, plaza: 2, city: 2, monastery: 4 },
-    colors: {
-        base: '#8b7355',
-        field: '#6a994e',
-        road: '#c9b38c',
-        plaza: '#ac9978',
-        city: '#a67c52',
-        monastery: '#d47843',
-    },
     wallCreaseAngle: 35,
     boundaryWalls: false,
     terrain: DEFAULT_TERRAIN_PARAMS,
@@ -100,7 +90,6 @@ const finite = (v: unknown, fallback: number): number =>
 export interface MeshParamsInput {
     baseHeight?: number;
     heights?: Partial<MeshParams['heights']>;
-    colors?: Partial<MeshParams['colors']>;
     wallCreaseAngle?: number;
     boundaryWalls?: boolean;
     terrain?: Partial<TerrainParams>;
@@ -115,7 +104,6 @@ export function resolveMeshParams(partial?: MeshParamsInput): MeshParams {
     return {
         baseHeight: Math.max(0, finite(partial?.baseHeight, d.baseHeight)),
         heights,
-        colors: { ...d.colors, ...partial?.colors },
         wallCreaseAngle: Math.min(180, Math.max(0, finite(partial?.wallCreaseAngle, d.wallCreaseAngle))),
         boundaryWalls: partial?.boundaryWalls ?? d.boundaryWalls,
         terrain: resolveTerrainParams(partial?.terrain),
@@ -163,8 +151,6 @@ export interface TileMeshStats {
 export interface TileMeshData {
     readonly positions: Float32Array;
     readonly normals: Float32Array;
-    /** Линейные (не sRGB!) цвета: three трактует vertexColors как линейные */
-    readonly colors: Float32Array;
     readonly indices: Uint32Array;
     readonly groups: readonly MeshGroup[];
     readonly paintParts?: readonly MeshPaintPart[];
@@ -173,26 +159,6 @@ export interface TileMeshData {
 
 /** Минимальное описание фичи, нужное мешу */
 export type MeshFeature = Pick<TileFeature, 'id' | 'type'>;
-
-// ============================================
-// 🎨 ЦВЕТ
-// ============================================
-
-function srgbToLinear(c: number): number {
-    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-}
-
-/** '#rrggbb' → линейные [r, g, b] */
-export function hexToLinear(hex: string): [number, number, number] {
-    const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-    if (!m) return [1, 0, 1];
-    const n = parseInt(m[1], 16);
-    return [
-        srgbToLinear(((n >> 16) & 255) / 255),
-        srgbToLinear(((n >> 8) & 255) / 255),
-        srgbToLinear((n & 255) / 255),
-    ];
-}
 
 // ============================================
 // 📐 ХЕЛПЕРЫ КОЛЕЦ
@@ -264,7 +230,6 @@ interface TerrainContext {
 class MeshBuilder {
     readonly pos: number[] = [];
     readonly nor: number[] = [];
-    readonly col: number[] = [];
     readonly idx: number[] = [];
     readonly groups: MeshGroup[] = [];
 
@@ -280,11 +245,10 @@ class MeshBuilder {
 
     constructor(private readonly params: MeshParams) {}
 
-    private vertex(x: number, y: number, z: number, n: readonly [number, number, number], c: readonly number[]): number {
+    private vertex(x: number, y: number, z: number, n: readonly [number, number, number]): number {
         const index = this.pos.length / 3;
         this.pos.push(x, y, z);
         this.nor.push(n[0], n[1], n[2]);
-        this.col.push(c[0], c[1], c[2]);
         return index;
     }
 
@@ -301,11 +265,10 @@ class MeshBuilder {
         if (rings.length === 0 || signedArea(rings[0]) === 0) return;
         this.currentLabel = `${surface}:${featureId}`;
 
-        const color = hexToLinear(this.params.colors[surface]);
         const start = this.idx.length;
 
-        if (top > bottom) this.addCap(rings, top, color);
-        rings.forEach((ring, ringIndex) => this.addWalls(ring, ringIndex > 0, top, bottom, color));
+        if (top > bottom) this.addCap(rings, top);
+        rings.forEach((ring, ringIndex) => this.addWalls(ring, ringIndex > 0, top, bottom));
 
         const count = this.idx.length - start;
         if (count > 0) this.groups.push({ featureId, surface, start, count });
@@ -315,9 +278,8 @@ class MeshBuilder {
     addWallsOnly(featureId: string, surface: MeshSurface, ring: Ring, top: number, bottom: number): void {
         const cleaned = cleanRing(ring);
         if (cleaned.length < 3) return;
-        const color = hexToLinear(this.params.colors[surface]);
         const start = this.idx.length;
-        this.addWalls(cleaned, false, top, bottom, color);
+        this.addWalls(cleaned, false, top, bottom);
         const count = this.idx.length - start;
         if (count > 0) this.groups.push({ featureId, surface, start, count });
     }
@@ -370,11 +332,11 @@ class MeshBuilder {
     }
 
     // --- Верхняя крышка (плоская) ---
-    private addCap(rings: Point[][], y: number, color: readonly number[]): void {
+    private addCap(rings: Point[][], y: number): void {
         const { flat, triangles } = this.triangulate(rings);
         const base = this.pos.length / 3;
         for (let i = 0; i < flat.length; i += 2) {
-            this.vertex(flat[i], y, flat[i + 1], [0, 1, 0], color);
+            this.vertex(flat[i], y, flat[i + 1], [0, 1, 0]);
         }
         for (let t = 0; t < triangles.length; t += 3) {
             this.idx.push(base + triangles[t], base + triangles[t + 1], base + triangles[t + 2]);
@@ -393,7 +355,6 @@ class MeshBuilder {
         this.currentLabel = `field:${featureId}`;
 
         const tp = terrain.params;
-        const baseColor = hexToLinear(this.params.colors.field);
         const start = this.idx.length;
 
         // 1) Равномерная сетка верха; нет — запасной путь (earcut + измельчение длинных рёбер)
@@ -437,13 +398,11 @@ class MeshBuilder {
         // 3) Высота каждой вершины (координаты полигона — мировые)
         const fadeIndex = segments.length > 0 ? new SegmentGrid(segments, tp.featureFade) : null;
         const ys = new Float64Array(vertexCount);
-        const levels = new Float64Array(vertexCount);
         for (let v = 0; v < vertexCount; v++) {
             const x = surface.xz[v * 2];
             const z = surface.xz[v * 2 + 1];
             const factor = fadeIndex ? featureFactor(fadeIndex.distance(x, z, tp.featureFade), tp.featureFade) : 1;
             const level = terrain.field.elevation(x, z) * factor;
-            levels[v] = level;
             ys[v] = top + tp.amplitude * level;
         }
 
@@ -470,14 +429,12 @@ class MeshBuilder {
             }
         }
 
-        // 5) Вершины верха: позиция, нормаль, цвет с подсветкой возвышенностей
+        // 5) Вершины верха: позиция и нормаль
         const base = this.pos.length / 3;
         for (let v = 0; v < vertexCount; v++) {
             const len = Math.hypot(nx[v], ny[v], nz[v]);
             const n: [number, number, number] = len > 1e-12 ? [nx[v] / len, ny[v] / len, nz[v] / len] : [0, 1, 0];
-            const k = 1 + tp.heightTint * levels[v];
-            const color = [Math.min(1, baseColor[0] * k), Math.min(1, baseColor[1] * k), Math.min(1, baseColor[2] * k)];
-            this.vertex(surface.xz[v * 2], ys[v], surface.xz[v * 2 + 1], n, color);
+            this.vertex(surface.xz[v * 2], ys[v], surface.xz[v * 2 + 1], n);
         }
         for (let t = 0; t < T.length; t += 3) {
             this.idx.push(base + T[t], base + T[t + 1], base + T[t + 2]);
@@ -487,7 +444,7 @@ class MeshBuilder {
 
         // 6) Стены по тем же разрезанным рёбрам и с теми же высотами
         rings.forEach((ring, ringIndex) =>
-            this.addWalls(ring, ringIndex > 0, top, bottom, baseColor, {
+            this.addWalls(ring, ringIndex > 0, top, bottom, {
                 chains: surface.chains[ringIndex],
                 xz: surface.xz,
                 ys,
@@ -504,7 +461,6 @@ class MeshBuilder {
         isHole: boolean,
         top: number,
         bottom: number,
-        color: readonly number[],
         profile?: WallProfile
     ): void {
         const n = ring.length;
@@ -576,10 +532,10 @@ class MeshBuilder {
                 const np = j === 0 ? na : own;
                 const nq = j + 2 === pts.length ? nb : own;
 
-                const v0 = this.vertex(p.x, bottom, p.z, [np[0], 0, np[1]], color);
-                const v1 = this.vertex(q.x, bottom, q.z, [nq[0], 0, nq[1]], color);
-                const v2 = this.vertex(q.x, q.top, q.z, [nq[0], 0, nq[1]], color);
-                const v3 = this.vertex(p.x, p.top, p.z, [np[0], 0, np[1]], color);
+                const v0 = this.vertex(p.x, bottom, p.z, [np[0], 0, np[1]]);
+                const v1 = this.vertex(q.x, bottom, q.z, [nq[0], 0, nq[1]]);
+                const v2 = this.vertex(q.x, q.top, q.z, [nq[0], 0, nq[1]]);
+                const v3 = this.vertex(p.x, p.top, p.z, [np[0], 0, np[1]]);
 
                 if (facing >= 0) this.idx.push(v0, v1, v2, v0, v2, v3);
                 else this.idx.push(v0, v2, v1, v0, v3, v2);
@@ -593,7 +549,6 @@ class MeshBuilder {
         return {
             positions: new Float32Array(this.pos),
             normals: new Float32Array(this.nor),
-            colors: new Float32Array(this.col),
             indices: new Uint32Array(this.idx),
             groups: this.groups,
             stats: {

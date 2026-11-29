@@ -22,7 +22,6 @@ import type { TownBucket } from '@/core/geometry/townMesh';
 import type { TownSdfPlane } from '@/core/geometry/townSdf';
 import { townHouseGrowth } from '@/core/geometry/townParams';
 import { PAINTERLY_PALETTE } from '@/renderer3d/renderPalette';
-import { useRenderProfile } from '@/renderer3d/renderProfile';
 import { useSurfaceMaterial } from '@/renderer3d/surfaceMaterials';
 import { useMeshGeometry } from './TileMeshObjects';
 
@@ -43,17 +42,18 @@ const readProgress = (progress: TownProgress): number => (typeof progress === 'f
  * чёткий при любом зуме; цвета слоёв приходят линейными, как вершинные цвета остальных мешей.
  */
 function createRoadsMaterial(roads: TownSdfPlane, texture: THREE.DataTexture) {
+  const roadColor = new THREE.Vector3(ROAD_PAINT.r, ROAD_PAINT.g, ROAD_PAINT.b);
   const uniforms = {
     uSdf: { value: texture },
     uBand: { value: roads.band },
     uEdge: { value: roads.softness },
-    uMain: { value: new THREE.Vector3(...roads.linear.main) },
-    uSide: { value: new THREE.Vector3(...roads.linear.side) },
-    uSquare: { value: new THREE.Vector3(...roads.linear.square) },
+    uMain: { value: roadColor },
+    uSide: { value: roadColor.clone().multiplyScalar(0.97) },
+    uSquare: { value: roadColor.clone().multiplyScalar(1.03) },
     uFade: { value: 1 },
   };
   const material = new THREE.MeshStandardMaterial({
-    roughness: 0.9,
+    roughness: 1,
     metalness: 0,
     transparent: true,
     depthWrite: false,
@@ -117,7 +117,6 @@ interface RoadsProps {
 
 /** Площадь и улицы одним плейном с текстурой расстояний; при появлении плавно проявляются */
 const TownRoadsPlane = memo(({ roads, progress, wireframe }: RoadsProps) => {
-  const profile = useRenderProfile();
   const texture = useMemo(() => {
     const t = new THREE.DataTexture(roads.data, roads.width, roads.height, THREE.RGBAFormat, THREE.UnsignedByteType);
     t.minFilter = THREE.LinearFilter;
@@ -151,19 +150,7 @@ const TownRoadsPlane = memo(({ roads, progress, wireframe }: RoadsProps) => {
   );
   useLayoutEffect(() => {
     material.wireframe = wireframe;
-    const painterly = profile === 'painterly';
-    material.roughness = painterly ? 1 : 0.9;
-    if (painterly) {
-      const { r, g, b } = ROAD_PAINT;
-      uniforms.uMain.value.set(r, g, b);
-      uniforms.uSide.value.copy(uniforms.uMain.value).multiplyScalar(0.97);
-      uniforms.uSquare.value.copy(uniforms.uMain.value).multiplyScalar(1.03);
-    } else {
-      uniforms.uMain.value.set(...roads.linear.main);
-      uniforms.uSide.value.set(...roads.linear.side);
-      uniforms.uSquare.value.set(...roads.linear.square);
-    }
-  }, [material, uniforms, roads, profile, wireframe]);
+  }, [material, wireframe]);
 
   const apply = (): void => {
     const p = readProgress(progress);
@@ -183,7 +170,7 @@ const TownRoadsPlane = memo(({ roads, progress, wireframe }: RoadsProps) => {
       receiveShadow
       frustumCulled={false}
       raycast={noRaycast}
-      renderOrder={profile === 'painterly' ? 2.5 : 1}
+      renderOrder={2.5}
     />
   );
 });

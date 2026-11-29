@@ -21,7 +21,7 @@ const tilePaint = {
 const attributesByMesh = new WeakMap<TileMeshData, Float32Array>();
 
 /** Full linear albedo, roughness, and world-space variation amplitude. */
-export function getPainterlyAttributes(mesh: TileMeshData): Float32Array {
+export function getSurfaceAttributes(mesh: TileMeshData): Float32Array {
   const cached = attributesByMesh.get(mesh);
   if (cached) return cached;
 

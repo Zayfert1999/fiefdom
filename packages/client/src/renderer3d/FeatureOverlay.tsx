@@ -3,12 +3,12 @@
 // 🖍 ПОДСВЕТКА ФИЧИ ТАЙЛА (владение / завершение)
 // ============================================
 // Накладывается поверх мешей, принадлежащих фиче (группы TileMeshData по
-// featureId): берутся ТЕ ЖЕ треугольники, чуть приподнятые по нормали, —
+// featureId): берутся ТЕ ЖЕ треугольники, —
 // подсветка точно повторяет процедурную геометрию, включая шум и стены.
 //
 //   • hatch — диагональная штриховка в цветах владельцев (аналог SVG-паттерна
 //             hatch-*): полосы в мировых координатах, поэтому непрерывны
-//             через границы тайлов; медленно «ползут», как <animate> в SVG;
+//             через границы тайлов;
 //   • completion — одно прохождение тёплого цвета по завершённому региону.
 //
 // Появление/исчезновение — плавное (как transition opacity .4s у .region-fill).
@@ -19,14 +19,9 @@ import { useFrame } from '@react-three/fiber';
 import { ANIMATION_TIMING } from '@fiefdom/shared/core/animationTiming';
 import { TILE_SIZE } from '@fiefdom/shared/core/constants';
 import type { TileMeshData } from '@/core/geometry/tileMesh';
-import { useRenderProfile } from './renderProfile';
 
 /** Максимум цветов штриховки (по числу игроков) */
 const MAX_COLORS = 5;
-/** Ширина одной полосы, юниты (как segmentWidth в SVG) */
-const STRIPE_WIDTH = 5;
-/** Скорость «ползущей» штриховки, юниты/с */
-const HATCH_SPEED = 2;
 /** Скорость появления/исчезновения, 1/с (≈ 0.4 с как в CSS) */
 const FADE_RATE = 8;
 export const SWEEP_AXIS = Math.SQRT1_2;
@@ -99,12 +94,11 @@ function getFeatureOverlayGeometry(mesh: TileMeshData, featureId: string): THREE
 // 🎨 ШЕЙДЕР
 // ============================================
 const VERTEX_SHADER = /* glsl */ `
-  uniform float uLift;
   varying vec3 vWorld;
   varying float vUp;
 
   void main() {
-    vec4 world = modelMatrix * vec4(position + normal * uLift, 1.0);
+    vec4 world = modelMatrix * vec4(position, 1.0);
     vWorld = world.xyz;
     vUp = normal.y;
     gl_Position = projectionMatrix * viewMatrix * world;
@@ -114,12 +108,10 @@ const VERTEX_SHADER = /* glsl */ `
 const FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uColors[${MAX_COLORS}];
   uniform int uCount;
-  uniform float uTime;
   uniform float uOpacity;
   uniform bool uCompletion;
   uniform float uSweepPosition;
   uniform float uSweepWidth;
-  uniform bool uQuiet;
   varying vec3 vWorld;
   varying float vUp;
 
@@ -133,12 +125,12 @@ const FRAGMENT_SHADER = /* glsl */ `
       return;
     }
 
-    float seg = uQuiet ? 10.0 : ${STRIPE_WIDTH.toFixed(1)};
+    float seg = 10.0;
     float cell = seg * 2.0;
     float period = cell * float(uCount);
 
-    // Полосы под 45° в мировых координатах + дрейф по времени
-    float u = along + (uQuiet ? 0.0 : uTime);
+    // Полосы под 45° в мировых координатах
+    float u = along;
     float m = mod(u, period);
     int index = int(floor(m / cell));
     index = clamp(index, 0, ${MAX_COLORS - 1});
@@ -148,7 +140,7 @@ const FRAGMENT_SHADER = /* glsl */ `
     float aa = clamp(fwidth(u), 0.0001, seg * 0.45);
     float stripe = smoothstep(0.0, aa, inBand) * (1.0 - smoothstep(seg - aa, seg, inBand));
 
-    float coverage = uQuiet ? mix(0.65, 1.0, stripe) * top : stripe;
+    float coverage = mix(0.65, 1.0, stripe) * top;
     float alpha = coverage * uOpacity;
     if (alpha < 0.003) discard;
 
@@ -164,13 +156,10 @@ function createOverlayMaterial(completing: boolean): THREE.ShaderMaterial {
     uniforms: {
       uColors: { value: Array.from({ length: MAX_COLORS }, () => new THREE.Color('#ffffff')) },
       uCount: { value: 1 },
-      uTime: { value: 0 },
       uOpacity: { value: 0 },
       uCompletion: { value: completing },
       uSweepPosition: { value: 0 },
       uSweepWidth: { value: SWEEP_WIDTH },
-      uLift: { value: 0 },
-      uQuiet: { value: false },
     },
     transparent: true,
     toneMapped: false,
@@ -195,7 +184,6 @@ interface FeatureOverlayProps {
 
 export const FeatureOverlay = memo(
   ({ mesh, featureId, colors, opacity, completion }: FeatureOverlayProps) => {
-    const quiet = useRenderProfile() === 'painterly';
     const completing = completion !== undefined;
     const geometry = useMemo(() => getFeatureOverlayGeometry(mesh, featureId), [mesh, featureId]);
     const material = useMemo(() => createOverlayMaterial(completing), [completing]);
@@ -224,11 +212,8 @@ export const FeatureOverlay = memo(
       };
     }, [geometry, mesh]);
 
-    useFrame((state, delta) => {
+    useFrame((_, delta) => {
       const uniforms = material.uniforms;
-      uniforms.uTime.value = state.clock.elapsedTime * HATCH_SPEED;
-      uniforms.uQuiet.value = quiet;
-      uniforms.uLift.value = quiet || completing ? 0 : 0.4;
 
       if (completion) {
         const progress = (Date.now() - completion.startTime) / ANIMATION_TIMING.regionMs;
@@ -238,7 +223,7 @@ export const FeatureOverlay = memo(
         uniforms.uSweepPosition.value = THREE.MathUtils.lerp(completion.min - SWEEP_WIDTH, completion.max + SWEEP_WIDTH, sweep);
         uniforms.uOpacity.value = opacity * rise * fade;
       } else {
-        const target = quiet ? opacity * 0.35 : opacity;
+        const target = opacity * 0.35;
         uniforms.uOpacity.value = THREE.MathUtils.damp(uniforms.uOpacity.value as number, target, FADE_RATE, delta);
       }
 

@@ -70,7 +70,7 @@ interface GeometryGalleryProps {
   pipeline: AuditPipelineOptions;
   /** Параметры отстают от ползунков (useDeferredValue) */
   isPending?: boolean;
-  /** Параметры меша для 3D (высоты, цвета, стены) */
+  /** Параметры меша для 3D (высоты, нормали, стены) */
   meshParams?: MeshParamsInput;
   /** Параметры городских стен для 3D-доски */
   wallParams?: WallParams;

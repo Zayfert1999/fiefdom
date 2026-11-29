@@ -1,6 +1,6 @@
 // packages/client/src/sandbox/params/controls/MeshControls.tsx
 import { memo } from 'react';
-import { TEXT, FIELD_BG, FIELD_BORDER, ParamSlider, ParamCheckbox, ResetButton } from './base';
+import { ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
 import type { MeshParams, MeshParamsInput, MeshSurface } from '@/core/geometry/tileMesh';
 
@@ -51,23 +51,6 @@ export const MeshControls = memo(({ params, onChange, onReset }: MeshControlsPro
         hint="Нужны только по периметру доски. Между соседями они скрыты и лишь прибавляют треугольников. Одиночный тайл всегда строится со стенами."
         onChange={(v) => onChange({ boundaryWalls: v })}
       />
-    </ParamSection>
-
-    <ParamSection title="Цвета" defaultOpen={false}>
-      {(['base', 'field', 'road', 'plaza', 'city', 'monastery'] as const).map((surface) => (
-        <label
-          key={surface}
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, color: TEXT }}
-        >
-          <span>{surface}</span>
-          <input
-            type="color"
-            value={params.colors[surface]}
-            onChange={(e) => onChange({ colors: { [surface]: e.target.value } })}
-            style={{ width: 48, height: 24, border: FIELD_BORDER, background: FIELD_BG, padding: 0 }}
-          />
-        </label>
-      ))}
     </ParamSection>
 
     <div><ResetButton onClick={onReset} label="↺ Сбросить меш" /></div>

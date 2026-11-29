@@ -62,13 +62,6 @@ export interface MerlonParams {
     depth: number;
 }
 
-export interface WallColors {
-    wall: string;
-    tower: string;
-    gate: string;
-    merlon: string;
-}
-
 export interface WallParams {
     /** Строить ли стены вообще */
     enabled: boolean;
@@ -80,7 +73,6 @@ export interface WallParams {
     tower: TowerParams;
     gate: GateParams;
     merlon: MerlonParams;
-    colors: WallColors;
 }
 
 /** Любая часть параметров: недостающее достраивается значениями по умолчанию */
@@ -92,7 +84,6 @@ export interface WallParamsInput {
     tower?: Partial<TowerParams>;
     gate?: Partial<GateParams>;
     merlon?: Partial<MerlonParams>;
-    colors?: Partial<WallColors>;
 }
 
 export const DEFAULT_WALL_PARAMS: Readonly<WallParams> = {
@@ -112,7 +103,6 @@ export const DEFAULT_WALL_PARAMS: Readonly<WallParams> = {
         towerHeight: 24,
     },
     merlon: { enabled: true, width: 3, gap: 2.5, height: 3, depth: 0.7 },
-    colors: { wall: '#b8aa8f', tower: '#a99b82', gate: '#9d8f77', merlon: '#c2b69c' },
 };
 
 /** Допустимые диапазоны (для ползунков песочницы и приведения значений) */
@@ -143,8 +133,6 @@ export const WALL_PARAM_LIMITS = {
     },
 } as const;
 
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-
 const clamp = (value: unknown, fallback: number, min: number, max: number): number => {
     const n = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
     return Math.min(max, Math.max(min, n));
@@ -154,9 +142,6 @@ const clampInt = (value: unknown, fallback: number, min: number, max: number): n
     Math.round(clamp(value, fallback, min, max));
 
 const bool = (value: unknown, fallback: boolean): boolean => (typeof value === 'boolean' ? value : fallback);
-
-const color = (value: unknown, fallback: string): string =>
-    typeof value === 'string' && HEX_COLOR.test(value) ? value.toLowerCase() : fallback;
 
 /** Достраивает любой ввод до полного набора параметров стен, значения приводятся к диапазонам */
 export function resolveWallParams(input: WallParamsInput = {}): WallParams {
@@ -217,12 +202,6 @@ export function resolveWallParams(input: WallParamsInput = {}): WallParams {
         tower,
         gate,
         merlon,
-        colors: {
-            wall: color(input.colors?.wall, d.colors.wall),
-            tower: color(input.colors?.tower, d.colors.tower),
-            gate: color(input.colors?.gate, d.colors.gate),
-            merlon: color(input.colors?.merlon, d.colors.merlon),
-        },
     };
 }
 
@@ -235,7 +214,6 @@ export function mergeWallParams(current: WallParams, patch: WallParamsInput): Wa
         tower: { ...current.tower, ...patch.tower },
         gate: { ...current.gate, ...patch.gate },
         merlon: { ...current.merlon, ...patch.merlon },
-        colors: { ...current.colors, ...patch.colors },
     });
 }
 

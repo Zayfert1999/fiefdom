@@ -1,19 +1,12 @@
 // packages/client/src/sandbox/params/controls/WallControls.tsx
 import { memo } from 'react';
-import { TEXT, FIELD_BG, FIELD_BORDER, ParamSlider, ParamCheckbox, ResetButton } from './base';
+import { ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
-import { WALL_PARAM_LIMITS, type WallColors, type WallParams, type WallParamsInput } from '@/core/geometry/wallParams';
+import { WALL_PARAM_LIMITS, type WallParams, type WallParamsInput } from '@/core/geometry/wallParams';
 
 // ============================================
 // 🏰 ГОРОДСКИЕ СТЕНЫ
 // ============================================
-
-const WALL_COLOR_LABELS: ReadonlyArray<{ key: keyof WallColors; label: string }> = [
-  { key: 'wall', label: 'Стена' },
-  { key: 'tower', label: 'Башни' },
-  { key: 'gate', label: 'Ворота' },
-  { key: 'merlon', label: 'Зубцы' },
-];
 
 interface WallControlsProps {
   params: WallParams;
@@ -153,23 +146,6 @@ export const WallControls = memo(({ params, onChange, onReset }: WallControlsPro
           min={L.merlon.depth.min} max={L.merlon.depth.max} step={0.05} disabled={!params.merlon.enabled}
           onChange={(v) => onChange({ merlon: { depth: v } })}
         />
-      </ParamSection>
-
-      <ParamSection title="Цвета" defaultOpen={false}>
-        {WALL_COLOR_LABELS.map(({ key, label }) => (
-          <label
-            key={key}
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, color: TEXT }}
-          >
-            <span>{label}</span>
-            <input
-              type="color"
-              value={params.colors[key]}
-              onChange={(e) => onChange({ colors: { [key]: e.target.value } })}
-              style={{ width: 48, height: 24, border: FIELD_BORDER, background: FIELD_BG, padding: 0 }}
-            />
-          </label>
-        ))}
       </ParamSection>
 
       <div><ResetButton onClick={onReset} label="↺ Сбросить стены" /></div>

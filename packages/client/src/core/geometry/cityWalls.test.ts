@@ -28,7 +28,6 @@ const regionOf = (tiles = crossTiles()) => buildCityRegions(tiles)[0];
 function expectValidMesh(mesh: TileMeshData): void {
     const vertexCount = mesh.positions.length / 3;
     expect(mesh.normals.length).toBe(mesh.positions.length);
-    expect(mesh.colors.length).toBe(mesh.positions.length);
     expect(mesh.indices.length % 3).toBe(0);
     expect(mesh.positions.every((v) => Number.isFinite(v))).toBe(true);
     expect(mesh.normals.every((v) => Number.isFinite(v))).toBe(true);
@@ -89,12 +88,6 @@ describe('resolveWallParams', () => {
         expect(resolved.riseFraction).toBe(DEFAULT_WALL_PARAMS.riseFraction);
     });
 
-    it('неверный цвет заменяется цветом по умолчанию, регистр приводится к нижнему', () => {
-        const resolved = resolveWallParams({ colors: { wall: 'красный', tower: '#AABBCC' } });
-        expect(resolved.colors.wall).toBe(DEFAULT_WALL_PARAMS.colors.wall);
-        expect(resolved.colors.tower).toBe('#aabbcc');
-    });
-
     it('ворота не короче проёма + двух радиусов башни + стойки: башни не перекрывают проход', () => {
         const resolved = resolveWallParams({ gate: { width: 10, archWidth: 12, towerRadius: 8 } });
         expect(resolved.gate.width).toBe(12 + 2 * 8 + 1);
@@ -117,7 +110,7 @@ describe('resolveWallParams', () => {
 
     it('wallParamsKey меняется при любой правке', () => {
         expect(wallParamsKey(params)).toBe(wallParamsKey(resolveWallParams()));
-        expect(wallParamsKey(mergeWallParams(params, { colors: { merlon: '#000000' } }))).not.toBe(wallParamsKey(params));
+        expect(wallParamsKey(mergeWallParams(params, { merlon: { height: 4 } }))).not.toBe(wallParamsKey(params));
     });
 });
 
@@ -326,17 +319,13 @@ describe('buildWallMesh', () => {
         expect(maxY).toBeCloseTo(params.tower.height + params.merlon.height, 5);
     });
 
-    it('цвета групп берутся из параметров', () => {
-        const colored = resolveWallParams({ colors: { wall: '#ff0000', tower: '#00ff00' } });
-        const mesh = buildWallMesh(layoutCityWalls(regionOf(lensTiles()), colored), colored)!;
-        const wall = mesh.groups.find((g) => g.featureId === 'wall')!;
-        const tower = mesh.groups.find((g) => g.featureId === 'tower')!;
-        const colorOf = (group: { start: number }) => {
-            const v = mesh.indices[group.start];
-            return [mesh.colors[v * 3], mesh.colors[v * 3 + 1], mesh.colors[v * 3 + 2]];
-        };
-        expect(colorOf(wall)[0]).toBeGreaterThan(colorOf(wall)[1]);
-        expect(colorOf(tower)[1]).toBeGreaterThan(colorOf(tower)[0]);
+    it('для отрисовки стены и башни размечены как отдельные каменные части', () => {
+        const mesh = buildWallMesh(layoutCityWalls(regionOf(lensTiles()), params), params)!;
+        const parts = mesh.paintParts!;
+        expect(parts.some((part) => part.seed.startsWith('wall:'))).toBe(true);
+        expect(parts.some((part) => part.seed.startsWith('tower:'))).toBe(true);
+        expect(parts.every((part) => part.surface === 'stone')).toBe(true);
+        expect(parts.reduce((vertices, part) => vertices + part.vertexCount, 0)).toBe(mesh.stats.vertices);
     });
 
     it('чем выше стена, тем выше меш; построение детерминировано', () => {

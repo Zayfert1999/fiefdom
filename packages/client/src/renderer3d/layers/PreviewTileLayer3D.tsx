@@ -13,7 +13,7 @@
 // На земле под ним — синяя рамка клетки. Поверх тайла рамки и заливки нет:
 // они закрывали рисунок (в SVG это был .preview-tile-overlay).
 // ============================================
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useCursor } from '@react-three/drei';
@@ -25,10 +25,11 @@ import { FeatureOverlay } from '../FeatureOverlay';
 import { FrameOutline } from '../primitives';
 import { useRegionHighlights } from '../useRegionHighlights';
 import { getBundle, getSolidMesh } from '../tileBundles';
-import type { ShieldMaterials } from '../models/ShieldModel';
+import { PREVIEW_COLOR, useSurfaceMaterial } from '../surfaceMaterials';
+import { useRenderProfile } from '../renderProfile';
+import type { ShieldResources } from '../models/ShieldModel';
 import { TileShields } from './ShieldsLayer3D';
 
-const PREVIEW_COLOR = '#4a90e2';
 const CLICK_DRAG_PX = 5;
 /** На сколько тайл приподнят над доской, юниты */
 const LIFT = 7;
@@ -43,11 +44,11 @@ interface PreviewBodyProps {
   x: number;
   y: number;
   displayRotation: number;
-  materials: ShieldMaterials;
+  shields: ShieldResources;
   onRotate: () => void;
 }
 
-const PreviewBody = memo(({ bundle, templateId, x, y, displayRotation, materials, onRotate }: PreviewBodyProps) => {
+const PreviewBody = memo(({ bundle, templateId, x, y, displayRotation, shields, onRotate }: PreviewBodyProps) => {
   const mesh = useMemo(() => getSolidMesh(bundle), [bundle]);
   const geometry = useMeshGeometry(mesh);
   const showRegions = useGameStore((s) => s.showRegions);
@@ -55,18 +56,8 @@ const PreviewBody = memo(({ bundle, templateId, x, y, displayRotation, materials
   const [hovered, setHovered] = useState(false);
   useCursor(hovered);
 
-  const material = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.75,
-        metalness: 0.05,
-        emissive: PREVIEW_COLOR,
-        emissiveIntensity: 0.1,
-      }),
-    []
-  );
-  useEffect(() => () => material.dispose(), [material]);
+  const material = useSurfaceMaterial('preview');
+  const painterly = useRenderProfile() === 'painterly';
 
   const lifted = useRef<THREE.Group>(null);
   const yaw = useRef(tileYaw(displayRotation));
@@ -83,7 +74,8 @@ const PreviewBody = memo(({ bundle, templateId, x, y, displayRotation, materials
 
     group.rotation.y = yaw.current;
     group.position.y = lift.current + Math.sin(t * 2) * BOB;
-    material.emissiveIntensity = (hovered ? 0.28 : 0.1) + 0.06 * Math.sin((t / 2) * Math.PI * 2);
+    const glow = (hovered ? 0.28 : 0.1) + 0.06 * Math.sin((t / 2) * Math.PI * 2);
+    material.emissiveIntensity = painterly ? glow * 0.55 : glow;
   });
 
   return (
@@ -116,18 +108,14 @@ const PreviewBody = memo(({ bundle, templateId, x, y, displayRotation, materials
           />
         ))}
 
-        <TileShields templateId={templateId} bundle={bundle} materials={materials} />
+        <TileShields templateId={templateId} bundle={bundle} resources={shields} />
       </group>
     </group>
   );
 });
 PreviewBody.displayName = 'PreviewBody';
 
-interface PreviewTileLayer3DProps {
-  materials: ShieldMaterials;
-}
-
-export const PreviewTileLayer3D = memo(({ materials }: PreviewTileLayer3DProps) => {
+export const PreviewTileLayer3D = memo(({ shields }: { shields: ShieldResources }) => {
   const previewTile = useGameStore((s) => s.previewTile);
   const rotatePreview = useGameStore((s) => s.rotatePreview);
 
@@ -143,7 +131,7 @@ export const PreviewTileLayer3D = memo(({ materials }: PreviewTileLayer3DProps) 
       x={previewTile.x}
       y={previewTile.y}
       displayRotation={previewTile.displayRotation}
-      materials={materials}
+      shields={shields}
       onRotate={rotatePreview}
     />
   );

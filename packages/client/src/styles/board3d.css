@@ -18,6 +18,19 @@
   outline: none;
 }
 
+.board-3d-profile {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 1;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid #777;
+  border-radius: 0.25rem;
+  background: #242824;
+  color: #eee;
+  cursor: pointer;
+}
+
 /* ============================================
    ✨ ВСПЛЫВАЮЩЕЕ «+N» НАД МИПЛОМ
    Аналог .points-text из meeples.css (там SVG, здесь HTML поверх Canvas)

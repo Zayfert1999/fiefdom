@@ -7,20 +7,15 @@
 // земли в GameBoard3D (она определяет клетку). Если рельеф выключен, слой пустой:
 // поля тогда лежат в мешах тайлов (TilesLayer3D).
 // ============================================
-import { memo, useEffect, useMemo } from 'react';
-import * as THREE from 'three';
+import { memo } from 'react';
 import type { FieldRegionMesh } from '@/core/geometry/fieldRegions';
 import { useMeshGeometry } from '@/components/TileMeshObjects';
 import { useFieldTerrain } from '../useFieldTerrain';
+import { useSurfaceMaterial } from '../surfaceMaterials';
 
 const FieldRegionMesh3D = memo(({ region }: { region: FieldRegionMesh }) => {
   const geometry = useMeshGeometry(region.mesh);
-  // Тот же материал, что у мешей тайлов (TileMeshObjects), чтобы поля и дороги не различались по свету
-  const material = useMemo(
-    () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05 }),
-    []
-  );
-  useEffect(() => () => material.dispose(), [material]);
+  const material = useSurfaceMaterial('terrain');
 
   return <mesh geometry={geometry} material={material} castShadow receiveShadow frustumCulled={false} />;
 });

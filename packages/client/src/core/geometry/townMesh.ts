@@ -19,7 +19,7 @@
 // слегка смещена, поэтому крыши разные.
 // ============================================
 
-import { hexToLinear, type MeshGroup, type TileMeshData } from './tileMesh';
+import { hexToLinear, type MeshGroup, type MeshPaintPart, type TileMeshData } from './tileMesh';
 import type { TownHouse, TownLayout } from './townGeometry';
 import { buildTownSdf, type TownSdfPlane } from './townSdf';
 import type { TownParams } from './townParams';
@@ -36,6 +36,7 @@ class MeshBuilder {
     private readonly col: number[] = [];
     private readonly idx: number[] = [];
     private readonly groups: MeshGroup[] = [];
+    private readonly paintParts: MeshPaintPart[] = [];
     private groupId = '';
     private groupStart = 0;
     private color: V3 = [1, 1, 1];
@@ -54,6 +55,15 @@ class MeshBuilder {
     paint(hex: string, tone = 1): void {
         const c = hexToLinear(hex);
         this.color = [Math.min(1, c[0] * tone), Math.min(1, c[1] * tone), Math.min(1, c[2] * tone)];
+    }
+
+    housePart(surface: 'houseWall' | 'roof', house: TownHouse, emit: () => void): void {
+        const firstVertex = this.pos.length / 3;
+        emit();
+        this.paintParts.push({
+            surface, seed: `${house.x},${house.z}`, firstVertex,
+            vertexCount: this.pos.length / 3 - firstVertex,
+        });
     }
 
     vertex(p: V3, n: V3): number {
@@ -107,6 +117,7 @@ class MeshBuilder {
             colors: new Float32Array(this.col),
             indices: new Uint32Array(this.idx),
             groups: this.groups,
+            paintParts: this.paintParts,
             stats: {
                 vertices: this.pos.length / 3,
                 triangles: this.idx.length / 3,
@@ -232,13 +243,13 @@ export function buildTownMeshes(layout: TownLayout, params: TownParams): TownMes
         b.begin('town-house-wall');
         for (const h of part) {
             b.paint(C.wall, h.tone);
-            addHouseWalls(b, h, params);
+            b.housePart('houseWall', h, () => addHouseWalls(b, h, params));
         }
         b.end();
         b.begin('town-house-roof');
         for (const h of part) {
             b.paint(roofColors[h.roof % roofColors.length], h.tone);
-            addHouseRoof(b, h, params);
+            b.housePart('roof', h, () => addHouseRoof(b, h, params));
         }
         b.end();
         buckets.push({

@@ -45,7 +45,7 @@ export const ProceduralTile = memo(({ id, size = 100 }: ProceduralTileProps) => 
             height={size}
             viewBox="-50 -50 100 100"
             role="img"
-            aria-label={id}
+            aria-label={model?.shields.length ? `${id}, щит даёт городу 2 дополнительных очка` : id}
             style={{ display: 'block', overflow: 'hidden' }}
         >
             {/* Подложка цвета поля: фон на случай мелких щелей между контурами */}
@@ -64,7 +64,7 @@ export const ProceduralTile = memo(({ id, size = 100 }: ProceduralTileProps) => 
 
             {model?.shields.map((shield) => (
                 <g key={shield.featureId} transform={`translate(${shield.x - SHIELD_SIZE / 2}, ${shield.y - SHIELD_SIZE / 2})`}>
-                    <Shield size={SHIELD_SIZE} className="shield-animated" />
+                    <Shield size={SHIELD_SIZE} />
                 </g>
             ))}
         </svg>

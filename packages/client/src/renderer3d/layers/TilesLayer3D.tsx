@@ -11,7 +11,7 @@
 //   тайл — тонкий лист, а подложка делает край кластера цельным. С boundaryWalls: true
 //   (сейчас в geometryParams.json) стены уже есть, подложка не нужна.
 // ============================================
-import { memo, useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { TILE_SIZE } from '@fiefdom/shared/core/constants';
@@ -19,6 +19,7 @@ import { useGameStore } from '@/state/useGameStore';
 import type { TileBundle } from '@/core/geometry/tileMesh';
 import { TileInstances, type TilePlacement } from '@/components/TileMeshObjects';
 import { BOARD_MESH_PARAMS, getBundle } from '../tileBundles';
+import { useSurfaceMaterial } from '../surfaceMaterials';
 import { FieldRegionsLayer3D } from './FieldRegionsLayer3D';
 
 interface BoardTilePlacement extends TilePlacement {
@@ -43,10 +44,8 @@ const Slabs = memo(({ placements }: { placements: readonly TilePlacement[] }) =>
     () => new THREE.BoxGeometry(TILE_SIZE - SLAB_INSET * 2, height, TILE_SIZE - SLAB_INSET * 2),
     [height]
   );
-  const material = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: BOARD_MESH_PARAMS.colors.base, roughness: 0.85, metalness: 0.02 }),
-    []
-  );
+  const material = useSurfaceMaterial('slab');
+  useEffect(() => () => geometry.dispose(), [geometry]);
 
   useLayoutEffect(() => {
     const instanced = ref.current;
@@ -65,7 +64,8 @@ const Slabs = memo(({ placements }: { placements: readonly TilePlacement[] }) =>
   return (
     <instancedMesh
       ref={ref}
-      args={[geometry, material, placements.length]}
+      args={[geometry, undefined, placements.length]}
+      material={material}
       castShadow
       receiveShadow
       frustumCulled={false}

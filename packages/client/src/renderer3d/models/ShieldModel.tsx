@@ -1,136 +1,134 @@
-// packages/client/src/renderer3d/models/ShieldModel.tsx
-// ============================================
-// 🛡️ 3D-МОДЕЛЬ ЩИТА
-// ============================================
-// Геральдический щит из двух выдавленных слоёв: золотая кайма и синее поле.
-// Стоит на поверхности города, обращён на юг (к камере) и откинут назад —
-// «всегда вертикальный» относительно экрана, как в SVG-версии, где поворот
-// тайла компенсировался. Цвета вынесены в SHIELD_COLORS: в SVG-версии они
-// зашиты в shield.svg, здесь их удобно править.
-//
-// Щит лежит в группе тайла и поворачивался бы вместе с ним, поэтому каждый кадр его
-// разворот пересчитывается: SHIELD_YAW минус текущий поворот родителя вокруг Y. Это
-// работает и для поставленных тайлов, и для падающего (доворот), и для превью, у которого
-// поворот плавно анимируется, — щит всегда смотрит в камеру.
-//
-// Начало координат — нижняя точка щита.
-// ============================================
 import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { useFrame } from '@react-three/fiber';
-import { SHIELD_YAW } from '../cameraPreset';
+import { SHIELD_ARTWORK, SHIELD_INSET, SHIELD_RIM, type ShieldOutline } from '@/components/shieldArtwork';
+import { CAMERA_PRESET } from '../cameraPreset';
 
-export const SHIELD_WIDTH = 15;
-export const SHIELD_HEIGHT = 17;
-const SHIELD_LEAN = 0.45;
-const RIM_DEPTH = 1.4;
-const FACE_DEPTH = 0.9;
+const WORLD_WIDTH = 15;
+const MIN_SCREEN_WIDTH = 10;
+const MAX_SCALE = 2.5;
+const EDGE_DEPTH = 1.5;
+const BEVEL_SIZE = 0.4;
+const FACE_RECESS = 0.25;
+const FACE_RIDGE = 0.5;
+const CURVE_SEGMENTS = 6;
 
-export const SHIELD_COLORS = {
-  rim: '#d9b44a',
-  face: '#2f56c4',
-} as const;
+function makeShape({ inset, top, shoulderInset, shoulder, curve, tip }: ShieldOutline, reverse = false): THREE.Shape {
+  const scale = WORLD_WIDTH / SHIELD_ARTWORK.width;
+  const x = (coordinate: number) => (coordinate * scale - WORLD_WIDTH / 2) * (reverse ? -1 : 1);
+  const y = (coordinate: number) => (SHIELD_ARTWORK.height - coordinate) * scale;
+  const right = SHIELD_ARTWORK.width - inset;
+  const rightShoulder = SHIELD_ARTWORK.width - shoulderInset;
 
-/** Контур щита с плоским верхом и острым низом; размеры нормированы по ширине/высоте */
-function createShieldShape(width: number, height: number): THREE.Shape {
-  const w = width / 2;
   const shape = new THREE.Shape();
-  shape.moveTo(-w, height);
-  shape.lineTo(w, height);
-  shape.lineTo(w, height * 0.55);
-  shape.quadraticCurveTo(w, height * 0.18, 0, 0);
-  shape.quadraticCurveTo(-w, height * 0.18, -w, height * 0.55);
+  shape.moveTo(x(inset), y(top));
+  shape.lineTo(x(right), y(top));
+  shape.lineTo(x(rightShoulder), y(shoulder));
+  shape.quadraticCurveTo(x(rightShoulder), y(curve), 0, y(tip));
+  shape.quadraticCurveTo(x(shoulderInset), y(curve), x(shoulderInset), y(shoulder));
   shape.closePath();
   return shape;
 }
 
-interface ShieldGeometries {
-  rim: THREE.ExtrudeGeometry;
-  face: THREE.ExtrudeGeometry;
+function paintGeometry(geometry: THREE.BufferGeometry, front: string, edge?: string): void {
+  const count = geometry.getAttribute('position').count;
+  const frontColor = new THREE.Color(front);
+  const edgeColor = new THREE.Color(edge ?? front);
+  const positions = geometry.getAttribute('position');
+  const sideOffset = geometry.groups.find((group) => group.materialIndex === 1)?.start ?? count;
+  const colors = new Float32Array(count * 3);
+  for (let vertex = 0; vertex < count; vertex++) {
+    const frontBevel = positions.getZ(vertex) > EDGE_DEPTH;
+    (vertex < sideOffset || frontBevel ? frontColor : edgeColor).toArray(colors, vertex * 3);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 }
 
-let shared: ShieldGeometries | null = null;
+function makeFacePanels(): THREE.BufferGeometry[] {
+  const outline = makeShape(SHIELD_INSET).getPoints(CURVE_SEGMENTS).filter((point) => point.x >= 0);
+  const top = outline[0];
+  const halfWidth = top.x;
+  const half = [new THREE.Vector2(0, top.y), ...outline];
 
-function getShieldGeometries(): ShieldGeometries {
-  if (shared) return shared;
+  return [-1, 1].map((side) => {
+    const shape = new THREE.Shape(half.map(({ x, y }) => new THREE.Vector2(side * x, y)));
+    const flat = new THREE.ShapeGeometry(shape);
+    const panel = flat.toNonIndexed();
+    flat.dispose();
 
-  const bevel = { bevelEnabled: true, bevelThickness: 0.35, bevelSize: 0.35, bevelSegments: 1, steps: 1 };
-  const rim = new THREE.ExtrudeGeometry(createShieldShape(SHIELD_WIDTH, SHIELD_HEIGHT), { depth: RIM_DEPTH, ...bevel });
-
-  // Синее поле — тот же контур, уменьшенный к центру массы щита
-  const inset = 0.72;
-  const face = new THREE.ExtrudeGeometry(createShieldShape(SHIELD_WIDTH * inset, SHIELD_HEIGHT * inset), {
-    depth: FACE_DEPTH,
-    ...bevel,
+    const positions = panel.getAttribute('position');
+    for (let i = 0; i < positions.count; i++) {
+      const rise = FACE_RIDGE * (1 - Math.abs(positions.getX(i)) / halfWidth);
+      positions.setZ(i, EDGE_DEPTH - FACE_RECESS + rise);
+    }
+    panel.computeVertexNormals();
+    paintGeometry(panel, SHIELD_ARTWORK.face);
+    return panel;
   });
-  face.translate(0, SHIELD_HEIGHT * (1 - inset) * 0.62, RIM_DEPTH - 0.2);
-
-  shared = { rim, face };
-  return shared;
 }
 
-/** Материалы щита; emissive кайма мерцает (см. ShieldsLayer3D) */
-export interface ShieldMaterials {
-  rim: THREE.MeshStandardMaterial;
-  face: THREE.MeshStandardMaterial;
+/** One buffer and one diffuse material for every shield on this board. */
+function createShieldResources() {
+  const rimShape = makeShape(SHIELD_RIM);
+  rimShape.holes.push(makeShape(SHIELD_INSET, true));
+  const rim = new THREE.ExtrudeGeometry(rimShape, {
+    curveSegments: CURVE_SEGMENTS,
+    depth: EDGE_DEPTH,
+    bevelThickness: BEVEL_SIZE,
+    bevelSize: BEVEL_SIZE,
+    bevelSegments: 1,
+  });
+  paintGeometry(rim, SHIELD_ARTWORK.rim, SHIELD_ARTWORK.edge);
+
+  const panels = makeFacePanels();
+  const geometry = mergeGeometries([rim, ...panels])!;
+  rim.dispose();
+  for (const panel of panels) panel.dispose();
+  return {
+    geometry,
+    material: new THREE.MeshLambertMaterial({ vertexColors: true, toneMapped: false }),
+  };
 }
 
-export function useShieldMaterials(): ShieldMaterials {
-  const materials = useMemo<ShieldMaterials>(
-    () => ({
-      rim: new THREE.MeshStandardMaterial({
-        color: SHIELD_COLORS.rim,
-        roughness: 0.35,
-        metalness: 0.55,
-        emissive: '#ffd700',
-        emissiveIntensity: 0,
-      }),
-      face: new THREE.MeshStandardMaterial({ color: SHIELD_COLORS.face, roughness: 0.55, metalness: 0.1 }),
-    }),
-    []
-  );
+export type ShieldResources = ReturnType<typeof createShieldResources>;
 
-  useEffect(
-    () => () => {
-      materials.rim.dispose();
-      materials.face.dispose();
-    },
-    [materials]
-  );
-  return materials;
+export function useShieldResources(): ShieldResources {
+  const resources = useMemo(() => createShieldResources(), []);
+  useEffect(() => () => {
+    resources.geometry.dispose();
+    resources.material.dispose();
+  }, [resources]);
+  return resources;
 }
 
-interface ShieldFigureProps {
-  materials: ShieldMaterials;
-}
+const noRaycast: THREE.Mesh['raycast'] = () => undefined;
+const cameraRotation = new THREE.Quaternion();
+const parentRotation = new THREE.Quaternion();
+const southFacing = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.45, 0, 0));
+const cameraLean = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.14, 0, 0));
+const viewPosition = new THREE.Vector3();
 
-const parentQuaternion = new THREE.Quaternion();
-const parentEuler = new THREE.Euler();
+export const ShieldFigure = memo(({ resources }: { resources: ShieldResources }) => {
+  const marker = useRef<THREE.Mesh>(null);
 
-export const ShieldFigure = memo(({ materials }: ShieldFigureProps) => {
-  const { rim, face } = getShieldGeometries();
-  const facing = useRef<THREE.Group>(null);
+  useFrame(({ camera, size }) => {
+    const mesh = marker.current;
+    if (!mesh?.parent) return;
 
-  useFrame(() => {
-    const group = facing.current;
-    const parent = group?.parent;
-    if (!group || !parent) return;
+    camera.getWorldQuaternion(cameraRotation).multiply(cameraLean);
+    mesh.parent.getWorldQuaternion(parentRotation).invert();
+    const facing = CAMERA_PRESET.shieldsFaceCamera ? cameraRotation : southFacing;
+    mesh.quaternion.multiplyQuaternions(parentRotation, facing);
 
-    // Мировой поворот родителя (тайл, превью) вокруг вертикали; матрицы актуальны к этому кадру
-    parent.updateWorldMatrix(true, false);
-    parent.getWorldQuaternion(parentQuaternion);
-    parentEuler.setFromQuaternion(parentQuaternion, 'YXZ');
-    group.rotation.y = SHIELD_YAW - parentEuler.y;
+    if (camera instanceof THREE.PerspectiveCamera && size.height > 0) {
+      const depth = -mesh.getWorldPosition(viewPosition).applyMatrix4(camera.matrixWorldInverse).z;
+      const pixelsPerUnit = camera.projectionMatrix.elements[5] * size.height / (2 * Math.max(depth, camera.near));
+      const scale = THREE.MathUtils.clamp(MIN_SCREEN_WIDTH / (WORLD_WIDTH * pixelsPerUnit), 1, MAX_SCALE);
+      mesh.scale.setScalar(scale);
+    }
   });
 
-  return (
-    // Лицом к камере (yaw пресета) с компенсацией поворота тайла, затем откинут назад
-    <group ref={facing} rotation={[0, SHIELD_YAW, 0]}>
-      <group rotation={[-SHIELD_LEAN, 0, 0]}>
-        <mesh geometry={rim} material={materials.rim} castShadow />
-        <mesh geometry={face} material={materials.face} castShadow />
-      </group>
-    </group>
-  );
+  return <mesh name="shield-marker" ref={marker} {...resources} raycast={noRaycast} />;
 });
-ShieldFigure.displayName = 'ShieldFigure';
+ShieldFigure.displayName = 'ShieldFigure';

@@ -2,8 +2,7 @@
 // ============================================
 // 🏰 THREE-ОБЪЕКТ ДЛЯ СТЕН ОДНОГО ГОРОДА
 // ============================================
-// Обвязка над мешем из core/geometry/cityWalls.ts: один меш на город, тот же материал,
-// что у тайлов (вершинные цвета, roughness .75).
+// Обвязка над объединённым мешем стен из core/geometry/cityWalls.ts.
 //
 // «Рост из земли» — масштаб по y вокруг основания: меш построен от нуля вверх,
 // а группа стоит на высоте поверхности города. growth: 0 — стен нет, 1 — полная высота.
@@ -16,6 +15,7 @@ import { memo, useLayoutEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
 import type { CityWallModel } from '@/core/geometry/cityWalls';
+import { useSurfaceMaterial } from '@/renderer3d/surfaceMaterials';
 import { useMeshGeometry } from './TileMeshObjects';
 
 /** Стена ниже этого масштаба не рисуется (иначе остаётся «волосок» под землёй) */
@@ -35,6 +35,7 @@ interface CityWallMeshObjectProps {
 
 export const CityWallMeshObject = memo(({ model, baseY, growth = 1, wireframe = false }: CityWallMeshObjectProps) => {
   const geometry = useMeshGeometry(model.mesh);
+  const material = useSurfaceMaterial('structure', wireframe);
   const ref = useRef<THREE.Mesh>(null);
 
   const apply = (): void => {
@@ -53,14 +54,13 @@ export const CityWallMeshObject = memo(({ model, baseY, growth = 1, wireframe = 
     <mesh
       ref={ref}
       geometry={geometry}
+      material={material}
       position={[0, baseY, 0]}
       castShadow
       receiveShadow
       frustumCulled={false}
       raycast={noRaycast}
-    >
-      <meshStandardMaterial vertexColors roughness={0.75} metalness={0.05} wireframe={wireframe} />
-    </mesh>
+    />
   );
 });
 CityWallMeshObject.displayName = 'CityWallMeshObject';

@@ -16,6 +16,9 @@ import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { findMeshGroup, tileYaw, type MeshGroup, type TileMeshData } from '@/core/geometry/tileMesh';
 import type { FieldRegionMesh } from '@/core/geometry/fieldRegions';
+import { useRenderProfile } from '@/renderer3d/renderProfile';
+import { getPainterlyAttributes } from '@/renderer3d/painterlySurfaces';
+import { useSurfaceMaterial } from '@/renderer3d/surfaceMaterials';
 
 /** Сторона тайла в мировых единицах */
 export const TILE_SIZE = 100;
@@ -41,6 +44,7 @@ export interface InstanceHit {
 // 📐 ГЕОМЕТРИЯ
 // ============================================
 export function useMeshGeometry(mesh: TileMeshData): THREE.BufferGeometry {
+  const profile = useRenderProfile();
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
@@ -50,6 +54,14 @@ export function useMeshGeometry(mesh: TileMeshData): THREE.BufferGeometry {
     g.computeBoundingSphere();
     return g;
   }, [mesh]);
+
+  useLayoutEffect(() => {
+    if (profile === 'painterly' && !geometry.hasAttribute('aPaintColor')) {
+      const paint = new THREE.InterleavedBuffer(getPainterlyAttributes(mesh), 5);
+      geometry.setAttribute('aPaintColor', new THREE.InterleavedBufferAttribute(paint, 3, 0));
+      geometry.setAttribute('aPaintSurface', new THREE.InterleavedBufferAttribute(paint, 2, 3));
+    }
+  }, [geometry, mesh, profile]);
 
   // dispose только освобождает GPU-буферы; при повторном использовании three загрузит их снова
   useEffect(() => () => geometry.dispose(), [geometry]);
@@ -66,11 +78,8 @@ interface TileMeshObjectProps {
 
 export const TileMeshObject = memo(({ mesh, wireframe = false }: TileMeshObjectProps) => {
   const geometry = useMeshGeometry(mesh);
-  return (
-    <mesh geometry={geometry} castShadow receiveShadow>
-      <meshStandardMaterial vertexColors roughness={0.75} metalness={0.05} wireframe={wireframe} />
-    </mesh>
-  );
+  const material = useSurfaceMaterial('terrain', wireframe);
+  return <mesh geometry={geometry} material={material} castShadow receiveShadow />;
 });
 TileMeshObject.displayName = 'TileMeshObject';
 
@@ -88,6 +97,7 @@ interface TileInstancesProps {
 
 export const TileInstances = memo(({ mesh, placements, wireframe = false, onHover, onClick }: TileInstancesProps) => {
   const geometry = useMeshGeometry(mesh);
+  const material = useSurfaceMaterial('terrain', wireframe);
   const ref = useRef<THREE.InstancedMesh>(null);
 
   useLayoutEffect(() => {
@@ -139,15 +149,14 @@ export const TileInstances = memo(({ mesh, placements, wireframe = false, onHove
     <instancedMesh
       ref={ref}
       args={[geometry, undefined, placements.length]}
+      material={material}
       castShadow
       receiveShadow
       frustumCulled={false}
       onPointerMove={onHover ? handleMove : undefined}
       onPointerOut={onHover ? () => onHover(null) : undefined}
       onClick={onClick ? handleClick : undefined}
-    >
-      <meshStandardMaterial vertexColors roughness={0.75} metalness={0.05} wireframe={wireframe} />
-    </instancedMesh>
+    />
   );
 });
 TileInstances.displayName = 'TileInstances';
@@ -174,6 +183,7 @@ interface RegionMeshObjectProps {
  */
 export const RegionMeshObject = memo(({ region, wireframe = false, onHover }: RegionMeshObjectProps) => {
   const geometry = useMeshGeometry(region.mesh);
+  const material = useSurfaceMaterial('terrain', wireframe);
 
   const handleMove = (event: ThreeEvent<PointerEvent>): void => {
     if (!onHover) return;
@@ -184,14 +194,13 @@ export const RegionMeshObject = memo(({ region, wireframe = false, onHover }: Re
   return (
     <mesh
       geometry={geometry}
+      material={material}
       castShadow
       receiveShadow
       frustumCulled={false}
       onPointerMove={handleMove}
       onPointerOut={() => onHover?.(null)}
-    >
-      <meshStandardMaterial vertexColors roughness={0.75} metalness={0.05} wireframe={wireframe} />
-    </mesh>
+    />
   );
 });
 RegionMeshObject.displayName = 'RegionMeshObject';

@@ -136,9 +136,6 @@ export function offsetFromAngles(
 /** Смещение камеры по умолчанию (старт, сброс по хоткею) */
 export const DEFAULT_OFFSET = offsetFromAngles(CAMERA_PRESET.pitchDeg, CAMERA_PRESET.yawDeg, CAMERA_PRESET.distance);
 
-/** Угол поворота щита вокруг Y, чтобы он смотрел на камеру (0 — на юг) */
-export const SHIELD_YAW: number = CAMERA_PRESET.shieldsFaceCamera ? toRadians(CAMERA_PRESET.yawDeg) : 0;
-
 // ============================================
 // 🎛 ПАРАМЕТРЫ MapControls
 // ============================================

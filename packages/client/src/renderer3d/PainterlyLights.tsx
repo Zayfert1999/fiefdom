@@ -1,0 +1,162 @@
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/core/constants';
+import { useGameStore, type GameStore } from '@/state/useGameStore';
+import { PAINTERLY_LIGHT } from './renderProfile';
+
+const UP = new THREE.Vector3(0, 1, 0);
+const TOWARD_SUN = new THREE.Vector3(...PAINTERLY_LIGHT.sunDirection).normalize();
+const LIGHT_X = new THREE.Vector3().crossVectors(UP, TOWARD_SUN).normalize();
+const LIGHT_Y = new THREE.Vector3().crossVectors(TOWARD_SUN, LIGHT_X);
+const CASTER_HEIGHT = TILE_SIZE;
+const CASTER_MARGIN = 1.25 * TILE_SIZE;
+const WORLD_MIN_X = (WORLD_BOUNDS.minX - 0.5) * TILE_SIZE;
+const WORLD_MAX_X = (WORLD_BOUNDS.maxX + 0.5) * TILE_SIZE;
+const WORLD_MIN_Z = (WORLD_BOUNDS.minY - 0.5) * TILE_SIZE;
+const WORLD_MAX_Z = (WORLD_BOUNDS.maxY + 0.5) * TILE_SIZE;
+const SCREEN_CORNERS = [[-1, -1], [-1, 1], [1, -1], [1, 1]] as const;
+const CASTER_LEVELS = [0, CASTER_HEIGHT] as const;
+const IDLE_FIGURE_INTERVAL = 1 / 15;
+const roundUp = (size: number) => Math.ceil(size / TILE_SIZE) * TILE_SIZE;
+
+export const PainterlyLights = ({ shadowSize }: { shadowSize: number }) => {
+  const sun = useRef<THREE.DirectionalLight>(null);
+  const fit = useMemo(() => ({
+    ray: new THREE.Vector3(),
+    corner: new THREE.Vector3(),
+    ground: new THREE.Box3(),
+    lightSpace: new THREE.Box3(),
+    center: new THREE.Vector3(),
+    origin: new THREE.Vector3(),
+    cameraWorld: new THREE.Matrix4(),
+    cameraProjection: new THREE.Matrix4(),
+    mapSize: 0,
+  }), []);
+  const casters = useRef({ previous: null as GameStore | null, hasMeeples: false, lastUpdate: -Infinity });
+
+  // R179 allocates the shadow target lazily, so release it when changing resolution.
+  useLayoutEffect(() => {
+    const shadow = sun.current?.shadow;
+    if (!shadow) return;
+    shadow.mapSize.setScalar(shadowSize);
+    shadow.autoUpdate = false;
+    shadow.needsUpdate = true;
+    return () => {
+      shadow.dispose();
+      shadow.map = null;
+    };
+  }, [shadowSize]);
+
+  useFrame(({ camera, clock }) => {
+    const light = sun.current;
+    if (!light || !(camera instanceof THREE.PerspectiveCamera)) return;
+    const { shadow } = light;
+    const state = useGameStore.getState();
+    const tracked = casters.current;
+    const previous = tracked.previous;
+    const boardChanged = state.board !== previous?.board;
+    if (boardChanged) {
+      tracked.hasMeeples = false;
+      for (const tile of state.board.values()) {
+        if (!tile.meeple) continue;
+        tracked.hasMeeples = true;
+        break;
+      }
+    }
+    tracked.previous = state;
+    const movingCasters = state.previewTile || state.placementAnimation
+      || state.completionAnimations.length > 0 || state.phase === 'placeMeeple';
+    const casterChange = boardChanged || state.regionManager !== previous?.regionManager
+      || state.previewTile !== previous?.previewTile || state.phase !== previous?.phase
+      || state.placementAnimation !== previous?.placementAnimation
+      || state.completionAnimations !== previous?.completionAnimations || state.queuedRegionKeys !== previous?.queuedRegionKeys;
+    if (movingCasters || casterChange || (tracked.hasMeeples && clock.elapsedTime - tracked.lastUpdate >= IDLE_FIGURE_INTERVAL)) {
+      shadow.needsUpdate = true;
+      tracked.lastUpdate = clock.elapsedTime;
+    }
+
+    // Intersect the four view rays with the board and with the top of its
+    // caster volume. Limit rays near the horizon to the camera's far plane.
+    camera.updateMatrixWorld();
+    if (fit.mapSize === shadow.mapSize.x && fit.cameraWorld.equals(camera.matrixWorld)
+      && fit.cameraProjection.equals(camera.projectionMatrix)) return;
+    fit.cameraWorld.copy(camera.matrixWorld);
+    fit.cameraProjection.copy(camera.projectionMatrix);
+    fit.mapSize = shadow.mapSize.x;
+
+    fit.ground.makeEmpty();
+    for (const [x, y] of SCREEN_CORNERS) {
+      fit.ray.set(x, y, 1).unproject(camera).sub(camera.position);
+      for (const height of CASTER_LEVELS) {
+        const t = fit.ray.y < 0 ? THREE.MathUtils.clamp((height - camera.position.y) / fit.ray.y, 0, 1) : 1;
+        fit.corner.copy(camera.position).addScaledVector(fit.ray, t);
+        fit.ground.expandByPoint(fit.corner);
+      }
+    }
+
+    const minX = THREE.MathUtils.clamp(fit.ground.min.x - CASTER_MARGIN, WORLD_MIN_X, WORLD_MAX_X);
+    const maxX = THREE.MathUtils.clamp(fit.ground.max.x + CASTER_MARGIN, WORLD_MIN_X, WORLD_MAX_X);
+    const minZ = THREE.MathUtils.clamp(fit.ground.min.z - CASTER_MARGIN, WORLD_MIN_Z, WORLD_MAX_Z);
+    const maxZ = THREE.MathUtils.clamp(fit.ground.max.z + CASTER_MARGIN, WORLD_MIN_Z, WORLD_MAX_Z);
+    fit.lightSpace.makeEmpty();
+    for (const x of [minX, maxX]) {
+      for (const y of CASTER_LEVELS) {
+        for (const z of [minZ, maxZ]) {
+          fit.corner.set(x, y, z);
+          fit.lightSpace.expandByPoint(fit.origin.set(
+            fit.corner.dot(LIGHT_X), fit.corner.dot(LIGHT_Y), fit.corner.dot(TOWARD_SUN)
+          ));
+        }
+      }
+    }
+
+    const { min, max } = fit.lightSpace;
+    const width = roundUp(max.x - min.x + 0.25 * TILE_SIZE);
+    const height = roundUp(max.y - min.y + 0.25 * TILE_SIZE);
+    const texelX = width / shadow.mapSize.x;
+    const texelY = height / shadow.mapSize.y;
+    const centerX = Math.round((min.x + max.x) / (2 * texelX)) * texelX;
+    const centerY = Math.round((min.y + max.y) / (2 * texelY)) * texelY;
+    const centerZ = Math.round((min.z + max.z) / TILE_SIZE) * TILE_SIZE / 2;
+    const distance = roundUp((max.z - min.z) / 2) + 2 * TILE_SIZE;
+    fit.center.copy(LIGHT_X).multiplyScalar(centerX).addScaledVector(LIGHT_Y, centerY)
+      .addScaledVector(TOWARD_SUN, centerZ);
+    fit.origin.copy(fit.center).addScaledVector(TOWARD_SUN, distance);
+    if (!light.target.position.equals(fit.center) || !light.position.equals(fit.origin)) {
+      light.position.copy(fit.origin);
+      light.target.position.copy(fit.center);
+      light.target.updateMatrixWorld();
+      shadow.needsUpdate = true;
+    }
+
+    const shadowCamera = shadow.camera;
+    if (shadowCamera.right !== width / 2 || shadowCamera.top !== height / 2 || shadowCamera.far !== 2 * distance) {
+      shadowCamera.left = -width / 2;
+      shadowCamera.right = width / 2;
+      shadowCamera.bottom = -height / 2;
+      shadowCamera.top = height / 2;
+      shadowCamera.near = TILE_SIZE;
+      shadowCamera.far = 2 * distance;
+      // Three expects a normalized depth bias. Keep the offset in world units
+      // as the orthographic shadow camera refits during zoom and pan.
+      shadow.bias = -PAINTERLY_LIGHT.shadowDepthOffset / (shadowCamera.far - shadowCamera.near);
+      shadowCamera.updateProjectionMatrix();
+      shadow.needsUpdate = true;
+    }
+  });
+
+  return (
+    <>
+      <hemisphereLight args={[PAINTERLY_LIGHT.sky, PAINTERLY_LIGHT.ground, PAINTERLY_LIGHT.fillIntensity]} />
+      <directionalLight
+        ref={sun}
+        color={PAINTERLY_LIGHT.sun}
+        intensity={PAINTERLY_LIGHT.sunIntensity}
+        castShadow
+        shadow-normalBias={PAINTERLY_LIGHT.shadowNormalBias}
+        shadow-intensity={PAINTERLY_LIGHT.shadowIntensity}
+      />
+    </>
+  );
+};

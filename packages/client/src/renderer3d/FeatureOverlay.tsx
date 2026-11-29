@@ -18,6 +18,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { TileMeshData } from '@/core/geometry/tileMesh';
+import { useRenderProfile } from './renderProfile';
 
 /** Максимум цветов штриховки (по числу игроков) */
 const MAX_COLORS = 5;
@@ -33,41 +34,40 @@ const FADE_RATE = 8;
 // ============================================
 // 📐 ГЕОМЕТРИЯ ПОДСВЕТКИ (кэш по мешу и фиче)
 // ============================================
-interface SharedAttributes {
+interface OverlayGeometryCache {
   readonly position: THREE.BufferAttribute;
   readonly normal: THREE.BufferAttribute;
+  readonly byFeature: Map<string, THREE.BufferGeometry | null>;
+  users: number;
 }
 
-const attributeCache = new WeakMap<TileMeshData, SharedAttributes>();
-const overlayCache = new WeakMap<TileMeshData, Map<string, THREE.BufferGeometry | null>>();
+const overlayCache = new WeakMap<TileMeshData, OverlayGeometryCache>();
 
-function getSharedAttributes(mesh: TileMeshData): SharedAttributes {
-  let attributes = attributeCache.get(mesh);
-  if (!attributes) {
-    attributes = {
+function getOverlayCache(mesh: TileMeshData): OverlayGeometryCache {
+  let cache = overlayCache.get(mesh);
+  if (!cache) {
+    cache = {
       position: new THREE.BufferAttribute(mesh.positions, 3),
       normal: new THREE.BufferAttribute(mesh.normals, 3),
+      byFeature: new Map(),
+      users: 0,
     };
-    attributeCache.set(mesh, attributes);
+    overlayCache.set(mesh, cache);
   }
-  return attributes;
+  return cache;
 }
 
 /**
  * Геометрия подсветки фичи: вершины меша общие, индексы — только треугольники
  * её групп. null — у меша нет групп с таким featureId.
  */
-export function getFeatureOverlayGeometry(mesh: TileMeshData, featureId: string): THREE.BufferGeometry | null {
-  let perFeature = overlayCache.get(mesh);
-  if (!perFeature) {
-    perFeature = new Map();
-    overlayCache.set(mesh, perFeature);
-  }
-  if (perFeature.has(featureId)) return perFeature.get(featureId) ?? null;
+function getFeatureOverlayGeometry(mesh: TileMeshData, featureId: string): THREE.BufferGeometry | null {
+  const { byFeature, position, normal } = getOverlayCache(mesh);
+  if (byFeature.has(featureId)) return byFeature.get(featureId) ?? null;
 
   const groups = mesh.groups.filter((group) => group.featureId === featureId);
   if (groups.length === 0) {
-    perFeature.set(featureId, null);
+    byFeature.set(featureId, null);
     return null;
   }
 
@@ -79,12 +79,11 @@ export function getFeatureOverlayGeometry(mesh: TileMeshData, featureId: string)
     offset += group.count;
   }
 
-  const { position, normal } = getSharedAttributes(mesh);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', position);
   geometry.setAttribute('normal', normal);
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-  perFeature.set(featureId, geometry);
+  byFeature.set(featureId, geometry);
   return geometry;
 }
 
@@ -94,10 +93,12 @@ export function getFeatureOverlayGeometry(mesh: TileMeshData, featureId: string)
 const VERTEX_SHADER = /* glsl */ `
   uniform float uLift;
   varying vec3 vWorld;
+  varying float vUp;
 
   void main() {
     vec4 world = modelMatrix * vec4(position + normal * uLift, 1.0);
     vWorld = world.xyz;
+    vUp = normal.y;
     gl_Position = projectionMatrix * viewMatrix * world;
   }
 `;
@@ -108,15 +109,17 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform float uTime;
   uniform float uOpacity;
   uniform float uSolid;
+  uniform bool uQuiet;
   varying vec3 vWorld;
+  varying float vUp;
 
   void main() {
-    float seg = ${STRIPE_WIDTH.toFixed(1)};
+    float seg = uQuiet ? 10.0 : ${STRIPE_WIDTH.toFixed(1)};
     float cell = seg * 2.0;
     float period = cell * float(uCount);
 
     // Полосы под 45° в мировых координатах + дрейф по времени
-    float u = (vWorld.x + vWorld.z) * 0.70710678 + uTime;
+    float u = (vWorld.x + vWorld.z) * 0.70710678 + (uQuiet ? 0.0 : uTime);
     float m = mod(u, period);
     int index = int(floor(m / cell));
     index = clamp(index, 0, ${MAX_COLORS - 1});
@@ -126,7 +129,10 @@ const FRAGMENT_SHADER = /* glsl */ `
     float aa = clamp(fwidth(u), 0.0001, seg * 0.45);
     float stripe = smoothstep(0.0, aa, inBand) * (1.0 - smoothstep(seg - aa, seg, inBand));
 
-    float alpha = mix(stripe, 1.0, uSolid) * uOpacity;
+    float coverage = uQuiet
+      ? mix(0.65, 1.0, stripe) * smoothstep(0.25, 0.65, vUp)
+      : mix(stripe, 1.0, uSolid);
+    float alpha = coverage * uOpacity;
     if (alpha < 0.003) discard;
 
     gl_FragColor = vec4(uColors[index], alpha);
@@ -147,8 +153,10 @@ function createOverlayMaterial(mode: OverlayMode, lift: number): THREE.ShaderMat
       uOpacity: { value: 0 },
       uSolid: { value: mode === 'pulse' ? 1 : 0 },
       uLift: { value: lift },
+      uQuiet: { value: false },
     },
     transparent: true,
+    toneMapped: false,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -173,6 +181,7 @@ interface FeatureOverlayProps {
 
 export const FeatureOverlay = memo(
   ({ mesh, featureId, colors, opacity, mode = 'hatch', lift = 0.4 }: FeatureOverlayProps) => {
+    const quiet = useRenderProfile() === 'painterly' && mode === 'hatch';
     const geometry = useMemo(() => getFeatureOverlayGeometry(mesh, featureId), [mesh, featureId]);
     const material = useMemo(() => createOverlayMaterial(mode, lift), [mode, lift]);
     const meshRef = useRef<THREE.Mesh>(null);
@@ -188,16 +197,30 @@ export const FeatureOverlay = memo(
 
     useEffect(() => () => material.dispose(), [material]);
 
+    useEffect(() => {
+      if (!geometry) return;
+      const cache = getOverlayCache(mesh);
+      cache.users++;
+      return () => {
+        // Each feature geometry shares GPU position and normal attributes with this mesh.
+        if (--cache.users === 0) {
+          for (const shared of cache.byFeature.values()) shared?.dispose();
+        }
+      };
+    }, [geometry, mesh]);
+
     useFrame((state, delta) => {
       const uniforms = material.uniforms;
       const elapsed = state.clock.elapsedTime;
       uniforms.uTime.value = elapsed * HATCH_SPEED;
+      uniforms.uQuiet.value = quiet;
+      uniforms.uLift.value = quiet ? 0 : lift;
 
       // pulse: 70%…100% амплитуды, как completion-pulse в CSS
       const target =
         mode === 'pulse'
           ? opacity * (0.7 + 0.3 * (0.5 + 0.5 * Math.sin((elapsed / PULSE_PERIOD) * Math.PI * 2)))
-          : opacity;
+          : quiet ? opacity * 0.35 : opacity;
       uniforms.uOpacity.value = THREE.MathUtils.damp(uniforms.uOpacity.value as number, target, FADE_RATE, delta);
 
       if (meshRef.current) meshRef.current.visible = (uniforms.uOpacity.value as number) > 0.004;

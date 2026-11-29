@@ -2,8 +2,7 @@
 // ============================================
 // 🏘 THREE-ОБЪЕКТ ДЛЯ ЗАСТРОЙКИ ОДНОГО ГОРОДА
 // ============================================
-// Обвязка над мешами из core/geometry/townMesh.ts: тот же материал, что у тайлов и стен
-// (вершинные цвета, roughness .75).
+// Обвязка над мешами из core/geometry/townMesh.ts.
 //
 //   • roads — площадь и улицы SDF-плейном: один плоский четырёхугольник над городом, цвета слоёв
 //     и край считает шейдер по текстуре расстояний (core/geometry/townSdf.ts); при появлении
@@ -22,12 +21,16 @@ import type { CityTownModel } from '@/core/geometry/cityTown';
 import type { TownBucket } from '@/core/geometry/townMesh';
 import type { TownSdfPlane } from '@/core/geometry/townSdf';
 import { townHouseGrowth } from '@/core/geometry/townParams';
+import { PAINTERLY_PALETTE } from '@/renderer3d/painterlySurfaces';
+import { useRenderProfile } from '@/renderer3d/renderProfile';
+import { useSurfaceMaterial } from '@/renderer3d/surfaceMaterials';
 import { useMeshGeometry } from './TileMeshObjects';
 
 /** Ниже этого масштаба дом не рисуется (иначе остаётся «волосок» под землёй) */
 const MIN_VISIBLE_GROWTH = 0.002;
 
 const noRaycast: THREE.Object3D['raycast'] = () => undefined;
+const ROAD_PAINT = new THREE.Color(PAINTERLY_PALETTE.road);
 
 export type TownProgress = number | (() => number);
 
@@ -114,6 +117,7 @@ interface RoadsProps {
 
 /** Площадь и улицы одним плейном с текстурой расстояний; при появлении плавно проявляются */
 const TownRoadsPlane = memo(({ roads, progress, wireframe }: RoadsProps) => {
+  const profile = useRenderProfile();
   const texture = useMemo(() => {
     const t = new THREE.DataTexture(roads.data, roads.width, roads.height, THREE.RGBAFormat, THREE.UnsignedByteType);
     t.minFilter = THREE.LinearFilter;
@@ -145,9 +149,21 @@ const TownRoadsPlane = memo(({ roads, progress, wireframe }: RoadsProps) => {
     },
     [texture, geometry, material]
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
     material.wireframe = wireframe;
-  }, [material, wireframe]);
+    const painterly = profile === 'painterly';
+    material.roughness = painterly ? 1 : 0.9;
+    if (painterly) {
+      const { r, g, b } = ROAD_PAINT;
+      uniforms.uMain.value.set(r, g, b);
+      uniforms.uSide.value.copy(uniforms.uMain.value).multiplyScalar(0.97);
+      uniforms.uSquare.value.copy(uniforms.uMain.value).multiplyScalar(1.03);
+    } else {
+      uniforms.uMain.value.set(...roads.linear.main);
+      uniforms.uSide.value.set(...roads.linear.side);
+      uniforms.uSquare.value.set(...roads.linear.square);
+    }
+  }, [material, uniforms, roads, profile, wireframe]);
 
   const apply = (): void => {
     const p = readProgress(progress);
@@ -167,7 +183,7 @@ const TownRoadsPlane = memo(({ roads, progress, wireframe }: RoadsProps) => {
       receiveShadow
       frustumCulled={false}
       raycast={noRaycast}
-      renderOrder={1}
+      renderOrder={profile === 'painterly' ? 2.5 : 1}
     />
   );
 });
@@ -182,6 +198,7 @@ interface BucketProps {
 
 const TownBucketMesh = memo(({ bucket, progress, stagger, wireframe }: BucketProps) => {
   const geometry = useMeshGeometry(bucket.mesh);
+  const material = useSurfaceMaterial('structure', wireframe);
   const ref = useRef<THREE.Mesh>(null);
 
   const apply = (): void => {
@@ -195,11 +212,7 @@ const TownBucketMesh = memo(({ bucket, progress, stagger, wireframe }: BucketPro
   useLayoutEffect(apply);
   useFrame(apply);
 
-  return (
-    <mesh ref={ref} geometry={geometry} castShadow receiveShadow frustumCulled={false} raycast={noRaycast}>
-      <meshStandardMaterial vertexColors roughness={0.75} metalness={0.05} wireframe={wireframe} />
-    </mesh>
-  );
+  return <mesh ref={ref} geometry={geometry} material={material} castShadow receiveShadow frustumCulled={false} raycast={noRaycast} />;
 });
 TownBucketMesh.displayName = 'TownBucketMesh';
 

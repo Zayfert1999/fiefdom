@@ -135,6 +135,14 @@ export interface MeshGroup {
     readonly count: number;
 }
 
+/** Material assignment for a contiguous set of vertices in a merged structure. */
+export interface MeshPaintPart {
+    readonly surface: 'stone' | 'houseWall' | 'roof';
+    readonly seed: string;
+    readonly firstVertex: number;
+    readonly vertexCount: number;
+}
+
 export interface TileMeshStats {
     readonly vertices: number;
     readonly triangles: number;
@@ -159,6 +167,7 @@ export interface TileMeshData {
     readonly colors: Float32Array;
     readonly indices: Uint32Array;
     readonly groups: readonly MeshGroup[];
+    readonly paintParts?: readonly MeshPaintPart[];
     readonly stats: TileMeshStats;
 }
 

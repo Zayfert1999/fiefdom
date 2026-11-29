@@ -17,7 +17,7 @@
 //   • ворота    — блок с проходом: прямые стойки, полукруглый свод, без пола;
 //   • зубец     — бокс без дна.
 // ============================================
-import { hexToLinear, type MeshGroup, type TileMeshData } from './tileMesh';
+import { hexToLinear, type MeshGroup, type MeshPaintPart, type TileMeshData } from './tileMesh';
 import type { GateSpec, MerlonSpec, TowerSpec, WallLayout, WallRun } from './wallLayout';
 import type { GateParams, WallBodyParams, WallParams } from './wallParams';
 
@@ -33,6 +33,7 @@ class MeshBuilder {
     private readonly col: number[] = [];
     private readonly idx: number[] = [];
     private readonly groups: MeshGroup[] = [];
+    private readonly paintParts: MeshPaintPart[] = [];
     private groupId = '';
     private groupStart = 0;
     private color: V3 = [1, 1, 1];
@@ -46,6 +47,13 @@ class MeshBuilder {
     end(): void {
         const count = this.idx.length - this.groupStart;
         if (count > 0) this.groups.push({ featureId: this.groupId, surface: 'city', start: this.groupStart, count });
+    }
+
+    stone(seed: string, emit: () => void): void {
+        const firstVertex = this.pos.length / 3;
+        emit();
+        const vertexCount = this.pos.length / 3 - firstVertex;
+        if (vertexCount > 0) this.paintParts.push({ surface: 'stone', seed, firstVertex, vertexCount });
     }
 
     vertex(p: V3, n: V3): number {
@@ -94,6 +102,7 @@ class MeshBuilder {
             colors: new Float32Array(this.col),
             indices: new Uint32Array(this.idx),
             groups: this.groups,
+            paintParts: this.paintParts,
             stats: {
                 vertices: this.pos.length / 3,
                 triangles: this.idx.length / 3,
@@ -342,19 +351,27 @@ export function buildWallMesh(layout: WallLayout, params: WallParams): TileMeshD
     const b = new MeshBuilder();
 
     b.begin('wall', params.colors.wall);
-    for (const run of layout.runs) addRibbon(b, run, params.wall);
+    for (const run of layout.runs) {
+        b.stone(`wall:${run.points[0]}`, () => addRibbon(b, run, params.wall));
+    }
     b.end();
 
     b.begin('tower', params.colors.tower);
-    for (const tower of layout.towers) addCylinder(b, tower, params.wall.sink, params.tower.segments);
+    for (const tower of layout.towers) {
+        b.stone(`tower:${tower.x},${tower.z}`, () => addCylinder(b, tower, params.wall.sink, params.tower.segments));
+    }
     b.end();
 
     b.begin('gate', params.colors.gate);
-    for (const gate of layout.gates) addGate(b, gate, params.gate, params.wall.sink);
+    for (const gate of layout.gates) {
+        b.stone(`gate:${gate.cx},${gate.cz}`, () => addGate(b, gate, params.gate, params.wall.sink));
+    }
     b.end();
 
     b.begin('merlon', params.colors.merlon);
-    for (const merlon of layout.merlons) addBox(b, merlon);
+    for (const merlon of layout.merlons) {
+        b.stone(`merlon:${merlon.x},${merlon.z}`, () => addBox(b, merlon));
+    }
     b.end();
 
     return b.finish();

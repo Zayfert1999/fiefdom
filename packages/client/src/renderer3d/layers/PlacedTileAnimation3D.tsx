@@ -9,15 +9,16 @@
 // MeepleLayer3D. Сам placementAnimation сбрасывает GameBoard3D через 700 мс.
 // ============================================
 import { memo, useEffect, useMemo, useRef } from 'react';
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { TILE_SIZE } from '@fiefdom/shared/core/constants';
 import { tileYaw, type TileBundle } from '@/core/geometry/tileMesh';
 import { useMeshGeometry } from '@/components/TileMeshObjects';
 import { useGameStore } from '@/state/useGameStore';
 import { clamp01, easeOutCubic, lerp } from '../boardMath';
-import type { ShieldMaterials } from '../models/ShieldModel';
+import type { ShieldResources } from '../models/ShieldModel';
 import { getBundle, getSolidMesh } from '../tileBundles';
+import { useSurfaceMaterial } from '../surfaceMaterials';
 import { TileShields } from './ShieldsLayer3D';
 
 const DURATION = 0.5;
@@ -29,18 +30,14 @@ interface DroppingTileProps {
   x: number;
   y: number;
   rotation: number;
-  materials: ShieldMaterials;
+  shields: ShieldResources;
 }
 
-const DroppingTile = memo(({ bundle, templateId, x, y, rotation, materials }: DroppingTileProps) => {
+const DroppingTile = memo(({ bundle, templateId, x, y, rotation, shields }: DroppingTileProps) => {
   const clock = useThree((s) => s.clock);
   const mesh = useMemo(() => getSolidMesh(bundle), [bundle]);
   const geometry = useMeshGeometry(mesh);
-  const material = useMemo(
-    () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05 }),
-    []
-  );
-  useEffect(() => () => material.dispose(), [material]);
+  const material = useSurfaceMaterial('terrain');
 
   const group = useRef<THREE.Group>(null);
   const start = useRef<number | null>(null);
@@ -80,18 +77,14 @@ const DroppingTile = memo(({ bundle, templateId, x, y, rotation, materials }: Dr
     <group position={[x * TILE_SIZE, 0, y * TILE_SIZE]}>
       <group ref={group} scale={0.0001}>
         <mesh geometry={geometry} material={material} castShadow receiveShadow />
-        <TileShields templateId={templateId} bundle={bundle} materials={materials} />
+        <TileShields templateId={templateId} bundle={bundle} resources={shields} />
       </group>
     </group>
   );
 });
 DroppingTile.displayName = 'DroppingTile';
 
-interface PlacedTileAnimation3DProps {
-  materials: ShieldMaterials;
-}
-
-export const PlacedTileAnimation3D = memo(({ materials }: PlacedTileAnimation3DProps) => {
+export const PlacedTileAnimation3D = memo(({ shields }: { shields: ShieldResources }) => {
   const animation = useGameStore((s) => s.placementAnimation);
   const tile = animation?.tile;
   const bundle = tile ? getBundle(tile.templateId) : null;
@@ -105,7 +98,7 @@ export const PlacedTileAnimation3D = memo(({ materials }: PlacedTileAnimation3DP
       x={tile.x}
       y={tile.y}
       rotation={tile.rotation}
-      materials={materials}
+      shields={shields}
     />
   );
 });

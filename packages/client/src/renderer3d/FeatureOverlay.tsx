@@ -1,6 +1,6 @@
 // packages/client/src/renderer3d/FeatureOverlay.tsx
 // ============================================
-// 🖍 ПОДСВЕТКА ФИЧИ ТАЙЛА (штриховка / пульсация)
+// 🖍 ПОДСВЕТКА ФИЧИ ТАЙЛА (владение / завершение)
 // ============================================
 // Накладывается поверх мешей, принадлежащих фиче (группы TileMeshData по
 // featureId): берутся ТЕ ЖЕ треугольники, чуть приподнятые по нормали, —
@@ -9,14 +9,15 @@
 //   • hatch — диагональная штриховка в цветах владельцев (аналог SVG-паттерна
 //             hatch-*): полосы в мировых координатах, поэтому непрерывны
 //             через границы тайлов; медленно «ползут», как <animate> в SVG;
-//   • pulse — золотая пульсация завершённого региона (аналог
-//             .completion-highlight).
+//   • completion — одно прохождение тёплого цвета по завершённому региону.
 //
 // Появление/исчезновение — плавное (как transition opacity .4s у .region-fill).
 // ============================================
 import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { ANIMATION_TIMING } from '@fiefdom/shared/core/animationTiming';
+import { TILE_SIZE } from '@fiefdom/shared/core/constants';
 import type { TileMeshData } from '@/core/geometry/tileMesh';
 import { useRenderProfile } from './renderProfile';
 
@@ -26,10 +27,17 @@ const MAX_COLORS = 5;
 const STRIPE_WIDTH = 5;
 /** Скорость «ползущей» штриховки, юниты/с */
 const HATCH_SPEED = 2;
-/** Период пульсации завершённого региона, с (как completion-pulse) */
-const PULSE_PERIOD = 1;
 /** Скорость появления/исчезновения, 1/с (≈ 0.4 с как в CSS) */
 const FADE_RATE = 8;
+export const SWEEP_AXIS = Math.SQRT1_2;
+const SWEEP_WIDTH = TILE_SIZE * 0.8;
+const noRaycast: THREE.Mesh['raycast'] = () => undefined;
+
+export interface CompletionSweep {
+  readonly startTime: number;
+  readonly min: number;
+  readonly max: number;
+}
 
 // ============================================
 // 📐 ГЕОМЕТРИЯ ПОДСВЕТКИ (кэш по мешу и фиче)
@@ -108,18 +116,29 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform int uCount;
   uniform float uTime;
   uniform float uOpacity;
-  uniform float uSolid;
+  uniform bool uCompletion;
+  uniform float uSweepPosition;
+  uniform float uSweepWidth;
   uniform bool uQuiet;
   varying vec3 vWorld;
   varying float vUp;
 
   void main() {
+    float along = (vWorld.x + vWorld.z) * ${SWEEP_AXIS};
+    float top = smoothstep(0.25, 0.65, vUp);
+    if (uCompletion) {
+      float band = 1.0 - smoothstep(0.0, uSweepWidth, abs(along - uSweepPosition));
+      gl_FragColor = vec4(uColors[0], top * uOpacity * mix(0.52, 1.0, band));
+      #include <colorspace_fragment>
+      return;
+    }
+
     float seg = uQuiet ? 10.0 : ${STRIPE_WIDTH.toFixed(1)};
     float cell = seg * 2.0;
     float period = cell * float(uCount);
 
     // Полосы под 45° в мировых координатах + дрейф по времени
-    float u = (vWorld.x + vWorld.z) * 0.70710678 + (uQuiet ? 0.0 : uTime);
+    float u = along + (uQuiet ? 0.0 : uTime);
     float m = mod(u, period);
     int index = int(floor(m / cell));
     index = clamp(index, 0, ${MAX_COLORS - 1});
@@ -129,9 +148,7 @@ const FRAGMENT_SHADER = /* glsl */ `
     float aa = clamp(fwidth(u), 0.0001, seg * 0.45);
     float stripe = smoothstep(0.0, aa, inBand) * (1.0 - smoothstep(seg - aa, seg, inBand));
 
-    float coverage = uQuiet
-      ? mix(0.65, 1.0, stripe) * smoothstep(0.25, 0.65, vUp)
-      : mix(stripe, 1.0, uSolid);
+    float coverage = uQuiet ? mix(0.65, 1.0, stripe) * top : stripe;
     float alpha = coverage * uOpacity;
     if (alpha < 0.003) discard;
 
@@ -140,9 +157,7 @@ const FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
-export type OverlayMode = 'hatch' | 'pulse';
-
-function createOverlayMaterial(mode: OverlayMode, lift: number): THREE.ShaderMaterial {
+function createOverlayMaterial(completing: boolean): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     vertexShader: VERTEX_SHADER,
     fragmentShader: FRAGMENT_SHADER,
@@ -151,8 +166,10 @@ function createOverlayMaterial(mode: OverlayMode, lift: number): THREE.ShaderMat
       uCount: { value: 1 },
       uTime: { value: 0 },
       uOpacity: { value: 0 },
-      uSolid: { value: mode === 'pulse' ? 1 : 0 },
-      uLift: { value: lift },
+      uCompletion: { value: completing },
+      uSweepPosition: { value: 0 },
+      uSweepWidth: { value: SWEEP_WIDTH },
+      uLift: { value: 0 },
       uQuiet: { value: false },
     },
     transparent: true,
@@ -161,7 +178,6 @@ function createOverlayMaterial(mode: OverlayMode, lift: number): THREE.ShaderMat
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
-    blending: mode === 'pulse' ? THREE.AdditiveBlending : THREE.NormalBlending,
   });
 }
 
@@ -172,18 +188,17 @@ interface FeatureOverlayProps {
   mesh: TileMeshData;
   featureId: string;
   colors: readonly string[];
-  /** Целевая непрозрачность: 0 — скрыто (плавно), для pulse — амплитуда */
+  /** Целевая непрозрачность владения или пик прохода завершения. */
   opacity: number;
-  mode?: OverlayMode;
-  /** Подъём над поверхностью по нормали, юниты (у завершённых выше, чтобы лежали поверх штриховки) */
-  lift?: number;
+  completion?: CompletionSweep;
 }
 
 export const FeatureOverlay = memo(
-  ({ mesh, featureId, colors, opacity, mode = 'hatch', lift = 0.4 }: FeatureOverlayProps) => {
-    const quiet = useRenderProfile() === 'painterly' && mode === 'hatch';
+  ({ mesh, featureId, colors, opacity, completion }: FeatureOverlayProps) => {
+    const quiet = useRenderProfile() === 'painterly';
+    const completing = completion !== undefined;
     const geometry = useMemo(() => getFeatureOverlayGeometry(mesh, featureId), [mesh, featureId]);
-    const material = useMemo(() => createOverlayMaterial(mode, lift), [mode, lift]);
+    const material = useMemo(() => createOverlayMaterial(completing), [completing]);
     const meshRef = useRef<THREE.Mesh>(null);
 
     // Цвета переписываем в uniform-массив; ключ-строка не даёт эффекту сработать впустую
@@ -211,17 +226,21 @@ export const FeatureOverlay = memo(
 
     useFrame((state, delta) => {
       const uniforms = material.uniforms;
-      const elapsed = state.clock.elapsedTime;
-      uniforms.uTime.value = elapsed * HATCH_SPEED;
+      uniforms.uTime.value = state.clock.elapsedTime * HATCH_SPEED;
       uniforms.uQuiet.value = quiet;
-      uniforms.uLift.value = quiet ? 0 : lift;
+      uniforms.uLift.value = quiet || completing ? 0 : 0.4;
 
-      // pulse: 70%…100% амплитуды, как completion-pulse в CSS
-      const target =
-        mode === 'pulse'
-          ? opacity * (0.7 + 0.3 * (0.5 + 0.5 * Math.sin((elapsed / PULSE_PERIOD) * Math.PI * 2)))
-          : quiet ? opacity * 0.35 : opacity;
-      uniforms.uOpacity.value = THREE.MathUtils.damp(uniforms.uOpacity.value as number, target, FADE_RATE, delta);
+      if (completion) {
+        const progress = (Date.now() - completion.startTime) / ANIMATION_TIMING.regionMs;
+        const rise = THREE.MathUtils.smoothstep(progress, 0, 0.13);
+        const fade = 1 - THREE.MathUtils.smoothstep(progress, 0.45, 1);
+        const sweep = THREE.MathUtils.clamp((progress - 0.04) / 0.56, 0, 1);
+        uniforms.uSweepPosition.value = THREE.MathUtils.lerp(completion.min - SWEEP_WIDTH, completion.max + SWEEP_WIDTH, sweep);
+        uniforms.uOpacity.value = opacity * rise * fade;
+      } else {
+        const target = quiet ? opacity * 0.35 : opacity;
+        uniforms.uOpacity.value = THREE.MathUtils.damp(uniforms.uOpacity.value as number, target, FADE_RATE, delta);
+      }
 
       if (meshRef.current) meshRef.current.visible = (uniforms.uOpacity.value as number) > 0.004;
     });
@@ -232,7 +251,9 @@ export const FeatureOverlay = memo(
         ref={meshRef}
         geometry={geometry}
         material={material}
-        renderOrder={mode === 'pulse' ? 3 : 2}
+        name={completing ? 'completion-overlay' : 'ownership-overlay'}
+        renderOrder={completing ? 2.25 : 2}
+        raycast={noRaycast}
         frustumCulled={false}
       />
     );

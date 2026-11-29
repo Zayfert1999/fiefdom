@@ -2,8 +2,8 @@ import { createContext, useContext } from 'react';
 
 export type RenderProfile = 'classic' | 'painterly';
 
-export const RenderProfileContext = createContext<RenderProfile>('classic');
-export const useRenderProfile = () => useContext(RenderProfileContext);
+export const RenderProfileContext = createContext<{ profile: RenderProfile; toggle?: () => void }>({ profile: 'classic' });
+export const useRenderProfile = () => useContext(RenderProfileContext).profile;
 
 export const PAINTERLY_QUALITY = {
   desktop: { dpr: 1.5, shadowSize: 2048 },

@@ -2,37 +2,67 @@
 // ============================================
 // 🎯 МАРКЕРЫ ТАЙЛОВ
 // ============================================
-// • LastPlacedLayer3D — «дышащая» рамка цвета игрока вокруг его последнего
-//   тайла (аналог SVG LastPlacedTilesLayer);
+// • LastPlacedLayer3D — углы цвета игрока вокруг его последнего тайла;
 // • DebugLayer3D — фиолетовая рамка тайла, выбранного Ctrl+кликом
 //   (аналог SVG DebugOverlay).
 //
-// Рамки лежат чуть выше самой высокой точки тайла (с учётом холмов полей).
+// Углы последнего хода лежат на поверхности. Отладочная рамка выше рельефа.
 // ============================================
-import { memo } from 'react';
+import { memo, useEffect, useMemo } from 'react';
+import type { Mesh } from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/core/constants';
+import type { PlacedTile } from '@fiefdom/shared/core/types';
+import type { TileMeshData } from '@/core/geometry/tileMesh';
 import { useGameStore } from '@/state/useGameStore';
 import { FrameOutline } from '../primitives';
-import { BOARD_TOP_Y } from '../tileBundles';
+import { BOARD_TOP_Y, getBundle } from '../tileBundles';
+import { useFieldTerrain } from '../useFieldTerrain';
+import type { BoardFieldTerrain } from '../fieldTerrain';
+import { createLastTileMarkerGeometry, createLastTileMarkerMaterial } from '../lastTileMarker';
 
 /** Выше самого высокого холма полей, чтобы рамку не закрывал рельеф */
 const FRAME_Y = BOARD_TOP_Y + 0.6;
 const DEBUG_COLOR = '#e100ff';
-const BREATHE = { min: 0.5, max: 0.9, period: 2.5 } as const;
+const noRaycast: Mesh['raycast'] = () => undefined;
+
+const LastTileMarker = memo(({ tile, mesh, terrain, color }: {
+  tile: PlacedTile;
+  mesh: TileMeshData;
+  terrain: BoardFieldTerrain;
+  color: string;
+}) => {
+  const geometry = useMemo(() => createLastTileMarkerGeometry(tile, mesh, terrain), [tile, mesh, terrain]);
+  const material = useMemo(() => createLastTileMarkerMaterial(color), [color]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => () => material.dispose(), [material]);
+  return (
+    <mesh
+      name="last-tile-marker"
+      position={[tile.x * TILE_SIZE, 0, tile.y * TILE_SIZE]}
+      geometry={geometry}
+      material={material}
+      renderOrder={4}
+      raycast={noRaycast}
+    />
+  );
+});
+LastTileMarker.displayName = 'LastTileMarker';
 
 export const LastPlacedLayer3D = memo(() => {
   const lastPlacedTiles = useGameStore((s) => s.lastPlacedTiles);
+  const board = useGameStore((s) => s.board);
+  const dropping = useGameStore((s) => s.placementAnimation?.tile);
+  const terrain = useFieldTerrain();
 
   return (
     <>
-      {Array.from(lastPlacedTiles.entries()).map(([playerId, tile]) => (
-        <group key={`last-${playerId}`} position={[tile.x * TILE_SIZE, 0, tile.y * TILE_SIZE]}>
-          {/* Свечение: широкая бледная рамка внутри */}
-          <FrameOutline size={TILE_SIZE - 8} thickness={6} color={tile.color} opacity={0.3} y={FRAME_Y} />
-          {/* Рамка по краю тайла */}
-          <FrameOutline size={TILE_SIZE - 3} thickness={3} color={tile.color} pulse={BREATHE} y={FRAME_Y + 0.1} />
-        </group>
-      ))}
+      {Array.from(lastPlacedTiles.entries()).map(([playerId, mark]) => {
+        if (dropping?.x === mark.x && dropping.y === mark.y) return null;
+        const tile = board.get(`${mark.x},${mark.y}`);
+        const bundle = tile && getBundle(tile.templateId);
+        if (!tile || !bundle) return null;
+        return <LastTileMarker key={playerId} tile={tile} mesh={bundle.mesh} terrain={terrain} color={mark.color} />;
+      })}
     </>
   );
 });

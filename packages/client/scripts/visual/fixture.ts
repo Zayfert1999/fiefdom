@@ -1,0 +1,109 @@
+import { TILE_DEFINITIONS } from '@fiefdom/shared/core/tileData';
+import { RegionManager } from '@fiefdom/shared/core/regionManager';
+import { buildCompletedRegion, checkRegionCompleteness } from '@fiefdom/shared/core/scoring';
+import { applyTileToBoardAndRM, getValidPlacementCells, getValidRotations } from '@fiefdom/shared/core/tileUtils';
+import type { PlacedTile, Player, Tile } from '@fiefdom/shared/core/types';
+import type { GameStore } from '@/state/useGameStore';
+
+export const SEED = 72183;
+
+export function makeFixture(now: number) {
+  let board = new Map<string, PlacedTile>();
+  let regions = new RegionManager();
+  let seed = SEED;
+  const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+  const put = (tile: Tile, x: number, y: number, rotation: PlacedTile['rotation']) => {
+    const result = applyTileToBoardAndRM(board, regions, tile, x, y, rotation);
+    board = result.newBoard;
+    regions = result.newRM;
+  };
+
+  const cross = TILE_DEFINITIONS.find((tile) => tile.id === 'tile_CCRC');
+  const cap = TILE_DEFINITIONS.find((tile) => {
+    const cities = tile.features.filter((feature) => feature.type === 'city');
+    return cities.length === 1 && cities[0].ports.length === 1 && cities[0].ports.includes(1)
+      && tile.features.every((feature) => feature.type === 'city' || feature.type === 'field');
+  });
+  if (!cross || !cap) throw new Error('Missing visual fixture city tiles');
+  put(cross, 0, 0, 0);
+  put(cap, 0, -1, 180);
+  put(cap, -1, 0, 90);
+  put(cap, 1, 0, 270);
+
+  const distance = (key: string) => key.split(',').reduce((sum, coord) => sum + Number(coord) ** 2, 0);
+  for (let i = 0; i < 54; i++) {
+    for (let retry = 0; retry < 30; retry++) {
+      const tile = TILE_DEFINITIONS[Math.floor(random() * TILE_DEFINITIONS.length)];
+      const cells = [...getValidPlacementCells(tile, board)].sort((a, b) => distance(a) - distance(b));
+      if (cells.length === 0) continue;
+      const [x, y] = cells[Math.floor(random() * Math.min(cells.length, 10))].split(',').map(Number);
+      put(tile, x, y, getValidRotations(tile, board, x, y)[0]);
+      break;
+    }
+  }
+  if (board.size !== 58) throw new Error(`Expected 58 tiles, got ${board.size}`);
+
+  for (const [cell, tile] of board) {
+    for (const feature of tile.features) {
+      const key = `${cell}:${feature.id}`;
+      if (feature.type === 'city' && checkRegionCompleteness(board, regions, key, 'city')) {
+        regions.markComplete(key, 0);
+      }
+    }
+  }
+
+  const players: Player[] = [
+    { id: 'p1', name: 'Красные', color: '#ec3131' },
+    { id: 'p2', name: 'Синие', color: '#376dfa' },
+  ].map((player) => ({
+    ...player, score: 0, meepleCount: 6, pointsByCategory: { field: 0, road: 0, city: 0, monastery: 0 },
+  }));
+  const roadCell = [...board.keys()].sort((a, b) => distance(a) - distance(b))
+    .find((key) => key !== '0,0' && key !== '1,0' && board.get(key)?.features.some((feature) => feature.type === 'road'));
+  if (!roadCell) throw new Error('Missing visual fixture road for the red meeple');
+  for (const [i, cell] of [roadCell, '1,0'].entries()) {
+    const tile = board.get(cell)!;
+    const feature = tile.features.find((candidate) => candidate.type === (i === 0 ? 'road' : 'field'))!;
+    const player = players[i];
+    regions.addOwner(`${cell}:${feature.id}`, player.id);
+    regions.addMeeple(`${cell}:${feature.id}`, player.id);
+    tile.meeple = { playerId: player.id, featureId: feature.id, color: player.color, x: 50, y: 50 };
+  }
+
+  const center = board.get('0,0')!;
+  const city = center.features.find((feature) => feature.type === 'city')!;
+  const cityKey = `0,0:${city.id}`;
+  const scoringBoard = new Map(board);
+  scoringBoard.set('0,0', {
+    ...center, meeple: { playerId: players[0].id, featureId: city.id, color: players[0].color, x: 50, y: 50 },
+  });
+  const scoringRegions = regions.clone();
+  scoringRegions.addOwner(cityKey, players[0].id);
+  scoringRegions.addMeeple(cityKey, players[0].id);
+  const completedRegion = buildCompletedRegion(scoringBoard, scoringRegions, cityKey);
+  if (!completedRegion?.points || !completedRegion.meeples.length) throw new Error('Missing scoring fixture winner');
+
+  const drawnTile = TILE_DEFINITIONS.find((tile) => getValidPlacementCells(tile, board).size > 0);
+  if (!drawnTile) throw new Error('Missing legal tile in hand');
+  const state: Partial<GameStore> = {
+    board, drawnTile, players,
+    regionManager: regions,
+    phase: 'placeTile',
+    totalTiles: TILE_DEFINITIONS.reduce((count, tile) => count + tile.quantity, 0),
+    deckCount: 13,
+    gameStartTime: now,
+    enabledDeckView: true,
+    showRegions: true,
+    visibleFeatureTypes: ['field', 'road', 'city'],
+    lastPlacedTiles: new Map([
+      ['p1', { x: 0, y: 0, color: players[0].color }],
+      ['p2', { x: 1, y: 0, color: players[1].color }],
+    ]),
+  };
+  const scoredPlayers = players.map((player) => completedRegion.winners.includes(player.id) ? {
+    ...player,
+    score: completedRegion.points,
+    pointsByCategory: { ...player.pointsByCategory, [completedRegion.type]: completedRegion.points },
+  } : player);
+  return { state, players, scoredPlayers, completedRegion, validCells: getValidPlacementCells(drawnTile, board) };
+}

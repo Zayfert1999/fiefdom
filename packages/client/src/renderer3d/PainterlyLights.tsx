@@ -11,6 +11,7 @@ const LIGHT_X = new THREE.Vector3().crossVectors(UP, TOWARD_SUN).normalize();
 const LIGHT_Y = new THREE.Vector3().crossVectors(TOWARD_SUN, LIGHT_X);
 const CASTER_HEIGHT = TILE_SIZE;
 const CASTER_MARGIN = 1.25 * TILE_SIZE;
+const SHADOW_VIEW_PADDING = 0.4 * TILE_SIZE;
 const WORLD_MIN_X = (WORLD_BOUNDS.minX - 0.5) * TILE_SIZE;
 const WORLD_MAX_X = (WORLD_BOUNDS.maxX + 0.5) * TILE_SIZE;
 const WORLD_MIN_Z = (WORLD_BOUNDS.minY - 0.5) * TILE_SIZE;
@@ -26,6 +27,8 @@ export const PainterlyLights = ({ shadowSize }: { shadowSize: number }) => {
     ray: new THREE.Vector3(),
     corner: new THREE.Vector3(),
     ground: new THREE.Box3(),
+    viewInLight: new THREE.Box2(),
+    projected: new THREE.Vector2(),
     lightSpace: new THREE.Box3(),
     center: new THREE.Vector3(),
     origin: new THREE.Vector3(),
@@ -86,12 +89,14 @@ export const PainterlyLights = ({ shadowSize }: { shadowSize: number }) => {
     fit.mapSize = shadow.mapSize.x;
 
     fit.ground.makeEmpty();
+    fit.viewInLight.makeEmpty();
     for (const [x, y] of SCREEN_CORNERS) {
       fit.ray.set(x, y, 1).unproject(camera).sub(camera.position);
       for (const height of CASTER_LEVELS) {
         const t = fit.ray.y < 0 ? THREE.MathUtils.clamp((height - camera.position.y) / fit.ray.y, 0, 1) : 1;
         fit.corner.copy(camera.position).addScaledVector(fit.ray, t);
         fit.ground.expandByPoint(fit.corner);
+        fit.viewInLight.expandByPoint(fit.projected.set(fit.corner.dot(LIGHT_X), fit.corner.dot(LIGHT_Y)));
       }
     }
 
@@ -112,6 +117,17 @@ export const PainterlyLights = ({ shadowSize }: { shadowSize: number }) => {
     }
 
     const { min, max } = fit.lightSpace;
+    // Fit the shadow texture to the visible footprint in light space. Projecting
+    // the world-aligned caster box alone wastes texels on its off-screen corners.
+    // Depth still covers the wider volume so off-screen objects can cast shadows.
+    for (const axis of ['x', 'y'] as const) {
+      const visibleMin = Math.max(min[axis], fit.viewInLight.min[axis] - SHADOW_VIEW_PADDING);
+      const visibleMax = Math.min(max[axis], fit.viewInLight.max[axis] + SHADOW_VIEW_PADDING);
+      if (visibleMin < visibleMax) {
+        min[axis] = visibleMin;
+        max[axis] = visibleMax;
+      }
+    }
     const width = roundUp(max.x - min.x + 0.25 * TILE_SIZE);
     const height = roundUp(max.y - min.y + 0.25 * TILE_SIZE);
     const texelX = width / shadow.mapSize.x;

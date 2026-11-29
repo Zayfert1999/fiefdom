@@ -4,6 +4,7 @@ import { useGameStore } from '@/state/useGameStore';
 import { getValidPlacementCells } from '@fiefdom/shared/core/tileUtils';
 import { HOTKEY_DEFINITIONS } from '@fiefdom/shared/core/hotkeys';
 import { useHotkeys } from '@/hooks/useHotkeys';
+import { RenderProfileProvider } from '@/renderer3d/RenderProfileProvider';
 
 // Статические импорты 
 import { GameHUD } from '@/components/GameHUD';
@@ -234,10 +235,11 @@ function AppScreens() {
     }
   }
 
-    // ============================================
-    // 🎨 РЕНДЕР
-    // ============================================
-    return (
+  // ============================================
+  // 🎨 РЕНДЕР
+  // ============================================
+  return (
+    <RenderProfileProvider>
       <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: '#111' }}>
         <ReconnectingOverlay />
 
@@ -276,5 +278,6 @@ function AppScreens() {
           </Suspense>
         )}
       </div>
-    );
-  }
+    </RenderProfileProvider>
+  );
+}

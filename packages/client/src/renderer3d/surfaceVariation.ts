@@ -1,6 +1,6 @@
 import { FrontSide, type MeshStandardMaterial } from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/core/constants';
-import { STRUCTURE_SHADOW_CHUNK } from './structureShadows';
+import { PAINTERLY_SHADOW_CHUNK } from './painterlyShadows';
 
 const PATCH_SIZE = 1.25 * TILE_SIZE;
 
@@ -52,6 +52,9 @@ export function applyPainterlySurface(material: MeshStandardMaterial, terrain: b
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = vec4(aPaintColor, aPaintSurface.x);');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec4 vPaint;')
+      .replace('#include <shadowmap_pars_fragment>', terrain
+        ? PAINTERLY_SHADOW_CHUNK
+        : `#define PAINTERLY_STRUCTURE\n${PAINTERLY_SHADOW_CHUNK}`)
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vPaint.rgb;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vPaint.a;');
 
@@ -64,8 +67,6 @@ export function applyPainterlySurface(material: MeshStandardMaterial, terrain: b
           float paintNoise = paintValueNoise(vPaintPosition.xy / uPaintPatchSize);
           diffuseColor.rgb *= 1.0 + (paintNoise * 2.0 - 1.0) * vPaintPosition.z;
         `);
-    } else {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', STRUCTURE_SHADOW_CHUNK);
     }
   };
 }

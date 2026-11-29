@@ -6,32 +6,10 @@
 // Рамка — плоское кольцо (квадрат с квадратной дырой), а не Line: толщина
 // задана в юнитах мира и масштабируется вместе с доской, как stroke-width
 // в SVG-версии.
-//
-// Пульсация opacity (аналог CSS-анимаций preview-pulse, last-tile-breathe)
-// считается внутри компонента в useFrame — родителю не нужны ref и state.
 // ============================================
 import { memo, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
 import { TILE_SIZE } from '@fiefdom/shared/core/constants';
-
-/** Синусоидальная пульсация прозрачности */
-export interface PulseOptions {
-  readonly min: number;
-  readonly max: number;
-  /** Период, секунды */
-  readonly period: number;
-}
-
-const pulseValue = (pulse: PulseOptions, elapsed: number): number =>
-  pulse.min + (pulse.max - pulse.min) * (0.5 + 0.5 * Math.sin((elapsed / pulse.period) * Math.PI * 2));
-
-/** Вешает на материал пульсацию opacity; без pulse ничего не делает */
-function usePulse(material: THREE.MeshBasicMaterial | null, pulse: PulseOptions | undefined): void {
-  useFrame((state) => {
-    if (material && pulse) material.opacity = pulseValue(pulse, state.clock.elapsedTime);
-  });
-}
 
 // ============================================
 // 🖼 РАМКА
@@ -72,7 +50,6 @@ interface FrameOutlineProps {
   thickness?: number;
   color: string;
   opacity?: number;
-  pulse?: PulseOptions;
   /** Высота над землёй */
   y?: number;
   /** Смещение центра в плоскости XZ */
@@ -83,7 +60,7 @@ interface FrameOutlineProps {
 }
 
 export const FrameOutline = memo(
-  ({ size = TILE_SIZE, thickness = 3, color, opacity = 1, pulse, y = 0, x = 0, z = 0, depthOffset = -1 }: FrameOutlineProps) => {
+  ({ size = TILE_SIZE, thickness = 3, color, opacity = 1, y = 0, x = 0, z = 0, depthOffset = -1 }: FrameOutlineProps) => {
     const geometry = useMemo(() => getRingGeometry(size, thickness), [size, thickness]);
     const material = useMemo(
       () =>
@@ -100,8 +77,6 @@ export const FrameOutline = memo(
       [color, opacity, depthOffset]
     );
     useEffect(() => () => material.dispose(), [material]);
-    usePulse(material, pulse);
-
     return <mesh geometry={geometry} material={material} position={[x, y, z]} rotation={[-Math.PI / 2, 0, 0]} />;
   }
 );
@@ -124,7 +99,6 @@ interface FlatSquareProps {
   size?: number;
   color: string;
   opacity?: number;
-  pulse?: PulseOptions;
   y?: number;
   x?: number;
   z?: number;
@@ -132,7 +106,7 @@ interface FlatSquareProps {
 }
 
 export const FlatSquare = memo(
-  ({ size = TILE_SIZE, color, opacity = 0.15, pulse, y = 0, x = 0, z = 0, depthOffset = -1 }: FlatSquareProps) => {
+  ({ size = TILE_SIZE, color, opacity = 0.15, y = 0, x = 0, z = 0, depthOffset = -1 }: FlatSquareProps) => {
     const geometry = useMemo(() => getSquareGeometry(size), [size]);
     const material = useMemo(
       () =>
@@ -149,8 +123,6 @@ export const FlatSquare = memo(
       [color, opacity, depthOffset]
     );
     useEffect(() => () => material.dispose(), [material]);
-    usePulse(material, pulse);
-
     return <mesh geometry={geometry} material={material} position={[x, y, z]} rotation={[-Math.PI / 2, 0, 0]} />;
   }
 );

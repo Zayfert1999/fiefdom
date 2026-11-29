@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:visual": "node scripts/visual/check.mjs",
     "preview": "vite preview",
     "SVG_handler": "node scripts/SVG_handler.mjs",
     "clean": "rm -rf dist node_modules"

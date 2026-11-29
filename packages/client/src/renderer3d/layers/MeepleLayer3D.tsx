@@ -14,7 +14,7 @@
 //   • dropping    — падает сверху после тайла (анимация чужого хода);
 //   • temporary   — материал как у призрака-спота выбора (полупрозрачный, лёгкая белая
 //                   эмиссия), но в цвете мипла игрока; клик убирает мипла, наведение ×1.3;
-//   • completing  — вырастает до ×1.3 с золотым свечением, затем уменьшается и
+//   • completing  — слегка вырастает, затем приподнимается и
 //                   растворяется; над ним всплывает «+N».
 //
 // Мипл не вращается вместе с тайлом: ставится в повёрнутую точку спота, но смотрит
@@ -45,7 +45,6 @@ const COMPLETION_DURATION = ANIMATION_TIMING.regionMs / 1000;
 const HOVER_SCALE = 1.3;
 
 const WHITE = new THREE.Color('#ffffff');
-const GOLD = new THREE.Color('#ffd700');
 
 // Временный мипл: материал как у призрака-спота (MeepleSelectionLayer3D в покое), цвет — игрока
 const TEMP_OPACITY = 0.8;
@@ -129,7 +128,6 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
     let rotZ = 0;
     let opacity = 1;
     let glow = 0;
-    let glowColor = WHITE;
 
     if (isTemporary) {
       hoverScale.current = THREE.MathUtils.damp(hoverScale.current, hovered ? HOVER_SCALE : 1, 12, delta);
@@ -138,16 +136,14 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
       glow = TEMP_EMISSIVE_INTENSITY;
     } else if (isCompleting) {
       const p = clamp01((t - (completeStart.current ?? t)) / COMPLETION_DURATION);
-      if (p < 0.3) {
-        scale = lerp(1, 1.3, p / 0.3);
-        glow = (p / 0.3) * 0.9;
+      if (p < 0.22) {
+        scale = lerp(1, 1.12, p / 0.22);
       } else {
-        const q = (p - 0.3) / 0.7;
-        scale = lerp(1.3, 0.3, q);
+        const q = (p - 0.22) / 0.78;
+        scale = lerp(1.12, 0.6, q);
         opacity = 1 - q;
-        glow = 0.9 * (1 - q);
+        lift = 6 * q;
       }
-      glowColor = GOLD;
     } else if (isDropping) {
       const elapsed = t - (dropStart.current ?? t) - DROP_DELAY;
       if (dropStart.current === null || elapsed < 0) {
@@ -176,7 +172,7 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
     group.position.y = lift;
     group.rotation.z = rotZ;
     material.opacity = opacity;
-    material.emissive.copy(glowColor);
+    material.emissive.copy(WHITE);
     material.emissiveIntensity = glow;
   });
 
@@ -210,9 +206,9 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
 
       {isCompleting && item.points !== undefined && (
         <Html position={[0, MEEPLE_HEIGHT + 18, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-          <div className="board3d-points" style={{ '--n-color': item.color } as CSSProperties}>
+          <span className="board3d-points" style={{ '--points-player-color': item.color } as CSSProperties}>
             +{item.points}
-          </div>
+          </span>
         </Html>
       )}
     </group>

@@ -13,9 +13,9 @@
 // Клики: ЛКМ — клетка (перетаскивание камеры отличается по event.delta),
 //        Ctrl/Cmd+клик — debug-выбор тайла, как в SVG.
 // ============================================
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
-import { Canvas, type ThreeEvent, useThree } from '@react-three/fiber';
+import { Canvas, type CanvasProps, type ThreeEvent, useThree } from '@react-three/fiber';
 import { MapControls, useCursor } from '@react-three/drei';
 import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/core/constants';
 import { useGameStore } from '@/state/useGameStore';
@@ -38,9 +38,9 @@ import { ShieldsLayer3D } from './layers/ShieldsLayer3D';
 import { TilesLayer3D } from './layers/TilesLayer3D';
 import { BoardLights } from './BoardLights';
 import { PainterlyLights } from './PainterlyLights';
-import { PAINTERLY_LIGHT, PAINTERLY_QUALITY, RenderProfileContext, type RenderProfile, useRenderProfile } from './renderProfile';
+import { PAINTERLY_LIGHT, PAINTERLY_QUALITY, RenderProfileContext, useRenderProfile } from './renderProfile';
 import { BoardSurfaceMaterialsContext, createBoardSurfaceMaterials } from './surfaceMaterials';
-import { PAINTERLY_PALETTE } from './painterlySurfaces';
+import { PAINTERLY_PALETTE } from './renderPalette';
 
 /** Длительность анимации установки (как таймер в SVG Board) */
 const PLACEMENT_ANIMATION_MS = 700;
@@ -218,10 +218,10 @@ const Scene = ({ onGridClick, validCells, shadowSize }: BoardProps & { shadowSiz
 // ============================================
 // 🎲 ДОСКА
 // ============================================
-export const GameBoard3D = ({ onGridClick, validCells }: BoardProps) => {
-  const [profile, setProfile] = useState<RenderProfile>(
-    () => new URLSearchParams(window.location.search).get('renderProfile') === 'classic' ? 'classic' : 'painterly'
-  );
+export const GameBoard3D = ({
+  onGridClick, validCells, onCreated, frameloop,
+}: BoardProps & Pick<CanvasProps, 'onCreated' | 'frameloop'>) => {
+  const { profile, toggle } = useContext(RenderProfileContext);
   const compact = useSyncExternalStore(subscribeToDisplay, isCompactDisplay);
   const quality = compact ? PAINTERLY_QUALITY.mobile : PAINTERLY_QUALITY.desktop;
   const phase = useGameStore((s) => s.phase);
@@ -246,6 +246,8 @@ export const GameBoard3D = ({ onGridClick, validCells }: BoardProps) => {
       }}
     >
       <Canvas
+        onCreated={onCreated}
+        frameloop={frameloop}
         shadows="soft"
         dpr={[1, profile === 'painterly' ? quality.dpr : 2]}
         camera={{
@@ -255,16 +257,14 @@ export const GameBoard3D = ({ onGridClick, validCells }: BoardProps) => {
           far: 8000,
         }}
       >
-        <RenderProfileContext.Provider value={profile}>
-          <Scene onGridClick={onGridClick} validCells={validCells} shadowSize={quality.shadowSize} />
-        </RenderProfileContext.Provider>
+        <Scene onGridClick={onGridClick} validCells={validCells} shadowSize={quality.shadowSize} />
       </Canvas>
-      {import.meta.env.DEV && (
+      {import.meta.env.DEV && toggle && (
         <button
           type="button"
           className="board-3d-profile"
           aria-label="Переключить профиль рендера"
-          onClick={() => setProfile((current) => current === 'painterly' ? 'classic' : 'painterly')}
+          onClick={toggle}
         >
           {profile === 'painterly' ? 'Painterly' : 'Classic'}
         </button>

@@ -6,12 +6,14 @@
 //   тайлов (тайл-превью подсвечивает PreviewTileLayer3D, потому что вращается
 //   вместе с ним). Поля с рельефом — это общие меши регионов (fieldTerrain.ts):
 //   подсвечивается регион целиком. Включается/выключается флагом showRegions плавно.
-// • CompletionOverlay3D — золотая пульсация только что завершённых регионов
-//   (в том числе полей).
+// • CompletionOverlay3D — общий проход цвета по поверхности завершённого региона.
 // ============================================
 import { memo, useMemo } from 'react';
+import { TILE_SIZE } from '@fiefdom/shared/core/constants';
+import type { PlacedTile } from '@fiefdom/shared/core/types';
+import type { FieldRegionMesh } from '@/core/geometry/fieldRegions';
 import { useGameStore } from '@/state/useGameStore';
-import { FeatureOverlay } from '../FeatureOverlay';
+import { FeatureOverlay, SWEEP_AXIS, type CompletionSweep } from '../FeatureOverlay';
 import { parseFeatureKey } from '../boardMath';
 import { useRegionHighlights } from '../useRegionHighlights';
 import { getBundle } from '../tileBundles';
@@ -20,7 +22,14 @@ import { useFieldTerrain } from '../useFieldTerrain';
 
 /** Непрозрачность штриховки (как .region-overlay.active .region-fill) */
 const REGION_OPACITY = 0.7;
-const COMPLETION_COLORS = ['#FFD700'] as const;
+const COMPLETION_COLORS = ['#edc487'] as const;
+const COMPLETION_OPACITY = 0.48;
+
+interface CompletedTileFeature {
+  key: string;
+  tile: PlacedTile;
+  featureId: string;
+}
 
 export const RegionOverlayLayer3D = memo(() => {
   const board = useGameStore((s) => s.board);
@@ -74,55 +83,68 @@ export const CompletionOverlay3D = memo(() => {
   const board = useGameStore((s) => s.board);
   const terrain = useFieldTerrain();
 
-  // Регионы полей (общие меши), которые затронуты завершением: пульсирует регион целиком
-  const fieldItems = useMemo(() => {
-    if (terrain.regions.length === 0) return [];
-    const completed = new Set(completionAnimations.flatMap(({ region }) => region.featureKeys));
-    return terrain.regions.filter((region) => region.featureKeys.some((key) => completed.has(key)));
-  }, [completionAnimations, terrain]);
+  const items = useMemo(() => {
+    if (completionAnimations.length === 0) return [];
 
-  const items = useMemo(
-    () =>
-      completionAnimations.flatMap(({ region }) =>
-        Array.from(region.featureKeys).flatMap((featureKey) => {
-          const parts = parseFeatureKey(featureKey);
-          const tile = parts ? board.get(`${parts.x},${parts.y}`) : undefined;
-          return parts && tile ? [{ id: `${region.rootKey}|${featureKey}`, tile, featureId: parts.featureId }] : [];
-        })
-      ),
-    [completionAnimations, board]
-  );
+    const fieldByFeature = new Map<string, FieldRegionMesh>();
+    for (const field of terrain.regions) {
+      for (const key of field.featureKeys) fieldByFeature.set(key, field);
+    }
+
+    return completionAnimations.flatMap(({ region, startTime }) => {
+      const fields = new Set<FieldRegionMesh>();
+      const features: CompletedTileFeature[] = [];
+      let min = Infinity;
+      let max = -Infinity;
+      for (const key of region.featureKeys) {
+        const parts = parseFeatureKey(key);
+        if (!parts) continue;
+        const tile = board.get(`${parts.x},${parts.y}`);
+        if (!tile) continue;
+        const along = (tile.x + tile.y) * TILE_SIZE * SWEEP_AXIS;
+        min = Math.min(min, along - TILE_SIZE * SWEEP_AXIS);
+        max = Math.max(max, along + TILE_SIZE * SWEEP_AXIS);
+        const field = fieldByFeature.get(key);
+        if (field) fields.add(field);
+        else features.push({ key, tile, featureId: parts.featureId });
+      }
+      if (min === Infinity) return [];
+      const completion: CompletionSweep = { startTime, min, max };
+      return [{ key: `${region.rootKey}|${startTime}`, completion, fields: [...fields], features }];
+    });
+  }, [completionAnimations, board, terrain]);
 
   return (
     <>
-      {fieldItems.map((region) => (
-        <FeatureOverlay
-          key={`field|${region.signature}`}
-          mesh={region.mesh}
-          featureId={region.id}
-          colors={COMPLETION_COLORS}
-          opacity={0.85}
-          mode="pulse"
-          lift={0.9}
-        />
-      ))}
-
-      {items.map(({ id, tile, featureId }) => {
-        const bundle = getBundle(tile.templateId);
-        if (!bundle) return null;
-        return (
-          <TileTransform key={id} x={tile.x} y={tile.y} rotation={tile.rotation}>
+      {items.map(({ key, completion, fields, features }) => (
+        <group key={key}>
+          {fields.map((field) => (
             <FeatureOverlay
-              mesh={bundle.mesh}
-              featureId={featureId}
+              key={field.signature}
+              mesh={field.mesh}
+              featureId={field.id}
               colors={COMPLETION_COLORS}
-              opacity={0.85}
-              mode="pulse"
-              lift={0.9}
+              opacity={COMPLETION_OPACITY}
+              completion={completion}
             />
-          </TileTransform>
-        );
-      })}
+          ))}
+          {features.map(({ key: featureKey, tile, featureId }) => {
+            const bundle = getBundle(tile.templateId);
+            if (!bundle) return null;
+            return (
+              <TileTransform key={featureKey} x={tile.x} y={tile.y} rotation={tile.rotation}>
+                <FeatureOverlay
+                  mesh={bundle.mesh}
+                  featureId={featureId}
+                  colors={COMPLETION_COLORS}
+                  opacity={COMPLETION_OPACITY}
+                  completion={completion}
+                />
+              </TileTransform>
+            );
+          })}
+        </group>
+      ))}
     </>
   );
 });

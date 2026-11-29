@@ -21,7 +21,7 @@ import type { CityTownModel } from '@/core/geometry/cityTown';
 import type { TownBucket } from '@/core/geometry/townMesh';
 import type { TownSdfPlane } from '@/core/geometry/townSdf';
 import { townHouseGrowth } from '@/core/geometry/townParams';
-import { PAINTERLY_PALETTE } from '@/renderer3d/painterlySurfaces';
+import { PAINTERLY_PALETTE } from '@/renderer3d/renderPalette';
 import { useRenderProfile } from '@/renderer3d/renderProfile';
 import { useSurfaceMaterial } from '@/renderer3d/surfaceMaterials';
 import { useMeshGeometry } from './TileMeshObjects';

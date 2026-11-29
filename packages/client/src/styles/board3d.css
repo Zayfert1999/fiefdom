@@ -36,33 +36,59 @@
    Аналог .points-text из meeples.css (там SVG, здесь HTML поверх Canvas)
    ============================================ */
 .board3d-points {
-  font-family: 'Arial Black', sans-serif;
-  font-size: 22px;
-  font-weight: 900;
-  color: var(--n-color, #ffffff);
-  -webkit-text-stroke: 0.8px #ffffff;
-  paint-order: stroke fill;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.5rem 0.28rem 0.4rem;
+  border: 1px solid #a88e65;
+  border-radius: 0.35rem;
+  background: #302a21;
+  color: #faecd2;
+  box-shadow: 0 2px 5px rgb(14 12 8 / 35%);
+  font-family: system-ui, sans-serif;
+  font-size: clamp(1rem, 2.5vmin, 1.25rem);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
   white-space: nowrap;
   pointer-events: none;
   animation: board3d-points-float var(--comp-reg-anim-completion, 3000ms) ease-out forwards;
 }
 
+.board3d-points::before {
+  content: '';
+  width: 0.27rem;
+  height: 0.82em;
+  border-radius: 0.1rem;
+  background: var(--points-player-color);
+}
+
 @keyframes board3d-points-float {
   0% {
     opacity: 0;
-    transform: translateY(0) scale(0.5);
+    translate: 0 4px;
   }
-  20% {
+  15% {
     opacity: 1;
-    transform: translateY(-5px) scale(1.2);
+    translate: 0 -2px;
   }
-  70% {
+  73% {
     opacity: 1;
-    transform: translateY(-25px) scale(1);
+    translate: 0 -8px;
   }
   100% {
     opacity: 0;
-    transform: translateY(-40px) scale(0.8);
+    translate: 0 -15px;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board3d-points {
+    animation-name: board3d-points-fade;
+  }
+}
+
+@keyframes board3d-points-fade {
+  0%, 100% { opacity: 0; }
+  15%, 73% { opacity: 1; }
 }

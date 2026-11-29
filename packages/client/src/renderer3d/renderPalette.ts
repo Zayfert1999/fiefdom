@@ -1,0 +1,20 @@
+import type { MeshSurface } from '@/core/geometry/tileMesh';
+
+export const PAINTERLY_PALETTE = {
+  grass: '#718d50',
+  cityEarth: '#8c704b',
+  stone: '#ada58e',
+  roof: '#a45b3d',
+  road: '#c2b18b',
+  houseWall: '#c6b99a',
+  background: '#30352f',
+} as const;
+
+export const PAINTERLY_TILE_COLORS = {
+  base: PAINTERLY_PALETTE.cityEarth,
+  field: PAINTERLY_PALETTE.grass,
+  road: PAINTERLY_PALETTE.road,
+  plaza: PAINTERLY_PALETTE.road,
+  city: PAINTERLY_PALETTE.cityEarth,
+  monastery: PAINTERLY_PALETTE.stone,
+} satisfies Record<MeshSurface, string>;

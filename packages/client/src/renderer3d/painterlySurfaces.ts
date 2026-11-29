@@ -1,32 +1,21 @@
 import * as THREE from 'three';
 import type { MeshSurface, TileMeshData } from '@/core/geometry/tileMesh';
-
-export const PAINTERLY_PALETTE = {
-  grass: '#718d50',
-  cityEarth: '#8c704b',
-  stone: '#ada58e',
-  roof: '#a45b3d',
-  road: '#c2b18b',
-  houseWall: '#c6b99a',
-  background: '#30352f',
-} as const;
+import { PAINTERLY_PALETTE, PAINTERLY_TILE_COLORS } from './renderPalette';
 
 const paint = (hex: string, roughness: number, variation: number) => ({
   color: new THREE.Color(hex), roughness, variation,
 });
 
-const earth = paint(PAINTERLY_PALETTE.cityEarth, 1, 0.05);
-const road = paint(PAINTERLY_PALETTE.road, 1, 0.03);
 const stone = paint(PAINTERLY_PALETTE.stone, 0.95, 0.04);
 const houseWall = paint(PAINTERLY_PALETTE.houseWall, 0.95, 0.04);
 const roofs = [PAINTERLY_PALETTE.roof, '#995038', '#b16845', '#91513c'].map((hex) => paint(hex, 0.9, 0.06));
 const tilePaint = {
-  base: earth,
-  field: paint(PAINTERLY_PALETTE.grass, 1, 0.08),
-  road,
-  plaza: road,
-  city: earth,
-  monastery: stone,
+  base: paint(PAINTERLY_TILE_COLORS.base, 1, 0.05),
+  field: paint(PAINTERLY_TILE_COLORS.field, 1, 0.08),
+  road: paint(PAINTERLY_TILE_COLORS.road, 1, 0.03),
+  plaza: paint(PAINTERLY_TILE_COLORS.plaza, 1, 0.03),
+  city: paint(PAINTERLY_TILE_COLORS.city, 1, 0.05),
+  monastery: paint(PAINTERLY_TILE_COLORS.monastery, 0.95, 0.04),
 } satisfies Record<MeshSurface, ReturnType<typeof paint>>;
 
 const attributesByMesh = new WeakMap<TileMeshData, Float32Array>();

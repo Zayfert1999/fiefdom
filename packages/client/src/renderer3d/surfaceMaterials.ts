@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { PAINTERLY_PALETTE } from './painterlySurfaces';
+import { PAINTERLY_PALETTE } from './renderPalette';
 import { useRenderProfile, type RenderProfile } from './renderProfile';
 import { BOARD_MESH_PARAMS } from './tileBundles';
 import { applyPainterlySurface } from './surfaceVariation';

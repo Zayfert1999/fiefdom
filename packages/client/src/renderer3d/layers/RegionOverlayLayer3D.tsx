@@ -20,7 +20,7 @@ import { getBundle } from '../tileBundles';
 import { TileTransform } from '../TileTransform';
 import { useFieldTerrain } from '../useFieldTerrain';
 
-/** Непрозрачность штриховки (как .region-overlay.active .region-fill) */
+/** Базовая непрозрачность штриховки до поправки в FeatureOverlay */
 const REGION_OPACITY = 0.7;
 const COMPLETION_COLORS = ['#edc487'] as const;
 const COMPLETION_OPACITY = 0.48;

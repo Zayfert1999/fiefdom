@@ -1,12 +1,3 @@
-/* 2. Базовые стили */
-@import './styles/board.css';
-@import './styles/camera.css';
-
-/* 3. Компоненты доски */
-@import './styles/cells.css';
-@import './styles/tiles.css';
-@import './styles/regions.css';
-@import './styles/meeples.css';
 @import './styles/board3d.css';
 
 /* Глобальная блокировка выделения */
@@ -26,8 +17,3 @@ textarea,
   -moz-user-select: text;
   -ms-user-select: text;
 }
-
-/* Запрещаем скролл/зум страницы на доске */
-.board-svg {
-  touch-action: none;
-}

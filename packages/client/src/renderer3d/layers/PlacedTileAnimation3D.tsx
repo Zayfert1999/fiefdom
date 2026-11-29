@@ -1,9 +1,9 @@
 // packages/client/src/renderer3d/layers/PlacedTileAnimation3D.tsx
 // ============================================
-// 🎬 АНИМАЦИЯ УСТАНОВКИ ТАЙЛА (аналог .tile-placement-animation)
+// 🎬 АНИМАЦИЯ УСТАНОВКИ ТАЙЛА
 // ============================================
 // Когда приходит чужой ход, тайл не появляется сразу: он падает на клетку,
-// вырастая с лёгким доворотом (0 → ×1.1 → ×1 за 0.5 с, как tile-appear).
+// вырастая с лёгким доворотом (0 → ×1.1 → ×1 за 0.5 с).
 // Пока идёт анимация, тайл исключён из инстансов, подсветки и щитов доски
 // (TilesLayer3D / ShieldsLayer3D / useRegionHighlights); мипл анимирует
 // MeepleLayer3D. Сам placementAnimation сбрасывает GameBoard3D через 700 мс.
@@ -54,7 +54,7 @@ const DroppingTile = memo(({ bundle, templateId, x, y, rotation, shields }: Drop
     // До первого эффекта анимация считается ещё не начатой
     const p = start.current === null ? 0 : clamp01((state.clock.elapsedTime - start.current) / DURATION);
 
-    // Как tile-appear: масштаб 0 → 1.1 (60%) → 1, доворот −10° → 3° → 0°
+    // Масштаб 0 → 1.1 (60%) → 1, доворот −10° → 3° → 0°
     let scale: number;
     let wobbleDeg: number;
     if (p < 0.6) {

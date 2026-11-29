@@ -18,7 +18,6 @@ import { getVirtualDeck } from '@/core/deckUtils';
 import { useGameStore } from '@/state/useGameStore';
 import { FlatSquare, FrameOutline, getRingGeometry } from '../primitives';
 
-// Цвета и прозрачности взяты из cells.css
 const VALID_COLOR = '#ffffff';
 const DEAD_COLOR = '#e74c3c';
 

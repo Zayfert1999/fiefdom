@@ -11,7 +11,7 @@
 //             через границы тайлов;
 //   • completion — одно прохождение тёплого цвета по завершённому региону.
 //
-// Появление/исчезновение — плавное (как transition opacity .4s у .region-fill).
+// Непрозрачность штриховки меняется плавно.
 // ============================================
 import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';

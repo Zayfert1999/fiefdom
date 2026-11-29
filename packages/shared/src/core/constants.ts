@@ -15,7 +15,7 @@ export const WORLD_BOUNDS = {
 // Длительность анимации одного региона (синхронизировано с --comp-reg-anim-completion)
 export const COMPLITED_REGION_ANIMATION_DURATION = ANIMATION_TIMING.regionMs;
 
-// Длительность анимации поворота превью-тайла (синхронизировано с --preview-rotation)
+// Длительность анимации поворота превью-тайла
 export const PREVIEW_ROTATION_DURATION = 300;
 
 //Настройки камеры
@@ -25,7 +25,7 @@ export const CAMERA_CONFIG = {
     ZOOM_STEP: 1.2,
     WHEEL_ZOOM_STEP: 0.1,
     PAN_STEP: 50,
-    ANIMATION_DURATION: 300, // синхронизировано с --anim-camera
+    ANIMATION_DURATION: 300,
 };
 
 // Палитра цветов игроков

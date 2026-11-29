@@ -5,7 +5,9 @@
 // Обвязка над мешами из core/geometry/townMesh.ts: тот же материал, что у тайлов и стен
 // (вершинные цвета, roughness .75).
 //
-//   • ground — площадь и улицы: плоские накладки, не растут (видны, пока прогресс > 0);
+//   • roads — площадь и улицы SDF-плейном: один плоский четырёхугольник над городом, цвета слоёв
+//     и край считает шейдер по текстуре расстояний (core/geometry/townSdf.ts); при появлении
+//     плавно проявляется;
 //   • buckets — дома по частям от площади к краю; каждая часть растёт «из земли» масштабом
 //     по y вокруг основания со своей задержкой (волна). Тени растут вместе с домами.
 //
@@ -13,11 +15,12 @@
 // каждый кадр (игра: время считается по часам, без перерисовки React).
 // Застройка не участвует в рейкасте: пикинг клеток и фич под ней работает как раньше.
 // ============================================
-import { memo, useLayoutEffect, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type { CityTownModel } from '@/core/geometry/cityTown';
 import type { TownBucket } from '@/core/geometry/townMesh';
+import type { TownSdfPlane } from '@/core/geometry/townSdf';
 import { townHouseGrowth } from '@/core/geometry/townParams';
 import { useMeshGeometry } from './TileMeshObjects';
 
@@ -30,29 +33,145 @@ export type TownProgress = number | (() => number);
 
 const readProgress = (progress: TownProgress): number => (typeof progress === 'function' ? progress() : progress);
 
-interface GroundProps {
-  mesh: NonNullable<CityTownModel['meshes']['ground']>;
+/**
+ * Материал SDF-плейна: стандартный (освещение и приём теней как у остальных мешей), в который
+ * вшит расчёт покрытия слоёв по текстуре расстояний. Слои смешиваются «поверх»: второстепенные
+ * улицы → главные → площадь. Край — по расстоянию в экранном масштабе (fwidth), поэтому он
+ * чёткий при любом зуме; цвета слоёв приходят линейными, как вершинные цвета остальных мешей.
+ */
+function createRoadsMaterial(roads: TownSdfPlane, texture: THREE.DataTexture) {
+  const uniforms = {
+    uSdf: { value: texture },
+    uBand: { value: roads.band },
+    uEdge: { value: roads.softness },
+    uMain: { value: new THREE.Vector3(...roads.linear.main) },
+    uSide: { value: new THREE.Vector3(...roads.linear.side) },
+    uSquare: { value: new THREE.Vector3(...roads.linear.square) },
+    uFade: { value: 1 },
+  };
+  const material = new THREE.MeshStandardMaterial({
+    roughness: 0.9,
+    metalness: 0,
+    transparent: true,
+    depthWrite: false,
+    // Плейн лежит над поверхностью города; смещение глубины страхует от мерцания на дальнем плане
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  material.customProgramCacheKey = () => 'townRoadsSdf';
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vTownUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTownUv = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform sampler2D uSdf;
+uniform float uBand;
+uniform float uEdge;
+uniform vec3 uMain;
+uniform vec3 uSide;
+uniform vec3 uSquare;
+uniform float uFade;
+varying vec2 vTownUv;
+float townCoverage(float encoded) {
+  float d = (encoded - 0.5) * 2.0 * uBand;
+  float w = max(fwidth(d), uEdge);
+  return clamp(0.5 - d / w, 0.0, 1.0);
+}`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  vec4 t = texture2D(uSdf, vTownUv);
+  float cSide = townCoverage(t.g);
+  float cMain = townCoverage(t.r);
+  float cSquare = townCoverage(t.b);
+  vec3 col = uSide;
+  float a = cSide;
+  float a1 = cMain + a * (1.0 - cMain);
+  col = a1 > 0.0001 ? (uMain * cMain + col * a * (1.0 - cMain)) / a1 : col;
+  a = a1;
+  float a2 = cSquare + a * (1.0 - cSquare);
+  col = a2 > 0.0001 ? (uSquare * cSquare + col * a * (1.0 - cSquare)) / a2 : col;
+  a = a2;
+  diffuseColor = vec4(col, a * uFade);
+}`
+      );
+  };
+  return { material, uniforms };
+}
+
+interface RoadsProps {
+  roads: TownSdfPlane;
   progress: TownProgress;
   wireframe: boolean;
 }
 
-const TownGround = memo(({ mesh, progress, wireframe }: GroundProps) => {
-  const geometry = useMeshGeometry(mesh);
+/** Площадь и улицы одним плейном с текстурой расстояний; при появлении плавно проявляются */
+const TownRoadsPlane = memo(({ roads, progress, wireframe }: RoadsProps) => {
+  const texture = useMemo(() => {
+    const t = new THREE.DataTexture(roads.data, roads.width, roads.height, THREE.RGBAFormat, THREE.UnsignedByteType);
+    t.minFilter = THREE.LinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.wrapS = THREE.ClampToEdgeWrapping;
+    t.wrapT = THREE.ClampToEdgeWrapping;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    return t;
+  }, [roads]);
+
+  const geometry = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(roads.quad.positions, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(roads.quad.normals, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(roads.quad.uvs, 2));
+    g.setIndex(new THREE.BufferAttribute(roads.quad.indices, 1));
+    return g;
+  }, [roads]);
+
+  const { material, uniforms } = useMemo(() => createRoadsMaterial(roads, texture), [roads, texture]);
   const ref = useRef<THREE.Mesh>(null);
 
+  useEffect(
+    () => () => {
+      texture.dispose();
+      geometry.dispose();
+      material.dispose();
+    },
+    [texture, geometry, material]
+  );
+  useEffect(() => {
+    material.wireframe = wireframe;
+  }, [material, wireframe]);
+
   const apply = (): void => {
-    if (ref.current) ref.current.visible = readProgress(progress) > MIN_VISIBLE_GROWTH;
+    const p = readProgress(progress);
+    if (ref.current) ref.current.visible = p > MIN_VISIBLE_GROWTH;
+    // Проявление за первую треть прогресса: дороги появляются вместе с ростом стен, не «щёлкают»
+    uniforms.uFade.value = Math.min(1, Math.max(0, p / 0.35));
   };
   useLayoutEffect(apply);
   useFrame(apply);
 
   return (
-    <mesh ref={ref} geometry={geometry} receiveShadow frustumCulled={false} raycast={noRaycast}>
-      <meshStandardMaterial vertexColors roughness={0.9} metalness={0} wireframe={wireframe} />
-    </mesh>
+    <mesh
+      ref={ref}
+      geometry={geometry}
+      material={material}
+      position={[0, roads.lift, 0]}
+      receiveShadow
+      frustumCulled={false}
+      raycast={noRaycast}
+      renderOrder={1}
+    />
   );
 });
-TownGround.displayName = 'TownGround';
+TownRoadsPlane.displayName = 'TownRoadsPlane';
 
 interface BucketProps {
   bucket: TownBucket;
@@ -96,10 +215,10 @@ interface CityTownMeshObjectProps {
 
 export const CityTownMeshObject = memo(
   ({ model, baseY, progress = 1, stagger = 0, wireframe = false }: CityTownMeshObjectProps) => {
-    const { ground, buckets } = model.meshes;
+    const { roads, buckets } = model.meshes;
     return (
       <group position={[0, baseY, 0]}>
-        {ground && <TownGround mesh={ground} progress={progress} wireframe={wireframe} />}
+        {roads && <TownRoadsPlane roads={roads} progress={progress} wireframe={wireframe} />}
         {buckets.map((bucket, i) => (
           <TownBucketMesh key={i} bucket={bucket} progress={progress} stagger={stagger} wireframe={wireframe} />
         ))}

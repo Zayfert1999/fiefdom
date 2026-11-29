@@ -2,7 +2,7 @@
   "version": 1,
   "shapes": {
     "city": {
-      "capDepth": 20,
+      "capDepth": 30,
       "roadArcDepth": 30,
       "diagBulge": 20
     },
@@ -154,8 +154,7 @@
       "approachRatio": 0.6,
       "approachMin": 5,
       "approachMax": 14,
-      "passWidth": 12,
-      "segments": 32
+      "passWidth": 12
     },
     "streets": {
       "blockSize": 32,
@@ -201,6 +200,12 @@
       "roofA": "#b5523b",
       "roofB": "#9c4a35",
       "roofC": "#c4683f"
+    },
+    "sdf": {
+      "texelsPerUnit": 1,
+      "maxSize": 2048,
+      "softness": 0.3,
+      "lift": 0.3
     },
     "animation": {
       "riseFraction": 0.7,

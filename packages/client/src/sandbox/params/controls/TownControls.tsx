@@ -113,10 +113,6 @@ export const TownControls = memo(({ params, onChange, onReset }: TownControlsPro
           label="Зазор до домов" value={params.square.gap} min={L.square.gap.min} max={L.square.gap.max} step={0.5}
           onChange={(v) => onChange({ square: { gap: v } })}
         />
-        <ParamSlider
-          label="Сторон у круга" value={params.square.segments} min={L.square.segments.min} max={L.square.segments.max} step={1}
-          onChange={(v) => onChange({ square: { segments: v } })}
-        />
       </ParamSection>
 
       <ParamSection title="Улицы (Вороной + Лаплас)">
@@ -284,6 +280,33 @@ export const TownControls = memo(({ params, onChange, onReset }: TownControlsPro
           label="Заглубление основания" value={params.houses.sink} min={L.houses.sink.min} max={L.houses.sink.max} step={0.1}
           hint="Основание уходит под поверхность города: на стыках нет щелей."
           onChange={(v) => onChange({ houses: { sink: v } })}
+        />
+      </ParamSection>
+
+      <ParamSection title="Отрисовка дорог (SDF)" defaultOpen={false}>
+        <ParamSlider
+          label="Разрешение SDF (текселей на единицу)" value={params.sdf.texelsPerUnit}
+          min={L.sdf.texelsPerUnit.min} max={L.sdf.texelsPerUnit.max} step={0.25}
+          hint="1 — компромисс: текстура города на 16 тайлов около 0.6 МБ, ошибка расстояния ~0.2 единицы. Больше — точнее, но память растёт квадратично."
+          onChange={(v) => onChange({ sdf: { texelsPerUnit: v } })}
+        />
+        <ParamSlider
+          label="Размытие края (единиц)" value={params.sdf.softness}
+          min={L.sdf.softness.min} max={L.sdf.softness.max} step={0.05}
+          hint="Ширина мягкого края дорог при близком взгляде; вдалеке край всегда сглаживается по пикселям."
+          onChange={(v) => onChange({ sdf: { softness: v } })}
+        />
+        <ParamSlider
+          label="Высота плейна над городом" value={params.sdf.lift}
+          min={L.sdf.lift.min} max={L.sdf.lift.max} step={0.05}
+          hint="Плейн дорог чуть выше поверхности города: ниже — мерцание, выше — дороги «парят» над землёй."
+          onChange={(v) => onChange({ sdf: { lift: v } })}
+        />
+        <ParamSlider
+          label="Предел стороны текстуры" value={params.sdf.maxSize}
+          min={L.sdf.maxSize.min} max={L.sdf.maxSize.max} step={64}
+          hint="У очень больших городов тексель укрупняется, чтобы сторона текстуры не превысила предел."
+          onChange={(v) => onChange({ sdf: { maxSize: v } })}
         />
       </ParamSection>
 

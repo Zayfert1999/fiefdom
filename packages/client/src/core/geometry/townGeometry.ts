@@ -97,6 +97,17 @@ function unit(p: V2, q: V2): V2 {
     return [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
 }
 
+/** [расстояние, ближайшая точка x, z] до отрезка */
+function nearestOnSegment(x: number, z: number, a: V2, b: V2): [number, number, number] {
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const l2 = dx * dx + dz * dz;
+    const t = l2 > 0 ? clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1) : 0;
+    const px = a[0] + dx * t;
+    const pz = a[1] + dz * t;
+    return [Math.hypot(x - px, z - pz), px, pz];
+}
+
 function ringArea(ring: readonly Point[]): number {
     let s = 0;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) s += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
@@ -1255,6 +1266,13 @@ function placeHouses(input: HouseInput): TownHouse[] {
         }
     };
 
+    /** Порядок роста «волной»: расстояние от центра, нормированное в 0–1 */
+    const finish = (): TownHouse[] => {
+        let far = 1;
+        for (const p of placed) far = Math.max(far, Math.hypot(p.house.x - c[0], p.house.z - c[1]));
+        return placed.map((p) => ({ ...p.house, delay: Math.hypot(p.house.x - c[0], p.house.z - c[1]) / far }));
+    };
+
     // Сначала главные улицы, потом кольцо у площади, затем остальные
     const mainCount = streets.filter((s) => s.kind === 'main').length;
     for (let i = 0; i < mainCount; i++) {
@@ -1279,10 +1297,7 @@ function placeHouses(input: HouseInput): TownHouse[] {
         walk(streets[i], 1);
     }
 
-    // Порядок роста «волной»: расстояние от площади, нормированное в 0–1
-    let far = 1;
-    for (const p of placed) far = Math.max(far, Math.hypot(p.house.x - c[0], p.house.z - c[1]));
-    return placed.map((p) => ({ ...p.house, delay: Math.hypot(p.house.x - c[0], p.house.z - c[1]) / far }));
+    return finish();
 }
 
 // ============================================

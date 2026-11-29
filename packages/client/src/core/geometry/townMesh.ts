@@ -5,8 +5,9 @@
 // Чистый модуль (без three и React). Строит меши в формате TileMeshData (тот же материал
 // и те же буферы, что у тайлов и стен): вершинные цвета, плоские нормали.
 //
-// Два вида мешей:
-//   • ground — площадь и улицы: плоские накладки чуть выше поверхности города; не растут;
+// Два вида вывода:
+//   • roads — площадь и улицы одним SDF-плейном (townSdf.ts): плоскость с текстурой расстояний,
+//     край чёткий при любом зуме;
 //   • buckets — дома, разбитые на части по расстоянию от площади. Каждая часть растёт
 //     «из земли» своим масштабом по y со своей задержкой: получается волна от центра к краям
 //     без шейдеров (и тени растут вместе с домами, как у стен).
@@ -19,16 +20,11 @@
 // ============================================
 
 import { hexToLinear, type MeshGroup, type TileMeshData } from './tileMesh';
-import type { TownHouse, TownLayout, TownStreet } from './townGeometry';
+import type { TownHouse, TownLayout } from './townGeometry';
+import { buildTownSdf, type TownSdfPlane } from './townSdf';
 import type { TownParams } from './townParams';
 
 type V3 = readonly [number, number, number];
-
-/** Высоты плоских накладок над поверхностью города: выше — главные улицы и площадь (без z-fighting) */
-const SIDE_STREET_Y = 0.3;
-const MAIN_STREET_Y = 0.36;
-const SQUARE_Y = 0.42;
-const UP: V3 = [0, 1, 0];
 
 // ============================================
 // 🧰 СБОРЩИК БУФЕРОВ
@@ -104,10 +100,6 @@ class MeshBuilder {
         this.tri(a, c, d, n);
     }
 
-    get empty(): boolean {
-        return this.idx.length === 0;
-    }
-
     finish(): TileMeshData {
         return {
             positions: new Float32Array(this.pos),
@@ -139,61 +131,6 @@ function faceNormal(a: V3, b: V3, c: V3): V3 {
     const nz = ux * vy - uy * vx;
     const len = Math.hypot(nx, ny, nz) || 1;
     return [nx / len, ny / len, nz / len];
-}
-
-// ============================================
-// 🛣 ПЛОЩАДЬ И УЛИЦЫ (плоские накладки)
-// ============================================
-
-/** Многоугольник-«блин» на высоте y: веер из центра */
-function addDisc(b: MeshBuilder, x: number, z: number, radius: number, segments: number, y: number): void {
-    const center = b.vertex([x, y, z], UP);
-    const ring: number[] = [];
-    for (let i = 0; i < segments; i++) {
-        const a = (i / segments) * Math.PI * 2;
-        ring.push(b.vertex([x + Math.cos(a) * radius, y, z + Math.sin(a) * radius], UP));
-    }
-    for (let i = 0; i < segments; i++) b.tri(center, ring[i], ring[(i + 1) % segments], UP);
-}
-
-/** Лента улицы: полоса вдоль ломаной с miter-стыками и круглыми концами (закрывают стыки у перекрёстков) */
-function addStreet(b: MeshBuilder, street: TownStreet, y: number): void {
-    const pts = street.points;
-    const m = pts.length;
-    if (m < 2) return;
-    const hw = street.width / 2;
-
-    const dir: [number, number][] = [];
-    for (let i = 0; i < m - 1; i++) {
-        const len = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) || 1;
-        dir.push([(pts[i + 1][0] - pts[i][0]) / len, (pts[i + 1][1] - pts[i][1]) / len]);
-    }
-
-    const left: V3[] = [];
-    const right: V3[] = [];
-    for (let i = 0; i < m; i++) {
-        const prev = dir[Math.max(i - 1, 0)];
-        const next = dir[Math.min(i, m - 2)];
-        // Левые нормали соседних отрезков (в плоскости x–z)
-        const n0: [number, number] = [-prev[1], prev[0]];
-        const n1: [number, number] = [-next[1], next[0]];
-        const sx = n0[0] + n1[0];
-        const sz = n0[1] + n1[1];
-        const len = Math.hypot(sx, sz);
-        let n: [number, number] = n1;
-        let scale = 1;
-        if (len > 1e-6) {
-            n = [sx / len, sz / len];
-            // Предел растяжения: острый излом не должен давать шип
-            scale = 1 / Math.max(n[0] * n1[0] + n[1] * n1[1], 0.5);
-        }
-        left.push([pts[i][0] + n[0] * hw * scale, y, pts[i][1] + n[1] * hw * scale]);
-        right.push([pts[i][0] - n[0] * hw * scale, y, pts[i][1] - n[1] * hw * scale]);
-    }
-    for (let i = 0; i < m - 1; i++) b.flatQuad(left[i], left[i + 1], right[i + 1], right[i], UP);
-
-    addDisc(b, pts[0][0], pts[0][1], hw, 8, y);
-    addDisc(b, pts[m - 1][0], pts[m - 1][1], hw, 8, y);
 }
 
 // ============================================
@@ -262,8 +199,8 @@ function addHouseRoof(b: MeshBuilder, h: TownHouse, params: TownParams): void {
 // ============================================
 
 export interface TownMeshes {
-    /** Площадь и улицы (null — их нет) */
-    readonly ground: TileMeshData | null;
+    /** Площадь и улицы SDF-плейном (null — их нет: например, малый город без улиц и площади) */
+    readonly roads: TownSdfPlane | null;
     /** Дома по частям роста: от центра города к краям */
     readonly buckets: readonly TownBucket[];
 }
@@ -279,22 +216,8 @@ export interface TownBucket {
 export function buildTownMeshes(layout: TownLayout, params: TownParams): TownMeshes | null {
     const C = params.colors;
 
-    // --- Площадь и улицы ---
-    const g = new MeshBuilder();
-    // Сначала второстепенные, затем главные и площади: порядок индексов не важен (разные y),
-    // но так группы читаются сверху вниз
-    g.begin('town-street-side');
-    g.paint(C.sideStreet);
-    for (const street of layout.streets) if (street.kind === 'side') addStreet(g, street, SIDE_STREET_Y);
-    g.end();
-    g.begin('town-street-main');
-    g.paint(C.mainStreet);
-    for (const street of layout.streets) if (street.kind === 'main') addStreet(g, street, MAIN_STREET_Y);
-    g.end();
-    g.begin('town-square');
-    g.paint(C.square);
-    for (const sq of layout.squares) addDisc(g, sq.x, sq.z, sq.radius, params.square.segments, SQUARE_Y);
-    g.end();
+    // --- Площадь и улицы: SDF-плейн ---
+    const roads = buildTownSdf(layout, params);
 
     // --- Дома: разбиваем на части по расстоянию от площади ---
     const count = Math.max(1, params.animation.buckets);
@@ -325,6 +248,6 @@ export function buildTownMeshes(layout: TownLayout, params: TownParams): TownMes
         });
     }
 
-    if (g.empty && buckets.length === 0) return null;
-    return { ground: g.empty ? null : g.finish(), buckets };
+    if (!roads && buckets.length === 0) return null;
+    return { roads, buckets };
 }

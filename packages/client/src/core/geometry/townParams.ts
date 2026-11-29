@@ -47,8 +47,6 @@ export interface TownSquareParams {
      * часть кварталов: площадь тогда уменьшается, а если совсем не помещается — не строится.
      */
     passWidth: number;
-    /** Число сторон круга */
-    segments: number;
 }
 
 export interface TownStreetParams {
@@ -129,6 +127,17 @@ export interface TownColors {
     roofC: string;
 }
 
+export interface TownSdfParams {
+    /** Разрешение текстуры расстояний: текселей на единицу мира (2 — тексель 0.5) */
+    texelsPerUnit: number;
+    /** Предел стороны текстуры: у очень больших городов тексель укрупняется, чтобы уложиться */
+    maxSize: number;
+    /** Ширина размытия края дорог, мировых единиц (в далёком масштабе край всегда сглаживается по пикселям) */
+    softness: number;
+    /** Насколько плейн дорог приподнят над поверхностью города */
+    lift: number;
+}
+
 export interface TownAnimationParams {
     /** Доля анимации завершения региона, за которую застройка вырастает */
     riseFraction: number;
@@ -151,6 +160,8 @@ export interface TownParams {
     streets: TownStreetParams;
     houses: TownHouseParams;
     colors: TownColors;
+    /** Отрисовка площади и улиц: плоскость с текстурой расстояний (одна на город), чёткий край при любом зуме */
+    sdf: TownSdfParams;
     animation: TownAnimationParams;
 }
 
@@ -163,6 +174,7 @@ export interface TownParamsInput {
     streets?: Partial<TownStreetParams>;
     houses?: Partial<TownHouseParams>;
     colors?: Partial<TownColors>;
+    sdf?: Partial<TownSdfParams>;
     animation?: Partial<TownAnimationParams>;
 }
 
@@ -180,7 +192,6 @@ export const DEFAULT_TOWN_PARAMS: Readonly<TownParams> = {
         approachMin: 5,
         approachMax: 14,
         passWidth: 12,
-        segments: 40,
     },
     streets: {
         blockSize: 24,
@@ -227,6 +238,7 @@ export const DEFAULT_TOWN_PARAMS: Readonly<TownParams> = {
         roofB: '#9c4a35',
         roofC: '#c4683f',
     },
+    sdf: { texelsPerUnit: 1, maxSize: 2048, softness: 0.3, lift: 0.3 },
     animation: { riseFraction: 0.7, startDelay: 0.15, stagger: 0.35, buckets: 8 },
 };
 
@@ -243,7 +255,6 @@ export const TOWN_PARAM_LIMITS = {
         approachMin: { min: 0, max: 30 },
         approachMax: { min: 0, max: 40 },
         passWidth: { min: 0, max: 40 },
-        segments: { min: 8, max: 96 },
     },
     streets: {
         blockSize: { min: 12, max: 60 },
@@ -272,6 +283,12 @@ export const TOWN_PARAM_LIMITS = {
         apexJitter: { min: 0, max: 0.45 },
         roofOverhang: { min: 0, max: 0.4 },
         sink: { min: 0, max: 5 },
+    },
+    sdf: {
+        texelsPerUnit: { min: 0.5, max: 8 },
+        maxSize: { min: 256, max: 4096 },
+        softness: { min: 0.05, max: 3 },
+        lift: { min: 0.05, max: 2 },
     },
     animation: {
         riseFraction: { min: 0.1, max: 1 },
@@ -330,7 +347,6 @@ export function resolveTownParams(input: TownParamsInput = {}): TownParams {
             clamp(input.square?.approachMax, d.square.approachMax, L.square.approachMax.min, L.square.approachMax.max)
         ),
         passWidth: clamp(input.square?.passWidth, d.square.passWidth, L.square.passWidth.min, L.square.passWidth.max),
-        segments: clampInt(input.square?.segments, d.square.segments, L.square.segments.min, L.square.segments.max),
     };
 
     const streets: TownStreetParams = {
@@ -410,6 +426,7 @@ export function resolveTownParams(input: TownParamsInput = {}): TownParams {
     };
 
     const A = L.animation;
+    const Z = L.sdf;
     return {
         enabled: bool(input.enabled, d.enabled),
         seed: typeof input.seed === 'string' ? input.seed.slice(0, 64) : d.seed,
@@ -418,6 +435,12 @@ export function resolveTownParams(input: TownParamsInput = {}): TownParams {
         streets,
         houses,
         colors,
+        sdf: {
+            texelsPerUnit: clamp(input.sdf?.texelsPerUnit, d.sdf.texelsPerUnit, Z.texelsPerUnit.min, Z.texelsPerUnit.max),
+            maxSize: clampInt(input.sdf?.maxSize, d.sdf.maxSize, Z.maxSize.min, Z.maxSize.max),
+            softness: clamp(input.sdf?.softness, d.sdf.softness, Z.softness.min, Z.softness.max),
+            lift: clamp(input.sdf?.lift, d.sdf.lift, Z.lift.min, Z.lift.max),
+        },
         animation: {
             riseFraction: clamp(input.animation?.riseFraction, d.animation.riseFraction, A.riseFraction.min, A.riseFraction.max),
             startDelay: clamp(input.animation?.startDelay, d.animation.startDelay, A.startDelay.min, A.startDelay.max),
@@ -436,6 +459,7 @@ export function mergeTownParams(current: TownParams, patch: TownParamsInput): To
         streets: { ...current.streets, ...patch.streets },
         houses: { ...current.houses, ...patch.houses },
         colors: { ...current.colors, ...patch.colors },
+        sdf: { ...current.sdf, ...patch.sdf },
         animation: { ...current.animation, ...patch.animation },
     });
 }

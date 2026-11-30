@@ -12,6 +12,8 @@ export const PAINTERLY_PALETTE = {
   grid: '#434b41',
   axis: '#474e45',
   boardEdge: '#a66a55',
+  previewBorder: '#cfb582',
+  previewBorderHover: '#f0d7a5',
 } as const;
 
 export const PAINTERLY_TILE_COLORS = {

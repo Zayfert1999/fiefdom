@@ -198,6 +198,32 @@ try {
     const idle = await evaluate('window.visualCheck.frame("board")');
     assert.equal(idle.badge, null);
 
+    await evaluate('window.visualCheck.startPreview()');
+    const preview = (await capture(`${viewport.name}-preview`, 'city')).preview;
+    assert.equal(preview.border, 'cfb582');
+    assert.equal(preview.emissive, 0);
+    assert.ok(preview.hatchOpacity.length > 0);
+    assert.ok(preview.hatchOpacity.every((opacity) => Math.abs(opacity - 0.245) < 0.005));
+    if (viewport.name === 'desktop') {
+      const { x, y } = preview.pointer;
+      await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      await waitFor(() => evaluate('window.visualCheck.inspect().preview.border === "f0d7a5"'), 'preview hover');
+      const hovered = (await capture('desktop-preview-hover', 'city')).preview;
+      assert.ok(hovered.opacity > preview.opacity);
+      assert.equal(hovered.emissive, 0);
+      await call('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+      await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+      const rotated = (await evaluate('window.visualCheck.frame("city")')).preview;
+      assert.notEqual(rotated.rotation, preview.rotation);
+      assert.ok(Math.abs(rotated.yaw - preview.yaw) > 0.5);
+      assert.deepEqual(rotated.slotRotation, preview.slotRotation);
+      await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8, y: 8 });
+      await waitFor(() => evaluate('window.visualCheck.inspect().preview.border === "cfb582"'), 'preview pointer out');
+    }
+    await capture(`${viewport.name}-preview-wide`, 'wide');
+    await evaluate('window.visualCheck.cancelPreview()');
+    assert.equal((await evaluate('window.visualCheck.frame("board")')).preview, null);
+
     await evaluate(`document.querySelector(${JSON.stringify(deckButton)}).click()`);
     await waitFor(() => evaluate('window.visualCheck.inspect().tileColors.length > 1'), 'deck modal');
     const deck = await capture(`${viewport.name}-deck`, 'board');

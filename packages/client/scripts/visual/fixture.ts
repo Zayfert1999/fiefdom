@@ -85,6 +85,28 @@ export function makeFixture(now: number) {
 
   const drawnTile = TILE_DEFINITIONS.find((tile) => getValidPlacementCells(tile, board).size > 0);
   if (!drawnTile) throw new Error('Missing legal tile in hand');
+  // Give an existing region on the board edge an owner for the preview scenario.
+  function findPreview() {
+    for (const tile of TILE_DEFINITIONS) {
+      const cells = [...getValidPlacementCells(tile, board)].sort((a, b) => distance(a) - distance(b));
+      for (const cell of cells) {
+        const [x, y] = cell.split(',').map(Number);
+        const rotations = getValidRotations(tile, board, x, y);
+        if (rotations.length < 2 || tile.features.length < 2) continue;
+        const { newRM } = applyTileToBoardAndRM(board, regions, tile, x, y, rotations[0]);
+        for (const feature of tile.features) {
+          const key = `${cell}:${feature.id}`;
+          const connected = [...(newRM.getMetadata(key)?.featureKeys ?? [])].find((neighbor) => !neighbor.startsWith(`${cell}:`));
+          if (!connected) continue;
+          const regionManager = regions.clone();
+          regionManager.addOwner(connected, players[0].id);
+          regionManager.addMeeple(connected, players[0].id);
+          return { tile, x, y, regionManager };
+        }
+      }
+    }
+    throw new Error('Missing rotatable preview with ownership in the visual fixture');
+  }
   const state: Partial<GameStore> = {
     board, drawnTile, players,
     regionManager: regions,
@@ -105,5 +127,5 @@ export function makeFixture(now: number) {
     score: completedRegion.points,
     pointsByCategory: { ...player.pointsByCategory, [completedRegion.type]: completedRegion.points },
   } : player);
-  return { state, players, scoredPlayers, completedRegion, validCells: getValidPlacementCells(drawnTile, board) };
+  return { state, players, scoredPlayers, completedRegion, preview: findPreview(), validCells: getValidPlacementCells(drawnTile, board) };
 }

@@ -1,6 +1,9 @@
 import { createRoot } from 'react-dom/client';
 import type { RootState } from '@react-three/fiber';
-import type { Vector3 } from 'three';
+import {
+  Quaternion, Vector3, type BufferGeometry, type Camera, type Mesh,
+  type MeshBasicMaterial, type MeshStandardMaterial, type Scene, type ShaderMaterial,
+} from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/core/constants';
 import { ANIMATION_TIMING } from '@fiefdom/shared/core/animationTiming';
 import { ActionPanel } from '@/components/ActionPanel';
@@ -27,7 +30,7 @@ Date.now = () => now;
 syncCssVariables();
 useGameStore.setState(fixture.state);
 
-type Controls = { target: Vector3; update: () => void; enableDamping: boolean };
+type Controls = { target: Vector3; update: () => void; enableDamping: boolean; dispatchEvent: (event: { type: 'start' }) => void };
 type View = keyof typeof VIEW_DISTANCE;
 const settle = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 const cityParts = fixture.completedRegion.featureKeys.map(parseFeatureKey).filter((part) => part !== null);
@@ -35,6 +38,29 @@ const scoringFocus = {
   x: cityParts.reduce((sum, part) => sum + part.x, 0) / cityParts.length * TILE_SIZE,
   z: cityParts.reduce((sum, part) => sum + part.y, 0) / cityParts.length * TILE_SIZE,
 };
+
+function inspectPreview(scene: Scene, camera: Camera, canvas: HTMLCanvasElement) {
+  const body = scene.getObjectByName('preview-tile') as Mesh<BufferGeometry, MeshStandardMaterial> | undefined;
+  const slot = scene.getObjectByName('preview-slot');
+  const preview = useGameStore.getState().previewTile;
+  if (!body?.parent || !slot || !preview) return null;
+  const border = slot.children[1] as Mesh<BufferGeometry, MeshBasicMaterial>;
+  const aim = body.localToWorld(new Vector3(0, 3, 0)).project(camera);
+  const viewport = canvas.getBoundingClientRect();
+  const hatchOpacity = body.parent.children
+    .filter((object) => object.name === 'ownership-overlay' && object.visible)
+    .map((object) => Number((object as Mesh<BufferGeometry, ShaderMaterial>).material.uniforms.uOpacity.value));
+  return {
+    rotation: preview.rotation,
+    yaw: body.parent.rotation.y,
+    slotRotation: slot.getWorldQuaternion(new Quaternion()).toArray(),
+    border: border.material.color.getHexString(),
+    opacity: border.material.opacity,
+    emissive: body.material.emissive.getHex(),
+    hatchOpacity,
+    pointer: { x: viewport.left + (aim.x + 1) * viewport.width / 2, y: viewport.top + (1 - aim.y) * viewport.height / 2 },
+  };
+}
 
 function inspect() {
   if (!root) throw new Error('WebGL renderer did not initialize');
@@ -85,6 +111,7 @@ function inspect() {
     triangles: gl.info.render.triangles,
     dpr: gl.getPixelRatio(),
     exposure: gl.toneMappingExposure,
+    preview: inspectPreview(scene, camera, gl.domElement),
     shadowSize, shadowTexel, depthOffset, shields, markers, groundedMarkers, structures, completions, sweepPositions,
     badge: badge?.textContent?.trim() ?? null,
     badgeOpacity: badge ? Number(getComputedStyle(badge).opacity) : 0,
@@ -98,9 +125,14 @@ async function frame(view: View, scoreMs: number | null = null) {
   const controls = mapControls as unknown as Controls | null;
   if (!controls) throw new Error('Camera controls did not initialize');
   const showScore = scoreMs !== null;
+  const previewTile = useGameStore.getState().previewTile;
+  const focus = showScore ? scoringFocus : previewTile
+    ? { x: previewTile.x * TILE_SIZE, z: previewTile.y * TILE_SIZE }
+    : { x: 0, z: 0 };
   now = EPOCH + (scoreMs ?? 0);
   controls.enableDamping = false;
-  controls.target.set(showScore ? scoringFocus.x : 0, 0, showScore ? scoringFocus.z : 0);
+  if (previewTile) controls.dispatchEvent({ type: 'start' });
+  controls.target.set(focus.x, 0, focus.z);
   camera.position.set(DEFAULT_OFFSET.x, DEFAULT_OFFSET.y, DEFAULT_OFFSET.z)
     .setLength(VIEW_DISTANCE[view]).add(controls.target);
   controls.update();
@@ -139,6 +171,16 @@ async function frame(view: View, scoreMs: number | null = null) {
 Object.assign(window, {
   visualCheck: {
     frame, inspect, ready: () => Boolean(root?.get().controls),
+    startPreview: async () => {
+      const { tile, x, y, regionManager } = fixture.preview;
+      useGameStore.setState({ drawnTile: tile, regionManager });
+      useGameStore.getState().startPreview(x, y);
+      await settle();
+    },
+    cancelPreview: () => {
+      useGameStore.getState().cancelPreview();
+      useGameStore.setState({ drawnTile: fixture.state.drawnTile, regionManager: fixture.state.regionManager });
+    },
     shadowDiagnostic: (mode: string) => {
       root?.get().scene.traverse((object) => {
         if ('isDirectionalLight' in object && object.castShadow) {

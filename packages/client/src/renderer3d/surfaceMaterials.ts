@@ -3,8 +3,7 @@ import * as THREE from 'three';
 import { PAINTERLY_PALETTE } from './renderPalette';
 import { applySurfaceVariation } from './surfaceVariation';
 
-type SurfaceMaterial = 'terrain' | 'structure' | 'preview' | 'slab';
-export const PREVIEW_COLOR = '#4a90e2';
+type SurfaceMaterial = 'terrain' | 'structure' | 'slab';
 
 function createSurfaceMaterial(kind: SurfaceMaterial, wireframe: boolean) {
   const slab = kind === 'slab';
@@ -13,10 +12,6 @@ function createSurfaceMaterial(kind: SurfaceMaterial, wireframe: boolean) {
     roughness: 1,
     wireframe,
   });
-  if (kind === 'preview') {
-    material.emissive.set(PREVIEW_COLOR);
-    material.emissiveIntensity = 0.1;
-  }
   if (!slab) applySurfaceVariation(material, kind !== 'structure');
   return material;
 }

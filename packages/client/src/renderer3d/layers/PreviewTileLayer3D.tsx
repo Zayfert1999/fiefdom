@@ -1,16 +1,9 @@
 // packages/client/src/renderer3d/layers/PreviewTileLayer3D.tsx
 // ============================================
-// 👁️ ПРИМЕРКА ТАЙЛА (аналог SVG PreviewTileLayer)
+// 👁️ ПРИМЕРКА ТАЙЛА
 // ============================================
-// Тайл из руки висит над выбранной клеткой, мягко парит и светится синим.
-// Клик по нему поворачивает (rotatePreview); поворот анимируется по
-// накопленному displayRotation — кратчайшим путём, как в SVG-версии.
-//
-// Внутри группы тайла, то есть вместе с ним вращаются и поднимаются:
-//   • сплошной меш (со стенами по периметру — виден как цельный блок);
-//   • подсветка регионов превью-тайла (штриховка владельцев);
-//   • щиты;
-// Синяя рамка рисуется на земле под тайлом.
+// Тайл парит над выбранной клеткой. Его щиты и штриховка вращаются вместе
+// с ним, а рамка остаётся на земле и светлеет при наведении.
 // ============================================
 import { memo, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -21,10 +14,11 @@ import { tileYaw, type TileBundle } from '@/core/geometry/tileMesh';
 import { useMeshGeometry } from '@/components/TileMeshObjects';
 import { useGameStore } from '@/state/useGameStore';
 import { FeatureOverlay } from '../FeatureOverlay';
-import { FrameOutline } from '../primitives';
+import { FlatSquare, FrameOutline } from '../primitives';
+import { PAINTERLY_PALETTE } from '../renderPalette';
 import { useRegionHighlights } from '../useRegionHighlights';
 import { getBundle, getSolidMesh } from '../tileBundles';
-import { PREVIEW_COLOR, useSurfaceMaterial } from '../surfaceMaterials';
+import { useSurfaceMaterial } from '../surfaceMaterials';
 import type { ShieldResources } from '../models/ShieldModel';
 import { TileShields } from './ShieldsLayer3D';
 
@@ -54,7 +48,8 @@ const PreviewBody = memo(({ bundle, templateId, x, y, displayRotation, shields, 
   const [hovered, setHovered] = useState(false);
   useCursor(hovered);
 
-  const material = useSurfaceMaterial('preview');
+  const material = useSurfaceMaterial('terrain');
+  const slotColor = hovered ? PAINTERLY_PALETTE.previewBorderHover : PAINTERLY_PALETTE.previewBorder;
 
   const lifted = useRef<THREE.Group>(null);
   const yaw = useRef(tileYaw(displayRotation));
@@ -71,14 +66,15 @@ const PreviewBody = memo(({ bundle, templateId, x, y, displayRotation, shields, 
 
     group.rotation.y = yaw.current;
     group.position.y = lift.current + Math.sin(t * 2) * BOB;
-    const glow = (hovered ? 0.28 : 0.1) + 0.06 * Math.sin((t / 2) * Math.PI * 2);
-    material.emissiveIntensity = glow * 0.55;
   });
 
   return (
     <group position={[x * TILE_SIZE, 0, y * TILE_SIZE]}>
-      {/* Слот на земле под тайлом */}
-      <FrameOutline color={PREVIEW_COLOR} thickness={3} opacity={0.9} y={0.5} />
+      <group name="preview-slot">
+        <FlatSquare size={TILE_SIZE - 2} color={slotColor} opacity={hovered ? 0.12 : 0.07} y={0.32} />
+        {/* Выступающий край читается из-под тайла при дальнем зуме. */}
+        <FrameOutline size={TILE_SIZE + 3} color={slotColor} thickness={3.1} opacity={hovered ? 1 : 0.88} y={0.5} />
+      </group>
 
       <group
         ref={lifted}
@@ -93,7 +89,7 @@ const PreviewBody = memo(({ bundle, templateId, x, y, displayRotation, shields, 
         }}
         onPointerOut={() => setHovered(false)}
       >
-        <mesh geometry={geometry} material={material} castShadow receiveShadow />
+        <mesh name="preview-tile" geometry={geometry} material={material} castShadow receiveShadow />
 
         {preview.map((highlight) => (
           <FeatureOverlay

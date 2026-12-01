@@ -17,6 +17,7 @@ import { ParamCategory, ParamGroup, collapseAllParamGroups, paramsDiffer } from 
 import { SandboxParamsBar } from './SandboxParamsBar';
 import {
   MeshControls,
+  MonasteryControls,
   NoiseByTypeControls,
   NoiseControls,
   ParamCheckbox,
@@ -72,12 +73,22 @@ export const ParamsPanel = ({
   // Какие блоки отличаются от файла (жёлтая точка в заголовке свёрнутого блока)
   const changed = useMemo(() => {
     const meshWithoutTerrain = (m: GeometryParams['mesh']) => ({ ...m, terrain: undefined });
+    const generalShapes = ({ city, road }: GeometryParams['shapes']) =>
+      [city, road.width, road.cornerRadius, road.cornerTension, road.endOverlap];
+    const monasterySettings = ({ shapes, noiseByType }: GeometryParams) => [
+      shapes.monastery.halfExtent, shapes.monastery.cornerRadius, shapes.monastery.flattenStrength,
+      shapes.road.entranceWidthRatio, shapes.road.entranceTaperLength, noiseByType.monastery,
+    ];
     return {
-      shapes: paramsDiffer(params.shapes, savedParams.shapes),
+      shapes: paramsDiffer(generalShapes(params.shapes), generalShapes(savedParams.shapes)),
+      monastery: paramsDiffer(monasterySettings(params), monasterySettings(savedParams)),
       tessellation: paramsDiffer(params.tessellation, savedParams.tessellation),
       plaza: paramsDiffer(params.plaza, savedParams.plaza),
       spots: paramsDiffer(params.spots, savedParams.spots),
-      noise: paramsDiffer([params.noise, params.noiseByType], [savedParams.noise, savedParams.noiseByType]),
+      noise: paramsDiffer(
+        [params.noise, params.noiseByType.city, params.noiseByType.road],
+        [savedParams.noise, savedParams.noiseByType.city, savedParams.noiseByType.road]
+      ),
       tiles: paramsDiffer(params.tiles, savedParams.tiles),
       mesh: paramsDiffer(meshWithoutTerrain(params.mesh), meshWithoutTerrain(savedParams.mesh)),
       terrain: paramsDiffer(params.mesh.terrain, savedParams.mesh.terrain),
@@ -173,7 +184,18 @@ export const ParamsPanel = ({
       {/* ======================================== */}
       <ParamCategory title="Геометрия тайла">
         <ParamGroup id="shapes" title="🏗 Формы" changed={changed.shapes}>
-          <ShapeControls params={params.shapes} onChange={patchShapes} onReset={resetShapes} />
+          <ShapeControls params={params.shapes} onChange={patchShapes} onReset={() => resetShapes('general')} />
+        </ParamGroup>
+
+        <ParamGroup id="monastery" title="Монастырь" changed={changed.monastery}>
+          <MonasteryControls params={params.shapes} onChange={patchShapes} onReset={() => resetShapes('monastery')} />
+          <NoiseByTypeControls
+            byType={params.noiseByType}
+            base={params.noise}
+            onChange={setNoiseByType}
+            disabled={!noiseEnabled}
+            monasteryOnly
+          />
         </ParamGroup>
 
         <ParamGroup id="tessellation" title="📐 Тесселяция" changed={changed.tessellation}>

@@ -17,10 +17,10 @@ import { useFrame } from '@react-three/fiber';
 import { useCursor } from '@react-three/drei';
 import type { TileFeature } from '@fiefdom/shared/core/types';
 import { useGameStore } from '@/state/useGameStore';
-import { featureSurface, localToWorld, surfaceTopY, toStorePoint, type LocalPoint } from '../boardMath';
+import { localToWorld, toStorePoint, type LocalPoint } from '../boardMath';
 import { MEEPLE_HEIGHT, MEEPLE_HIT_RADIUS, MeepleFigure, useMeepleMaterial } from '../models/MeepleModel';
-import { resolveMeepleSpot } from '../spotUtils';
-import { BOARD_MESH_PARAMS, getBundle, getTileDefinition } from '../tileBundles';
+import { meepleSurfaceY, resolveMeepleSpot } from '../spotUtils';
+import { getBundle, getTileDefinition } from '../tileBundles';
 import { fieldSurfaceY } from '../fieldTerrain';
 import { useFieldTerrain } from '../useFieldTerrain';
 
@@ -30,12 +30,13 @@ const HOVER_SCALE = 1.3;
 interface SpotGhostProps {
   featureId: string;
   lying: boolean;
+  overlay: boolean;
   position: [number, number, number];
   playerColor: string;
   onSelect: () => void;
 }
 
-const SpotGhost = memo(({ featureId, lying, position, playerColor, onSelect }: SpotGhostProps) => {
+const SpotGhost = memo(({ featureId, lying, overlay, position, playerColor, onSelect }: SpotGhostProps) => {
   const [hovered, setHovered] = useState(false);
   useCursor(hovered);
 
@@ -71,9 +72,9 @@ const SpotGhost = memo(({ featureId, lying, position, playerColor, onSelect }: S
           onSelect();
         }}
       >
-        <MeepleFigure material={material} lying={lying} />
+        <MeepleFigure material={material} lying={lying} overlay={overlay} />
         {/* Невидимая зона клика крупнее фигурки */}
-        <mesh position={[0, MEEPLE_HEIGHT / 2, 0]} name={`hit-${featureId}`}>
+        <mesh position={[0, MEEPLE_HEIGHT / 2, 0]} name={`hit-${featureId}`} userData={{ meepleOverlayHit: overlay }}>
           <cylinderGeometry args={[MEEPLE_HIT_RADIUS, MEEPLE_HIT_RADIUS, MEEPLE_HEIGHT, 12]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
@@ -118,7 +119,9 @@ export const MeepleSelectionLayer3D = memo(() => {
       const local: LocalPoint | null = resolveMeepleSpot(bundle, feature.id, feature.meepleSpot);
       if (!local) return [];
       const world = localToWorld(lastTile.x, lastTile.y, lastTile.rotation, local);
-      const flat = surfaceTopY(BOARD_MESH_PARAMS, featureSurface(feature.type));
+      const flat = meepleSurfaceY(bundle, feature.id, feature.type, local, {
+        col: lastTile.x, row: lastTile.y, rotation: lastTile.rotation,
+      });
       // Поле с рельефом: призрак стоит на холме, а не на плоском уровне
       const hill = feature.type === 'field' && terrain.tiles ? fieldSurfaceY(terrain, world.x, world.z) : null;
       const y = hill ?? flat;
@@ -126,6 +129,7 @@ export const MeepleSelectionLayer3D = memo(() => {
         {
           featureId: feature.id,
           lying: feature.type === 'field',
+          overlay: feature.type === 'monastery',
           position: [world.x, y, world.z] as [number, number, number],
           store: toStorePoint(local),
         },
@@ -143,6 +147,7 @@ export const MeepleSelectionLayer3D = memo(() => {
           key={spot.featureId}
           featureId={spot.featureId}
           lying={spot.lying}
+          overlay={spot.overlay}
           position={spot.position}
           playerColor={currentPlayer.color}
           onSelect={() => selectMeepleSpot(spot.featureId, spot.store.x, spot.store.y)}

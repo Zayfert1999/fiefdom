@@ -9,13 +9,17 @@ const paint = (hex: string, roughness: number, variation: number) => ({
 const stone = paint(PAINTERLY_PALETTE.stone, 0.95, 0.04);
 const houseWall = paint(PAINTERLY_PALETTE.houseWall, 0.95, 0.04);
 const roofs = [PAINTERLY_PALETTE.roof, '#995038', '#b16845', '#91513c'].map((hex) => paint(hex, 0.9, 0.06));
+export const structureFinishes = {
+  stone, houseWall, roof: roofs[0], recess: paint(PAINTERLY_PALETTE.recess, 1, 0),
+};
+
 const tilePaint = {
   base: paint(PAINTERLY_TILE_COLORS.base, 1, 0.05),
   field: paint(PAINTERLY_TILE_COLORS.field, 1, 0.08),
   road: paint(PAINTERLY_TILE_COLORS.road, 1, 0.03),
   plaza: paint(PAINTERLY_TILE_COLORS.plaza, 1, 0.03),
   city: paint(PAINTERLY_TILE_COLORS.city, 1, 0.05),
-  monastery: paint(PAINTERLY_TILE_COLORS.monastery, 0.95, 0.04),
+  monastery: paint(PAINTERLY_TILE_COLORS.field, 1, 0.08),
 } satisfies Record<MeshSurface, ReturnType<typeof paint>>;
 
 const attributesByMesh = new WeakMap<TileMeshData, Float32Array>();

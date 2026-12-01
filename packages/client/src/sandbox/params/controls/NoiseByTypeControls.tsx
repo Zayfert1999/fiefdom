@@ -1,6 +1,6 @@
 // packages/client/src/sandbox/params/controls/NoiseByTypeControls.tsx
 import { memo } from 'react';
-import { MUTED, ParamSlider, ParamCheckbox } from './base';
+import { ParamSlider, ParamCheckbox } from './base';
 import { ParamSection } from '../ParamGroup';
 import type {
   NoiseByType,
@@ -54,15 +54,13 @@ interface NoiseByTypeControlsProps {
   base: NoiseSettings;
   onChange: (next: NoiseByType) => void;
   disabled?: boolean;
+  monasteryOnly?: boolean;
 }
 
 /** Свои настройки шума для города / монастыря / дороги поверх общих */
-export const NoiseByTypeControls = memo(({ byType, base, onChange, disabled = false }: NoiseByTypeControlsProps) => (
-  <ParamSection title="Настройки по типу фичи" defaultOpen={false}>
-    <div style={{ fontSize: 10.5, color: MUTED, lineHeight: 1.3 }}>
-      Поверх общих настроек. Например, монастырю 40×40 нужна меньшая амплитуда, чем городу.
-    </div>
-    {TYPE_SECTIONS.map(({ type, title, fields }) => {
+export const NoiseByTypeControls = memo(({ byType, base, onChange, disabled = false, monasteryOnly = false }: NoiseByTypeControlsProps) => (
+  <ParamSection title={monasteryOnly ? 'Шум 2D-контура' : 'Настройки по типу фичи'} defaultOpen={false}>
+    {TYPE_SECTIONS.filter(({ type }) => monasteryOnly === (type === 'monastery')).map(({ type, title, fields }) => {
       const override = byType[type];
       const enabled = override !== undefined;
 
@@ -78,7 +76,7 @@ export const NoiseByTypeControls = memo(({ byType, base, onChange, disabled = fa
 
       return (
         <div key={type} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <ParamCheckbox label={`Свои настройки: ${title}`} checked={enabled} disabled={disabled} onChange={toggle} />
+          <ParamCheckbox label={monasteryOnly ? "Свои настройки шума" : `Свои настройки: ${title}`} checked={enabled} disabled={disabled} onChange={toggle} />
           {enabled &&
             fields.map((field) => (
               <ParamSlider

@@ -25,3 +25,8 @@ dist-ssr
 *.sw?
 
 PROJECT_CONTEXT.md
+
+# Локальные исходники ассетов и навыки агента
+/assets/
+/.agent/
+/.agents/

@@ -205,7 +205,7 @@ export interface ParseGeometryParamsResult {
     readonly warnings: string[];
 }
 
-const LEGACY_RENDER_PARAMS = new Set(['mesh.colors', 'mesh.terrain.heightTint', 'walls.colors', 'town.colors']);
+const LEGACY_RENDER_PARAMS = new Set(['mesh.colors', 'mesh.terrain.heightTint', 'mesh.terrain.foundationFade', 'walls.colors', 'town.colors']);
 
 /** Оставляет у секции только известные ключи нужного типа, остальное — в предупреждения */
 function sanitizeSection(

@@ -13,12 +13,11 @@ import type * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { TILE_SIZE } from '@fiefdom/shared/core/constants';
 import { tileYaw, type TileBundle } from '@/core/geometry/tileMesh';
-import { useMeshGeometry } from '@/components/TileMeshObjects';
+import { TileMeshObject } from '@/components/TileMeshObjects';
 import { useGameStore } from '@/state/useGameStore';
 import { clamp01, easeOutCubic, lerp } from '../boardMath';
 import type { ShieldResources } from '../models/ShieldModel';
-import { getBundle, getSolidMesh } from '../tileBundles';
-import { useSurfaceMaterial } from '../surfaceMaterials';
+import { getBundle, getPlacedMesh } from '../tileBundles';
 import { TileShields } from './ShieldsLayer3D';
 
 const DURATION = 0.5;
@@ -35,9 +34,7 @@ interface DroppingTileProps {
 
 const DroppingTile = memo(({ bundle, templateId, x, y, rotation, shields }: DroppingTileProps) => {
   const clock = useThree((s) => s.clock);
-  const mesh = useMemo(() => getSolidMesh(bundle), [bundle]);
-  const geometry = useMeshGeometry(mesh);
-  const material = useSurfaceMaterial('terrain');
+  const mesh = useMemo(() => getPlacedMesh(bundle, { col: x, row: y, rotation: rotation }, true), [bundle, x, y, rotation]);
 
   const group = useRef<THREE.Group>(null);
   const start = useRef<number | null>(null);
@@ -76,7 +73,7 @@ const DroppingTile = memo(({ bundle, templateId, x, y, rotation, shields }: Drop
   return (
     <group position={[x * TILE_SIZE, 0, y * TILE_SIZE]}>
       <group ref={group} scale={0.0001}>
-        <mesh geometry={geometry} material={material} castShadow receiveShadow />
+        <TileMeshObject mesh={mesh} />
         <TileShields templateId={templateId} bundle={bundle} resources={shields} />
       </group>
     </group>

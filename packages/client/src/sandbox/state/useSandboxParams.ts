@@ -103,10 +103,36 @@ export const useSandboxParams = () => {
     () => setParams((prev) => ({ ...prev, plaza: { ...DEFAULT_PLAZA_PARAMS } })),
     []
   );
-  const resetShapes = useCallback(
-    () => setParams((prev) => ({ ...prev, shapes: structuredClone(DEFAULT_SHAPE_PARAMS) as ShapeParams })),
-    []
-  );
+  const resetShapes = useCallback((group: 'general' | 'monastery') => {
+    const { city, monastery, road } = DEFAULT_SHAPE_PARAMS;
+    setParams((prev) => ({
+      ...prev,
+      shapes: group === 'monastery'
+        ? {
+            ...prev.shapes,
+            monastery: {
+              ...prev.shapes.monastery,
+              halfExtent: monastery.halfExtent,
+              cornerRadius: monastery.cornerRadius,
+              flattenStrength: monastery.flattenStrength,
+            },
+            road: {
+              ...prev.shapes.road,
+              entranceWidthRatio: road.entranceWidthRatio,
+              entranceTaperLength: road.entranceTaperLength,
+            },
+          }
+        : {
+            ...prev.shapes,
+            city: { ...city },
+            road: {
+              ...road,
+              entranceWidthRatio: prev.shapes.road.entranceWidthRatio,
+              entranceTaperLength: prev.shapes.road.entranceTaperLength,
+            },
+          },
+    }));
+  }, []);
   const resetSpots = useCallback(
     () => setParams((prev) => ({ ...prev, spots: { ...DEFAULT_SPOT_PARAMS } })),
     []

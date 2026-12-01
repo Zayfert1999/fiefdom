@@ -24,6 +24,9 @@ export interface CityShapeParams {
 }
 
 export interface MonasteryShapeParams {
+    footprintPaddingX: number;
+    footprintPaddingZ: number;
+    flattenStrength: number;
     /** Половина стороны монастыря (размер 2×) */
     halfExtent: number;
     /** Радиус скругления углов; не больше halfExtent */
@@ -50,6 +53,10 @@ export interface RoadShapeParams {
      * контура, но без захода шум оставляет щель у торца; заход должен перекрывать амплитуду шума.
      */
     endOverlap: number;
+    /** Доля обычной ширины дороги у входа в монастырь. */
+    entranceWidthRatio: number;
+    /** Длина перехода к узкой тропе в единицах тайла. */
+    entranceTaperLength: number;
 }
 
 export interface ShapeParams {
@@ -66,8 +73,8 @@ export interface ShapeParamsInput {
 
 export const DEFAULT_SHAPE_PARAMS: Readonly<ShapeParams> = {
     city: { capDepth: 20, roadArcDepth: 30, diagBulge: 20 },
-    monastery: { halfExtent: 20, cornerRadius: 5 },
-    road: { width: 20, cornerRadius: 25, cornerTension: 0.6, endOverlap: 14 },
+    monastery: { halfExtent: 20, cornerRadius: 5, footprintPaddingX: 0, footprintPaddingZ: 0, flattenStrength: 0.8 },
+    road: { width: 20, cornerRadius: 25, cornerTension: 0.6, endOverlap: 14, entranceWidthRatio: 0.5, entranceTaperLength: 20 },
 };
 
 /** [минимум, максимум] каждого параметра */
@@ -77,10 +84,10 @@ export const SHAPE_PARAM_LIMITS: Readonly<{
     road: Record<keyof RoadShapeParams, readonly [number, number]>;
 }> = {
     city: { capDepth: [5, 45], roadArcDepth: [5, 45], diagBulge: [0, 45] },
-    monastery: { halfExtent: [5, 40], cornerRadius: [0, 20] },
+    monastery: { halfExtent: [5, 40], cornerRadius: [0, 20], footprintPaddingX: [0, 12], footprintPaddingZ: [0, 12], flattenStrength: [0, 1] },
     // Ширина ограничена шумом оси: при lineAmplitude ~30 полоса шире ~28 на части сидов складывается сама
     // в себя (внутренний край самопересекается), до 24 — не наблюдалось ни разу.
-    road: { width: [2, 24], cornerRadius: [5, 45], cornerTension: [0.45, 0.65], endOverlap: [0, 30] },
+    road: { width: [2, 24], cornerRadius: [5, 45], cornerTension: [0.45, 0.65], endOverlap: [0, 30], entranceWidthRatio: [0.2, 1], entranceTaperLength: [5, 40] },
 };
 
 /**
@@ -116,6 +123,9 @@ export function resolveShapeParams(input?: ShapeParamsInput): ShapeParams {
                 halfExtent,
                 pick(input?.monastery?.cornerRadius, d.monastery.cornerRadius, L.monastery.cornerRadius)
             ),
+            footprintPaddingX: pick(input?.monastery?.footprintPaddingX, d.monastery.footprintPaddingX, L.monastery.footprintPaddingX),
+            footprintPaddingZ: pick(input?.monastery?.footprintPaddingZ, d.monastery.footprintPaddingZ, L.monastery.footprintPaddingZ),
+            flattenStrength: pick(input?.monastery?.flattenStrength, d.monastery.flattenStrength, L.monastery.flattenStrength),
         },
         road: {
             width: roadWidth,
@@ -126,6 +136,8 @@ export function resolveShapeParams(input?: ShapeParamsInput): ShapeParams {
             ),
             cornerTension: pick(input?.road?.cornerTension, d.road.cornerTension, L.road.cornerTension),
             endOverlap: pick(input?.road?.endOverlap, d.road.endOverlap, L.road.endOverlap),
+            entranceWidthRatio: pick(input?.road?.entranceWidthRatio, d.road.entranceWidthRatio, L.road.entranceWidthRatio),
+            entranceTaperLength: pick(input?.road?.entranceTaperLength, d.road.entranceTaperLength, L.road.entranceTaperLength),
         },
     };
 }

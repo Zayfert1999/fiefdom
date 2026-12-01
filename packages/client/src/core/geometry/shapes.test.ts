@@ -42,7 +42,7 @@ const ROAD_STRAIGHT = 'tile_RFRF'; // прямая дорога
 describe('значения по умолчанию', () => {
     it('совпадают с прежними зашитыми константами формы', () => {
         expect(DEFAULT_SHAPE_PARAMS.city).toEqual({ capDepth: 20, roadArcDepth: 30, diagBulge: 20 });
-        expect(DEFAULT_SHAPE_PARAMS.monastery).toEqual({ halfExtent: 20, cornerRadius: 5 });
+        expect(DEFAULT_SHAPE_PARAMS.monastery).toEqual({ halfExtent: 20, cornerRadius: 5, footprintPaddingX: 0, footprintPaddingZ: 0, flattenStrength: 0.8 });
         // поворот: прежние «хвост 25, вынос 15» = радиус 25, натяжение 0.6
         expect(DEFAULT_SHAPE_PARAMS.road.width).toBe(20);
         expect(DEFAULT_SHAPE_PARAMS.road.cornerRadius).toBe(25);
@@ -213,6 +213,7 @@ describe('форма остаётся простой в допустимых д�
             const shapes: Record<string, Record<string, number>> = { city: {}, monastery: {}, road: {} };
             for (const group of groups) {
                 for (const [key, [min, max]] of Object.entries(SHAPE_PARAM_LIMITS[group])) {
+                    if (key === 'flattenStrength') continue; // Влияет только на рельеф в 3D.
                     const r = random();
                     shapes[group][key] = r < 0.2 ? min : r < 0.4 ? max : min + random() * (max - min);
                 }

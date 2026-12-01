@@ -32,6 +32,8 @@ import type { FeatureType, TileFeature } from '@fiefdom/shared/core/types';
 import { getStitchedPort, rotatePort } from '@fiefdom/shared/core/portUtils';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import { processTileGeometry } from './geometryProcessor';
+import { countSelfIntersections } from './ringOverlap';
+export { countSelfIntersections } from './ringOverlap';
 import { generateFeatureGeometries } from './generators';
 import type { ShapeParamsInput } from './generators/shapeParams';
 import type { PlazaParams } from './generators/plaza';
@@ -194,37 +196,6 @@ function ringArea(ring: Ring): number {
 /** Замкнутый контур дороги: левая сторона + обращённая правая */
 export function roadRing(line: TessellatedLine): Ring {
     return [...line.left, ...[...line.right].reverse()];
-}
-
-function orient(a: Point, b: Point, c: Point): number {
-    const v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-    return Math.abs(v) < 1e-9 ? 0 : v;
-}
-
-/** Строгое пересечение: касания и общие концы не считаются */
-function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
-    const o1 = orient(a, b, c);
-    const o2 = orient(a, b, d);
-    const o3 = orient(c, d, a);
-    const o4 = orient(c, d, b);
-    return o1 * o2 < 0 && o3 * o4 < 0;
-}
-
-/** Число самопересечений замкнутого кольца (O(n²), кольца небольшие) */
-export function countSelfIntersections(ring: Ring): number {
-    const n = ring.length;
-    if (n < 4) return 0;
-
-    let count = 0;
-    for (let i = 0; i < n; i++) {
-        const a = ring[i];
-        const b = ring[(i + 1) % n];
-        for (let j = i + 2; j < n; j++) {
-            if (i === 0 && j === n - 1) continue; // соседние через замыкание
-            if (segmentsCross(a, b, ring[j], ring[(j + 1) % n])) count++;
-        }
-    }
-    return count;
 }
 
 /** Минимальная длина ребра (замкнутого кольца или открытой полилинии) */
@@ -713,13 +684,12 @@ export function auditTile(tile: AuditTile, options: AuditPipelineOptions = {}): 
 
         // Геометрия всегда генерируется из портов; нарисованная вручную остаётся
         // запасной, только если генератор не смог построить форму
-        const generated = generateFeatureGeometries(tile.features, {
-            shapes: {
-                city: { ...params?.shapes.city, ...options.shapes?.city },
-                monastery: { ...params?.shapes.monastery, ...options.shapes?.monastery },
-                road: { ...params?.shapes.road, ...options.shapes?.road },
-            },
-        });
+        const shapes = {
+            city: { ...params?.shapes.city, ...options.shapes?.city },
+            monastery: { ...params?.shapes.monastery, ...options.shapes?.monastery },
+            road: { ...params?.shapes.road, ...options.shapes?.road },
+        };
+        const generated = generateFeatureGeometries(tile.features, { shapes });
         warnings.push(...generated.warnings);
         const features: readonly TileFeature[] = tile.features.map((feature) => {
             const geometry = generated.geometries.get(feature.id);
@@ -731,6 +701,8 @@ export function auditTile(tile: AuditTile, options: AuditPipelineOptions = {}): 
             noise: { ...noise, byType: noiseByType },
             tessellation,
             plaza,
+            roadShape: shapes.road,
+            monasteryShape: shapes.monastery,
         });
 
         return auditGeometry({

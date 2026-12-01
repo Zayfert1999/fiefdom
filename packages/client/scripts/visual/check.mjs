@@ -11,7 +11,7 @@ import { createServer } from 'vite';
 const client = fileURLToPath(new URL('../../', import.meta.url));
 const software = process.argv.includes('--software');
 const output = join(client, software ? 'visual-software-results.turbo' : 'visual-results.turbo');
-const views = ['city', 'board', 'wide'];
+const views = ['city', 'monastery', 'board', 'wide'];
 const viewports = [
   { name: 'desktop', width: 1280, height: 800, dpr: 1.5, shadowSize: 2048 },
   { name: 'mobile', width: 390, height: 844, dpr: 1.25, shadowSize: 1024 },
@@ -166,6 +166,7 @@ try {
     await call('Emulation.setTouchEmulationEnabled', { enabled: viewport.name === 'mobile' });
     await call('Page.navigate', { url: `${origin}/scripts/visual/scene.html` });
     await waitFor(() => evaluate('window.visualCheck?.ready()'), 'game board renderer');
+    await waitFor(() => evaluate('window.visualCheck.inspect().monasteryReady'), 'monastery GLB with structure shader');
     for (const view of views) {
       const frame = await capture(`${viewport.name}-${view}`, view);
       assert.equal(frame.exposure, 1.15);
@@ -174,6 +175,18 @@ try {
       assert.ok(frame.structures > 0 && Math.abs(frame.depthOffset - 0.025) < 1e-8);
       assert.deepEqual(frame.tileColors, ['#718d50']);
       assert.ok(frame.paintedMeshes > 0);
+    }
+
+    if (viewport.name === 'desktop') {
+      const monk = await evaluate('window.visualCheck.startMonasterySelection()');
+      assert.ok(monk.centered && monk.overlay);
+      await capture('desktop-monastery-monk', 'monastery');
+      const { x, y } = monk.pointer;
+      await call('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+      await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+      await waitFor(() => evaluate('window.visualCheck.monasterySelection()?.featureId === "monastery"'), 'monastery meeple selection');
+      assert.equal(await evaluate('window.visualCheck.confirmMonasteryMarker()'), true);
+      await evaluate('window.visualCheck.endMonasterySelection()');
     }
 
     if (process.argv.includes('--diagnose-shadows')) {
@@ -262,12 +275,24 @@ try {
 
   assert.ok(await evaluate('document.body.textContent.includes("Палитра Painterly")'));
   assert.equal(await evaluate('document.querySelectorAll("input[type=color]").length'), 0);
-  await evaluate(`(() => {
-    const select = [...document.querySelectorAll("select")].find(element => [...element.options]
-      .some(option => option.value === "tile_CCFC"));
-    select.value = "tile_CCFC";
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  })()`);
+  assert.ok(await evaluate(`(() => {
+    const summary = [...document.querySelectorAll("summary")].find(item => item.textContent.trim() === "Монастырь");
+    const panel = summary?.parentElement?.textContent ?? "";
+    return ["Размер модели", "Радиус углов 2D-контура", "Доля ширины у входа", "Длина сужения", "Шум 2D-контура", "Выравнивание рельефа"]
+      .every(label => panel.includes(label)) && !document.body.textContent.includes("Зона без миплов вокруг монастыря");
+  })()`));
+  async function selectSandboxTile(id) {
+    await evaluate(`(() => {
+      const id = ${JSON.stringify(id)};
+      const select = [...document.querySelectorAll("select")].find(element => [...element.options]
+        .some(option => option.value === id));
+      select.value = id;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+  }
+  await selectSandboxTile('tile_FFRF-M');
+  await captureSandbox('sandbox-monastery-entrance');
+  await selectSandboxTile('tile_CCFC');
   await captureSandbox('sandbox-tile');
   await clickButton('3D доска');
   await waitFor(() => evaluate('document.querySelector("canvas")?.width > 300'), 'sandbox board renderer');

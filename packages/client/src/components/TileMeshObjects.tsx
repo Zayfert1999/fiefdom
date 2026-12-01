@@ -17,6 +17,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { findMeshGroup, tileYaw, type MeshGroup, type TileMeshData } from '@/core/geometry/tileMesh';
 import type { FieldRegionMesh } from '@/core/geometry/fieldRegions';
 import { getSurfaceAttributes } from '@/renderer3d/surfaceAttributes';
+import { TileModels } from '@/renderer3d/models/TileModels';
 import { useSurfaceMaterial } from '@/renderer3d/surfaceMaterials';
 
 /** Сторона тайла в мировых единицах */
@@ -65,14 +66,18 @@ export function useMeshGeometry(mesh: TileMeshData): THREE.BufferGeometry {
 // 🧊 ОДИН ТАЙЛ
 // ============================================
 interface TileMeshObjectProps {
+  name?: string;
   mesh: TileMeshData;
   wireframe?: boolean;
 }
 
-export const TileMeshObject = memo(({ mesh, wireframe = false }: TileMeshObjectProps) => {
+export const TileMeshObject = memo(({ mesh, wireframe = false, name }: TileMeshObjectProps) => {
   const geometry = useMeshGeometry(mesh);
   const material = useSurfaceMaterial('terrain', wireframe);
-  return <mesh geometry={geometry} material={material} castShadow receiveShadow />;
+  return <>
+    <mesh name={name} geometry={geometry} material={material} castShadow receiveShadow />
+    <TileModels mesh={mesh} wireframe={wireframe} />
+  </>;
 });
 TileMeshObject.displayName = 'TileMeshObject';
 
@@ -139,17 +144,20 @@ export const TileInstances = memo(({ mesh, placements, wireframe = false, onHove
   };
 
   return (
-    <instancedMesh
-      ref={ref}
-      args={[geometry, undefined, placements.length]}
-      material={material}
-      castShadow
-      receiveShadow
-      frustumCulled={false}
-      onPointerMove={onHover ? handleMove : undefined}
-      onPointerOut={onHover ? () => onHover(null) : undefined}
-      onClick={onClick ? handleClick : undefined}
-    />
+    <>
+      <instancedMesh
+        ref={ref}
+        args={[geometry, undefined, placements.length]}
+        material={material}
+        castShadow
+        receiveShadow
+        frustumCulled={false}
+        onPointerMove={onHover ? handleMove : undefined}
+        onPointerOut={onHover ? () => onHover(null) : undefined}
+        onClick={onClick ? handleClick : undefined}
+      />
+      <TileModels mesh={mesh} placements={placements} wireframe={wireframe} onHover={onHover} onClick={onClick} />
+    </>
   );
 });
 TileInstances.displayName = 'TileInstances';

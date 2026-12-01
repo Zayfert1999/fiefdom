@@ -113,7 +113,7 @@ type HeightParams = Pick<MeshParams, 'baseHeight' | 'heights'>;
 
 /** Высота верха поверхности над землёй (юниты) */
 export const surfaceTopY = (params: HeightParams, surface: Exclude<MeshSurface, 'base'>): number =>
-  params.baseHeight + params.heights[surface];
+  params.baseHeight + params.heights[surface === 'monastery' ? 'field' : surface];
 
 /** Высота самой высокой поверхности тайла */
 export const maxTopY = (params: HeightParams): number =>

@@ -18,7 +18,7 @@ import { TILE_SIZE } from '@fiefdom/shared/core/constants';
 import { useGameStore } from '@/state/useGameStore';
 import type { TileBundle } from '@/core/geometry/tileMesh';
 import { TileInstances, type TilePlacement } from '@/components/TileMeshObjects';
-import { BOARD_MESH_PARAMS, getBundle } from '../tileBundles';
+import { BOARD_MESH_PARAMS, getBundle, placedMeshBatches } from '../tileBundles';
 import { useSurfaceMaterial } from '../surfaceMaterials';
 import { FieldRegionsLayer3D } from './FieldRegionsLayer3D';
 
@@ -115,7 +115,7 @@ export const TilesLayer3D = memo(({ onTileClick }: TilesLayer3DProps) => {
 
     return {
       placements: all,
-      groups: [...byTile.entries()].map(([tileId, list]) => ({ tileId, list, bundle: bundles.get(tileId)! })),
+      groups: [...byTile].flatMap(([tileId, list]) => placedMeshBatches(bundles.get(tileId)!, list)),
     };
   }, [board, skipKey]);
 
@@ -123,12 +123,13 @@ export const TilesLayer3D = memo(({ onTileClick }: TilesLayer3DProps) => {
     <>
       {!BOARD_MESH_PARAMS.boundaryWalls && <Slabs placements={placements} />}
       <FieldRegionsLayer3D />
-      {groups.map(({ tileId, list, bundle }) => (
+      {groups.map(({ key, mesh, placements: tiles }) => (
         <TileInstances
-          key={tileId}
-          mesh={bundle.mesh}
-          placements={list}
+          key={key}
+          mesh={mesh}
+          placements={tiles}
           onClick={(hit, event) => {
+            if (event.intersections.some(intersection => intersection.object.userData.meepleOverlayHit)) return;
             // Клик по тайлу не должен дойти до невидимой плоскости земли под ним
             event.stopPropagation();
             onTileClick(hit.placement.col, hit.placement.row, event);

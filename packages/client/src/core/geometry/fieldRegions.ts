@@ -27,7 +27,9 @@
 //    по ней кэшируются меши: при постановке тайла перестраиваются только затронутые регионы.
 // ============================================
 import type { Polygon } from '@fiefdom/shared/core/geometry.types';
+import type { MonasteryGround } from './monasteryGround';
 import { pointInPolygon } from './geometryPointInPolygon';
+import { ringBounds } from './ringOverlap';
 import {
     BOARD_TILE_SIZE,
     normalizeWorldPolygon,
@@ -62,6 +64,7 @@ export interface FieldRegionTile {
     /** id бандла: разные бандлы в одной клетке — разные регионы */
     readonly tileId: string;
     readonly fields: readonly FieldPolygonRef[];
+    readonly monasteryGround?: MonasteryGround;
 }
 
 export interface FieldRegion {
@@ -158,12 +161,21 @@ export function buildFieldRegionMeshes(
     params?: MeshParamsInput,
     cache?: FieldRegionMeshCache
 ): FieldRegionMesh[] {
-    const paramsKey = JSON.stringify(resolveMeshParams(params));
+    const resolved = resolveMeshParams(params);
+    const paramsKey = JSON.stringify(resolved);
+    const grounds = tiles.flatMap(tile => tile.monasteryGround ? [tile.monasteryGround] : []);
     const used = new Set<string>();
     const result: FieldRegionMesh[] = [];
 
     for (const region of buildFieldRegions(tiles)) {
-        const key = `${region.signature}|${paramsKey}`;
+        // Включаем в ключ кеша только местные профили высот, чтобы правки дальних тайлов не пересоздавали этот меш.
+        const nearby = grounds.filter(ground => region.polygons.some(([outer]) => {
+            const { minX, maxX, minY, maxY } = ringBounds(outer);
+            const half = BOARD_TILE_SIZE / 2;
+            return ground.tileX - half < maxX && ground.tileX + half > minX &&
+                ground.tileZ - half < maxY && ground.tileZ + half > minY;
+        }));
+        const key = `${region.signature}|${paramsKey}|${nearby.map(ground => ground.key).sort().join(';')}`;
         used.add(key);
 
         let entry = cache?.get(key);
@@ -172,7 +184,7 @@ export function buildFieldRegionMeshes(
                 id: region.id,
                 featureKeys: region.featureKeys,
                 signature: region.signature,
-                mesh: buildFieldRegionMesh(region.polygons, region.id, params),
+                mesh: buildFieldRegionMesh(region.polygons, region.id, resolved, nearby),
             };
             cache?.set(key, entry);
         }

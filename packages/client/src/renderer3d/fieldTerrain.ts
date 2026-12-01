@@ -22,6 +22,7 @@ import {
   type FieldRegionMesh,
   type FieldRegionTile,
 } from '@/core/geometry/fieldRegions';
+import { createMonasteryGround } from '@/core/geometry/monasteryGround';
 import { sampleMeshHeight, type TileMeshData } from '@/core/geometry/tileMesh';
 import { getBundle } from './tileBundles';
 
@@ -60,6 +61,7 @@ function compute(board: ReadonlyMap<string, PlacedTile>, skipTileKey: string | n
       rotation: tile.rotation,
       tileId: tile.templateId,
       fields: bundle.fieldPolygons,
+      monasteryGround: createMonasteryGround(bundle.geometry, bundle.meshParams, { col: tile.x, row: tile.y, rotation: tile.rotation }),
     });
   }
 

@@ -72,7 +72,7 @@ export const TerrainControls = memo(({ params, onChange }: TerrainControlsProps)
       <ParamSection title="Дороги и города">
         <ParamSlider
           label="Затухание у дорог и городов" value={params.featureFade} min={0} max={30} step={0.5} disabled={off}
-          hint="Рельеф сходит к плоскому уровню у краёв дорог, площадей, городов и монастырей. 0 — поле обрывается стеной."
+          hint="Рельеф сходит к плоскому уровню у краёв дорог, площадей и городов. 0 — поле обрывается стеной."
           onChange={(featureFade) => patch({ featureFade })}
         />
       </ParamSection>

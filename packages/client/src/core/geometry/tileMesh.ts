@@ -32,7 +32,7 @@
 //   триангуляция Делоне). Высота вершины — мировой шум; у рёбер дорог и городов рельеф затухает.
 //   Стены поля идут по тем же вершинам контура, что и верх — щелей нет. Если равномерная
 //   сетка не построилась, берётся запасной путь: earcut + измельчение длинных рёбер.
-//   Дороги, площади, города и монастыри остаются плоскими и остаются в мешах тайлов.
+//   Дороги, площади и города остаются плоскими и остаются в мешах тайлов.
 //
 //   Бандл тайла при включённом рельефе строится БЕЗ полей (fieldsOmitted) и несёт их полигоны
 //   (fieldPolygons) для сборки регионов. buildTileMesh напрямую по умолчанию строит плоские поля.
@@ -42,11 +42,13 @@
 import earcut from 'earcut';
 import type { Point, Polygon, Ring } from '@fiefdom/shared/core/geometry.types';
 import type { FeatureType, TileFeature } from '@fiefdom/shared/core/types';
+import { createMonasteryGround, type MonasteryGround, type TileLocation } from './monasteryGround';
+import { tileToWorld } from './regionStitch';
 import { HALF } from './generators/sides';
 import type { FeatureSpot } from './spots';
 import {
     DEFAULT_TERRAIN_PARAMS,
-    createTerrainField,
+    terrainFieldFor,
     featureFactor,
     resolveTerrainParams,
     type TerrainField,
@@ -148,7 +150,19 @@ export interface TileMeshStats {
     readonly terrainFallbacks?: number;
 }
 
+export interface TileModelSite {
+    readonly kind: 'monastery';
+    readonly group: MeshGroup;
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    /** Размер единицы модели в координатах доски с учётом размеров основания. */
+    readonly size: number;
+    readonly rotation: number;
+}
+
 export interface TileMeshData {
+    readonly modelSites?: readonly TileModelSite[];
     readonly positions: Float32Array;
     readonly normals: Float32Array;
     readonly indices: Uint32Array;
@@ -221,10 +235,12 @@ interface WallProfile {
     readonly ys: ArrayLike<number>;
 }
 
-/** Всё, что нужно построителю для рельефа одного тайла */
 interface TerrainContext {
     readonly params: TerrainParams;
-    readonly field: TerrainField;
+    /** Шум поля в мировых координатах. За исходную высоту подъездной дороги берём её обычную плоскую отметку. */
+    readonly field?: TerrainField;
+    /** Применяем профиль высот основания к исходной высоте перед расчётом нормалей. */
+    readonly adjustHeight?: (x: number, z: number, height: number) => number;
 }
 
 class MeshBuilder {
@@ -349,10 +365,12 @@ class MeshBuilder {
      * Поле с рельефом: крышка измельчается, вершины получают высоту,
      * стены идут по разрезанным рёбрам. Одна группа на полигон, как и у плоских поверхностей.
      */
-    addFieldPolygon(featureId: string, polygon: Polygon, top: number, bottom: number, terrain: TerrainContext): void {
+    addTerrainPolygon(
+        featureId: string, polygon: Polygon, top: number, bottom: number, terrain: TerrainContext, surfaceKind: 'field' | 'road' = 'field'
+    ): void {
         const rings = polygon.map(cleanRing).filter((r) => r.length >= 3);
         if (rings.length === 0 || signedArea(rings[0]) === 0 || !(top > bottom)) return;
-        this.currentLabel = `field:${featureId}`;
+        this.currentLabel = `${surfaceKind}:${featureId}`;
 
         const tp = terrain.params;
         const start = this.idx.length;
@@ -383,9 +401,9 @@ class MeshBuilder {
         const vertexCount = surface.xz.length / 2;
 
         // 2) Рёбра, у которых рельеф должен затухать: всё, что не лежит на границе клеток доски
-        //    (то есть края дорог, площадей, городов, монастырей)
+        //    (то есть края дорог, площадей и городов)
         const segments: number[] = [];
-        if (tp.featureFade > 0) {
+        if (terrain.field && tp.featureFade > 0) {
             for (const ring of rings) {
                 for (let i = 0; i < ring.length; i++) {
                     const a = ring[i];
@@ -402,8 +420,8 @@ class MeshBuilder {
             const x = surface.xz[v * 2];
             const z = surface.xz[v * 2 + 1];
             const factor = fadeIndex ? featureFactor(fadeIndex.distance(x, z, tp.featureFade), tp.featureFade) : 1;
-            const level = terrain.field.elevation(x, z) * factor;
-            ys[v] = top + tp.amplitude * level;
+            const height = top + tp.amplitude * (terrain.field?.elevation(x, z) ?? 0) * factor;
+            ys[v] = terrain.adjustHeight?.(x, z, height) ?? height;
         }
 
         // 4) Нормали: сумма нормалей смежных граней, взвешенных площадью
@@ -452,7 +470,7 @@ class MeshBuilder {
         );
 
         const count = this.idx.length - start;
-        if (count > 0) this.groups.push({ featureId, surface: 'field', start, count });
+        if (count > 0) this.groups.push({ featureId, surface: surfaceKind, start, count });
     }
 
     // --- Стены ---
@@ -602,10 +620,12 @@ export function collectFieldPolygons(geometry: TileGeometryResult): FieldPolygon
 
 export interface TileMeshOptions {
     /**
-     * 'flat' — плоские поля прямо в меше тайла (по умолчанию);
+     * 'flat' — поля прямо в меше тайла (по умолчанию). Превью монастыря с location
+     * получает рельеф, чтобы высота совпадала с доской;
      * 'none' — без полей: их строит общий меш региона (fieldRegions.ts).
      */
     readonly fields?: 'flat' | 'none';
+    readonly location?: TileLocation;
 }
 
 export function buildTileMesh(
@@ -618,6 +638,11 @@ export function buildTileMesh(
     const builder = new MeshBuilder(p);
     const typeOf = new Map<string, FeatureType>(features.map((f) => [f.id, f.type]));
     const top = (surface: Exclude<MeshSurface, 'base'>): number => p.baseHeight + p.heights[surface];
+    const location = options.location;
+    const ground = location && createMonasteryGround(geometry, p, location);
+    const field = ground && terrainFieldFor(p.terrain);
+    const world = (x: number, z: number): Point =>
+        location ? tileToWorld(location.col, location.row, location.rotation, x, z) : [x, z];
 
     // Подложка: только стены по периметру, и только когда нужны (иначе их скрывают соседи)
     if (p.boundaryWalls && p.baseHeight > 0) {
@@ -628,13 +653,26 @@ export function buildTileMesh(
     // Поля: плоские (или вовсе без них, если их строит меш региона)
     if (options.fields !== 'none') {
         for (const { featureId, polygon } of collectFieldPolygons(geometry)) {
-            builder.addPolygon(featureId, 'field', polygon, top('field'), p.baseHeight);
+            if (ground && field) {
+                builder.addTerrainPolygon(featureId, polygon, top('field'), p.baseHeight, {
+                    params: p.terrain,
+                    field: { elevation: (x, z) => field.elevation(...world(x, z)) },
+                    adjustHeight: (x, z, y) => ground.adjustField(...world(x, z), y),
+                });
+            } else builder.addPolygon(featureId, 'field', polygon, top('field'), p.baseHeight);
         }
     }
 
     // Дороги (после обрезки)
     for (const [featureId, multi] of geometry.clipping.clippedLines) {
-        for (const polygon of multi) builder.addPolygon(featureId, 'road', polygon, top('road'), p.baseHeight);
+        for (const polygon of multi) {
+            if (ground && featureId === geometry.monastery?.roadId && geometry.monastery.flattenStrength > 0) {
+                builder.addTerrainPolygon(featureId, polygon, top('road'), p.baseHeight, {
+                    params: p.terrain,
+                    adjustHeight: (x, z) => ground.roadHeight(...world(x, z)),
+                }, 'road');
+            } else builder.addPolygon(featureId, 'road', polygon, top('road'), p.baseHeight);
+        }
     }
 
     // Площади
@@ -642,32 +680,26 @@ export function buildTileMesh(
         builder.addPolygon(`__plaza_${i}`, 'plaza', [ring], top('plaza'), p.baseHeight);
     });
 
-    // Города и монастыри
     for (const [featureId, multi] of geometry.tessellation.areas) {
-        const surface = typeOf.get(featureId) === 'monastery' ? 'monastery' : 'city';
-        for (const polygon of multi) builder.addPolygon(featureId, surface, polygon, top(surface), p.baseHeight);
+        if (typeOf.get(featureId) === 'monastery') continue;
+        for (const polygon of multi) builder.addPolygon(featureId, 'city', polygon, top('city'), p.baseHeight);
     }
 
-    return builder.finish();
+    const mesh = builder.finish();
+    const monastery = geometry.monastery;
+    if (!monastery) return mesh;
+    const { featureId, size, turn } = monastery;
+    return { ...mesh, modelSites: [{
+        kind: 'monastery',
+        group: { featureId, surface: 'monastery', start: 0, count: 0 },
+        x: 0, y: ground?.modelY ?? top('field'), z: 0,
+        size, rotation: turn * 90,
+    }] };
 }
 
 // ============================================
 // 🌿 МЕШ РЕГИОНА ПОЛЕЙ
 // ============================================
-
-const terrainFieldCache = new Map<string, TerrainField>();
-
-/** Поле высоты по параметрам (создание шума не бесплатно, а регионов много) */
-function terrainFieldFor(tp: TerrainParams): TerrainField {
-    const key = `${tp.seed}|${tp.frequency}|${tp.octaves}|${tp.lacunarity}|${tp.gain}|${tp.contrast}`;
-    let field = terrainFieldCache.get(key);
-    if (!field) {
-        if (terrainFieldCache.size > 16) terrainFieldCache.clear();
-        field = createTerrainField(tp);
-        terrainFieldCache.set(key, field);
-    }
-    return field;
-}
 
 /**
  * Один меш на регион полей. Полигоны — в МИРОВЫХ координатах доски (после поворота и сдвига тайлов),
@@ -679,7 +711,8 @@ function terrainFieldFor(tp: TerrainParams): TerrainField {
 export function buildFieldRegionMesh(
     polygons: readonly Polygon[],
     regionId: string,
-    params?: MeshParamsInput
+    params?: MeshParamsInput,
+    grounds: readonly MonasteryGround[] = []
 ): TileMeshData {
     const p = resolveMeshParams(params);
     const builder = new MeshBuilder(p);
@@ -687,8 +720,15 @@ export function buildFieldRegionMesh(
     const tp = p.terrain;
 
     if (tp.enabled && tp.amplitude > 0) {
-        const terrain: TerrainContext = { params: tp, field: terrainFieldFor(tp) };
-        for (const polygon of polygons) builder.addFieldPolygon(regionId, polygon, top, p.baseHeight, terrain);
+        const terrain: TerrainContext = {
+            params: tp,
+            field: terrainFieldFor(tp),
+            adjustHeight: grounds.length ? (x, z, y) => {
+                for (const ground of grounds) y = ground.adjustField(x, z, y);
+                return y;
+            } : undefined,
+        };
+        for (const polygon of polygons) builder.addTerrainPolygon(regionId, polygon, top, p.baseHeight, terrain);
     } else {
         for (const polygon of polygons) builder.addPolygon(regionId, 'field', polygon, top, p.baseHeight);
     }

@@ -113,3 +113,17 @@ export function createTerrainField(params: TerrainParams): TerrainField {
         },
     };
 }
+
+const terrainFieldCache = new Map<string, TerrainField>();
+
+/** Поле высоты по параметрам (создание шума не бесплатно, а регионов много) */
+export function terrainFieldFor(tp: TerrainParams): TerrainField {
+    const key = `${tp.seed}|${tp.frequency}|${tp.octaves}|${tp.lacunarity}|${tp.gain}|${tp.contrast}`;
+    let field = terrainFieldCache.get(key);
+    if (!field) {
+        if (terrainFieldCache.size > 16) terrainFieldCache.clear();
+        field = createTerrainField(tp);
+        terrainFieldCache.set(key, field);
+    }
+    return field;
+}

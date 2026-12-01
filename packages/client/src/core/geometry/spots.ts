@@ -29,6 +29,8 @@ import type { TileFeature } from '@fiefdom/shared/core/types';
 import { multiPolygonContainsPoint } from './geometryPointInPolygon';
 import type { TessellatedLine } from './tessellate';
 import type { TileGeometryResult } from './types';
+import { subtractOne } from './booleanOps';
+import { footprintPolygon } from './monasteryPlacement';
 
 // ============================================
 // ⚙️ ПАРАМЕТРЫ
@@ -95,7 +97,7 @@ export function resolveSpotParams(partial?: Partial<SpotParams>): SpotParams {
 // ============================================
 // 📦 РЕЗУЛЬТАТ
 // ============================================
-export type SpotMethod = 'pole' | 'centerline';
+export type SpotMethod = 'pole' | 'centerline' | 'anchor';
 
 /** К чему привязан щит: угол тайла (NW...) или середина стороны (N...) */
 export type ShieldAnchor = 'NW' | 'NE' | 'SE' | 'SW' | 'N' | 'E' | 'S' | 'W';
@@ -589,11 +591,19 @@ export function computeTileSpots(
 ): Map<string, FeatureSpot> {
     const params = resolveSpotParams(partialParams);
     const spots = new Map<string, FeatureSpot>();
+    const footprint = geometry.monastery && footprintPolygon(geometry.monastery.footprint);
 
     for (const feature of features) {
         switch (feature.type) {
-            case 'city':
             case 'monastery': {
+                if (geometry.monastery?.featureId === feature.id) {
+                    const multi = geometry.tessellation.areas.get(feature.id);
+                    const clearance = multi?.[0] ? signedDistanceToPolygon(0, 0, multi[0]) : 0;
+                    spots.set(feature.id, { meeple: [0, 0], clearance, method: 'anchor' });
+                }
+                break;
+            }
+            case 'city': {
                 const multi = geometry.tessellation.areas.get(feature.id);
                 const found = multi ? bestPole(multi, params.precision, params.centerBias) : null;
                 if (!found) break;
@@ -642,7 +652,8 @@ export function computeTileSpots(
 
             case 'field': {
                 const multi = geometry.assignments.fieldGeometries.get(feature.id);
-                const found = multi ? bestPole(multi, params.precision, params.centerBias) : null;
+                const free = multi && footprint ? subtractOne(multi, footprint) : multi;
+                const found = free ? bestPole(free, params.precision, params.centerBias) : null;
                 if (found) {
                     spots.set(feature.id, {
                         meeple: found.pole.point,

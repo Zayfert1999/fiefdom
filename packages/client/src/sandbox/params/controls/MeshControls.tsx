@@ -13,7 +13,6 @@ const SURFACE_LABELS: ReadonlyArray<{ key: Exclude<MeshSurface, 'base'>; label: 
   { key: 'road', label: 'Дороги' },
   { key: 'plaza', label: 'Площади' },
   { key: 'city', label: 'Города' },
-  { key: 'monastery', label: 'Монастыри' },
 ];
 
 interface MeshControlsProps {

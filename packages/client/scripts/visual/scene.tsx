@@ -17,7 +17,7 @@ import '@/index.css';
 import '@/App.css';
 import { makeFixture, SEED } from './fixture';
 
-const VIEW_DISTANCE = { city: 300, board: 760, wide: 2600 } as const;
+const VIEW_DISTANCE = { city: 300, monastery: 210, board: 760, wide: 2600 } as const;
 const EPOCH = 1_700_000_000_000;
 const TILE_SVG = 'svg[role="img"][viewBox="-50 -50 100 100"]';
 const fixture = makeFixture(EPOCH);
@@ -38,6 +38,10 @@ const scoringFocus = {
   x: cityParts.reduce((sum, part) => sum + part.x, 0) / cityParts.length * TILE_SIZE,
   z: cityParts.reduce((sum, part) => sum + part.y, 0) / cityParts.length * TILE_SIZE,
 };
+
+const monasteryTile = [...useGameStore.getState().board.values()].find(tile => tile.features.some(f => f.type === 'monastery'));
+if (!monasteryTile) throw new Error('Missing monastery in visual fixture');
+const monasteryFocus = { x: monasteryTile.x * TILE_SIZE, z: monasteryTile.y * TILE_SIZE };
 
 function inspectPreview(scene: Scene, camera: Camera, canvas: HTMLCanvasElement) {
   const body = scene.getObjectByName('preview-tile') as Mesh<BufferGeometry, MeshStandardMaterial> | undefined;
@@ -106,6 +110,8 @@ function inspect() {
     seed: SEED,
     tiles: useGameStore.getState().board.size,
     camera: camera.position.toArray(),
+    monasteryReady: (scene.getObjectByName('monastery') as Mesh<BufferGeometry, MeshStandardMaterial> | undefined)
+      ?.material.customProgramCacheKey() === 'surface-structure',
     paintedMeshes,
     calls: gl.info.render.calls,
     triangles: gl.info.render.triangles,
@@ -128,7 +134,7 @@ async function frame(view: View, scoreMs: number | null = null) {
   const previewTile = useGameStore.getState().previewTile;
   const focus = showScore ? scoringFocus : previewTile
     ? { x: previewTile.x * TILE_SIZE, z: previewTile.y * TILE_SIZE }
-    : { x: 0, z: 0 };
+    : view === 'monastery' ? monasteryFocus : { x: 0, z: 0 };
   now = EPOCH + (scoreMs ?? 0);
   controls.enableDamping = false;
   if (previewTile) controls.dispatchEvent({ type: 'start' });
@@ -171,6 +177,44 @@ async function frame(view: View, scoreMs: number | null = null) {
 Object.assign(window, {
   visualCheck: {
     frame, inspect, ready: () => Boolean(root?.get().controls),
+    startMonasterySelection: async () => {
+      const tile = monasteryTile;
+      const feature = tile.features.find(f => f.type === 'monastery')!;
+      const key = `${tile.x},${tile.y}`;
+      const board = new Map(useGameStore.getState().board);
+      board.delete(key);
+      board.set(key, tile);
+      useGameStore.setState({ board, phase: 'placeMeeple', currentTurn: 0 });
+      await frame('monastery');
+      const { scene, camera, gl } = root!.get();
+      const hit = scene.getObjectByName(`hit-${feature.id}`);
+      if (!hit) throw new Error('Missing monastery meeple target');
+      const marker = hit.parent?.children.flatMap(object => object.children)
+        .flatMap(object => object.children)
+        .find(object => object.userData.meepleOverlayHit) as Mesh<BufferGeometry, MeshStandardMaterial> | undefined;
+      const position = hit.getWorldPosition(new Vector3());
+      const point = position.clone().project(camera);
+      const rect = gl.domElement.getBoundingClientRect();
+      return {
+        centered: position.x === monasteryFocus.x && position.z === monasteryFocus.z,
+        overlay: marker?.material.depthTest === true && marker.material.depthWrite && !marker.castShadow && marker.renderOrder > 0,
+        pointer: { x: rect.left + (point.x + 1) * rect.width / 2, y: rect.top + (1 - point.y) * rect.height / 2 },
+      };
+    },
+    monasterySelection: () => useGameStore.getState().board.get(`${monasteryTile.x},${monasteryTile.y}`)?.meeple,
+    confirmMonasteryMarker: async () => {
+      const key = `${monasteryTile.x},${monasteryTile.y}`;
+      const board = new Map(useGameStore.getState().board);
+      const tile = board.get(key);
+      if (!tile?.meeple) throw new Error('Missing selected monk');
+      board.set(key, { ...tile, meeple: { ...tile.meeple, isTemporary: false } });
+      useGameStore.setState({ board });
+      await frame('monastery');
+      const marker = root!.get().scene.getObjectByProperty('renderOrder', 101) as
+        Mesh<BufferGeometry, MeshStandardMaterial> | undefined;
+      return marker?.material.depthTest === true && marker.material.depthWrite && marker.material.color.getHexString() === 'ec3131';
+    },
+    endMonasterySelection: () => useGameStore.setState(fixture.state),
     startPreview: async () => {
       const { tile, x, y, regionManager } = fixture.preview;
       useGameStore.setState({ drawnTile: tile, regionManager });

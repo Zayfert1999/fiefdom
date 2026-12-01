@@ -29,10 +29,10 @@ import { ANIMATION_TIMING } from '@fiefdom/shared/core/animationTiming';
 import type { FeatureType } from '@fiefdom/shared/core/types';
 import { useGameStore } from '@/state/useGameStore';
 import { fieldSurfaceY, type BoardFieldTerrain } from '../fieldTerrain';
-import { clamp01, featureSurface, fromStorePoint, lerp, localToWorld, surfaceTopY } from '../boardMath';
+import { clamp01, fromStorePoint, lerp, localToWorld } from '../boardMath';
 import { MEEPLE_HEIGHT, MeepleFigure, useMeepleMaterial } from '../models/MeepleModel';
-import { resolveMeepleSpot } from '../spotUtils';
-import { BOARD_MESH_PARAMS, getBundle } from '../tileBundles';
+import { meepleSurfaceY, resolveMeepleSpot } from '../spotUtils';
+import { getBundle } from '../tileBundles';
 import { useFieldTerrain } from '../useFieldTerrain';
 
 /** Пока клик сдвинулся дальше этого (px) — это перетаскивание камеры, а не клик */
@@ -97,12 +97,15 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
 
     const world = localToWorld(item.tileX, item.tileY, item.rotation, local);
     const type = item.featureType ?? 'field';
-    const flat = surfaceTopY(BOARD_MESH_PARAMS, featureSurface(type));
+    const flat = meepleSurfaceY(bundle, item.featureId, type, local, {
+      col: item.tileX, row: item.tileY, rotation: item.rotation,
+    });
     // Поле с рельефом — не плоскость: ставим на холм под мипл
     const hill = type === 'field' && terrain.tiles ? fieldSurfaceY(terrain, world.x, world.z) : null;
     return { x: world.x, y: hill ?? flat, z: world.z };
   }, [item.templateId, item.featureId, item.featureType, item.stored, item.tileX, item.tileY, item.rotation, terrain]);
 
+  const overlay = item.featureType === 'monastery';
   const material = useMeepleMaterial(item.color, { transparent: true });
 
   const animated = useRef<THREE.Group>(null);
@@ -201,7 +204,7 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
         }
         onPointerOut={isTemporary ? () => setHovered(false) : undefined}
       >
-        <MeepleFigure material={material} lying={lying} />
+        <MeepleFigure material={material} lying={lying} overlay={overlay} />
       </group>
 
       {isCompleting && item.points !== undefined && (

@@ -17,9 +17,12 @@ import {
     type TessellationParams,
 } from './tessellate';
 import { subtractPolygons } from './booleanOps';
-import { ringsOverlap, ringBounds, boundsOverlap } from './ringOverlap';
+import { countSelfIntersections, ringsOverlap, ringBounds, boundsOverlap } from './ringOverlap';
 import { generateJunctions, type PlazaParams } from './generators/plaza';
 import { computeFieldPolygons, assignFieldFeaturesDetailed } from './generators/field';
+import { monasteryFootprint, monasteryRoadInset, monasteryTurn } from './monasteryPlacement';
+import { centerSides, rotatePoint, type Side } from './generators/sides';
+import { resolveShapeParams, type MonasteryShapeParams, type RoadShapeParams } from './generators/shapeParams';
 import { applyGeometryNoise, type NoiseOptions } from './geometryPostProcessor';
 // 🌟 Типы из нового файла
 import type {
@@ -55,6 +58,8 @@ export interface ProcessOptions {
     readonly tessellation?: Partial<TessellationParams>;
     /** Параметры площадей на перекрёстках (глубина, радиус скругления...) */
     readonly plaza?: Partial<PlazaParams>;
+    readonly roadShape?: Partial<RoadShapeParams>;
+    readonly monasteryShape?: Partial<MonasteryShapeParams>;
 }
 
 // ============================================
@@ -75,6 +80,30 @@ function buildRoadPolygon(tessellated: TessellatedLine, cuts: readonly PlazaRoad
     return [...left, ...reversedRight];
 }
 
+function shapeMonasteryApproach(line: TessellatedLine, side: Side, inset: number, ratio: number, length: number): TessellatedLine {
+    const arc = [0];
+    for (let i = 1; i < line.center.length; i++) {
+        const [x, y] = line.center[i];
+        const [px, py] = line.center[i - 1];
+        arc.push(arc[i - 1] + Math.hypot(x - px, y - py));
+    }
+    const distance = arc[arc.length - 1] - inset;
+    if (distance <= 0) return line;
+
+    const transition = Math.min(distance, length);
+    const factors = arc.map(travel => {
+        const t = Math.max(0, Math.min(1, (distance - travel) / transition));
+        return ratio + (1 - ratio) * t * t * (3 - 2 * t);
+    });
+    // Строим поперечные сечения вдоль поперечной оси порта, чтобы широкие полосы на коротком повороте не самопересекались.
+    const [nx, ny] = rotatePoint([-1, 0], side);
+    const edge = (sign: number): Ring => line.center.map(([x, y], i) => {
+        const halfWidth = sign * line.halfWidth * factors[i];
+        return [x + nx * halfWidth, y + ny * halfWidth];
+    });
+    return { ...line, left: edge(1), right: edge(-1) };
+}
+
 // ============================================
 // 🏭 ГЛАВНАЯ ФУНКЦИЯ
 // ============================================
@@ -86,6 +115,7 @@ export function processTileGeometry(
 
     // Этап 1: Тесселяция
     let tessellation = tessellate(features, options?.tessellation);
+    const original = tessellation;
 
     // Этап 2: 🌊 Шум Перлина
     if (options?.noiseSeed) {
@@ -97,14 +127,55 @@ export function processTileGeometry(
         });
     }
 
+    const monasteryFeature = features.find(feature => feature.type === 'monastery');
+    const outline = monasteryFeature && original.areas.get(monasteryFeature.id)?.[0]?.[0];
+    const road = features.filter(feature => feature.type === 'road' && centerSides(feature).length === 1)
+        .sort((a, b) => centerSides(a)[0] - centerSides(b)[0])[0];
+    const bounds = outline && ringBounds(outline);
+    if (monasteryFeature) {
+        const noisy = tessellation.areas.get(monasteryFeature.id);
+        const originalArea = original.areas.get(monasteryFeature.id);
+        if (originalArea && noisy?.some(polygon => polygon.some(ring => countSelfIntersections(ring) > 0))) {
+            const areas = new Map(tessellation.areas);
+            areas.set(monasteryFeature.id, originalArea);
+            tessellation = { ...tessellation, areas };
+        }
+    }
+    const shapes = resolveShapeParams({ monastery: options?.monasteryShape, road: options?.roadShape });
+    const size = bounds ? bounds.maxX - bounds.minX : 0;
+    const turn = monasteryTurn(road && centerSides(road)[0]);
+    const { footprintPaddingX, footprintPaddingZ, flattenStrength } = shapes.monastery;
+    const monastery = monasteryFeature && size > 0 ? {
+        featureId: monasteryFeature.id,
+        size,
+        turn,
+        roadId: road?.id,
+        flattenStrength,
+        footprint: monasteryFootprint(size, turn, footprintPaddingX, footprintPaddingZ),
+    } : undefined;
+    if (monastery && road) {
+        const line = original.lines.get(road.id);
+        const { entranceWidthRatio, entranceTaperLength } = shapes.road;
+        if (line) {
+            const lines = new Map(tessellation.lines);
+            lines.set(road.id, shapeMonasteryApproach(line, centerSides(road)[0], monasteryRoadInset(monastery.size), entranceWidthRatio, entranceTaperLength));
+            tessellation = { ...tessellation, lines };
+        }
+    }
+
+    // Контур остаётся доступен 2D-виду и диагностике. Физические поверхности строятся вокруг модели и дороги.
+    const groundAreas = new Map(tessellation.areas);
+    if (monastery) groundAreas.delete(monastery.featureId);
+    const ground = { ...tessellation, areas: groundAreas };
+
     // Этап 3: Декорации (площади)
     const decorations = generateDecorations(tessellation, options?.tessellation, options?.plaza);
 
     // Этап 4: Обрезка дорог
-    const clipping = clipLines(tessellation, decorations);
+    const clipping = clipLines(ground, decorations);
 
     // Этап 5: Вычисление полей
-    const fields = computeFields(tessellation, clipping, decorations);
+    const fields = computeFields(ground, clipping, decorations);
 
     // Этап 6: Привязка
     const assignments = assignFieldPolygons(features, fields);
@@ -116,7 +187,7 @@ export function processTileGeometry(
         `${assignments.fieldGeometries.size} привязок`
     );
 
-    return { tessellation, decorations, clipping, fields, assignments };
+    return { tessellation, decorations, clipping, fields, assignments, monastery };
 }
 
 // ... [функции tessellate, generateDecorations, clipLines,

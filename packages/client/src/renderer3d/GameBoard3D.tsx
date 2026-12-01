@@ -127,6 +127,7 @@ const Scene = ({ onGridClick, validCells }: BoardProps) => {
 
   const handleGroundClick = useCallback(
     (event: ThreeEvent<MouseEvent>): void => {
+      if (event.intersections.some(intersection => intersection.object.userData.meepleOverlayHit)) return;
       event.stopPropagation();
       const cell = worldToCell(event.point.x, event.point.z);
       handleCell(cell.x, cell.y, event);

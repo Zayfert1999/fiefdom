@@ -86,8 +86,10 @@ export const SandboxTileView = memo(({
       noise: { ...tileParams.noise, byType: tileParams.noiseByType },
       tessellation: params.tessellation,
       plaza: params.plaza,
+      roadShape: shapes.road,
+      monasteryShape: shapes.monastery,
     });
-  }, [generation.features, tile.id, seed, noiseEnabled, tileParams, params.tessellation, params.plaza]);
+  }, [generation.features, tile.id, seed, noiseEnabled, tileParams, params.tessellation, params.plaza, shapes]);
 
   // ============================================
   // 🧱 ПОРЯДОК ОТРИСОВКИ

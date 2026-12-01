@@ -85,3 +85,34 @@ export function ringBounds(ring: Ring): Bounds {
 export function boundsOverlap(a: Bounds, b: Bounds, pad = 1e-6): boolean {
     return a.minX <= b.maxX + pad && b.minX <= a.maxX + pad && a.minY <= b.maxY + pad && b.minY <= a.maxY + pad;
 }
+
+function orientWithTolerance(a: Point, b: Point, c: Point): number {
+    const v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    return Math.abs(v) < 1e-9 ? 0 : v;
+}
+
+/** Строгое пересечение: касания и общие концы не считаются */
+function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
+    const o1 = orientWithTolerance(a, b, c);
+    const o2 = orientWithTolerance(a, b, d);
+    const o3 = orientWithTolerance(c, d, a);
+    const o4 = orientWithTolerance(c, d, b);
+    return o1 * o2 < 0 && o3 * o4 < 0;
+}
+
+/** Число самопересечений замкнутого кольца (O(n²), кольца небольшие) */
+export function countSelfIntersections(ring: Ring): number {
+    const n = ring.length;
+    if (n < 4) return 0;
+
+    let count = 0;
+    for (let i = 0; i < n; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % n];
+        for (let j = i + 2; j < n; j++) {
+            if (i === 0 && j === n - 1) continue; // соседние через замыкание
+            if (segmentsCross(a, b, ring[j], ring[(j + 1) % n])) count++;
+        }
+    }
+    return count;
+}

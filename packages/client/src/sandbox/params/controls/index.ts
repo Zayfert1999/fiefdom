@@ -5,7 +5,7 @@ export { MeshControls } from './MeshControls';
 export { NoiseByTypeControls } from './NoiseByTypeControls';
 export { NoiseControls } from './NoiseControls';
 export { PlazaControls } from './PlazaControls';
-export { ShapeControls } from './ShapeControls';
+export { MonasteryControls, ShapeControls } from './ShapeControls';
 export { SpotControls } from './SpotControls';
 export { TerrainControls } from './TerrainControls';
 export { TessellationControls } from './TessellationControls';

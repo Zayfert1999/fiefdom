@@ -25,6 +25,7 @@ import {
   type MeshFeature,
   type MeshParamsInput,
 } from '@/core/geometry/tileMesh';
+import { createMonasteryGround } from '@/core/geometry/monasteryGround';
 import { buildFieldRegionMeshes } from '@/core/geometry/fieldRegions';
 import { TileMeshObject } from '@/components/TileMeshObjects';
 
@@ -52,12 +53,16 @@ export const Tile3DView = memo(({ result, size, features, meshParams, wireframe 
     const resolved = resolveMeshParams(params);
     const terrainOn = resolved.terrain.enabled && resolved.terrain.amplitude > 0;
 
+    const location = { col: 0, row: 0, rotation: 0 };
+    const mesh = buildTileMesh(result, meshFeatures, params, { fields: terrainOn ? 'none' : 'flat', location });
     return {
-      // Рельеф включён — поля даёт меш региона, в меше тайла их нет
-      mesh: buildTileMesh(result, meshFeatures, params, { fields: terrainOn ? 'none' : 'flat' }),
+      mesh,
       regions: terrainOn
         ? buildFieldRegionMeshes(
-            [{ key: '0,0', col: 0, row: 0, rotation: 0, tileId: 'sandbox', fields: collectFieldPolygons(result) }],
+            [{
+              key: '0,0', ...location, tileId: 'sandbox', fields: collectFieldPolygons(result),
+              monasteryGround: createMonasteryGround(result, resolved, location),
+            }],
             params
           )
         : [],

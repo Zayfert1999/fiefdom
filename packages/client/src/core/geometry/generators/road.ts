@@ -18,6 +18,7 @@ import type {
   Point,
 } from '@fiefdom/shared/core/geometry.types';
 import type { TileFeature } from '@fiefdom/shared/core/types';
+import { monasteryEntrance, monasteryRoadInset } from '../monasteryPlacement';
 import { DEFAULT_SHAPE_PARAMS, type RoadShapeParams } from './shapeParams';
 import {
   HALF,
@@ -118,9 +119,19 @@ function build(
     const side = sides[0];
     let reach = HALF;
 
-    if (ctx.monasteryHalf !== null) {
-      reach = HALF - ctx.monasteryHalf + endOverlap;
-    } else if (ctx.cityArcSides.has(side)) {
+    if (ctx.monasteryHalf !== null && side === Math.min(...ctx.deadEndRoadSides)) {
+      // Каноническая дорога идёт от севера. Портал модели в этом ракурсе тоже обращён к северу.
+      const size = ctx.monasteryHalf * 2;
+      const [x, z] = monasteryEntrance(size, 2);
+      const straight = -HALF + Math.min(7, (HALF + z) / 4);
+      const lead = (z - straight) / 3;
+      return rotatePath([0, -HALF], [
+        line([0, straight]),
+        bezier([0, straight + lead], [x, z - lead], [x, z]),
+        line([x, z + monasteryRoadInset(size)]),
+      ], side, width);
+    }
+    if (ctx.cityArcSides.has(side)) {
       reach = (arcDepth.get(side) ?? fallbackArcDepth) + endOverlap;
     }
 

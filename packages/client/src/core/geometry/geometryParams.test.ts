@@ -22,6 +22,11 @@ import {
 } from './geometryParams';
 import { auditTile, type AuditTile } from './geometryAudit';
 import { clearTileBundleCache, getTileBundle, tileBundleCacheStats } from './geometryBundleCache';
+import { buildTileMesh, collectFieldPolygons, sampleMeshHeight } from './tileMesh';
+import { buildFieldRegionMeshes } from './fieldRegions';
+import { createMonasteryGround } from './monasteryGround';
+import { footprintPolygon, monasteryEntrance } from './monasteryPlacement';
+import { signedDistanceToPolygon } from './spots';
 import { mergeWallParams } from './wallParams';
 
 const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
@@ -288,6 +293,102 @@ describe('параметры доходят до геометрии', () => {
             });
         expect(roomy.issues.some((i) => i.code === 'spot-tight')).toBe(false);
         expect(cramped.issues.some((i) => i.code === 'spot-tight')).toBe(true);
+    });
+
+    it('ставит монастырь на сплошное поле с рельефом и доводит тропу до двери', () => {
+        const params = GEOMETRY_PARAMS.mesh;
+        const audit = auditTile(tileById('tile_FFRF-M'), { geometryParams: GEOMETRY_PARAMS });
+        const { geometry, features } = audit;
+        const monastery = geometry.monastery!;
+        const location = { col: 0, row: 0, rotation: 90 };
+        const ground = createMonasteryGround(geometry, params, location)!;
+        const mesh = buildTileMesh(geometry, features, params, { fields: 'none', location });
+        const site = mesh.modelSites![0];
+        expect(mesh.groups.some(group => group.surface === 'monastery')).toBe(false);
+        expect(audit.spots.get(monastery.featureId)?.meeple).toEqual([site.x, site.z]);
+
+        const entrance = monasteryEntrance(monastery.size, monastery.turn);
+        const lane = geometry.tessellation.lines.get('road_s')!;
+        expect(lane.center).toContainEqual(entrance);
+        expect(lane.center[lane.center.length - 1][1]).toBeLessThan(entrance[1]);
+
+        const tile = {
+            key: '0,0', ...location, tileId: 'tile_FFRF-M',
+            fields: collectFieldPolygons(geometry), monasteryGround: ground,
+        };
+        const regions = buildFieldRegionMeshes([tile], params);
+        const underBuilding = regions.map(region => sampleMeshHeight(region.mesh, 0, 0)).find(y => y !== null);
+        const baseY = params.baseHeight + params.heights.field;
+        expect(underBuilding).toBeGreaterThan(baseY);
+        expect(site.y).toBeCloseTo(ground.modelY);
+        const roadHeight = sampleMeshHeight(mesh, ...entrance)!;
+        expect(ground.roadHeight(-entrance[1], entrance[0])).toBeCloseTo(site.y);
+        expect(ground.adjustField(-entrance[1], entrance[0], baseY)).toBeCloseTo(site.y);
+        expect(roadHeight).toBeCloseTo(ground.roadHeight(-entrance[1], entrance[0]), 1);
+        expect(roadHeight).toBeGreaterThanOrEqual(site.y - 0.01);
+        expect(sampleMeshHeight(mesh, 0, 50)).toBeCloseTo(params.baseHeight + params.heights.road);
+        expect(ground.adjustField(50, 0, baseY + 4)).toBe(baseY + 4);
+    });
+
+    it('частично выравнивает поле к одной исходной средней высоте', () => {
+        const location = { col: 3, row: 2, rotation: 0 };
+        const params = GEOMETRY_PARAMS.mesh;
+        const groundAt = (flattenStrength: number) => {
+            const audit = auditTile(tileById('tile_FFFF-M'), {
+                geometryParams: withChanges({ shapes: { monastery: { flattenStrength } } }),
+            });
+            return createMonasteryGround(audit.geometry, params, location)!;
+        };
+        const original = params.baseHeight + params.heights.field + params.terrain.amplitude;
+        const full = groundAt(1).adjustField(300, 200, original);
+        expect(full).toBeLessThan(original);
+        expect(groundAt(0.8).modelY).toBeCloseTo(full);
+        expect(groundAt(0).adjustField(300, 200, original)).toBe(original);
+        expect(groundAt(0.8).adjustField(300, 200, original)).toBeCloseTo(original + (full - original) * 0.8);
+    });
+
+    it.each(['tile_FFFF-M', 'tile_FFRF-M'])('%s: спот поля учитывает размер основания монастыря', id => {
+        const inspect = (footprintPaddingX: number, footprintPaddingZ: number) => {
+            const params = withChanges({ shapes: { monastery: { footprintPaddingX, footprintPaddingZ } } });
+            const audit = auditTile(tileById(id), { geometryParams: params });
+            const site = audit.geometry.monastery!;
+            const field = audit.features.find(feature => feature.type === 'field')!;
+            const spot = audit.spots.get(field.id)!;
+            const [x, z] = spot.meeple;
+            expect(signedDistanceToPolygon(x, z, footprintPolygon(site.footprint))).toBeLessThan(0);
+            expect(spot.clearance).toBeGreaterThanOrEqual(params.spots.meepleRadius);
+            return { site, spot, roads: audit.geometry.clipping.clippedLines, fields: audit.geometry.fields };
+        };
+
+        const basic = inspect(0, 0);
+        const padded = inspect(7, 10);
+        expect(padded.site.size).toBe(basic.site.size);
+        expect(padded.roads).toEqual(basic.roads);
+        expect(padded.fields).toEqual(basic.fields);
+        const [[x0, z0], [x1, z1]] = padded.site.footprint;
+        const [[baseX0, baseZ0], [baseX1, baseZ1]] = basic.site.footprint;
+        expect(x1 - x0).toBeCloseTo(baseX1 - baseX0 + 14);
+        expect(z1 - z0).toBeCloseTo(baseZ1 - baseZ0 + 20);
+        expect(padded.spot.meeple).not.toEqual(basic.spot.meeple);
+    });
+
+    it('сужает тупиковую дорогу к монастырю, сохраняя ширину стыка с соседним тайлом', () => {
+        const getLine = (entranceWidthRatio: number) => {
+            const audit = auditTile(tileById('tile_FFRF-M'), {
+                geometryParams: withChanges({ shapes: { road: { entranceWidthRatio } } }),
+                noiseEnabled: false,
+            });
+            return [...audit.geometry.tessellation.lines.values()][0];
+        };
+        const full = getLine(1);
+        const tapered = getLine(0.5);
+        const end = full.center.length - 1;
+        const widthAt = (line: typeof full, i: number) =>
+            Math.hypot(line.left[i][0] - line.right[i][0], line.left[i][1] - line.right[i][1]);
+
+        expect(tapered.center).toEqual(full.center);
+        expect(widthAt(tapered, 0)).toBeCloseTo(widthAt(full, 0));
+        expect(widthAt(tapered, end)).toBeCloseTo(widthAt(full, end) * 0.5);
     });
 
     it('заход дороги под город из shapes.road.endOverlap доходит до геометрии и ограничен диапазоном', () => {

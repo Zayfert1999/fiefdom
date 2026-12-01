@@ -17,7 +17,6 @@
 // ============================================
 import { memo, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { meepleOutline } from './meepleOutline';
 
 /** Рост фигурки в юнитах (тайл — 100) */
@@ -56,56 +55,6 @@ export function getMeepleGeometry(): THREE.ExtrudeGeometry {
   geometry.computeBoundingSphere();
   sharedGeometry = geometry;
   return geometry;
-}
-
-// ============================================
-// ✏️ ОБВОДКА (inverted hull)
-// ============================================
-// Обводка — копия фигурки с обращёнными гранями (BackSide), вершины которой сдвинуты по
-// нормали на толщину обводки: из-за фигурки торчит только кайма. Нормали ExtrudeGeometry
-// плоские (по граням), на рёбрах кайма разошлась бы щелями, поэтому для обводки вершины
-// склеиваются и нормали пересчитываются сглаженными.
-let sharedOutlineGeometry: THREE.BufferGeometry | null = null;
-
-export function getMeepleOutlineGeometry(): THREE.BufferGeometry {
-  if (sharedOutlineGeometry) return sharedOutlineGeometry;
-
-  const source = getMeepleGeometry().clone();
-  source.deleteAttribute('normal');
-  source.deleteAttribute('uv');
-  const smooth = mergeVertices(source, 1e-3);
-  smooth.computeVertexNormals();
-  sharedOutlineGeometry = smooth;
-  return smooth;
-}
-
-/** Толщина обводки по умолчанию, юниты (рост фигурки — MEEPLE_HEIGHT) */
-export const MEEPLE_OUTLINE_THICKNESS = 1.4;
-
-/** Материал обводки: однотонный, без освещения; opacity можно анимировать */
-export function useMeepleOutlineMaterial(
-  color: string,
-  thickness: number = MEEPLE_OUTLINE_THICKNESS
-): THREE.MeshBasicMaterial {
-  const material = useMemo(() => {
-    const m = new THREE.MeshBasicMaterial({
-      color,
-      side: THREE.BackSide,
-      transparent: true,
-      toneMapped: false,
-    });
-    m.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `vec3 transformed = position + normal * ${thickness.toFixed(3)};`
-      );
-    };
-    m.customProgramCacheKey = () => `meeple-outline-${thickness}`;
-    return m;
-  }, [color, thickness]);
-
-  useEffect(() => () => material.dispose(), [material]);
-  return material;
 }
 
 // ============================================
@@ -151,17 +100,31 @@ interface MeepleFigureProps {
   material: THREE.Material;
   /** Фермер: лежит на земле */
   lying?: boolean;
-  /** Обводка вокруг фигурки (материал из useMeepleOutlineMaterial); без неё — без обводки */
-  outline?: THREE.Material | null;
+  overlay?: boolean;
 }
 
-export const MeepleFigure = memo(({ material, lying = false, outline = null }: MeepleFigureProps) => {
+function renderInForeground(renderer: THREE.WebGLRenderer): void {
+  renderer.getContext().depthRange(0, 0.001);
+}
+
+function restoreDepthRange(renderer: THREE.WebGLRenderer): void {
+  renderer.getContext().depthRange(0, 1);
+}
+
+export const MeepleFigure = memo(({ material, lying = false, overlay = false }: MeepleFigureProps) => {
   const geometry = getMeepleGeometry();
+  // Рисуем фигурку поверх здания, сохраняя проверку глубины между её гранями.
   const body = (
-    <>
-      <mesh geometry={geometry} material={material} castShadow receiveShadow />
-      {outline && <mesh geometry={getMeepleOutlineGeometry()} material={outline} />}
-    </>
+    <mesh
+      geometry={geometry}
+      material={material}
+      castShadow={!overlay}
+      receiveShadow={!overlay}
+      userData={{ meepleOverlayHit: overlay }}
+      renderOrder={overlay ? 101 : 0}
+      onBeforeRender={overlay ? renderInForeground : undefined}
+      onAfterRender={overlay ? restoreDepthRange : undefined}
+    />
   );
 
   if (lying) {
@@ -181,4 +144,4 @@ export const MeepleFigure = memo(({ material, lying = false, outline = null }: M
     </group>
   );
 });
-MeepleFigure.displayName = 'MeepleFigure';
+MeepleFigure.displayName = 'MeepleFigure';

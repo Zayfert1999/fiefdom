@@ -7,6 +7,7 @@ export const PAINTERLY_PALETTE = {
   roof: '#a45b3d',
   road: '#c2b18b',
   houseWall: '#c6b99a',
+  recess: '#493729',
   background: '#30352f',
   boardFloor: '#3b473e',
   grid: '#434b41',

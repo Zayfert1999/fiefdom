@@ -11,14 +11,13 @@ import { useFrame } from '@react-three/fiber';
 import { useCursor } from '@react-three/drei';
 import { TILE_SIZE } from '@fiefdom/shared/core/constants';
 import { tileYaw, type TileBundle } from '@/core/geometry/tileMesh';
-import { useMeshGeometry } from '@/components/TileMeshObjects';
+import { TileMeshObject } from '@/components/TileMeshObjects';
 import { useGameStore } from '@/state/useGameStore';
 import { FeatureOverlay } from '../FeatureOverlay';
 import { FlatSquare, FrameOutline } from '../primitives';
 import { PAINTERLY_PALETTE } from '../renderPalette';
 import { useRegionHighlights } from '../useRegionHighlights';
-import { getBundle, getSolidMesh } from '../tileBundles';
-import { useSurfaceMaterial } from '../surfaceMaterials';
+import { getBundle, getPlacedMesh } from '../tileBundles';
 import type { ShieldResources } from '../models/ShieldModel';
 import { TileShields } from './ShieldsLayer3D';
 
@@ -41,14 +40,12 @@ interface PreviewBodyProps {
 }
 
 const PreviewBody = memo(({ bundle, templateId, x, y, displayRotation, shields, onRotate }: PreviewBodyProps) => {
-  const mesh = useMemo(() => getSolidMesh(bundle), [bundle]);
-  const geometry = useMeshGeometry(mesh);
+  const mesh = useMemo(() => getPlacedMesh(bundle, { col: x, row: y, rotation: displayRotation }, true), [bundle, x, y, displayRotation]);
   const showRegions = useGameStore((s) => s.showRegions);
   const { preview } = useRegionHighlights();
   const [hovered, setHovered] = useState(false);
   useCursor(hovered);
 
-  const material = useSurfaceMaterial('terrain');
   const slotColor = hovered ? PAINTERLY_PALETTE.previewBorderHover : PAINTERLY_PALETTE.previewBorder;
 
   const lifted = useRef<THREE.Group>(null);
@@ -89,7 +86,7 @@ const PreviewBody = memo(({ bundle, templateId, x, y, displayRotation, shields, 
         }}
         onPointerOut={() => setHovered(false)}
       >
-        <mesh name="preview-tile" geometry={geometry} material={material} castShadow receiveShadow />
+        <TileMeshObject name="preview-tile" mesh={mesh} />
 
         {preview.map((highlight) => (
           <FeatureOverlay

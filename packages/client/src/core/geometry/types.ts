@@ -6,6 +6,8 @@
 // циклической зависимости с geometryPostProcessor.
 // ============================================
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/core/geometry.types';
+import type { FoundationRect } from './monasteryPlacement';
+import type { Side } from './generators/sides';
 import type { TessellatedLine } from './tessellate';
 
 /** Результат тесселяции всех фич тайла */
@@ -48,7 +50,17 @@ export interface AssignmentResult {
 }
 
 /** Финальный результат процессора */
+export interface MonasteryPlacement {
+    readonly featureId: string;
+    readonly size: number;
+    readonly turn: Side;
+    readonly roadId?: string;
+    readonly flattenStrength: number;
+    readonly footprint: FoundationRect;
+}
+
 export interface TileGeometryResult {
+    readonly monastery?: MonasteryPlacement;
     readonly tessellation: TessellationResult;
     readonly decorations: DecorationResult;
     readonly clipping: ClippingResult;

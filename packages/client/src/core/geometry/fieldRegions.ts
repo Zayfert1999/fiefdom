@@ -27,7 +27,7 @@
 //    по ней кэшируются меши: при постановке тайла перестраиваются только затронутые регионы.
 // ============================================
 import type { Polygon } from '@fiefdom/shared/core/geometry.types';
-import type { MonasteryGround } from './monasteryGround';
+import type { TerrainFlatten } from './terrainFlatten';
 import { pointInPolygon } from './geometryPointInPolygon';
 import { ringBounds } from './ringOverlap';
 import {
@@ -64,7 +64,7 @@ export interface FieldRegionTile {
     /** id бандла: разные бандлы в одной клетке — разные регионы */
     readonly tileId: string;
     readonly fields: readonly FieldPolygonRef[];
-    readonly monasteryGround?: MonasteryGround;
+    readonly flatten?: TerrainFlatten;
 }
 
 export interface FieldRegion {
@@ -163,19 +163,21 @@ export function buildFieldRegionMeshes(
 ): FieldRegionMesh[] {
     const resolved = resolveMeshParams(params);
     const paramsKey = JSON.stringify(resolved);
-    const grounds = tiles.flatMap(tile => tile.monasteryGround ? [tile.monasteryGround] : []);
+    const areas = tiles.flatMap(tile => tile.flatten ? [tile.flatten] : []);
     const used = new Set<string>();
     const result: FieldRegionMesh[] = [];
 
     for (const region of buildFieldRegions(tiles)) {
-        // Включаем в ключ кеша только местные профили высот, чтобы правки дальних тайлов не пересоздавали этот меш.
-        const nearby = grounds.filter(ground => region.polygons.some(([outer]) => {
-            const { minX, maxX, minY, maxY } = ringBounds(outer);
-            const half = BOARD_TILE_SIZE / 2;
-            return ground.tileX - half < maxX && ground.tileX + half > minX &&
-                ground.tileZ - half < maxY && ground.tileZ + half > minY;
-        }));
-        const key = `${region.signature}|${paramsKey}|${nearby.map(ground => ground.key).sort().join(';')}`;
+        // В ключ входят только зоны, способные изменить вершины этого региона.
+        // Это сохраняет кэш полей при добавлении монастыря в другом месте доски.
+        const bounds = areas.length ? region.polygons.map(([outer]) => ringBounds(outer)) : [];
+        const nearby = areas.filter(({ x, z, radius, fade }) => {
+            const reach = Math.min(BOARD_TILE_SIZE / 2, radius + fade);
+            return bounds.some(({ minX, maxX, minY, maxY }) =>
+                x - reach < maxX && x + reach > minX && z - reach < maxY && z + reach > minY
+            );
+        });
+        const key = `${region.signature}|${paramsKey}|${nearby.map(area => JSON.stringify(area)).sort().join(';')}`;
         used.add(key);
 
         let entry = cache?.get(key);

@@ -2,13 +2,9 @@
 // ============================================
 // 🔧 ПОСТ-ПРОЦЕССОР ГЕОМЕТРИИ: ШУМ ПЕРЛИНА
 // ============================================
-// 🐛 ИСПРАВЛЕНО: шум не действовал на города и монастыри.
-//   Причина — `ringNormalAt` суммировал разности по окну k = -2..2.
-//   Слагаемые k и -k отличаются знаком (next и prev меняются местами),
-//   поэтому сумма ВСЕГДА равнялась нулю → нормаль [0, 0] → точка
-//   пропускалась. Дороги не пострадали, т.к. считали нормаль отдельно.
-//   Теперь касательная = Σ (ring[i+k] − ring[i−k]) для k = 1..окно,
-//   а нормаль ориентирована наружу (по знаку площади кольца).
+// Кольца городов смещаются вдоль нормалей, дороги — вдоль нормалей оси.
+// Касательная кольца равна сумме разностей ring[i+k] − ring[i−k]
+// по положительным k, а нормаль направлена наружу по знаку площади.
 //
 // 🌟 КРАЙ ТАЙЛА И КОНЦЫ ДОРОГ:
 //   Вес смещения w ∈ [0, 1] плавно растёт от 0 на краю тайла
@@ -123,7 +119,7 @@ export const NOISE_PARAMS: Readonly<NoiseSettings> = {
 };
 
 /** Тип фичи, для которой можно задать свои настройки шума */
-export type NoiseFeatureType = 'city' | 'monastery' | 'road';
+export type NoiseFeatureType = 'city' | 'road';
 
 /** Переопределения настроек шума по типу фичи (поверх общих) */
 export type NoiseByType = Partial<Record<NoiseFeatureType, Partial<NoiseSettings>>>;
@@ -133,13 +129,8 @@ export interface NoiseOptions extends Partial<NoiseSettings> {
     readonly enabled?: boolean;
     /** Общая частота: используется, если areaFrequency/lineFrequency не заданы */
     readonly frequency?: number;
-    /**
-     * Свои настройки для города / монастыря / дороги.
-     * Например, у монастыря 40×40 разумна меньшая амплитуда, чем у города.
-     */
+    /** Переопределения параметров для контуров городов и полос дорог. */
     readonly byType?: NoiseByType;
-    /** featureId → тип фичи (нужен, чтобы отличить монастырь от города) */
-    readonly featureTypes?: ReadonlyMap<string, string>;
 }
 
 const num = (v: number | undefined, d: number, min: number, max: number): number => {
@@ -378,7 +369,7 @@ function smoothPoints(
 }
 
 // ============================================
-// 📐 ШУМ ДЛЯ КОЛЬЦА (город, монастырь)
+// 📐 ШУМ ДЛЯ КОЛЬЦА ГОРОДА
 // ============================================
 
 function applyNoiseToRing(ring: Ring, noise: Noise2D, s: NoiseSettings): Ring {
@@ -443,7 +434,7 @@ function applyNoiseToTessellatedLine(
     const baseNormals = computeLineNormals(center);
 
     // Шаг 3: веса. Смещение гаснет и у края тайла, и у свободных концов оси
-    //         (там дорога стыкуется с площадью / городом / монастырём).
+    //         (там дорога стыкуется с площадью, городом или входом модели).
     const arc: number[] = new Array(count);
     arc[0] = 0;
     for (let i = 1; i < count; i++) arc[i] = arc[i - 1] + dist2d(center[i - 1], center[i]);
@@ -598,14 +589,12 @@ export function applyGeometryNoise(
 
     // Шумим области
     const noisedAreas = new Map<string, MultiPolygon>();
+    const cityVariant = variantFor('city');
     for (const [featureId, multiPolygon] of tessellation.areas) {
-        const type: NoiseFeatureType =
-            options.featureTypes?.get(featureId) === 'monastery' ? 'monastery' : 'city';
-        const variant = variantFor(type);
         noisedAreas.set(
             featureId,
             multiPolygon.map(polygon =>
-                polygon.map(ring => applyNoiseToRing(ring, variant.sampler.area, variant.settings))
+                polygon.map(ring => applyNoiseToRing(ring, cityVariant.sampler.area, cityVariant.settings))
             )
         );
     }

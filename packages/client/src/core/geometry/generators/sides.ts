@@ -18,9 +18,6 @@ export type Side = 0 | 1 | 2 | 3;
 /** Половина стороны тайла: система координат [-50, 50] */
 export const HALF = 50;
 
-/** Половина стороны монастыря по умолчанию (если у монастыря нет геометрии) */
-export const MONASTERY_HALF_DEFAULT = 20;
-
 export const ALL_SIDES: readonly Side[] = [0, 1, 2, 3];
 
 export const mod4 = (n: number): Side => (((n % 4) + 4) % 4) as Side;
@@ -80,8 +77,6 @@ export function getPortPoint(port: number): Point {
 
 /** Контекст тайла: то, что фичи должны знать друг о друге */
 export interface TileContext {
-  /** Половина стороны монастыря; null — монастыря на тайле нет */
-  readonly monasteryHalf: number | null;
   /** Стороны, где дорога заканчивается внутри тайла (один центр-порт) */
   readonly deadEndRoadSides: ReadonlySet<Side>;
   /** Стороны, которые занимает любая дорога */
@@ -90,15 +85,10 @@ export interface TileContext {
   readonly cityArcSides: ReadonlySet<Side>;
 }
 
-export function buildContext(
-  features: readonly TileFeature[],
-  /** Половина стороны монастыря (shapes.monastery.halfExtent) */
-  monasteryHalfExtent: number = MONASTERY_HALF_DEFAULT
-): TileContext {
+export function buildContext(features: readonly TileFeature[]): TileContext {
   const deadEnd = new Set<Side>();
   const roadSides = new Set<Side>();
   const arcSides = new Set<Side>();
-  let monasteryHalf: number | null = null;
 
   for (const f of features) {
     if (f.type === 'road') {
@@ -107,13 +97,10 @@ export function buildContext(
       if (sides.length === 1) deadEnd.add(sides[0]);
     } else if (f.type === 'city') {
       for (const s of cityArcSides(centerSides(f))) arcSides.add(s);
-    } else if (f.type === 'monastery') {
-      monasteryHalf = monasteryHalfExtent;
     }
   }
 
   return {
-    monasteryHalf,
     deadEndRoadSides: deadEnd,
     roadSides,
     cityArcSides: arcSides,

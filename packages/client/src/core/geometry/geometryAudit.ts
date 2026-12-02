@@ -32,6 +32,7 @@ import type { FeatureType, TileFeature } from '@fiefdom/shared/core/types';
 import { getStitchedPort, rotatePort } from '@fiefdom/shared/core/portUtils';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import { processTileGeometry } from './geometryProcessor';
+import type { ModelMetadata } from './types';
 import { countSelfIntersections } from './ringOverlap';
 export { countSelfIntersections } from './ringOverlap';
 import { generateFeatureGeometries } from './generators';
@@ -493,6 +494,9 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
             continue;
         }
 
+        // Монастырь проверяется по игровому споту. У модели нет полигона,
+        // участвующего в сшивке тайлов или вычитании из поля.
+        if (feature.type === 'monastery') continue;
         if (kind === 'area') {
             if (!tessellation.areas.has(feature.id)) {
                 issues.push({
@@ -518,7 +522,7 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
                     message: `Дорога "${feature.id}" полностью вырезана городами/площадями`,
                 });
             }
-        } else if (feature.type === 'city' || feature.type === 'road' || feature.type === 'monastery') {
+        } else if (feature.type === 'city' || feature.type === 'road') {
             issues.push({
                 severity: 'error',
                 code: 'missing-geometry',
@@ -649,12 +653,13 @@ export interface AuditPipelineOptions {
     readonly geometryParams?: GeometryParams;
     /** Параметры форм поверх geometryParams.shapes (город, монастырь, дорога) */
     readonly shapes?: ShapeParamsInput;
+    readonly monasteryModel?: ModelMetadata;
     /** Включить шум (по умолчанию true) */
     readonly noiseEnabled?: boolean;
     /** Общий seed вместо id тайла (для сравнения seed на всех тайлах) */
     readonly seedOverride?: string;
     readonly noise?: Partial<NoiseSettings>;
-    /** Настройки шума по типу фичи (город / монастырь / дорога) */
+    /** Настройки шума города и дороги */
     readonly noiseByType?: NoiseByType;
     readonly tessellation?: Partial<TessellationParams>;
     /** Параметры площадей на перекрёстках */
@@ -689,7 +694,7 @@ export function auditTile(tile: AuditTile, options: AuditPipelineOptions = {}): 
             monastery: { ...params?.shapes.monastery, ...options.shapes?.monastery },
             road: { ...params?.shapes.road, ...options.shapes?.road },
         };
-        const generated = generateFeatureGeometries(tile.features, { shapes });
+        const generated = generateFeatureGeometries(tile.features, { shapes, monasteryModel: options.monasteryModel });
         warnings.push(...generated.warnings);
         const features: readonly TileFeature[] = tile.features.map((feature) => {
             const geometry = generated.geometries.get(feature.id);
@@ -703,6 +708,7 @@ export function auditTile(tile: AuditTile, options: AuditPipelineOptions = {}): 
             plaza,
             roadShape: shapes.road,
             monasteryShape: shapes.monastery,
+            monasteryModel: options.monasteryModel,
         });
 
         return auditGeometry({
@@ -863,18 +869,18 @@ export function generateSeamBoard(
 // 🧵 ПРОВЕРКА ШВОВ
 // ============================================
 
-export type SurfaceType = 'city' | 'monastery' | 'road' | 'field';
+export type SurfaceType = 'city' | 'road' | 'field';
 
 /**
  * Что находится в точке (локальные координаты тайла без поворота).
- * Приоритет как при отрисовке: город/монастырь → дорога → поле.
+ * Приоритет для поверхностей: город → дорога → поле.
  * Не зависит от булевых операций — только от тесселяции.
  */
 export function classifySurface(audit: TileAudit, local: Point): SurfaceType {
     const { areas, lines } = audit.geometry.tessellation;
 
     for (const feature of audit.features) {
-        if (feature.type !== 'city' && feature.type !== 'monastery') continue;
+        if (feature.type !== 'city') continue;
         const multi = areas.get(feature.id);
         if (multi && multiPolygonContainsPoint(multi, local)) return feature.type;
     }

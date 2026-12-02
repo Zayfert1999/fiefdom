@@ -41,8 +41,7 @@ import type { WallParams } from '@/core/geometry/wallParams';
 import type { TownParams } from '@/core/geometry/townParams';
 import { CityWallMeshObject } from '@/components/CityWallMeshObject';
 import { CityTownMeshObject } from '@/components/CityTownMeshObject';
-import { createMonasteryGround } from '@/core/geometry/monasteryGround';
-import { placedMeshBatches } from '@/renderer3d/tileBundles';
+import { tileTerrainFlatten } from '@/core/geometry/terrainFlatten';
 import { RegionMeshObject, TILE_SIZE, TileInstances, type RegionHit, type TilePlacement } from '@/components/TileMeshObjects';
 
 /** Тайл на доске: ссылка на бандл + позиция */
@@ -185,7 +184,7 @@ export const Board3D = memo(({
         // Токен геометрии в id тайла: после смены шума и т. п. бандл новый, и кэш регионов не отдаст старый меш
         tileId: geometryTileId(placement.tileId, bundle),
         fields: bundle.fieldPolygons,
-        monasteryGround: createMonasteryGround(bundle.geometry, bundle.meshParams, placement),
+        flatten: tileTerrainFlatten(bundle.geometry, bundle.meshParams, placement.col, placement.row),
       });
     }
     return tiles;
@@ -348,9 +347,7 @@ export const Board3D = memo(({
           {groups.map(([tileId, list]) => {
             const bundle = bundles.get(tileId);
             if (!bundle) return null;
-            return placedMeshBatches(bundle, list).map(({ key, mesh, placements: tiles }) => (
-              <TileInstances key={key} mesh={mesh} placements={tiles} wireframe={wireframe} onHover={handleInstanceHover} />
-            ));
+            return <TileInstances key={tileId} mesh={bundle.mesh} placements={list} wireframe={wireframe} onHover={handleInstanceHover} />;
           })}
 
           {/* Поля: общий меш на регион (мировые координаты доски) */}

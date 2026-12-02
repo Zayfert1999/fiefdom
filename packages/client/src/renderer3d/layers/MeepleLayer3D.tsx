@@ -97,9 +97,7 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
 
     const world = localToWorld(item.tileX, item.tileY, item.rotation, local);
     const type = item.featureType ?? 'field';
-    const flat = meepleSurfaceY(bundle, item.featureId, type, local, {
-      col: item.tileX, row: item.tileY, rotation: item.rotation,
-    });
+    const flat = meepleSurfaceY(bundle, item.featureId, type);
     // Поле с рельефом — не плоскость: ставим на холм под мипл
     const hill = type === 'field' && terrain.tiles ? fieldSurfaceY(terrain, world.x, world.z) : null;
     return { x: world.x, y: hill ?? flat, z: world.z };

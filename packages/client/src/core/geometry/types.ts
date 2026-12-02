@@ -6,9 +6,16 @@
 // циклической зависимости с geometryPostProcessor.
 // ============================================
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/core/geometry.types';
-import type { FoundationRect } from './monasteryPlacement';
 import type { Side } from './generators/sides';
 import type { TessellatedLine } from './tessellate';
+
+type ModelPoint = readonly [number, number, number];
+
+/** Габариты и именованные якоря GLB в координатах относительно origin модели. */
+export interface ModelMetadata {
+    readonly bounds: { readonly min: ModelPoint; readonly max: ModelPoint };
+    readonly anchors: Readonly<Partial<Record<string, ModelPoint>>>;
+}
 
 /** Результат тесселяции всех фич тайла */
 export interface TessellationResult {
@@ -49,16 +56,20 @@ export interface AssignmentResult {
     readonly fieldGeometries: ReadonlyMap<string, MultiPolygon>;
 }
 
-/** Финальный результат процессора */
+/** Экземпляр модели и параметры локального рельефа в координатах тайла. */
 export interface MonasteryPlacement {
     readonly featureId: string;
     readonly size: number;
     readonly turn: Side;
-    readonly roadId?: string;
+    readonly groundLevel: number;
     readonly flattenStrength: number;
-    readonly footprint: FoundationRect;
+    readonly flattenFade: number;
+    readonly radius?: number;
+    /** Проекция габаритов для SVG и поиска свободного места для мипла поля. */
+    readonly footprint?: Polygon;
 }
 
+/** Финальный результат процессора геометрии тайла. */
 export interface TileGeometryResult {
     readonly monastery?: MonasteryPlacement;
     readonly tessellation: TessellationResult;

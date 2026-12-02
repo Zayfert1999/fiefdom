@@ -1,3 +1,4 @@
+/** Браузерная проверка игровой доски и песочницы с сохранением снимков сцен. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -187,6 +188,9 @@ try {
       await waitFor(() => evaluate('window.visualCheck.monasterySelection()?.featureId === "monastery"'), 'monastery meeple selection');
       assert.equal(await evaluate('window.visualCheck.confirmMonasteryMarker()'), true);
       await evaluate('window.visualCheck.endMonasterySelection()');
+      assert.deepEqual(await evaluate('window.visualCheck.checkMonasteryPreviewAndPlacement()'), {
+        preview: true, placement: true,
+      });
     }
 
     if (process.argv.includes('--diagnose-shadows')) {
@@ -275,12 +279,21 @@ try {
 
   assert.ok(await evaluate('document.body.textContent.includes("Палитра Painterly")'));
   assert.equal(await evaluate('document.querySelectorAll("input[type=color]").length'), 0);
+  const { shapes } = JSON.parse(await readFile(join(client, 'src/core/geometry/geometryParams.json'), 'utf8'));
   assert.ok(await evaluate(`(() => {
     const summary = [...document.querySelectorAll("summary")].find(item => item.textContent.trim() === "Монастырь");
     const panel = summary?.parentElement?.textContent ?? "";
-    return ["Размер модели", "Радиус углов 2D-контура", "Доля ширины у входа", "Длина сужения", "Шум 2D-контура", "Выравнивание рельефа"]
-      .every(label => panel.includes(label)) && !document.body.textContent.includes("Зона без миплов вокруг монастыря");
+    return ["Размер модели", "Высота основания", "Доля ширины у входа", "Длина сужения", "Выравнивание рельефа", "Затухание выравнивания"]
+      .every(label => panel.includes(label));
   })()`));
+  // Ползунок и числовое поле должны отображать size из JSON в одной шкале.
+  const monasterySize = () => evaluate(`(() => {
+    const labels = [...document.querySelectorAll("span")];
+    const field = labels.find(label => label.textContent.trim() === "Размер модели")?.parentElement;
+    return [field?.querySelector('input[type="number"]')?.value,
+      field?.parentElement?.querySelector('input[type="range"]')?.value].map(Number);
+  })()`);
+  assert.deepEqual(await monasterySize(), [shapes.monastery.size, shapes.monastery.size]);
   async function selectSandboxTile(id) {
     await evaluate(`(() => {
       const id = ${JSON.stringify(id)};
@@ -309,7 +322,8 @@ try {
   await evaluate(`(() => {
     const data = new DataTransfer();
     data.items.add(new File([JSON.stringify({
-      version: 1, mesh: { baseHeight: 9, colors: { field: "#ff00ff" }, terrain: { heightTint: 0.9 } },
+      version: 1, shapes: { monastery: { size: 52 } },
+      mesh: { baseHeight: 9, colors: { field: "#ff00ff" }, terrain: { heightTint: 0.9 } },
       town: { colors: { roofA: "#00ff00" } },
     })], "legacy.json", { type: "application/json" }));
     const input = document.querySelector('input[type=file]');
@@ -317,6 +331,7 @@ try {
     input.dispatchEvent(new Event("change", { bubbles: true }));
   })()`);
   await waitFor(() => evaluate('document.body.textContent.includes("Загружено: legacy.json")'), 'legacy sandbox preset');
+  assert.deepEqual(await monasterySize(), [52, 52]);
   assert.ok(await evaluate('document.body.textContent.includes("несохранённые изменения")'));
   assert.ok(await evaluate('Array.from(document.querySelectorAll("input[type=range]")).some(input => input.value === "9" && input.parentElement.parentElement.textContent.includes("Подложка"))'));
 

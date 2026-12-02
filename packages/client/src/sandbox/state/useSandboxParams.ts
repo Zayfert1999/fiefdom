@@ -110,12 +110,7 @@ export const useSandboxParams = () => {
       shapes: group === 'monastery'
         ? {
             ...prev.shapes,
-            monastery: {
-              ...prev.shapes.monastery,
-              halfExtent: monastery.halfExtent,
-              cornerRadius: monastery.cornerRadius,
-              flattenStrength: monastery.flattenStrength,
-            },
+            monastery: { ...monastery },
             road: {
               ...prev.shapes.road,
               entranceWidthRatio: road.entranceWidthRatio,

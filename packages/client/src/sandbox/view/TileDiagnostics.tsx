@@ -108,7 +108,8 @@ export const TileDiagnostics = memo(({ size, result, orderedFeatures, audit, war
               <tr key={featureId} style={{ color: tight ? '#fcd34d' : '#ccc' }}>
                 <td style={{ paddingRight: 12 }}>{featureId}</td>
                 <td style={{ paddingRight: 12 }}>{spot.meeple[0].toFixed(1)}, {spot.meeple[1].toFixed(1)}</td>
-                <td style={{ paddingRight: 12 }}>{spot.clearance.toFixed(1)}{tight ? ' ⚠' : ''}</td>
+                {/* Для центрального спота монаха запас до края полигона не измеряется. */}
+                <td style={{ paddingRight: 12 }}>{Number.isFinite(spot.clearance) ? spot.clearance.toFixed(1) : '—'}{tight ? ' ⚠' : ''}</td>
                 <td style={{ paddingRight: 12 }}>
                   {audit.spotDeltas[featureId] === undefined ? '—' : audit.spotDeltas[featureId].toFixed(1)}
                 </td>

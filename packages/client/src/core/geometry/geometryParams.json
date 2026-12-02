@@ -7,18 +7,17 @@
       "diagBulge": 20
     },
     "monastery": {
-      "halfExtent": 20,
-      "cornerRadius": 5,
-      "footprintPaddingX": 0,
-      "footprintPaddingZ": 0,
-      "flattenStrength": 0.8
+      "size": 50,
+      "groundLevel": 0.3,
+      "flattenStrength": 0,
+      "flattenFade": 18
     },
     "road": {
       "width": 12,
       "cornerRadius": 25,
       "cornerTension": 0.6,
       "endOverlap": 14,
-      "entranceWidthRatio": 0.5,
+      "entranceWidthRatio": 0.7,
       "entranceTaperLength": 20
     }
   },
@@ -79,8 +78,7 @@
       "field": 2,
       "road": 2,
       "plaza": 2,
-      "city": 2,
-      "monastery": 4
+      "city": 2
     },
     "wallCreaseAngle": 35,
     "boundaryWalls": true,

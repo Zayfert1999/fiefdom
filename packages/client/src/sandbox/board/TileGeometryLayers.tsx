@@ -29,7 +29,7 @@ export const TileGeometryLayers = memo(({
   spotRadius = 8,
 }: TileGeometryLayersProps) => {
   const { features, geometry } = audit;
-  const { tessellation, clipping, fields, decorations } = geometry;
+  const { tessellation, clipping, fields, decorations, monastery } = geometry;
 
   return (
     <g pointerEvents="none">
@@ -65,7 +65,9 @@ export const TileGeometryLayers = memo(({
       {/* Города и монастыри */}
       {features.map((feature) => {
         if (feature.type !== 'city' && feature.type !== 'monastery') return null;
-        const multi = tessellation.areas.get(feature.id);
+        const multi = feature.type === 'monastery'
+          ? monastery?.footprint && [monastery.footprint]
+          : tessellation.areas.get(feature.id);
         if (!multi) return null;
         const fill = feature.type === 'city' ? PAINTERLY_TILE_COLORS.city : PAINTERLY_TILE_COLORS.monastery;
         return multi.map((polygon, i) => (

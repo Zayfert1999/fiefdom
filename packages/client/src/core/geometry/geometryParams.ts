@@ -7,7 +7,7 @@
 //
 //   {
 //     version, shapes, tessellation, noise,
-//     noiseByType: { city?, monastery?, road? },   ← свои настройки шума для типа фичи
+//     noiseByType: { city?, road? },   ← свои настройки шума для типа фичи
 //     plaza, spots, mesh,
 //     walls,                                        ← городские стены (не влияют на геометрию тайлов)
 //     town,                                         ← застройка городов: площадь, улицы, дома (тоже не влияет)
@@ -23,7 +23,7 @@
 //   • resolveTileParams — что реально применяется к тайлу с данным id
 //
 // 🏗 `shapes` — параметры форм городов, монастырей и дорог (раньше константы
-//    CITY_PARAMS / MONASTERY_PARAMS / ROAD_PARAMS в генераторах). Старая секция
+//    CITY_PARAMS / ROAD_PARAMS в генераторах). Старая секция
 //    `generation` (roadWidth, roadEndOverlap) при чтении молча переносится в
 //    shapes.road.width / shapes.road.endOverlap.
 // ============================================
@@ -121,7 +121,7 @@ export interface GeometryParamsInput {
     tiles?: Record<string, TileParamOverride>;
 }
 
-export const NOISE_FEATURE_TYPES: readonly NoiseFeatureType[] = ['city', 'monastery', 'road'];
+export const NOISE_FEATURE_TYPES: readonly NoiseFeatureType[] = ['city', 'road'];
 
 const NOISE_KEYS = Object.keys(NOISE_PARAMS) as (keyof NoiseSettings)[];
 
@@ -205,7 +205,11 @@ export interface ParseGeometryParamsResult {
     readonly warnings: string[];
 }
 
-const LEGACY_RENDER_PARAMS = new Set(['mesh.colors', 'mesh.terrain.heightTint', 'mesh.terrain.foundationFade', 'walls.colors', 'town.colors']);
+const LEGACY_RENDER_PARAMS = new Set([
+    'mesh.colors', 'mesh.terrain.heightTint', 'mesh.terrain.foundationFade', 'walls.colors', 'town.colors',
+    'mesh.heights.monastery', 'shapes.monastery.halfExtent', 'shapes.monastery.cornerRadius',
+    'shapes.monastery.footprintPaddingX', 'shapes.monastery.footprintPaddingZ',
+]);
 
 /** Оставляет у секции только известные ключи нужного типа, остальное — в предупреждения */
 function sanitizeSection(
@@ -292,6 +296,18 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
         town: sanitizeSection('town', raw.town, DEFAULT_TOWN_PARAMS, warnings) as GeometryParamsInput['town'],
     };
 
+    // В сохранённых настройках до появления GLB-метаданных размер
+    // задавался половиной стороны. Явное новое значение имеет приоритет.
+    const oldMonastery = isRecord(raw.shapes) && isRecord(raw.shapes.monastery) ? raw.shapes.monastery : undefined;
+    if (input.shapes?.monastery?.size === undefined && oldMonastery?.halfExtent !== undefined) {
+        const half = oldMonastery.halfExtent;
+        if (typeof half === 'number' && Number.isFinite(half)) {
+            input.shapes = { ...input.shapes, monastery: { ...input.shapes?.monastery, size: 2 * half } };
+        } else {
+            warnings.push('shapes.monastery.halfExtent: ожидалось число для пересчёта размера');
+        }
+    }
+
     // Старая секция generation: roadWidth и roadEndOverlap переехали в shapes.road, overwrite удалён
     if (raw.generation !== undefined) {
         if (!isRecord(raw.generation)) {
@@ -323,6 +339,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
         } else {
             const byType: NoiseByType = {};
             for (const [type, value] of Object.entries(raw.noiseByType)) {
+                if (type === 'monastery') continue;
                 if (!(NOISE_FEATURE_TYPES as readonly string[]).includes(type)) {
                     warnings.push(`noiseByType.${type}: неизвестный тип фичи, проигнорирован`);
                     continue;

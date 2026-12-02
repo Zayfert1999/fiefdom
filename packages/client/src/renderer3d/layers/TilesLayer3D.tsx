@@ -18,7 +18,7 @@ import { TILE_SIZE } from '@fiefdom/shared/core/constants';
 import { useGameStore } from '@/state/useGameStore';
 import type { TileBundle } from '@/core/geometry/tileMesh';
 import { TileInstances, type TilePlacement } from '@/components/TileMeshObjects';
-import { BOARD_MESH_PARAMS, getBundle, placedMeshBatches } from '../tileBundles';
+import { BOARD_MESH_PARAMS, getBundle } from '../tileBundles';
 import { useSurfaceMaterial } from '../surfaceMaterials';
 import { FieldRegionsLayer3D } from './FieldRegionsLayer3D';
 
@@ -115,7 +115,8 @@ export const TilesLayer3D = memo(({ onTileClick }: TilesLayer3DProps) => {
 
     return {
       placements: all,
-      groups: [...byTile].flatMap(([tileId, list]) => placedMeshBatches(bundles.get(tileId)!, list)),
+      // Геометрия дороги и высота здания общие для всех клеток шаблона.
+      groups: [...byTile].map(([key, placements]) => ({ key, mesh: bundles.get(key)!.mesh, placements })),
     };
   }, [board, skipKey]);
 

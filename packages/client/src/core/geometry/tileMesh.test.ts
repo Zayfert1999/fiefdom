@@ -18,6 +18,7 @@ import baseData from '@fiefdom/shared/data/base.json';
 import { rotatePoint } from '@fiefdom/shared/core/tileUtils';
 import { GEOMETRY_PARAMS } from './loadedGeometryParams';
 import { auditTile, type AuditTile, type TileAudit } from './geometryAudit';
+import { monasteryModel } from './monasteryModel.fixture';
 import {
     buildTileMesh,
     findMeshGroup,
@@ -26,7 +27,7 @@ import {
 } from './tileMesh';
 
 const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
-const GENERATED = { geometryParams: GEOMETRY_PARAMS } as const;
+const GENERATED = { geometryParams: GEOMETRY_PARAMS, monasteryModel } as const;
 const MESH = GEOMETRY_PARAMS.mesh;
 
 const audits = new Map<string, TileAudit>(tiles.map((t) => [t.id, auditTile(t, GENERATED)]));

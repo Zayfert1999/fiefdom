@@ -11,10 +11,9 @@
 // поворот не применён).
 // ============================================
 import type { FeatureType, TileFeature } from '@fiefdom/shared/core/types';
-import { sampleMeshHeight, type TileBundle } from '@/core/geometry/tileMesh';
-import type { TileLocation } from '@/core/geometry/monasteryGround';
+import type { TileBundle } from '@/core/geometry/tileMesh';
 import { featureSurface, surfaceTopY, type LocalPoint } from './boardMath';
-import { BOARD_MESH_PARAMS, getPlacedMesh } from './tileBundles';
+import { BOARD_MESH_PARAMS } from './tileBundles';
 
 export function resolveMeepleSpot(
   bundle: TileBundle | null,
@@ -27,17 +26,12 @@ export function resolveMeepleSpot(
 }
 
 export function meepleSurfaceY(
-  bundle: TileBundle | null, featureId: string, type: FeatureType, local: LocalPoint, tile: TileLocation,
+  bundle: TileBundle | null, featureId: string, type: FeatureType,
 ): number {
   const flat = surfaceTopY(BOARD_MESH_PARAMS, featureSurface(type));
-  if (!bundle?.geometry.monastery) return flat;
-
   if (type === 'monastery') {
-    return getPlacedMesh(bundle, tile).modelSites?.find(site => site.group.featureId === featureId)?.y ?? flat;
-  }
-  if (type === 'road' && bundle.geometry.monastery.roadId === featureId) {
-    // Берём высоту с поверхности подъездной дороги, чтобы мипл стоял на её склоне.
-    return sampleMeshHeight(getPlacedMesh(bundle, tile), local.x, local.y) ?? flat;
+    // Мипл привязан к той же фиксированной высоте, что и модель.
+    return bundle?.mesh.modelSites?.find(site => site.group.featureId === featureId)?.y ?? flat;
   }
   return flat;
 }

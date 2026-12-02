@@ -30,7 +30,6 @@ import { multiPolygonContainsPoint } from './geometryPointInPolygon';
 import type { TessellatedLine } from './tessellate';
 import type { TileGeometryResult } from './types';
 import { subtractOne } from './booleanOps';
-import { footprintPolygon } from './monasteryPlacement';
 
 // ============================================
 // ⚙️ ПАРАМЕТРЫ
@@ -591,16 +590,14 @@ export function computeTileSpots(
 ): Map<string, FeatureSpot> {
     const params = resolveSpotParams(partialParams);
     const spots = new Map<string, FeatureSpot>();
-    const footprint = geometry.monastery && footprintPolygon(geometry.monastery.footprint);
+    const footprint = geometry.monastery?.footprint;
 
     for (const feature of features) {
         switch (feature.type) {
             case 'monastery': {
-                if (geometry.monastery?.featureId === feature.id) {
-                    const multi = geometry.tessellation.areas.get(feature.id);
-                    const clearance = multi?.[0] ? signedDistanceToPolygon(0, 0, multi[0]) : 0;
-                    spots.set(feature.id, { meeple: [0, 0], clearance, method: 'anchor' });
-                }
+                // Монах рисуется поверх здания в центре тайла. Его спот
+                // не ограничен контуром фичи, как споты на дороге и в поле.
+                spots.set(feature.id, { meeple: [0, 0], clearance: Infinity, method: 'anchor' });
                 break;
             }
             case 'city': {

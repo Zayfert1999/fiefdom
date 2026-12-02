@@ -21,13 +21,13 @@ import {
     type ShapeParamsInput,
 } from './generators/shapeParams';
 import { generateFeatureGeometries } from './generators';
-import { tessellateArea } from './tessellate';
+import { monasteryModel } from './monasteryModel.fixture';
 
 const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
 const tileById = (id: string): AuditTile => tiles.find((t) => t.id === id)!;
 
 const signature = (id: string, shapes?: ShapeParamsInput): string =>
-    auditTile(tileById(id), { geometryParams: GEOMETRY_PARAMS, shapes }).signature;
+    auditTile(tileById(id), { geometryParams: GEOMETRY_PARAMS, shapes, monasteryModel }).signature;
 
 const baseline = (id: string): string => signature(id);
 
@@ -42,7 +42,7 @@ const ROAD_STRAIGHT = 'tile_RFRF'; // прямая дорога
 describe('значения по умолчанию', () => {
     it('совпадают с прежними зашитыми константами формы', () => {
         expect(DEFAULT_SHAPE_PARAMS.city).toEqual({ capDepth: 20, roadArcDepth: 30, diagBulge: 20 });
-        expect(DEFAULT_SHAPE_PARAMS.monastery).toEqual({ halfExtent: 20, cornerRadius: 5, footprintPaddingX: 0, footprintPaddingZ: 0, flattenStrength: 0.8 });
+        expect(DEFAULT_SHAPE_PARAMS.monastery).toEqual({ size: 40, groundLevel: 0.3, flattenStrength: 0.7, flattenFade: 18 });
         // поворот: прежние «хвост 25, вынос 15» = радиус 25, натяжение 0.6
         expect(DEFAULT_SHAPE_PARAMS.road.width).toBe(20);
         expect(DEFAULT_SHAPE_PARAMS.road.cornerRadius).toBe(25);
@@ -57,18 +57,25 @@ describe('значения по умолчанию', () => {
 
 describe('ограничения значений', () => {
     it('значения обрезаются по диапазонам', () => {
-        const low = resolveShapeParams({ city: { capDepth: -5 }, monastery: { halfExtent: 1 } });
+        const low = resolveShapeParams({ city: { capDepth: -5 }, monastery: { size: 1 } });
         const high = resolveShapeParams({ city: { capDepth: 999 }, road: { width: 500, endOverlap: 99 } });
         expect(low.city.capDepth).toBe(SHAPE_PARAM_LIMITS.city.capDepth[0]);
-        expect(low.monastery.halfExtent).toBe(SHAPE_PARAM_LIMITS.monastery.halfExtent[0]);
+        expect(low.monastery.size).toBe(SHAPE_PARAM_LIMITS.monastery.size[0]);
         expect(high.city.capDepth).toBe(SHAPE_PARAM_LIMITS.city.capDepth[1]);
         expect(high.road.width).toBe(SHAPE_PARAM_LIMITS.road.width[1]);
         expect(high.road.endOverlap).toBe(SHAPE_PARAM_LIMITS.road.endOverlap[1]);
     });
 
-    it('скругление монастыря не больше половины его стороны', () => {
-        const small = resolveShapeParams({ monastery: { halfExtent: 6, cornerRadius: 20 } });
-        expect(small.monastery.cornerRadius).toBe(6);
+    it('мигрирует половину стороны в масштаб и сохраняет явно заданный размер', () => {
+        const parse = (size?: number) => parseGeometryParams({
+            version: 1, shapes: { monastery: { halfExtent: 28, ...(size === undefined ? {} : { size }), cornerRadius: 4 } },
+            mesh: { heights: { monastery: 4 } },
+        }).params;
+        const migrated = parse();
+        expect(migrated.shapes.monastery.size).toBe(56);
+        expect(migrated.shapes.monastery).not.toHaveProperty('cornerRadius');
+        expect(migrated.mesh.heights).not.toHaveProperty('monastery');
+        expect(parse(30).shapes.monastery.size).toBe(30);
     });
 
     it('радиус поворота дороги подтягивается под ширину', () => {
@@ -118,25 +125,25 @@ describe('каждый параметр доходит до геометрии',
         expect(signature(CITY_DIAG, { city: { diagBulge: 8 } })).not.toBe(baseline(CITY_DIAG));
     });
 
-    it('monastery.halfExtent и cornerRadius меняют монастырь, но не города', () => {
-        for (const shapes of [{ monastery: { halfExtent: 28 } }, { monastery: { cornerRadius: 0 } }]) {
-            expect(signature(MONASTERY, shapes)).not.toBe(baseline(MONASTERY));
-            expect(signature(CITY_CAP, shapes)).toBe(baseline(CITY_CAP));
-        }
+    it('масштаб монастыря меняет подход к модели и сохраняет геометрию города', () => {
+        const shapes = { monastery: { size: 56 } };
+        expect(signature(MONASTERY, shapes)).not.toBe(baseline(MONASTERY));
+        expect(signature(CITY_CAP, shapes)).toBe(baseline(CITY_CAP));
     });
 
-    it('размер монастыря соответствует halfExtent, а тупиковая дорога подстраивается под него', () => {
-        const half = 28;
+    it('проекция GLB масштабируется для 2D-вида и не добавляет область в поле', () => {
+        const size = 56;
         const audit = auditTile(tileById(MONASTERY), {
             geometryParams: GEOMETRY_PARAMS,
             noiseEnabled: false,
-            shapes: { monastery: { halfExtent: half, cornerRadius: 0 } },
+            shapes: { monastery: { size } },
+            monasteryModel,
         });
-        const monastery = audit.features.find((f) => f.type === 'monastery')!;
-        const ring = tessellateArea(monastery.geometry as never);
+        const site = audit.geometry.monastery!;
+        const ring = site.footprint![0];
         const xs = ring.map((p) => p[0]);
-        expect(Math.max(...xs)).toBeCloseTo(half, 6);
-        expect(Math.min(...xs)).toBeCloseTo(-half, 6);
+        expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(size * (monasteryModel.bounds.max[0] - monasteryModel.bounds.min[0]));
+        expect(audit.geometry.tessellation.areas.has(site.featureId)).toBe(false);
         expect(audit.issues.filter((i) => i.severity === 'error')).toEqual([]);
     });
 
@@ -155,8 +162,8 @@ describe('каждый параметр доходит до геометрии',
 
     it('размер монастыря учитывается в контексте тайла: дорога доходит до его границы', () => {
         const feature = tileById(MONASTERY).features;
-        const small = generateFeatureGeometries(feature, { shapes: { monastery: { halfExtent: 10 } } });
-        const large = generateFeatureGeometries(feature, { shapes: { monastery: { halfExtent: 30 } } });
+        const small = generateFeatureGeometries(feature, { shapes: { monastery: { size: 20 } }, monasteryModel });
+        const large = generateFeatureGeometries(feature, { shapes: { monastery: { size: 60 } }, monasteryModel });
         const road = feature.find((f) => f.type === 'road')!;
         const length = (g: ReadonlyMap<string, unknown>): number => {
             const geo = g.get(road.id) as { path: Array<{ to: [number, number] }>; start: [number, number] };
@@ -176,7 +183,7 @@ describe('форма остаётся простой в допустимых д�
     const errorsFor = (shapes: ShapeParamsInput): string[] => {
         const problems: string[] = [];
         for (const tile of tiles) {
-            const audit = auditTile(tile, { geometryParams: GEOMETRY_PARAMS, shapes });
+            const audit = auditTile(tile, { geometryParams: GEOMETRY_PARAMS, shapes, monasteryModel });
             for (const issue of audit.issues) {
                 if (issue.severity === 'error') problems.push(`${tile.id}: [${issue.code}] ${issue.message}`);
             }
@@ -213,7 +220,6 @@ describe('форма остаётся простой в допустимых д�
             const shapes: Record<string, Record<string, number>> = { city: {}, monastery: {}, road: {} };
             for (const group of groups) {
                 for (const [key, [min, max]] of Object.entries(SHAPE_PARAM_LIMITS[group])) {
-                    if (key === 'flattenStrength') continue; // Влияет только на рельеф в 3D.
                     const r = random();
                     shapes[group][key] = r < 0.2 ? min : r < 0.4 ? max : min + random() * (max - min);
                 }

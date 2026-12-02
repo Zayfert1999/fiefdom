@@ -12,6 +12,7 @@
 // это ЗАМЕЧАЕТ. Иначе зелёные тесты ничего не доказывают.
 // ============================================
 import { describe, it, expect } from 'vitest';
+import { monasteryModel } from './monasteryModel.fixture';
 import baseData from '@fiefdom/shared/data/base.json';
 import { GEOMETRY_PARAMS } from './loadedGeometryParams';
 import {
@@ -32,7 +33,7 @@ const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
  * параметрами (geometryParams.json). Если подкрутить параметры в песочнице и
  * сохранить, тесты проверят именно их, а снимок сигнатур покажет, что изменилось.
  */
-const GENERATED: AuditPipelineOptions = { geometryParams: GEOMETRY_PARAMS };
+const GENERATED: AuditPipelineOptions = { geometryParams: GEOMETRY_PARAMS, monasteryModel };
 
 /** Намеренно сломанные края: торцы дорог наклоняются и вылезают за тайл */
 const BROKEN_EDGES: AuditPipelineOptions = {
@@ -80,9 +81,9 @@ describe('контуры тайлов (без булевых операций)',
 // ============================================
 describe('шум Перлина', () => {
     // Тайлы, где есть контур, не лежащий целиком на границе тайла
-    const WITH_FREE_CONTOURS = ['tile_CCFC', 'tile_CRRC', 'tile_FFFF-M', 'tile_FFRF-M'];
+    const WITH_FREE_CONTOURS = ['tile_CCFC', 'tile_CRRC', 'tile_FFRF-M'];
 
-    it.each(WITH_FREE_CONTOURS)('%s: шум действительно меняет форму городов/монастырей', (id) => {
+    it.each(WITH_FREE_CONTOURS)('%s: шум меняет свободные контуры городов и дорог', (id) => {
         const tile = tiles.find((t) => t.id === id)!;
         const noisy = auditTile(tile, { ...GENERATED, noiseEnabled: true });
         const clean = auditTile(tile, { ...GENERATED, noiseEnabled: false });

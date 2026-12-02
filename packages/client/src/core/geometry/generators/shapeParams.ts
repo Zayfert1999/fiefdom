@@ -3,7 +3,7 @@
 // 🏗️ ПАРАМЕТРЫ ФОРМ: ГОРОД, МОНАСТЫРЬ, ДОРОГА
 // ============================================
 // Раньше эти числа были зашиты константами в генераторах
-// (CITY_PARAMS, MONASTERY_PARAMS, ROAD_PARAMS). Теперь они — часть
+// (CITY_PARAMS, ROAD_PARAMS). Теперь они — часть
 // geometryParams.json и передаются генераторам аргументом.
 //
 // Границы допустимых значений (SHAPE_PARAM_LIMITS) выбраны так, чтобы форма
@@ -24,13 +24,13 @@ export interface CityShapeParams {
 }
 
 export interface MonasteryShapeParams {
-    footprintPaddingX: number;
-    footprintPaddingZ: number;
+    /** Множитель для координат тайла, записанных в GLB в долях его стороны. */
+    size: number;
+    /** Доля амплитуды рельефа над номинальным уровнем поля. */
+    groundLevel: number;
     flattenStrength: number;
-    /** Половина стороны монастыря (размер 2×) */
-    halfExtent: number;
-    /** Радиус скругления углов; не больше halfExtent */
-    cornerRadius: number;
+    /** Ширина перехода к исходному рельефу за пределами габаритов модели. */
+    flattenFade: number;
 }
 
 export interface RoadShapeParams {
@@ -49,8 +49,8 @@ export interface RoadShapeParams {
      */
     cornerTension: number;
     /**
-     * Заход тупиковой дороги ПОД город или монастырь. Дорога всё равно вычитается из их
-     * контура, но без захода шум оставляет щель у торца; заход должен перекрывать амплитуду шума.
+     * Заход тупиковой дороги под город. Вычитание контура города обрезает запас,
+     * поэтому шум не оставляет щель у торца дороги.
      */
     endOverlap: number;
     /** Доля обычной ширины дороги у входа в монастырь. */
@@ -73,7 +73,7 @@ export interface ShapeParamsInput {
 
 export const DEFAULT_SHAPE_PARAMS: Readonly<ShapeParams> = {
     city: { capDepth: 20, roadArcDepth: 30, diagBulge: 20 },
-    monastery: { halfExtent: 20, cornerRadius: 5, footprintPaddingX: 0, footprintPaddingZ: 0, flattenStrength: 0.8 },
+    monastery: { size: 40, groundLevel: 0.3, flattenStrength: 0.7, flattenFade: 18 },
     road: { width: 20, cornerRadius: 25, cornerTension: 0.6, endOverlap: 14, entranceWidthRatio: 0.5, entranceTaperLength: 20 },
 };
 
@@ -84,7 +84,7 @@ export const SHAPE_PARAM_LIMITS: Readonly<{
     road: Record<keyof RoadShapeParams, readonly [number, number]>;
 }> = {
     city: { capDepth: [5, 45], roadArcDepth: [5, 45], diagBulge: [0, 45] },
-    monastery: { halfExtent: [5, 40], cornerRadius: [0, 20], footprintPaddingX: [0, 12], footprintPaddingZ: [0, 12], flattenStrength: [0, 1] },
+    monastery: { size: [10, 80], groundLevel: [0, 1], flattenStrength: [0, 1], flattenFade: [1, 50] },
     // Ширина ограничена шумом оси: при lineAmplitude ~30 полоса шире ~28 на части сидов складывается сама
     // в себя (внутренний край самопересекается), до 24 — не наблюдалось ни разу.
     road: { width: [2, 24], cornerRadius: [5, 45], cornerTension: [0.45, 0.65], endOverlap: [0, 30], entranceWidthRatio: [0.2, 1], entranceTaperLength: [5, 40] },
@@ -107,7 +107,6 @@ export function resolveShapeParams(input?: ShapeParamsInput): ShapeParams {
     const d = DEFAULT_SHAPE_PARAMS;
     const L = SHAPE_PARAM_LIMITS;
 
-    const halfExtent = pick(input?.monastery?.halfExtent, d.monastery.halfExtent, L.monastery.halfExtent);
     const roadWidth = pick(input?.road?.width, d.road.width, L.road.width);
 
     return {
@@ -117,15 +116,10 @@ export function resolveShapeParams(input?: ShapeParamsInput): ShapeParams {
             diagBulge: pick(input?.city?.diagBulge, d.city.diagBulge, L.city.diagBulge),
         },
         monastery: {
-            halfExtent,
-            // Скругление не может быть больше половины стороны
-            cornerRadius: Math.min(
-                halfExtent,
-                pick(input?.monastery?.cornerRadius, d.monastery.cornerRadius, L.monastery.cornerRadius)
-            ),
-            footprintPaddingX: pick(input?.monastery?.footprintPaddingX, d.monastery.footprintPaddingX, L.monastery.footprintPaddingX),
-            footprintPaddingZ: pick(input?.monastery?.footprintPaddingZ, d.monastery.footprintPaddingZ, L.monastery.footprintPaddingZ),
+            size: pick(input?.monastery?.size, d.monastery.size, L.monastery.size),
+            groundLevel: pick(input?.monastery?.groundLevel, d.monastery.groundLevel, L.monastery.groundLevel),
             flattenStrength: pick(input?.monastery?.flattenStrength, d.monastery.flattenStrength, L.monastery.flattenStrength),
+            flattenFade: pick(input?.monastery?.flattenFade, d.monastery.flattenFade, L.monastery.flattenFade),
         },
         road: {
             width: roadWidth,

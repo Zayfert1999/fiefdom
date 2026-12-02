@@ -14,11 +14,12 @@ import baseData from '@fiefdom/shared/data/base.json';
 import type { TileFeature } from '@fiefdom/shared/core/types';
 import { GEOMETRY_PARAMS } from './loadedGeometryParams';
 import { auditTile, type AuditTile } from './geometryAudit';
+import { monasteryModel } from './monasteryModel.fixture';
 import { generateFeatureGeometries } from './generators';
 import { parseGeometryParams } from './geometryParams';
 
 const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
-const OPTIONS = { geometryParams: GEOMETRY_PARAMS } as const;
+const OPTIONS = { geometryParams: GEOMETRY_PARAMS, monasteryModel } as const;
 
 const SHAPED = new Set(['city', 'road', 'monastery']);
 

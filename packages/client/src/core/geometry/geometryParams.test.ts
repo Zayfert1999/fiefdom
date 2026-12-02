@@ -24,8 +24,12 @@ import { auditTile, type AuditTile } from './geometryAudit';
 import { clearTileBundleCache, getTileBundle, tileBundleCacheStats } from './geometryBundleCache';
 import { buildTileMesh, collectFieldPolygons, sampleMeshHeight } from './tileMesh';
 import { buildFieldRegionMeshes } from './fieldRegions';
-import { createMonasteryGround } from './monasteryGround';
-import { footprintPolygon, monasteryEntrance } from './monasteryPlacement';
+import { flattenTerrainHeight, tileTerrainFlatten } from './terrainFlatten';
+import { monasteryEntrance, monasteryRoadInset } from './monasteryPlacement';
+import { monasteryModel, monasteryScene } from './monasteryModel.fixture';
+import { tileToWorld } from './regionStitch';
+import { rotatePoint } from './generators/sides';
+import { prepareTileModel, tileModels } from '@/renderer3d/models/tileModelRegistry';
 import { signedDistanceToPolygon } from './spots';
 import { mergeWallParams } from './wallParams';
 
@@ -168,7 +172,7 @@ describe('parseGeometryParams', () => {
         const params = resolveGeometryParams({
             shapes: { road: { width: 24 } },
             noise: { areaAmplitude: 3.5 },
-            noiseByType: { monastery: { areaAmplitude: 1, areaFrequency: 0.09 } },
+            noiseByType: { city: { areaAmplitude: 1, areaFrequency: 0.09 } },
             mesh: { heights: { road: 3 } },
             tiles: { tile_CCFC: { seed: 'другой', shieldAnchor: 'SW', noise: { areaAmplitude: 6 } } },
         });
@@ -266,12 +270,6 @@ describe('параметры доходят до геометрии', () => {
         expect(viaParams).not.toBe(signature(CITY, GEOMETRY_PARAMS));
     });
 
-    it('настройки монастыря меняют только монастырь, не город', () => {
-        const params = withChanges({ noiseByType: { monastery: { areaAmplitude: 9 } } });
-        expect(signature(MONASTERY, params)).not.toBe(signature(MONASTERY, GEOMETRY_PARAMS));
-        expect(signature(CITY, params)).toBe(signature(CITY, GEOMETRY_PARAMS));
-    });
-
     it('настройки города меняют только город, не монастырь', () => {
         const params = withChanges({ noiseByType: { city: { areaAmplitude: 9 } } });
         expect(signature(CITY, params)).not.toBe(signature(CITY, GEOMETRY_PARAMS));
@@ -295,81 +293,114 @@ describe('параметры доходят до геометрии', () => {
         expect(cramped.issues.some((i) => i.code === 'spot-tight')).toBe(true);
     });
 
-    it('ставит монастырь на сплошное поле с рельефом и доводит тропу до двери', () => {
-        const params = GEOMETRY_PARAMS.mesh;
-        const audit = auditTile(tileById('tile_FFRF-M'), { geometryParams: GEOMETRY_PARAMS });
+    it('сохраняет поле под моделью и стандартную отметку дороги у ступени', () => {
+        // Эта проверка измеряет активную маску, даже если в текущем
+        // пресете песочницы выравнивание выключено.
+        const geometryParams = withChanges({ shapes: { monastery: { flattenStrength: 0.7 } } });
+        const params = geometryParams.mesh;
+        const audit = auditTile(tileById('tile_FFRF-M'), { geometryParams, monasteryModel });
         const { geometry, features } = audit;
         const monastery = geometry.monastery!;
-        const location = { col: 0, row: 0, rotation: 90 };
-        const ground = createMonasteryGround(geometry, params, location)!;
-        const mesh = buildTileMesh(geometry, features, params, { fields: 'none', location });
+        const mesh = buildTileMesh(geometry, features, params, { fields: 'none' });
         const site = mesh.modelSites![0];
+
         expect(mesh.groups.some(group => group.surface === 'monastery')).toBe(false);
         expect(audit.spots.get(monastery.featureId)?.meeple).toEqual([site.x, site.z]);
-
-        const entrance = monasteryEntrance(monastery.size, monastery.turn);
-        const lane = geometry.tessellation.lines.get('road_s')!;
-        expect(lane.center).toContainEqual(entrance);
-        expect(lane.center[lane.center.length - 1][1]).toBeLessThan(entrance[1]);
-
-        const tile = {
-            key: '0,0', ...location, tileId: 'tile_FFRF-M',
-            fields: collectFieldPolygons(geometry), monasteryGround: ground,
-        };
-        const regions = buildFieldRegionMeshes([tile], params);
-        const underBuilding = regions.map(region => sampleMeshHeight(region.mesh, 0, 0)).find(y => y !== null);
-        const baseY = params.baseHeight + params.heights.field;
-        expect(underBuilding).toBeGreaterThan(baseY);
-        expect(site.y).toBeCloseTo(ground.modelY);
-        const roadHeight = sampleMeshHeight(mesh, ...entrance)!;
-        expect(ground.roadHeight(-entrance[1], entrance[0])).toBeCloseTo(site.y);
-        expect(ground.adjustField(-entrance[1], entrance[0], baseY)).toBeCloseTo(site.y);
-        expect(roadHeight).toBeCloseTo(ground.roadHeight(-entrance[1], entrance[0]), 1);
-        expect(roadHeight).toBeGreaterThanOrEqual(site.y - 0.01);
+        expect(site.y).toBeCloseTo(7.5);
+        // При минимальной высоте поля фундамент из GLB уже ниже поверхности,
+        // а номинальная отметка якоря совпадает с origin модели.
+        expect(site.y + monasteryModel.bounds.min[1] * site.size).toBeLessThan(params.baseHeight + params.heights.field);
+        expect(monasteryModel.anchors.Anchor_Entrance?.[1]).toBe(0);
+        const entrance = monasteryEntrance(monasteryModel, monastery.size, monastery.turn)!;
+        expect(sampleMeshHeight(mesh, ...entrance)).toBeCloseTo(params.baseHeight + params.heights.road);
         expect(sampleMeshHeight(mesh, 0, 50)).toBeCloseTo(params.baseHeight + params.heights.road);
-        expect(ground.adjustField(50, 0, baseY + 4)).toBe(baseY + 4);
+
+        // Два одинаковых тайла используют одну модель и дорогу. Радиальная
+        // поправка применяется к миру отдельно для каждого центра.
+        const tiles = [0, 1].map(col => ({
+            key: `${col},0`, col, row: 0, rotation: 90, tileId: audit.tileId,
+            fields: collectFieldPolygons(geometry), flatten: tileTerrainFlatten(geometry, params, col, 0),
+        }));
+        const regions = buildFieldRegionMeshes(tiles, params);
+        const fieldY = params.baseHeight + params.heights.field;
+        for (const x of [0, 100]) {
+            const underBuilding = regions.map(region => sampleMeshHeight(region.mesh, x, 0)).find(y => y !== null);
+            expect(underBuilding).toBeGreaterThan(fieldY);
+        }
+        // При переносе или повороте тайла обе маски дают исходную высоту на шве.
+        for (const tile of tiles) expect(flattenTerrainHeight(tile.flatten!, 50, 0, 9)).toBe(9);
     });
 
-    it('частично выравнивает поле к одной исходной средней высоте', () => {
-        const location = { col: 3, row: 2, rotation: 0 };
-        const params = GEOMETRY_PARAMS.mesh;
-        const groundAt = (flattenStrength: number) => {
-            const audit = auditTile(tileById('tile_FFFF-M'), {
-                geometryParams: withChanges({ shapes: { monastery: { flattenStrength } } }),
-            });
-            return createMonasteryGround(audit.geometry, params, location)!;
-        };
-        const original = params.baseHeight + params.heights.field + params.terrain.amplitude;
-        const full = groundAt(1).adjustField(300, 200, original);
-        expect(full).toBeLessThan(original);
-        expect(groundAt(0.8).modelY).toBeCloseTo(full);
-        expect(groundAt(0).adjustField(300, 200, original)).toBe(original);
-        expect(groundAt(0.8).adjustField(300, 200, original)).toBeCloseTo(original + (full - original) * 0.8);
+    it.each([0, 0.7, 1])('высота модели при выравнивании %s не зависит от шума', flattenStrength => {
+        const geometryParams = withChanges({ shapes: { monastery: { flattenStrength } } });
+        const { geometry, features } = auditTile(tileById('tile_FFFF-M'), { geometryParams, monasteryModel });
+        for (const seed of ['fiefdom', 'valley', 'hill']) {
+            const params = { ...geometryParams.mesh, terrain: { ...geometryParams.mesh.terrain, seed } };
+            const flatten = tileTerrainFlatten(geometry, params, 3, 2);
+            const mesh = buildTileMesh(geometry, features, params, { fields: 'terrain' });
+            expect(mesh.modelSites![0].y).toBe(7.5);
+            // Проверяем обе границы диапазона высот, а не случайные точки, близкие к среднему.
+            for (const y of [6, 11]) {
+                expect(flatten ? flattenTerrainHeight(flatten, 300, 200, y) : y).toBeCloseTo(y + (7.5 - y) * flattenStrength);
+            }
+            if (flatten) {
+                expect(flattenTerrainHeight(flatten, 350, 200, 9)).toBe(9);
+                expect(flattenTerrainHeight(flatten, 300 + flatten.radius + flatten.fade / 2, 200, 9))
+                    .toBeCloseTo(9 + (7.5 - 9) * flattenStrength / 2);
+            }
+            const withoutTerrain = { ...params, terrain: { ...params.terrain, enabled: false } };
+            expect(tileTerrainFlatten(geometry, withoutTerrain)).toBeUndefined();
+            expect(buildTileMesh(geometry, features, withoutTerrain).modelSites![0].y).toBe(6);
+        }
     });
 
-    it.each(['tile_FFFF-M', 'tile_FFRF-M'])('%s: спот поля учитывает размер основания монастыря', id => {
-        const inspect = (footprintPaddingX: number, footprintPaddingZ: number) => {
-            const params = withChanges({ shapes: { monastery: { footprintPaddingX, footprintPaddingZ } } });
-            const audit = auditTile(tileById(id), { geometryParams: params });
+    it.each(['tile_FFFF-M', 'tile_FFRF-M'])('%s: спот поля находится за габаритами GLB', id => {
+        const inspect = (size: number) => {
+            const params = withChanges({ shapes: { monastery: { size } } });
+            const audit = auditTile(tileById(id), { geometryParams: params, monasteryModel });
             const site = audit.geometry.monastery!;
             const field = audit.features.find(feature => feature.type === 'field')!;
             const spot = audit.spots.get(field.id)!;
-            const [x, z] = spot.meeple;
-            expect(signedDistanceToPolygon(x, z, footprintPolygon(site.footprint))).toBeLessThan(0);
+            expect(signedDistanceToPolygon(...spot.meeple, site.footprint!)).toBeLessThan(0);
             expect(spot.clearance).toBeGreaterThanOrEqual(params.spots.meepleRadius);
-            return { site, spot, roads: audit.geometry.clipping.clippedLines, fields: audit.geometry.fields };
+            return site.radius!;
         };
+        expect(inspect(60)).toBeCloseTo(inspect(30) * 2);
+    });
 
-        const basic = inspect(0, 0);
-        const padded = inspect(7, 10);
-        expect(padded.site.size).toBe(basic.site.size);
-        expect(padded.roads).toEqual(basic.roads);
-        expect(padded.fields).toEqual(basic.fields);
-        const [[x0, z0], [x1, z1]] = padded.site.footprint;
-        const [[baseX0, baseZ0], [baseX1, baseZ1]] = basic.site.footprint;
-        expect(x1 - x0).toBeCloseTo(baseX1 - baseX0 + 14);
-        expect(z1 - z0).toBeCloseTo(baseZ1 - baseZ0 + 20);
-        expect(padded.spot.meeple).not.toEqual(basic.spot.meeple);
+    it.each([0, 90, 180, 270])('подход, повёрнутый на %s°, стыкуется с якорем и портом', rotation => {
+        const tile = tileById('tile_FFRF-M');
+        const { geometry } = auditTile(tile, { geometryParams: GEOMETRY_PARAMS, monasteryModel });
+        const { size, turn } = geometry.monastery!;
+        const line = geometry.tessellation.lines.get('road_s')!;
+        const world = ([x, z]: readonly [number, number]) => tileToWorld(3, -2, rotation, x, z);
+        const anchor = world(monasteryEntrance(monasteryModel, size, turn)!);
+        const start = world(line.center[0]);
+        const end = world(line.center[line.center.length - 1]);
+        const [dx, dz] = rotatePoint([0, -monasteryRoadInset(size)], rotation / 90);
+        expect(end[0] - anchor[0]).toBeCloseTo(dx);
+        expect(end[1] - anchor[1]).toBeCloseTo(dz);
+        expect(start).toEqual(world([0, 50]));
+    });
+
+    it('замена модели обновляет якорь и бандл, а вспомогательный узел не расширяет габариты', () => {
+        const scene = monasteryScene.clone(true);
+        const anchor = scene.getObjectByName('Anchor_Entrance')!;
+        anchor.position.x += 0.08;
+        anchor.position.y += 2;
+        const replacement = prepareTileModel(scene, tileModels.monastery).metadata;
+        expect(replacement.bounds).toEqual(monasteryModel.bounds);
+        const build = (model: typeof replacement) => getTileBundle(tileById('tile_FFRF-M'), GEOMETRY_PARAMS, model);
+        const old = build(monasteryModel);
+        const next = build(replacement);
+        expect(build(replacement)).toBe(next);
+        expect(next).not.toBe(old);
+        expect(next.mesh.modelSites).toEqual(old.mesh.modelSites);
+        const end = (bundle: typeof next) => {
+            const { center } = bundle.geometry.tessellation.lines.get('road_s')!;
+            return center[center.length - 1];
+        };
+        expect(end(next)[0] - end(old)[0]).toBeCloseTo(0.08 * GEOMETRY_PARAMS.shapes.monastery.size);
     });
 
     it('сужает тупиковую дорогу к монастырю, сохраняя ширину стыка с соседним тайлом', () => {
@@ -377,6 +408,7 @@ describe('параметры доходят до геометрии', () => {
             const audit = auditTile(tileById('tile_FFRF-M'), {
                 geometryParams: withChanges({ shapes: { road: { entranceWidthRatio } } }),
                 noiseEnabled: false,
+                monasteryModel,
             });
             return [...audit.geometry.tessellation.lines.values()][0];
         };

@@ -6,15 +6,8 @@
 // Органическая неровность добавляется пост-процессором
 // шума Перлина в geometryProcessor.
 //
-// 🌟 ИЗМЕНЕНО:
-//   • Убраны seed и jitter из GenerateOptions
-//   • Убран переключатель `overwrite`: геометрия городов, дорог и монастырей
-//     ВСЕГДА генерируется из портов. Нарисованная вручную `feature.geometry`
-//     в данных была устаревшим снимком старого генератора (после правок
-//     генератора она расходилась с ним: дороги без захода под город, монастырь
-//     без скруглений) и давала артефакты. Она остаётся только запасным вариантом:
-//     если генератор не смог построить форму (неподдерживаемые порты), фича
-//     сохраняет то, что в ней нарисовано.
+// Города и дороги строятся из портов. Монастырь представлен моделью,
+// а генератор дороги получает только масштабированный якорь её входа.
 // ============================================
 import type {
     AreaGeometry,
@@ -24,7 +17,8 @@ import type { TileFeature } from '@fiefdom/shared/core/types';
 import { generateCity } from './city';
 import { generateRoad } from './road';
 import { resolveShapeParams, type ShapeParamsInput } from './shapeParams';
-import { generateMonastery } from './monastery';
+import { monasteryEntrance, monasteryRoad, monasteryRoadInset } from '../monasteryPlacement';
+import type { ModelMetadata } from '../types';
 import { buildContext, type Side } from './sides';
 
 // ============================================
@@ -32,7 +26,6 @@ import { buildContext, type Side } from './sides';
 // ============================================
 export { CITY_PARAMS } from './city';
 export { ROAD_PARAMS } from './road';
-export { MONASTERY_PARAMS } from './monastery';
 export {
     DEFAULT_SHAPE_PARAMS,
     SHAPE_PARAM_LIMITS,
@@ -60,6 +53,7 @@ export interface GenerateOptions {
      * Недостающее достраивается значениями по умолчанию.
      */
     readonly shapes?: ShapeParamsInput;
+    readonly monasteryModel?: ModelMetadata;
 }
 
 export interface GeneratedGeometries {
@@ -71,10 +65,6 @@ export interface GeneratedGeometries {
 // 🛠️ ХЕЛПЕРЫ
 // ============================================
 
-/** Какие фичи получают сгенерированную форму (поля вычисляются отдельно, как остаток) */
-const needsGeometry = (f: TileFeature): boolean =>
-    f.type === 'city' || f.type === 'road' || f.type === 'monastery';
-
 // ============================================
 // 📤 ГЕНЕРАЦИЯ
 // ============================================
@@ -83,7 +73,11 @@ export function generateFeatureGeometries(
     options: GenerateOptions = {},
 ): GeneratedGeometries {
     const shapes = resolveShapeParams(options.shapes);
-    const ctx = buildContext(features, shapes.monastery.halfExtent);
+    const ctx = buildContext(features);
+    const access = options.monasteryModel && features.some(f => f.type === 'monastery') ? monasteryRoad(features) : undefined;
+    // Генератор рисует тупик от северной стороны и затем поворачивает его
+    // к реальному порту. Поэтому вход тоже переводим в северную ориентацию.
+    const entrance = options.monasteryModel && access && monasteryEntrance(options.monasteryModel, shapes.monastery.size, 2);
 
     const geometries = new Map<string, AreaGeometry | LineGeometry>();
     const warnings: string[] = [];
@@ -91,7 +85,7 @@ export function generateFeatureGeometries(
 
     // 1. Города
     for (const f of features) {
-        if (f.type !== 'city' || !needsGeometry(f)) continue;
+        if (f.type !== 'city') continue;
         const res = generateCity(f, ctx, shapes.city);
         if (!res) {
             warnings.push(`city "${f.id}": неподдерживаемые порты [${f.ports.join(', ')}]`);
@@ -103,25 +97,16 @@ export function generateFeatureGeometries(
 
     // 2. Дороги
     for (const f of features) {
-        if (f.type !== 'road' || !needsGeometry(f)) continue;
-        const res = generateRoad(f, ctx, arcDepth, shapes.road, shapes.city.roadArcDepth);
+        if (f.type !== 'road') continue;
+        const approach = entrance && f.id === access?.id
+            ? { entrance, inset: monasteryRoadInset(shapes.monastery.size) }
+            : undefined;
+        const res = generateRoad(f, ctx, arcDepth, shapes.road, shapes.city.roadArcDepth, approach);
         if (!res) {
             warnings.push(`road "${f.id}": неподдерживаемые порты [${f.ports.join(', ')}]`);
             continue;
         }
         geometries.set(f.id, res.geometry);
-    }
-
-    // 3. Монастыри
-    for (const f of features) {
-        if (f.type !== 'monastery' || !needsGeometry(f)) continue;
-        const res = generateMonastery(f, shapes.monastery);
-        if (!res) {
-            warnings.push(`monastery "${f.id}": ошибка генерации`);
-            continue;
-        }
-        geometries.set(f.id, res.geometry);
-        console.log(`⛪ [Generator] Монастырь "${f.id}": ${res.halfExtent * 2}×${res.halfExtent * 2}`);
     }
 
     return { geometries, warnings };

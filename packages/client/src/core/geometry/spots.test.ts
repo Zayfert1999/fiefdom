@@ -12,6 +12,7 @@ import baseData from '@fiefdom/shared/data/base.json';
 import type { Polygon } from '@fiefdom/shared/core/geometry.types';
 import { GEOMETRY_PARAMS } from './loadedGeometryParams';
 import { auditTile, type AuditTile, type TileAudit } from './geometryAudit';
+import { monasteryModel } from './monasteryModel.fixture';
 import {
     SHIELD_ANCHORS,
     maximizeDistance,
@@ -141,7 +142,7 @@ describe('координаты портов', () => {
 // 🧱 ВСЕ ТАЙЛЫ
 // ============================================
 const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
-const GENERATED = { geometryParams: GEOMETRY_PARAMS } as const;
+const GENERATED = { geometryParams: GEOMETRY_PARAMS, monasteryModel } as const;
 const meepleRadius = GEOMETRY_PARAMS.spots.meepleRadius;
 
 const audits = new Map<string, TileAudit>(tiles.map((t) => [t.id, auditTile(t, GENERATED)]));
@@ -171,7 +172,7 @@ describe('споты на тайлах', () => {
             const polygons =
                 feature.type === 'field'
                     ? assignments.fieldGeometries.get(feature.id)
-                    : feature.type === 'city' || feature.type === 'monastery'
+                    : feature.type === 'city'
                         ? tessellation.areas.get(feature.id)
                         : undefined;
             if (!polygons) continue;

@@ -5,7 +5,7 @@
 // Тайл парит над выбранной клеткой. Его щиты и штриховка вращаются вместе
 // с ним, а рамка остаётся на земле и светлеет при наведении.
 // ============================================
-import { memo, useMemo, useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useCursor } from '@react-three/drei';
@@ -17,7 +17,7 @@ import { FeatureOverlay } from '../FeatureOverlay';
 import { FlatSquare, FrameOutline } from '../primitives';
 import { PAINTERLY_PALETTE } from '../renderPalette';
 import { useRegionHighlights } from '../useRegionHighlights';
-import { getBundle, getPlacedMesh } from '../tileBundles';
+import { getBundle, getSolidMesh } from '../tileBundles';
 import type { ShieldResources } from '../models/ShieldModel';
 import { TileShields } from './ShieldsLayer3D';
 
@@ -40,7 +40,8 @@ interface PreviewBodyProps {
 }
 
 const PreviewBody = memo(({ bundle, templateId, x, y, displayRotation, shields, onRotate }: PreviewBodyProps) => {
-  const mesh = useMemo(() => getPlacedMesh(bundle, { col: x, row: y, rotation: displayRotation }, true), [bundle, x, y, displayRotation]);
+  // При смене клетки и повороте меняется только трансформация превью.
+  const mesh = getSolidMesh(bundle);
   const showRegions = useGameStore((s) => s.showRegions);
   const { preview } = useRegionHighlights();
   const [hovered, setHovered] = useState(false);

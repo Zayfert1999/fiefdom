@@ -6,7 +6,6 @@
 // порты, споты, вершины, оси и сетку. Никакой генерации внутри нет.
 // ============================================
 import { memo } from 'react';
-import { footprintPolygon } from '@/core/geometry/monasteryPlacement';
 import { ringToPathD } from '@/core/geometry';
 import type { TileGeometryResult } from '@/core/geometry';
 import type { TileAudit } from '@/core/geometry/geometryAudit';
@@ -99,8 +98,11 @@ export const TileSvgView = memo(({
               </g>
             );
           }
-          if (feature.geometry?.kind === 'area') {
-            const areaMP = tessellation.areas.get(feature.id);
+          if (feature.type === 'monastery' || feature.geometry?.kind === 'area') {
+            // В SVG показываем проекцию GLB. Она нужна для выбора фичи и
+            // визуальной проверки габаритов, пока поле под ней остаётся целым.
+            const footprint = result.monastery?.footprint;
+            const areaMP = feature.type === 'monastery' && footprint ? [footprint] : tessellation.areas.get(feature.id);
             if (!areaMP) return null;
             return (
               <g key={feature.id} data-feature-id={feature.id}>
@@ -124,13 +126,6 @@ export const TileSvgView = memo(({
         {showGeometry && decorations.plazas.map((plaza, index) => (
           <path key={`plaza-${index}`} d={ringToPathD(plaza)} fill={COLORS.plaza} fillOpacity={0.8} pointerEvents="none" />
         ))}
-
-        {showGeometry && result.monastery && (
-          <path
-            d={ringToPathD(footprintPolygon(result.monastery.footprint)[0])}
-            fill="none" stroke="#fff4cc" strokeWidth={0.6} strokeDasharray="2 1.5" pointerEvents="none"
-          />
-        )}
 
         {/* Вершины тесселяции: жёлтые — контуры, голубые — ось дороги, розовые — края дороги */}
         {showVertices && (

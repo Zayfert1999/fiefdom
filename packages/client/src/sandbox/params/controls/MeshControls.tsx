@@ -1,14 +1,16 @@
-// packages/client/src/sandbox/params/controls/MeshControls.tsx
+/** Настройки высот поверхностей тайла, подложки и нормалей стен. */
 import { memo } from 'react';
 import { ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
-import type { MeshParams, MeshParamsInput, MeshSurface } from '@/core/geometry/tileMesh';
+import type { MeshParams, MeshParamsInput } from '@/core/geometry/tileMesh';
 
 // ============================================
 // 🧱 МЕШ (3D)
 // ============================================
 
-const SURFACE_LABELS: ReadonlyArray<{ key: Exclude<MeshSurface, 'base'>; label: string }> = [
+// Высоты модели вычисляются из поля и параметров рельефа. Здесь
+// перечисляются поверхности, высоту которых можно менять напрямую.
+const SURFACE_LABELS: ReadonlyArray<{ key: keyof MeshParams['heights']; label: string }> = [
   { key: 'field', label: 'Поля' },
   { key: 'road', label: 'Дороги' },
   { key: 'plaza', label: 'Площади' },

@@ -8,6 +8,7 @@
 //   2 противоположных порта → прямая
 //   2 соседних порта        → поворот
 //   1 порт                  → тупик
+//   тупик к зданию          → подход к якорю входа
 //
 // Правило стыковки: дорога входит в сторону тайла
 // строго перпендикулярно и в её центре.
@@ -18,7 +19,6 @@ import type {
   Point,
 } from '@fiefdom/shared/core/geometry.types';
 import type { TileFeature } from '@fiefdom/shared/core/types';
-import { monasteryEntrance, monasteryRoadInset } from '../monasteryPlacement';
 import { DEFAULT_SHAPE_PARAMS, type RoadShapeParams } from './shapeParams';
 import {
   HALF,
@@ -37,6 +37,12 @@ export const ROAD_PARAMS = DEFAULT_SHAPE_PARAMS.road;
 
 export interface RoadResult {
   readonly geometry: LineGeometry;
+}
+
+interface RoadApproach {
+  /** Положение входа в канонической ориентации дороги, идущей с севера. */
+  readonly entrance: Point;
+  readonly inset: number;
 }
 
 // ============================================
@@ -81,7 +87,8 @@ function build(
   ctx: TileContext,
   arcDepth: ReadonlyMap<Side, number>,
   P: RoadShapeParams,
-  fallbackArcDepth: number
+  fallbackArcDepth: number,
+  approach?: RoadApproach
 ): LineGeometry | null {
   const width = P.width;
   const endOverlap = P.endOverlap;
@@ -119,16 +126,16 @@ function build(
     const side = sides[0];
     let reach = HALF;
 
-    if (ctx.monasteryHalf !== null && side === Math.min(...ctx.deadEndRoadSides)) {
-      // Каноническая дорога идёт от севера. Портал модели в этом ракурсе тоже обращён к северу.
-      const size = ctx.monasteryHalf * 2;
-      const [x, z] = monasteryEntrance(size, 2);
+    if (approach) {
+      // Контрольные точки удерживают ось перпендикулярно фасаду и границе
+      // тайла. Короткий хвост продолжает эту ось под каменный порог.
+      const [x, z] = approach.entrance;
       const straight = -HALF + Math.min(7, (HALF + z) / 4);
       const lead = (z - straight) / 3;
       return rotatePath([0, -HALF], [
         line([0, straight]),
         bezier([0, straight + lead], [x, z - lead], [x, z]),
-        line([x, z + monasteryRoadInset(size)]),
+        line([x, z + approach.inset]),
       ], side, width);
     }
     if (ctx.cityArcSides.has(side)) {
@@ -154,9 +161,10 @@ export function generateRoad(
   arcDepth: ReadonlyMap<Side, number>,
   params: RoadShapeParams = DEFAULT_SHAPE_PARAMS.road,
   /** Глубина выреза города под дорогу, если города на этой стороне нет в arcDepth (запасное значение) */
-  fallbackArcDepth: number = DEFAULT_SHAPE_PARAMS.city.roadArcDepth
+  fallbackArcDepth: number = DEFAULT_SHAPE_PARAMS.city.roadArcDepth,
+  approach?: RoadApproach
 ): RoadResult | null {
-  const geometry = build(road, ctx, arcDepth, params, fallbackArcDepth);
+  const geometry = build(road, ctx, arcDepth, params, fallbackArcDepth, approach);
   if (!geometry) return null;
   return { geometry };
 }

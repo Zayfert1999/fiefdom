@@ -1,11 +1,11 @@
-// packages/client/src/sandbox/params/controls/ShapeControls.tsx
+/** Настройки форм города и дороги, масштаба модели и рельефа вокруг неё. */
 import { memo } from 'react';
 import { MUTED, ParamSlider, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
 import type {
   ShapeParams,
 } from '@/core/geometry';
-import { DEFAULT_SHAPE_PARAMS, SHAPE_PARAM_LIMITS, roadCornerRadiusFloor } from '@/core/geometry';
+import { SHAPE_PARAM_LIMITS, roadCornerRadiusFloor } from '@/core/geometry';
 
 // ============================================
 // 🏗 ФОРМЫ: ГОРОД, МОНАСТЫРЬ, ДОРОГА
@@ -82,20 +82,21 @@ ShapeControls.displayName = 'ShapeControls';
 
 export const MonasteryControls = memo(({ params, onChange, onReset }: ShapeControlsProps) => {
   const L = SHAPE_PARAM_LIMITS;
-  const sizeToPercent = 100 / DEFAULT_SHAPE_PARAMS.monastery.halfExtent;
+  // Поле и ползунок работают напрямую с shapes.monastery.size, поэтому
+  // после загрузки пресета редактор показывает то же число, что и JSON.
   return (
     <>
       <ParamSlider
-        label="Размер модели, %" value={params.monastery.halfExtent * sizeToPercent}
-        min={L.monastery.halfExtent[0] * sizeToPercent} max={L.monastery.halfExtent[1] * sizeToPercent} step={2.5}
-        hint="100% — исходный размер в игре. Вход дороги перемещается вместе с моделью."
-        onChange={(v) => onChange('monastery', { halfExtent: v / sizeToPercent })}
+        label="Размер модели" value={params.monastery.size}
+        min={L.monastery.size[0]} max={L.monastery.size[1]} step={1}
+        hint="Значение size из настроек геометрии. Вход дороги перемещается вместе с моделью."
+        onChange={(size) => onChange('monastery', { size })}
       />
       <ParamSlider
-        label="Радиус углов 2D-контура" value={params.monastery.cornerRadius}
-        min={L.monastery.cornerRadius[0]} max={Math.min(L.monastery.cornerRadius[1], params.monastery.halfExtent)} step={0.5}
-        hint="0 — острые углы. Не больше половины стороны."
-        onChange={(v) => onChange('monastery', { cornerRadius: v })}
+        label="Высота основания, %" value={params.monastery.groundLevel * 100}
+        min={0} max={100} step={1}
+        hint="Доля амплитуды рельефа над уровнем поля."
+        onChange={(v) => onChange('monastery', { groundLevel: v / 100 })}
       />
       <ParamSlider
         label="Доля ширины у входа" value={params.road.entranceWidthRatio}
@@ -112,8 +113,14 @@ export const MonasteryControls = memo(({ params, onChange, onReset }: ShapeContr
       <ParamSlider
         label="Выравнивание рельефа, %" value={params.monastery.flattenStrength * 100}
         min={0} max={100} step={5}
-        hint="0% — естественный рельеф. 100% — выравнивание до средней высоты под зданием."
+        hint="0% сохраняет естественный рельеф. 100% выравнивает поле внутри радиуса до высоты основания."
         onChange={(v) => onChange('monastery', { flattenStrength: v / 100 })}
+      />
+      <ParamSlider
+        label="Затухание выравнивания" value={params.monastery.flattenFade}
+        min={L.monastery.flattenFade[0]} max={L.monastery.flattenFade[1]} step={1}
+        hint="Расстояние перехода от выровненной зоны к исходному рельефу."
+        onChange={(v) => onChange('monastery', { flattenFade: v })}
       />
       <div><ResetButton onClick={onReset} label="↺ Сбросить настройки монастыря" /></div>
     </>

@@ -75,9 +75,8 @@ export const ParamsPanel = ({
     const meshWithoutTerrain = (m: GeometryParams['mesh']) => ({ ...m, terrain: undefined });
     const generalShapes = ({ city, road }: GeometryParams['shapes']) =>
       [city, road.width, road.cornerRadius, road.cornerTension, road.endOverlap];
-    const monasterySettings = ({ shapes, noiseByType }: GeometryParams) => [
-      shapes.monastery.halfExtent, shapes.monastery.cornerRadius, shapes.monastery.flattenStrength,
-      shapes.road.entranceWidthRatio, shapes.road.entranceTaperLength, noiseByType.monastery,
+    const monasterySettings = ({ shapes }: GeometryParams) => [
+      shapes.monastery, shapes.road.entranceWidthRatio, shapes.road.entranceTaperLength,
     ];
     return {
       shapes: paramsDiffer(generalShapes(params.shapes), generalShapes(savedParams.shapes)),
@@ -189,13 +188,6 @@ export const ParamsPanel = ({
 
         <ParamGroup id="monastery" title="Монастырь" changed={changed.monastery}>
           <MonasteryControls params={params.shapes} onChange={patchShapes} onReset={() => resetShapes('monastery')} />
-          <NoiseByTypeControls
-            byType={params.noiseByType}
-            base={params.noise}
-            onChange={setNoiseByType}
-            disabled={!noiseEnabled}
-            monasteryOnly
-          />
         </ParamGroup>
 
         <ParamGroup id="tessellation" title="📐 Тесселяция" changed={changed.tessellation}>

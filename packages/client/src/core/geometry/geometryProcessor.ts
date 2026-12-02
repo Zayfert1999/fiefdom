@@ -2,11 +2,8 @@
 // ============================================
 // 🏭 ГЕОМЕТРИЧЕСКИЙ ПРОЦЕССОР ТАЙЛОВ
 // ============================================
-// 🌟 ИЗМЕНЕНО:
-//   • Типы импортируются из ./types (не определяются здесь)
-//   • applyGeometryNoise из ./geometryPostProcessor
-//   • Параметры тесселяции (`options.tessellation`) пробрасываются
-//     во все вызовы tessellateArea / tessellateLine
+// Тесселирует дороги и города, вычисляет площади и связывает оставшееся
+// поле с игровыми фичами. Модель монастыря передаётся отдельно от поверхностей.
 // ============================================
 import type { TileFeature } from '@fiefdom/shared/core/types';
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/core/geometry.types';
@@ -20,8 +17,8 @@ import { subtractPolygons } from './booleanOps';
 import { countSelfIntersections, ringsOverlap, ringBounds, boundsOverlap } from './ringOverlap';
 import { generateJunctions, type PlazaParams } from './generators/plaza';
 import { computeFieldPolygons, assignFieldFeaturesDetailed } from './generators/field';
-import { monasteryFootprint, monasteryRoadInset, monasteryTurn } from './monasteryPlacement';
-import { centerSides, rotatePoint, type Side } from './generators/sides';
+import { modelFootprint, modelRadius, monasteryRoad, monasteryRoadInset, monasteryTurn } from './monasteryPlacement';
+import { rotatePoint, type Side } from './generators/sides';
 import { resolveShapeParams, type MonasteryShapeParams, type RoadShapeParams } from './generators/shapeParams';
 import { applyGeometryNoise, type NoiseOptions } from './geometryPostProcessor';
 // 🌟 Типы из нового файла
@@ -32,6 +29,7 @@ import type {
     FieldComputationResult,
     AssignmentResult,
     TileGeometryResult,
+    ModelMetadata,
     PlazaRoadCut,
 } from './types';
 
@@ -60,6 +58,7 @@ export interface ProcessOptions {
     readonly plaza?: Partial<PlazaParams>;
     readonly roadShape?: Partial<RoadShapeParams>;
     readonly monasteryShape?: Partial<MonasteryShapeParams>;
+    readonly monasteryModel?: ModelMetadata;
 }
 
 // ============================================
@@ -80,7 +79,7 @@ function buildRoadPolygon(tessellated: TessellatedLine, cuts: readonly PlazaRoad
     return [...left, ...reversedRight];
 }
 
-function shapeMonasteryApproach(line: TessellatedLine, side: Side, inset: number, ratio: number, length: number): TessellatedLine {
+function taperRoadApproach(line: TessellatedLine, side: Side, inset: number, ratio: number, length: number): TessellatedLine {
     const arc = [0];
     for (let i = 1; i < line.center.length; i++) {
         const [x, y] = line.center[i];
@@ -121,61 +120,47 @@ export function processTileGeometry(
     if (options?.noiseSeed) {
         tessellation = applyGeometryNoise(tessellation, {
             seed: options.noiseSeed,
-            // Типы фич нужны для настроек шума «по типу» (монастырь ≠ город)
-            featureTypes: new Map(features.map((feature) => [feature.id, feature.type])),
             ...options.noise,
         });
     }
 
     const monasteryFeature = features.find(feature => feature.type === 'monastery');
-    const outline = monasteryFeature && original.areas.get(monasteryFeature.id)?.[0]?.[0];
-    const road = features.filter(feature => feature.type === 'road' && centerSides(feature).length === 1)
-        .sort((a, b) => centerSides(a)[0] - centerSides(b)[0])[0];
-    const bounds = outline && ringBounds(outline);
-    if (monasteryFeature) {
-        const noisy = tessellation.areas.get(monasteryFeature.id);
-        const originalArea = original.areas.get(monasteryFeature.id);
-        if (originalArea && noisy?.some(polygon => polygon.some(ring => countSelfIntersections(ring) > 0))) {
-            const areas = new Map(tessellation.areas);
-            areas.set(monasteryFeature.id, originalArea);
-            tessellation = { ...tessellation, areas };
-        }
-    }
     const shapes = resolveShapeParams({ monastery: options?.monasteryShape, road: options?.roadShape });
-    const size = bounds ? bounds.maxX - bounds.minX : 0;
-    const turn = monasteryTurn(road && centerSides(road)[0]);
-    const { footprintPaddingX, footprintPaddingZ, flattenStrength } = shapes.monastery;
-    const monastery = monasteryFeature && size > 0 ? {
-        featureId: monasteryFeature.id,
-        size,
-        turn,
-        roadId: road?.id,
-        flattenStrength,
-        footprint: monasteryFootprint(size, turn, footprintPaddingX, footprintPaddingZ),
+    const model = options?.monasteryModel;
+    const road = monasteryFeature && model?.anchors.Anchor_Entrance ? monasteryRoad(features) : undefined;
+    const turn = monasteryTurn(road?.side);
+    const { size } = shapes.monastery;
+    const monastery = monasteryFeature ? {
+        ...shapes.monastery,
+        featureId: monasteryFeature.id, turn,
+        radius: model && modelRadius(model, size),
+        footprint: model && modelFootprint(model, size, turn),
     } : undefined;
-    if (monastery && road) {
-        const line = original.lines.get(road.id);
+    if (road) {
+        const line = tessellation.lines.get(road.id);
         const { entranceWidthRatio, entranceTaperLength } = shapes.road;
         if (line) {
+            const taper = (approach: TessellatedLine) =>
+                taperRoadApproach(approach, road.side, monasteryRoadInset(size), entranceWidthRatio, entranceTaperLength);
+            const approach = taper(line);
+            const ring = buildRoadPolygon(approach);
+            // Сохраняем шум, пока полоса дороги остаётся простой. Сильные
+            // отклонения на коротком повороте иногда пересекают края полосы.
+            const clean = original.lines.get(road.id)!;
             const lines = new Map(tessellation.lines);
-            lines.set(road.id, shapeMonasteryApproach(line, centerSides(road)[0], monasteryRoadInset(monastery.size), entranceWidthRatio, entranceTaperLength));
+            lines.set(road.id, ring && countSelfIntersections(ring) ? taper(clean) : approach);
             tessellation = { ...tessellation, lines };
         }
     }
-
-    // Контур остаётся доступен 2D-виду и диагностике. Физические поверхности строятся вокруг модели и дороги.
-    const groundAreas = new Map(tessellation.areas);
-    if (monastery) groundAreas.delete(monastery.featureId);
-    const ground = { ...tessellation, areas: groundAreas };
 
     // Этап 3: Декорации (площади)
     const decorations = generateDecorations(tessellation, options?.tessellation, options?.plaza);
 
     // Этап 4: Обрезка дорог
-    const clipping = clipLines(ground, decorations);
+    const clipping = clipLines(tessellation, decorations);
 
     // Этап 5: Вычисление полей
-    const fields = computeFields(ground, clipping, decorations);
+    const fields = computeFields(tessellation, clipping, decorations);
 
     // Этап 6: Привязка
     const assignments = assignFieldPolygons(features, fields);
@@ -205,6 +190,9 @@ function tessellate(
     const lines = new Map<string, TessellatedLine>();
 
     for (const feature of features) {
+        // Старые описания тайлов могут содержать нарисованный контур
+        // монастыря. Поле проходит под моделью, поэтому этот контур игнорируем.
+        if (feature.type === 'monastery') continue;
         if (!feature.geometry) continue;
         if (feature.geometry.kind === 'derived') continue;
 

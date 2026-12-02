@@ -12,6 +12,7 @@
 import { auditTile, type AuditTile } from './geometryAudit';
 import { hashGeometryParams, type GeometryParams } from './geometryParams';
 import { buildTileBundle, type TileBundle } from './tileMesh';
+import type { ModelMetadata } from './types';
 
 const MAX_ENTRIES = 256;
 
@@ -24,8 +25,11 @@ export function tileBundleCacheKey(tile: AuditTile, params: GeometryParams): str
 }
 
 /** Бандл тайла из кэша или построенный заново */
-export function getTileBundle(tile: AuditTile, params: GeometryParams): TileBundle {
-    const key = tileBundleCacheKey(tile, params);
+export function getTileBundle(tile: AuditTile, params: GeometryParams, monasteryModel?: ModelMetadata): TileBundle {
+    // У тайла с моделью контур дороги зависит от GLB. Обычным тайлам
+    // оставляем прежний ключ, даже если вызывающий передал реестр моделей.
+    const model = tile.features.some(feature => feature.type === 'monastery') ? monasteryModel : undefined;
+    const key = tileBundleCacheKey(tile, params) + (model ? `|${JSON.stringify(model)}` : '');
 
     const cached = cache.get(key);
     if (cached) {
@@ -34,7 +38,7 @@ export function getTileBundle(tile: AuditTile, params: GeometryParams): TileBund
     }
 
     misses++;
-    const audit = auditTile(tile, { geometryParams: params });
+    const audit = auditTile(tile, { geometryParams: params, monasteryModel: model });
     const bundle = buildTileBundle(
         {
             tileId: audit.tileId,

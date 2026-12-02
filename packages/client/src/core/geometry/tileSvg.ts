@@ -67,7 +67,7 @@ const pushPolygons = (
  * для спота не построилась — в `shieldSpot` из данных. Фичи без щита щита не получают.
  */
 export function buildTileSvgModel(bundle: TileBundle, definition?: Pick<Tile, 'features'>): TileSvgModel {
-    const { tessellation, clipping, assignments, decorations } = bundle.geometry;
+    const { tessellation, clipping, assignments, decorations, monastery } = bundle.geometry;
 
     const ordered = bundle.features
         .map((feature, index) => ({ feature, index }))
@@ -81,6 +81,12 @@ export function buildTileSvgModel(bundle: TileBundle, definition?: Pick<Tile, 'f
                 break;
             case 'road':
                 pushPolygons(layers, clipping.clippedLines.get(feature.id), feature.id, 'road');
+                break;
+            case 'monastery':
+                // Проекция модели рисуется поверх поля, как и модель на доске.
+                if (monastery?.featureId === feature.id && monastery.footprint) {
+                    pushPolygons(layers, [monastery.footprint], feature.id, 'monastery');
+                }
                 break;
             default:
                 pushPolygons(layers, tessellation.areas.get(feature.id), feature.id, feature.type);

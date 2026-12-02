@@ -25,14 +25,14 @@ import {
   type MeshFeature,
   type MeshParamsInput,
 } from '@/core/geometry/tileMesh';
-import { createMonasteryGround } from '@/core/geometry/monasteryGround';
+import { tileTerrainFlatten } from '@/core/geometry/terrainFlatten';
 import { buildFieldRegionMeshes } from '@/core/geometry/fieldRegions';
 import { TileMeshObject } from '@/components/TileMeshObjects';
 
 interface Tile3DViewProps {
   result: TileGeometryResult;
   size: number;
-  /** Фичи тайла (нужны, чтобы отличить монастырь от города) */
+  /** Фичи тайла, которым принадлежат поверхности. */
   features?: readonly MeshFeature[];
   meshParams?: MeshParamsInput;
   wireframe?: boolean;
@@ -40,12 +40,12 @@ interface Tile3DViewProps {
 
 export const Tile3DView = memo(({ result, size, features, meshParams, wireframe = false }: Tile3DViewProps) => {
   const { mesh, regions } = useMemo(() => {
-    // Запасной вариант без features: монастырь определяем по id, как раньше
+    // У результата без списка фич все тесселированные области принадлежат городам.
     const meshFeatures: readonly MeshFeature[] =
       features ??
       Array.from(result.tessellation.areas.keys()).map((id) => ({
         id,
-        type: id.includes('monastery') ? ('monastery' as const) : ('city' as const),
+        type: 'city' as const,
       }));
     // Одиночный тайл показываем сплошным блоком: стены по периметру нужны,
     // иначе при взгляде сбоку видно «пустоту» под поверхностями
@@ -54,14 +54,14 @@ export const Tile3DView = memo(({ result, size, features, meshParams, wireframe 
     const terrainOn = resolved.terrain.enabled && resolved.terrain.amplitude > 0;
 
     const location = { col: 0, row: 0, rotation: 0 };
-    const mesh = buildTileMesh(result, meshFeatures, params, { fields: terrainOn ? 'none' : 'flat', location });
+    const mesh = buildTileMesh(result, meshFeatures, params, { fields: terrainOn ? 'none' : 'flat' });
     return {
       mesh,
       regions: terrainOn
         ? buildFieldRegionMeshes(
             [{
               key: '0,0', ...location, tileId: 'sandbox', fields: collectFieldPolygons(result),
-              monasteryGround: createMonasteryGround(result, resolved, location),
+              flatten: tileTerrainFlatten(result, resolved),
             }],
             params
           )

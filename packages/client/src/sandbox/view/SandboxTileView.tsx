@@ -10,6 +10,7 @@
 // ============================================
 import { memo, useMemo } from 'react';
 import { generateFeatureGeometries, processTileGeometry } from '@/core/geometry';
+import { getTileModel } from '@/renderer3d/models/tileModelRegistry';
 import { auditGeometry } from '@/core/geometry/geometryAudit';
 import { resolveTileParams, type GeometryParams } from '@/core/geometry/geometryParams';
 import type { TileFeature } from '@fiefdom/shared/core/types';
@@ -59,7 +60,8 @@ export const SandboxTileView = memo(({
     console.log(`🧬 [Sandbox] Генерация: tile="${tile.id}"`);
 
     // Геометрия всегда генерируется из портов (нарисованная в данных — лишь запасная)
-    const gen = generateFeatureGeometries(tile.features, { shapes });
+    // Дорога в редакторе строится по тому же якорю GLB, что и на игровой доске.
+    const gen = generateFeatureGeometries(tile.features, { shapes, monasteryModel: getTileModel('monastery').metadata });
 
     const generatedIds = new Set(gen.geometries.keys());
     const features: TileFeature[] = tile.features.map((feature) => {
@@ -88,6 +90,7 @@ export const SandboxTileView = memo(({
       plaza: params.plaza,
       roadShape: shapes.road,
       monasteryShape: shapes.monastery,
+      monasteryModel: getTileModel('monastery').metadata,
     });
   }, [generation.features, tile.id, seed, noiseEnabled, tileParams, params.tessellation, params.plaza, shapes]);
 

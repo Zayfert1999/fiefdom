@@ -11,6 +11,7 @@
 //   • getBoardFieldTerrain — регионы по состоянию доски (кэш по identity доски и по подписи
 //     региона: при постановке тайла перестраиваются только затронутые регионы);
 //   • fieldSurfaceY        — высота поверхности поля в мировой точке (мипл на холме).
+// Выравнивание вокруг зданий учитывается только в мешах затронутых полей.
 //
 // Тайл, у которого идёт анимация падения (skipTileKey), в регионы не входит: он рисуется
 // отдельно плоским, а регионы пересобираются, когда анимация закончилась.
@@ -22,7 +23,7 @@ import {
   type FieldRegionMesh,
   type FieldRegionTile,
 } from '@/core/geometry/fieldRegions';
-import { createMonasteryGround } from '@/core/geometry/monasteryGround';
+import { tileTerrainFlatten } from '@/core/geometry/terrainFlatten';
 import { sampleMeshHeight, type TileMeshData } from '@/core/geometry/tileMesh';
 import { getBundle } from './tileBundles';
 
@@ -61,7 +62,7 @@ function compute(board: ReadonlyMap<string, PlacedTile>, skipTileKey: string | n
       rotation: tile.rotation,
       tileId: tile.templateId,
       fields: bundle.fieldPolygons,
-      monasteryGround: createMonasteryGround(bundle.geometry, bundle.meshParams, { col: tile.x, row: tile.y, rotation: tile.rotation }),
+      flatten: tileTerrainFlatten(bundle.geometry, bundle.meshParams, tile.x, tile.y),
     });
   }
 

@@ -8,7 +8,7 @@
 // (TilesLayer3D / ShieldsLayer3D / useRegionHighlights); мипл анимирует
 // MeepleLayer3D. Сам placementAnimation сбрасывает GameBoard3D через 700 мс.
 // ============================================
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import type * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { TILE_SIZE } from '@fiefdom/shared/core/constants';
@@ -17,7 +17,7 @@ import { TileMeshObject } from '@/components/TileMeshObjects';
 import { useGameStore } from '@/state/useGameStore';
 import { clamp01, easeOutCubic, lerp } from '../boardMath';
 import type { ShieldResources } from '../models/ShieldModel';
-import { getBundle, getPlacedMesh } from '../tileBundles';
+import { getBundle, getSolidMesh } from '../tileBundles';
 import { TileShields } from './ShieldsLayer3D';
 
 const DURATION = 0.5;
@@ -34,7 +34,8 @@ interface DroppingTileProps {
 
 const DroppingTile = memo(({ bundle, templateId, x, y, rotation, shields }: DroppingTileProps) => {
   const clock = useThree((s) => s.clock);
-  const mesh = useMemo(() => getPlacedMesh(bundle, { col: x, row: y, rotation: rotation }, true), [bundle, x, y, rotation]);
+  // Тот же бандл, что и у превью: анимация двигает группу целиком.
+  const mesh = getSolidMesh(bundle);
 
   const group = useRef<THREE.Group>(null);
   const start = useRef<number | null>(null);
@@ -73,7 +74,7 @@ const DroppingTile = memo(({ bundle, templateId, x, y, rotation, shields }: Drop
   return (
     <group position={[x * TILE_SIZE, 0, y * TILE_SIZE]}>
       <group ref={group} scale={0.0001}>
-        <TileMeshObject mesh={mesh} />
+        <TileMeshObject name="placing-tile" mesh={mesh} />
         <TileShields templateId={templateId} bundle={bundle} resources={shields} />
       </group>
     </group>

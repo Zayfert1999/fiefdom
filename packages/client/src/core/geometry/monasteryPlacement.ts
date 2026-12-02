@@ -1,32 +1,44 @@
+/**
+ * Размещение монастыря в локальных координатах тайла. Габариты и якоря
+ * приходят из загрузчика GLB в виде чисел, пригодных для 2D и 3D.
+ */
 import type { Point, Polygon } from '@fiefdom/shared/core/geometry.types';
-import { mod4, rotatePoint, type Side } from './generators/sides';
+import type { TileFeature } from '@fiefdom/shared/core/types';
+import { centerSides, mod4, rotatePoint, type Side } from './generators/sides';
+import type { ModelMetadata } from './types';
 
-/** Порог входа в плоскости XZ относительно начала координат модели GLB. Фасад обращён в сторону +Z. */
-const ENTRANCE: Point = [-0.2085, 0.323];
-
-export type FoundationRect = readonly [Point, Point];
-
-/** Границы основания в единицах модели. Используются, чтобы не ставить миплов внутри здания. */
-const FOOTPRINT: FoundationRect = [[-0.3885, -0.323], [0.3885, 0.323]];
-
-export const monasteryRoadInset = (size: number) => size * 0.025;
+/** При нескольких тупиках сохраняем прежний приоритет сторон: север, восток, юг, запад. */
+export function monasteryRoad(features: readonly TileFeature[]): { id: string; side: Side } | undefined {
+    let road: { id: string; side: Side } | undefined;
+    for (const feature of features) {
+        if (feature.type !== 'road') continue;
+        const sides = centerSides(feature);
+        if (sides.length === 1 && (!road || sides[0] < road.side)) road = { id: feature.id, side: sides[0] };
+    }
+    return road;
+}
 
 export function monasteryTurn(roadSide: Side | undefined): Side {
+    // В исходном положении фасад смотрит на юг (+Z). Без дороги оставляем этот поворот.
     return roadSide === undefined ? 0 : mod4(roadSide - 2);
 }
 
-export function monasteryEntrance(size: number, turn: Side): Point {
-    return rotatePoint([ENTRANCE[0] * size, ENTRANCE[1] * size], turn);
+export function monasteryEntrance(metadata: ModelMetadata, size: number, turn: Side): Point | undefined {
+    const anchor = metadata.anchors.Anchor_Entrance;
+    return anchor && rotatePoint([anchor[0] * size, anchor[2] * size], turn);
 }
 
-export function monasteryFootprint(size: number, turn: Side, paddingX: number, paddingZ: number): FoundationRect {
-    const [[minX, minZ], [maxX, maxZ]] = FOOTPRINT;
-    return [
-        rotatePoint([minX * size - paddingX, minZ * size - paddingZ], turn),
-        rotatePoint([maxX * size + paddingX, maxZ * size + paddingZ], turn),
-    ];
+export const monasteryRoadInset = (size: number) => size * 0.025;
+
+/** Проекция габаритов нужна для 2D и для выбора свободного места под мипла поля. */
+export function modelFootprint(metadata: ModelMetadata, size: number, turn: Side): Polygon {
+    const { min, max } = metadata.bounds;
+    const corners: Point[] = [[min[0], min[2]], [max[0], min[2]], [max[0], max[2]], [min[0], max[2]]];
+    return [corners.map(([x, z]) => rotatePoint([x * size, z * size], turn))];
 }
 
-export function footprintPolygon([a, b]: FoundationRect): Polygon {
-    return [[a, [b[0], a[1]], b, [a[0], b[1]]]];
+/** Дальний угол коробки задаёт радиус при любом её повороте вокруг origin. */
+export function modelRadius(metadata: ModelMetadata, size: number): number {
+    const { min, max } = metadata.bounds;
+    return size * Math.hypot(Math.max(-min[0], max[0]), Math.max(-min[2], max[2]));
 }

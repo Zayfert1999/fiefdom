@@ -1,7 +1,9 @@
+/** Игровая сцена для браузерной проверки рендеринга тайлов, моделей и миплов. */
 import { createRoot } from 'react-dom/client';
+import { getTileModel, loadTileModels } from '@/renderer3d/models/tileModelRegistry';
 import type { RootState } from '@react-three/fiber';
 import {
-  Quaternion, Vector3, type BufferGeometry, type Camera, type Mesh,
+  Quaternion, Vector3, type BufferGeometry, type Camera, type InstancedMesh, type Mesh,
   type MeshBasicMaterial, type MeshStandardMaterial, type Scene, type ShaderMaterial,
 } from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/core/constants';
@@ -12,6 +14,7 @@ import { syncCssVariables } from '@/core/cssVariables';
 import { GameBoard3D } from '@/renderer3d/GameBoard3D';
 import { DEFAULT_OFFSET } from '@/renderer3d/cameraPreset';
 import { parseFeatureKey } from '@/renderer3d/boardMath';
+import { getTileDefinition } from '@/renderer3d/tileBundles';
 import { useGameStore } from '@/state/useGameStore';
 import '@/index.css';
 import '@/App.css';
@@ -25,7 +28,7 @@ let now = EPOCH;
 let root: RootState | undefined;
 let scoring = false;
 
-// The dev-only fixture controls both the world animation clock and CSS time.
+// Тестовая сцена управляет и временем анимаций доски, и временем CSS.
 Date.now = () => now;
 syncCssVariables();
 useGameStore.setState(fixture.state);
@@ -215,6 +218,38 @@ Object.assign(window, {
       return marker?.material.depthTest === true && marker.material.depthWrite && marker.material.color.getHexString() === 'ec3131';
     },
     endMonasterySelection: () => useGameStore.setState(fixture.state),
+    checkMonasteryPreviewAndPlacement: async () => {
+      const { scene, clock, advance } = root!.get();
+      const tile = getTileDefinition(monasteryTile.templateId)!;
+      const { x, y } = fixture.preview;
+      const rotation = monasteryTile.rotation;
+      const sharedGeometry = getTileModel('monastery').geometry;
+      const modelFor = (name: string) =>
+        scene.getObjectByName(name)?.parent?.getObjectByName('monastery') as InstancedMesh | undefined;
+
+      // Открываем предпросмотр монастыря в тестовой клетке, затем проигрываем
+      // падение экземпляра с доски и сравниваем ссылки на геометрию модели.
+      useGameStore.setState({
+        previewTile: { tile, x, y, rotation, displayRotation: rotation, validRotations: [rotation], currentRotationIndex: 0 },
+      });
+      await frame('monastery');
+      const preview = modelFor('preview-tile')?.geometry === sharedGeometry;
+
+      clock.elapsedTime = 0;
+      useGameStore.setState({
+        previewTile: null,
+        placementAnimation: { tile: monasteryTile, meeple: null, startTime: EPOCH },
+      });
+      await settle();
+      advance(0.2);
+      const falling = modelFor('placing-tile');
+      const fallingY = falling?.parent?.position.y ?? 0;
+      advance(0.6);
+      const settledY = falling?.parent?.position.y;
+      useGameStore.setState({ placementAnimation: null });
+      await settle();
+      return { preview, placement: falling?.geometry === sharedGeometry && fallingY > 0 && settledY === 0 };
+    },
     startPreview: async () => {
       const { tile, x, y, regionManager } = fixture.preview;
       useGameStore.setState({ drawnTile: tile, regionManager });
@@ -243,6 +278,8 @@ Object.assign(window, {
   },
 });
 
+// Тестовая сцена также должна получить метаданные GLB до первого бандла.
+await loadTileModels();
 createRoot(document.getElementById('root')!).render(
   <>
     <GameHUD />

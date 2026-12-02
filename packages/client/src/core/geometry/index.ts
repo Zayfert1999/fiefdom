@@ -80,7 +80,6 @@ export {
     generateFeatureGeometries,
     CITY_PARAMS,
     ROAD_PARAMS,
-    MONASTERY_PARAMS,
     DEFAULT_SHAPE_PARAMS,
     SHAPE_PARAM_LIMITS,
     resolveShapeParams,

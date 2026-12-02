@@ -23,6 +23,7 @@ import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useGameStore } from '@/state/useGameStore';
 import { useLiveTiles } from '@/hooks/useLiveTiles';
 import type { AuditPipelineOptions } from '@/core/geometry/geometryAudit';
+import { getTileModel } from '@/renderer3d/models/tileModelRegistry';
 import styles from '@/components/styles/modal.module.css';
 import { GeometryGallery } from './board/GeometryGallery';
 import { ParamsPanel } from './params/ParamsPanel';
@@ -64,7 +65,7 @@ export const GeometrySandbox = () => {
 
   // Галерея и 2D доска считаются теми же настройками, что и одиночный тайл
   const pipeline = useMemo<AuditPipelineOptions>(
-    () => ({ geometryParams: tileParams, noiseEnabled, seedOverride }),
+    () => ({ geometryParams: tileParams, noiseEnabled, seedOverride, monasteryModel: getTileModel('monastery').metadata }),
     [tileParams, noiseEnabled, seedOverride]
   );
 

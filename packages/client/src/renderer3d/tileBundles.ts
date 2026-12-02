@@ -14,11 +14,11 @@
 //   • prewarmBundles  — прогрев кэша в простое, чтобы первый тайл в руке
 //                       не подвешивал кадр построением геометрии.
 // ============================================
-import type { TileLocation } from '@/core/geometry/monasteryGround';
 import { TILE_DEFINITIONS } from '@fiefdom/shared/core/tileData';
 import type { Tile } from '@fiefdom/shared/core/types';
 import { getTileBundle } from '@/core/geometry/geometryBundleCache';
 import { GEOMETRY_PARAMS } from '@/core/geometry/loadedGeometryParams';
+import { getTileModel } from './models/tileModelRegistry';
 import {
   buildTileMesh,
   resolveMeshParams,
@@ -54,7 +54,9 @@ export function getBundle(templateId: string): TileBundle | null {
   if (!def || failed.has(templateId)) return null;
 
   try {
-    return getTileBundle(def, GEOMETRY_PARAMS);
+    const monasteryModel = def.features.some(feature => feature.type === 'monastery')
+      ? getTileModel('monastery').metadata : undefined;
+    return getTileBundle(def, GEOMETRY_PARAMS, monasteryModel);
   } catch (error) {
     // Один сломанный тайл не должен ронять всю доску
     failed.add(templateId);
@@ -68,52 +70,21 @@ export function getBundle(templateId: string): TileBundle | null {
 // ============================================
 const solidMeshes = new WeakMap<TileBundle, TileMeshData>();
 
-const placedMeshes = new WeakMap<TileBundle, Map<string, TileMeshData>>();
-
-/** Монастырь и его дорога зависят от мировых координат рельефа. */
-export function getPlacedMesh(bundle: TileBundle, location: TileLocation, solid = false): TileMeshData {
-  if (!bundle.geometry.monastery || !bundle.fieldsOmitted) return solid ? getSolidMesh(bundle) : bundle.mesh;
-  let cache = placedMeshes.get(bundle);
-  if (!cache) {
-    cache = new Map();
-    placedMeshes.set(bundle, cache);
-  }
-  const rotation = ((location.rotation % 360) + 360) % 360;
-  const key = `${location.col},${location.row}:${rotation}:${solid}`;
-  const cached = cache.get(key);
-  if (cached) return cached;
-  const mesh = buildTileMesh(bundle.geometry, bundle.features, {
-    ...bundle.meshParams,
-    boundaryWalls: solid || bundle.meshParams.boundaryWalls,
-  }, { location: { ...location, rotation }, fields: solid ? 'flat' : 'none' });
-  if (cache.size >= 256) cache.delete(cache.keys().next().value!);
-  cache.set(key, mesh);
-  return mesh;
-}
-
-export function placedMeshBatches<T extends TileLocation & { readonly key: string }>(
-  bundle: TileBundle, placements: readonly T[],
-) {
-  if (!bundle.geometry.monastery || !bundle.fieldsOmitted) {
-    return [{ key: bundle.tileId, mesh: bundle.mesh, placements }];
-  }
-  // Высота дороги у монастыря зависит от клетки доски. Остальные тайлы используют общий меш по шаблону.
-  return placements.map(placement => ({ key: placement.key, mesh: getPlacedMesh(bundle, placement), placements: [placement] }));
-}
-
 /**
  * Меш тайла с боковыми стенами и подложкой: выглядит цельным блоком
  * при взгляде сбоку. Нужен одиночным тайлам (превью, падение) — на доске
  * стены на стыках скрыты соседями и не строятся.
+ * У модели один уровень основания для всех клеток. Локальный рельеф
+ * в превью тоже можно кэшировать по бандлу, без привязки к клетке.
  */
-function getSolidMesh(bundle: TileBundle): TileMeshData {
+export function getSolidMesh(bundle: TileBundle): TileMeshData {
   const cached = solidMeshes.get(bundle);
   if (cached) return cached;
 
   const mesh = buildTileMesh(bundle.geometry, bundle.features, {
-    ...GEOMETRY_PARAMS.mesh,
+    ...bundle.meshParams,
     boundaryWalls: true,
-  });
+  }, { fields: bundle.geometry.monastery && bundle.fieldsOmitted ? 'terrain' : 'flat' });
   solidMeshes.set(bundle, mesh);
   return mesh;
 }

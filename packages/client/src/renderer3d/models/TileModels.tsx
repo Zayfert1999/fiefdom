@@ -1,12 +1,15 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useGLTF } from '@react-three/drei';
+/**
+ * Инстансы архитектурных моделей. Каждый шаблон тайла задаёт локальное
+ * положение модели, а матрицы экземпляров добавляют поворот и клетку доски.
+ */
+import { useLayoutEffect, useRef } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/core/constants';
 import { tileYaw, type TileMeshData, type TileModelSite } from '@/core/geometry/tileMesh';
 import type { TilePlacement, InstanceHit } from '@/components/TileMeshObjects';
 import { useSurfaceMaterial } from '../surfaceMaterials';
-import { prepareTileModel, tileModels } from './tileModelRegistry';
+import { getTileModel } from './tileModelRegistry';
 
 const origin: readonly TilePlacement[] = [{ key: 'origin', col: 0, row: 0, rotation: 0 }];
 
@@ -18,10 +21,9 @@ interface ModelProps {
 }
 
 function ModelBatch({ site, wireframe, placements = origin, onHover, onClick }: ModelProps & { site: TileModelSite }) {
-  const model = tileModels[site.kind];
-  const { scene } = useGLTF(model.url);
-  const geometry = useMemo(() => prepareTileModel(scene, model), [scene, model]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
+  // Геометрией владеет реестр. Одна и та же ссылка используется доской,
+  // предпросмотром и анимацией установки в течение всей сессии.
+  const { geometry } = getTileModel(site.kind);
   const material = useSurfaceMaterial('structure', wireframe);
   const ref = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
@@ -54,7 +56,7 @@ function ModelBatch({ site, wireframe, placements = origin, onHover, onClick }: 
 }
 
 export function TileModels({ mesh, ...props }: ModelProps & { mesh: TileMeshData }) {
-  return <Suspense fallback={null}>{mesh.modelSites?.map(site =>
+  return <>{mesh.modelSites?.map(site =>
     <ModelBatch key={site.group.featureId} site={site} {...props} />
-  )}</Suspense>;
+  )}</>;
 }

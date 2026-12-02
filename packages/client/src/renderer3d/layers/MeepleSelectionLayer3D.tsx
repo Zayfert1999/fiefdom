@@ -119,9 +119,7 @@ export const MeepleSelectionLayer3D = memo(() => {
       const local: LocalPoint | null = resolveMeepleSpot(bundle, feature.id, feature.meepleSpot);
       if (!local) return [];
       const world = localToWorld(lastTile.x, lastTile.y, lastTile.rotation, local);
-      const flat = meepleSurfaceY(bundle, feature.id, feature.type, local, {
-        col: lastTile.x, row: lastTile.y, rotation: lastTile.rotation,
-      });
+      const flat = meepleSurfaceY(bundle, feature.id, feature.type);
       // Поле с рельефом: призрак стоит на холме, а не на плоском уровне
       const hill = feature.type === 'field' && terrain.tiles ? fieldSurfaceY(terrain, world.x, world.z) : null;
       const y = hill ?? flat;

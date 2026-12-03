@@ -1,5 +1,5 @@
 // packages/client/src/core/geometry/geometryPostProcessor.ts
-/** Общие настройки и выборки Перлина, постобработка городских контуров. */
+/** Общие настройки и выборки Перлина, профили дорожной оси и постобработка городских контуров. */
 import type { Point, Ring } from '@fiefdom/shared/core/geometry.types';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import type { TessellationResult } from './types';
@@ -48,7 +48,7 @@ export interface NoiseSettings {
     normalWindow: number;
 
     // --- Сглаживание после шума ---
-    /** Число итераций сглаживания Лапласа (0 = выключено) */
+    /** Число итераций сглаживания Лапласа городских контуров (0 = выключено) */
     smoothIterations: number;
     /** Сила сглаживания 0..1 (0.5 = классические веса 0.25/0.5/0.25) */
     smoothStrength: number;
@@ -66,15 +66,19 @@ export interface NoiseSettings {
     edgeFadeCurve: EdgeFadeCurve;
     /** Устаревший флаг для чтения старых пресетов. */
     alignNormals: boolean;
-    /** Страховочное ограничение: ни одна точка не выходит за тайл */
+    /** Ограничивает координаты города и включает дополнительный отступ для дороги. */
     clampToTile: boolean;
-    /** Отступ от границы тайла для clamp (юниты) */
+    /** Отступ в юнитах: город ограничивается им, для дороги он действует только на деформацию. */
     clampMargin: number;
 
     // --- Ширина дороги ---
     /** Вариация полуширины дороги по шуму (± юниты). 0 = ширина постоянна */
     widthVariation: number;
     straightMultiplier: number;
+    /** Масштаб частоты оси прямой между противоположными портами. */
+    straightFrequencyMultiplier: number;
+    /** Масштаб длины затухания прямой между противоположными портами. */
+    straightFadeMultiplier: number;
     cornerMultiplier: number;
     deadEndMultiplier: number;
     cityApproachMultiplier: number;
@@ -107,6 +111,8 @@ export const NOISE_PARAMS: Readonly<NoiseSettings> = {
     clampMargin: 0,
     widthVariation: 0,
     straightMultiplier: 1,
+    straightFrequencyMultiplier: 0.4,
+    straightFadeMultiplier: 2.5,
     cornerMultiplier: 0.5,
     deadEndMultiplier: 0.4,
     cityApproachMultiplier: 0.4,
@@ -166,6 +172,8 @@ export function resolveNoiseSettings(
         clampMargin: num(o.clampMargin, d.clampMargin, 0, HALF),
         widthVariation: num(o.widthVariation, d.widthVariation, 0, HALF),
         straightMultiplier: num(o.straightMultiplier, d.straightMultiplier, 0, 4),
+        straightFrequencyMultiplier: num(o.straightFrequencyMultiplier, d.straightFrequencyMultiplier, 0.05, 4),
+        straightFadeMultiplier: num(o.straightFadeMultiplier, d.straightFadeMultiplier, 0, 6),
         cornerMultiplier: num(o.cornerMultiplier, d.cornerMultiplier, 0, 4),
         deadEndMultiplier: num(o.deadEndMultiplier, d.deadEndMultiplier, 0, 4),
         cityApproachMultiplier: num(o.cityApproachMultiplier, d.cityApproachMultiplier, 0, 4),

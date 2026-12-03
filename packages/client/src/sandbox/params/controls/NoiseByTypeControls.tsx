@@ -1,4 +1,4 @@
-/** Редактор базового шума фич, ограничений оси и амплитуд по форме дороги. */
+/** Редактор шума фич, профиля сквозных прямых и дополнительного отступа дороги. */
 import { memo } from 'react';
 import { ParamSlider, ParamCheckbox, ParamSelect } from './base';
 import { ParamSection } from '../ParamGroup';
@@ -38,17 +38,19 @@ const TYPE_SECTIONS: ReadonlyArray<{ type: NoiseFeatureType; title: string; fiel
       { key: 'lineAmplitude', label: 'Амплитуда оси', min: 0, max: 100, step: 0.1 },
       {
         key: 'lineFrequency', label: 'Базовая частота', min: 0.005, max: 0.3, step: 0.005,
-        hint: 'У прямой между противоположными портами волна оси длиннее в 2,5 раза.',
+        hint: 'Частота оси до применения коэффициента сквозной прямой.',
       },
       { key: 'octaves', label: 'Октавы', min: 1, max: 8, step: 1 },
       {
         key: 'edgeFadeDistance', label: 'Базовая длина затухания', min: 0, max: 60, step: 1,
-        hint: 'У сквозной прямой затухание растянуто в 2,5 раза, до половины свободной длины оси.',
+        hint: 'Длина до применения коэффициента сквозной прямой и ограничения по длине оси.',
       },
       { key: 'widthVariation', label: 'Вариация полуширины', min: 0, max: 15, step: 0.1 },
       { key: 'minTurnRadius', label: 'Целевой радиус поворота', min: 0, max: 50, step: 1 },
       { key: 'endpointLockLength', label: 'Закреплённый участок', min: 0.5, max: 50, step: 0.5 },
       { key: 'straightMultiplier', label: 'Амплитуда сквозной прямой ×', min: 0, max: 4, step: 0.05 },
+      { key: 'straightFrequencyMultiplier', label: 'Частота сквозной прямой ×', min: 0.05, max: 4, step: 0.05 },
+      { key: 'straightFadeMultiplier', label: 'Затухание сквозной прямой ×', min: 0, max: 6, step: 0.05 },
       { key: 'cornerMultiplier', label: 'Амплитуда поворота ×', min: 0, max: 4, step: 0.05 },
       { key: 'deadEndMultiplier', label: 'Амплитуда тупика ×', min: 0, max: 4, step: 0.05 },
       { key: 'cityApproachMultiplier', label: 'Амплитуда подхода к городу ×', min: 0, max: 4, step: 0.05 },
@@ -71,6 +73,7 @@ export const NoiseByTypeControls = memo(({ byType, base, onChange, disabled = fa
     {TYPE_SECTIONS.map(({ type, title, fields }) => {
       const override = byType[type];
       const enabled = override !== undefined;
+      const hasRoadMargin = override?.clampToTile ?? base.clampToTile;
 
       // При включении копируем текущие общие значения, чтобы положение
       // ползунков и форма поверхности менялись только после редактирования.
@@ -102,13 +105,29 @@ export const NoiseByTypeControls = memo(({ byType, base, onChange, disabled = fa
               />
             ))}
           {type === 'road' && override && (
-            <ParamSelect
-              label="Профиль затухания дороги"
-              options={FADE_CURVE_OPTIONS}
-              value={override.edgeFadeCurve ?? base.edgeFadeCurve}
-              disabled={disabled}
-              onChange={(v) => onChange({ ...byType, road: { ...override, edgeFadeCurve: v } })}
-            />
+            <>
+              <ParamSelect
+                label="Профиль затухания дороги"
+                options={FADE_CURVE_OPTIONS}
+                value={override.edgeFadeCurve ?? base.edgeFadeCurve}
+                disabled={disabled}
+                onChange={(v) => onChange({ ...byType, road: { ...override, edgeFadeCurve: v } })}
+              />
+              <ParamCheckbox
+                label="Дополнительный отступ дороги"
+                hint="Граница тайла проверяется всегда. Отступ ограничивает только новое смещение ленты."
+                checked={hasRoadMargin}
+                disabled={disabled}
+                onChange={(v) => onChange({ ...byType, road: { ...override, clampToTile: v } })}
+              />
+              <ParamSlider
+                label="Отступ дороги от края"
+                value={override.clampMargin ?? base.clampMargin}
+                min={0} max={50} step={0.1}
+                disabled={disabled || !hasRoadMargin}
+                onChange={(v) => onChange({ ...byType, road: { ...override, clampMargin: v } })}
+              />
+            </>
           )}
         </div>
       );

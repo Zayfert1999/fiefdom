@@ -1,7 +1,7 @@
 // packages/client/src/core/geometry/tessellate.ts
 // ============================================
 // 📐 АДАПТИВНАЯ ТЕССЕЛЯЦИЯ КРИВЫХ В ПОЛИЛИНИИ
-// Для деформации дорог используется отдельный шаг по длине дуги.
+// Рабочий шаг дорожной оси задаёт дискретизацию и допустимый сдвиг контакта.
 // ============================================
 // 🌟 ЧТО ИЗМЕНИЛОСЬ В ЭТОЙ ВЕРСИИ:
 //   • Все параметры вынесены в `TessellationParams` и могут
@@ -430,6 +430,8 @@ export function tessellateLine(
     return buildLineRibbon(center, geo.lineWidth / 2);
 }
 
+export const ROAD_SAMPLE_SPACING = 3;
+
 /**
  * Рабочая ось дороги. Таблица длины нужна только для поиска параметра t:
  * каждую вершину вычисляем на исходной кривой, сохраняя стыки сегментов.
@@ -441,7 +443,6 @@ export function sampleRoad(geo: LineGeometry, lockLength: number): {
     arc: readonly number[];
     lock: number;
 } {
-    const spacing = 3;
     let start = geo.start;
     let total = 0;
     const segments = geo.path.flatMap(seg => {
@@ -484,7 +485,7 @@ export function sampleRoad(geo: LineGeometry, lockLength: number): {
         for (let j = 1; j < splits.length; j++) {
             const from = splits[j - 1];
             const to = splits[j];
-            const count = Math.ceil((to - from) / spacing);
+            const count = Math.ceil((to - from) / ROAD_SAMPLE_SPACING);
             for (let i = 1; i <= count; i++) {
                 const travel = i === count ? to : from + (to - from) * i / count;
                 while (step < steps && lengths[step] < travel) step++;

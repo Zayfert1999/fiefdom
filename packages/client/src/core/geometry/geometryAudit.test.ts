@@ -9,19 +9,19 @@
 //   • «булевы»   — поля получили полигоны, дороги не вырезаны целиком
 //
 // Мутационные тесты сдвигают торец готовой ленты и проверяют реакцию аудита.
-// Расширенный набор проверяет ленты, поля, швы и размах изгибов на разных seed.
+// Расширенный набор проверяет ленты, поля, швы, контакты и размах изгибов на разных seed.
 // ============================================
 import { describe, it, expect } from 'vitest';
 import { monasteryModel } from './monasteryModel.fixture';
 import baseData from '@fiefdom/shared/data/base.json';
-import type { Point } from '@fiefdom/shared/core/geometry.types';
+import type { MultiPolygon, Point } from '@fiefdom/shared/core/geometry.types';
 import { rotateFeature } from '@fiefdom/shared/core/tileUtils';
 import type { TileFeature } from '@fiefdom/shared/core/types';
 import { GEOMETRY_PARAMS } from './loadedGeometryParams';
 import { countSelfIntersections } from './ringOverlap';
 import { getPortPoint, HALF } from './generators/sides';
-import { roadCurvature, roadRing, type RoadDiagnostic } from './roadDeformation';
-import { processTileGeometry } from './geometryProcessor';
+import { checkRoadRibbon, roadCurvature, roadRing, type RoadDiagnostic } from './roadDeformation';
+import { preservesRoadContacts, processTileGeometry } from './geometryProcessor';
 import { intersectPolygons } from './booleanOps';
 import {
     CLIPPER_DEPENDENT_CODES,
@@ -240,10 +240,14 @@ describe('расширенный аудит дорожных лент', () => {
                     const widths = line.center.map((_, k) =>
                         Math.hypot(line.right[k][0] - line.left[k][0], line.right[k][1] - line.left[k][1]));
                     const approach = !!result.monastery?.footprint;
-                    expect(Math.min(...widths), label).toBeGreaterThanOrEqual((approach ? portWidth * 0.7 - 1.4 : 10.6) - 1e-6);
-                    expect(Math.max(...widths), label).toBeLessThanOrEqual(13.4 + 1e-6);
+                    const widthVariation = GEOMETRY_PARAMS.noiseByType.road?.widthVariation ?? GEOMETRY_PARAMS.noise.widthVariation;
+                    const fullVariation = 2 * Math.min(widthVariation, line.halfWidth / 2);
+                    const entranceRatio = GEOMETRY_PARAMS.shapes.road.entranceWidthRatio;
+                    const minWidth = portWidth * (approach ? entranceRatio : 1) - fullVariation;
+                    expect(Math.min(...widths), label).toBeGreaterThanOrEqual(minWidth - 1e-6);
+                    expect(Math.max(...widths), label).toBeLessThanOrEqual(portWidth + fullVariation + 1e-6);
                     if (approach) {
-                        expect(widths[last], label).toBeCloseTo(portWidth * 0.7);
+                        expect(widths[last], label).toBeCloseTo(portWidth * entranceRatio);
                         expect(line.center[last], label).toEqual(clean.center[last]);
                         expect(line.center[last - 1], label).toEqual(clean.center[last - 1]);
                     }
@@ -269,8 +273,12 @@ describe('расширенный аудит дорожных лент', () => {
 
     it('сквозная прямая заметно отклоняется на длинном участке оси', () => {
         const tile = tiles.find(t => t.id === 'tile_RFRF')!;
+        // Проверяем выразительный профиль при заданной амплитуде.
+        // Сохранённый пресет песочницы может выбирать более спокойные дороги.
         const lineFor = (seedOverride: string) =>
-            [...auditTile(tile, { ...GENERATED, seedOverride }).geometry.tessellation.lines.values()][0];
+            [...auditTile(tile, {
+                ...GENERATED, seedOverride, noiseByType: { road: { lineAmplitude: 16, straightMultiplier: 3.25 } },
+            }).geometry.tessellation.lines.values()][0];
         const standard = lineFor(tile.id);
         const peak = Math.max(...standard.center.map(([x]) => Math.abs(x)));
         const broad = standard.center.filter(([x]) => Math.abs(x) >= peak / 2);
@@ -305,6 +313,31 @@ describe('расширенный аудит дорожных лент', () => {
 });
 
 describe('совместная проверка дорожных лент и препятствий', () => {
+    const contact = (from: number, to: number, bottom = 0, top = 5): MultiPolygon =>
+        [[[[from, bottom], [to, bottom], [to, top], [from, top]]]];
+
+    it('разрешает изменение площади в зоне контакта и отклоняет расширение за её пределы', () => {
+        expect(preservesRoadContacts(contact(0, 10), contact(-1, 11))).toBe(true);
+        expect(preservesRoadContacts(contact(0, 10), contact(-4, 11))).toBe(false);
+    });
+
+    it('отклоняет появление или исчезновение области контакта', () => {
+        expect(preservesRoadContacts(contact(0, 10), [])).toBe(false);
+        expect(preservesRoadContacts([], contact(0, 10))).toBe(false);
+    });
+
+    it('отличает допустимый сдвиг от выхода из своей зоны при частичном перекрытии', () => {
+        expect(preservesRoadContacts(contact(0, 10), contact(2, 12))).toBe(true);
+        expect(preservesRoadContacts(contact(0, 10), contact(5, 15))).toBe(false);
+    });
+
+    it('требует взаимно однозначного соответствия при прежнем числе областей', () => {
+        const before = [...contact(0, 12), ...contact(15, 20)];
+        const after = [...contact(0, 5), ...contact(7, 12)];
+        expect(preservesRoadContacts(before, after)).toBe(false);
+        expect(preservesRoadContacts(before, [...contact(15, 20), ...contact(0, 12)])).toBe(true);
+    });
+
     const straight = (id: string, x: number): TileFeature => ({
         id, type: 'road', ports: [], meepleSpot: { x, y: 0 },
         geometry: { kind: 'line', lineWidth: 12, start: [x, -HALF], path: [{ type: 'line', to: [x, HALF] }] },
@@ -352,6 +385,30 @@ describe('совместная проверка дорожных лент и п�
         expect(reasons).toContain('пересечение с городом');
     });
 
+    it('сохраняет существующий контакт с городом при попытке сузить дорогу', () => {
+        const city: TileFeature = {
+            id: 'city', type: 'city', ports: [], meepleSpot: { x: 10, y: 0 },
+            geometry: {
+                kind: 'area', start: [5.8, -4], outline: [
+                    { type: 'line', to: [12, -4] }, { type: 'line', to: [12, 4] },
+                    { type: 'line', to: [5.8, 4] }, { type: 'close' },
+                ],
+            },
+        };
+        const reasons = new Set<RoadDiagnostic['reason']>();
+        for (let i = 0; i < 16; i++) {
+            const result = processTileGeometry([straight('road', 0), city], {
+                noiseSeed: 'city-contact-' + i,
+                noise: { lineAmplitude: 0, areaAmplitude: 0, widthVariation: 5 },
+                onRoadDiagnostic: (_, road) => reasons.add(road.reason),
+            });
+            const line = result.tessellation.lines.get('road')!;
+            const area = result.tessellation.areas.get('city')!;
+            expect(intersectPolygons([[roadRing(line)]], area, 4)).toHaveLength(1);
+        }
+        expect(reasons).toContain('пересечение с городом');
+    });
+
     it('помечает ошибку базового генератора при вырожденной дороге', () => {
         const feature: TileFeature = {
             ...straight('broken', 0),
@@ -360,6 +417,29 @@ describe('совместная проверка дорожных лент и п�
         const result = processTileGeometry([feature], { noiseSeed: 'invalid' });
         const audit = auditGeometry({ tileId: 'broken', seed: 'invalid', features: [feature], result });
         expect(audit.issues.map(i => i.code)).toContain('road-base');
+    });
+});
+
+describe('нормальная лента у монастыря', () => {
+    const tile = tiles.find(t => t.id === 'tile_FFRF-M')!;
+    const approach = (size: number) => auditTile(tile, {
+        ...GENERATED, noiseEnabled: false,
+        shapes: { monastery: { size }, road: { width: 24, entranceWidthRatio: 1, entranceTaperLength: 5 } },
+    });
+
+    it('строит нормальную ленту для ширины 24 при размере модели 60', () => {
+        const result = approach(60);
+        const [line] = result.geometry.tessellation.lines.values();
+        expect(result.geometry.invalidRoads).toBeUndefined();
+        expect(checkRoadRibbon(line, line)).toBeUndefined();
+    });
+
+    it('сохраняет проверенный запасной подход в крайней конфигурации', () => {
+        const result = approach(80);
+        const [line] = result.geometry.tessellation.lines.values();
+        expect(result.geometry.invalidRoads).toBeUndefined();
+        expect(checkRoadRibbon(line, line)?.reason).toBe('кривизна');
+        expect(checkRoadRibbon(line, line, 0, false)).toBeUndefined();
     });
 });
 

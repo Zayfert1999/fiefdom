@@ -1,6 +1,7 @@
 /**
  * Плавная деформация дорожной оси и проверка ленты перед сборкой тайла.
  * Каждая попытка строится заново из одной эталонной оси и одного поля Перлина.
+ * Частота оси и затухание сквозной прямой настраиваются независимо.
  */
 import type { Point, Ring } from '@fiefdom/shared/core/geometry.types';
 import { HALF } from './generators/sides';
@@ -109,8 +110,9 @@ export function prepareRoadDeformation(
     // Смещение набирается вдоль большей части тайла, поэтому проверка
     // кривизны у портов реже ослабляет изгиб целиком. Изогнутые и короткие
     // оси сохраняют локальный профиль, чтобы не деформировать сам поворот.
-    const bendScale = isStraightThrough ? 2.5 : 1;
-    const fade = Math.min(settings.edgeFadeDistance * bendScale, free * (isStraightThrough ? 0.5 : 0.3));
+    const frequencyMultiplier = isStraightThrough ? settings.straightFrequencyMultiplier : 1;
+    const fadeMultiplier = isStraightThrough ? settings.straightFadeMultiplier : 1;
+    const fade = Math.min(settings.edgeFadeDistance * fadeMultiplier, free * (isStraightThrough ? 0.5 : 0.3));
     const normals = computeLineNormals(center);
     // У короткой оси производные затухания сильнее: масштабирующий множитель
     // оставляет короткому подходу запас кривизны до проверки кандидата.
@@ -123,7 +125,7 @@ export function prepareRoadDeformation(
     const lockIndices: RoadDiagnostic['lockIndices'] = start < 0 ? [last, last] : [start, end];
     const active = (amplitude > 0 || widthVariation > 0) && start >= 0;
     const offsets = active && amplitude > 0
-        ? center.map(([x, y], i) => amplitude * weights[i] * sampler.line(x / bendScale, y / bendScale))
+        ? center.map(([x, y], i) => amplitude * weights[i] * sampler.line(x * frequencyMultiplier, y * frequencyMultiplier))
         : center.map(() => 0);
     const variation = active && widthVariation > 0
         ? center.map(([x, y], i) => widthVariation * weights[i] * Math.max(-1, Math.min(1, sampler.width(x, y))))
@@ -136,8 +138,8 @@ export function prepareRoadDeformation(
         const widths = variation.map(v => base.halfWidth + scale * v);
         const line = finish(buildLineRibbon(moved, base.halfWidth, widths));
         const limit = HALF - settings.clampMargin;
-        // Отступ ограничивает только новую деформацию. Исходная лента
-        // может законно проходить через этот отступ, в том числе у порта.
+        // Флаг управляет только дополнительным отступом. Проверку самого
+        // квадрата выполняет checkRoadRibbon при любом значении флага.
         if (settings.clampToTile && settings.clampMargin > 0 &&
             [line.center, line.left, line.right].some((ring, side) => {
                 const original = [base.center, base.left, base.right][side];

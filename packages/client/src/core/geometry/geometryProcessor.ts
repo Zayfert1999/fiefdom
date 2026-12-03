@@ -2,9 +2,8 @@
 // ============================================
 // 🏭 ГЕОМЕТРИЧЕСКИЙ ПРОЦЕССОР ТАЙЛОВ
 // ============================================
-// Выбирает профиль шума дорожной оси по портам, согласует ленты
-// с площадями и городами, затем обрезает
-// поверхности и связывает оставшееся поле с игровыми фичами.
+// Выбирает профиль шума оси по портам и проверяет допустимые контакты
+// лент до обрезки поверхностей и привязки полей к игровым фичам.
 // ============================================
 import type { TileFeature } from '@fiefdom/shared/core/types';
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/core/geometry.types';
@@ -12,11 +11,12 @@ import {
     tessellateArea,
     sampleRoad,
     buildLineRibbon,
+    ROAD_SAMPLE_SPACING,
     type TessellatedLine,
     type TessellationParams,
 } from './tessellate';
-import { intersectPolygons, subtractPolygons } from './booleanOps';
-import { ringsOverlap, ringBounds, boundsOverlap } from './ringOverlap';
+import { intersectPolygons, polygonWithinOffset, subtractPolygons } from './booleanOps';
+import { ringsOverlap, ringBounds, boundsOverlap, ringsSeparatedByEdge } from './ringOverlap';
 import { generateJunctions, type PlazaParams } from './generators/plaza';
 import { computeFieldPolygons, assignFieldFeaturesDetailed } from './generators/field';
 import { modelFootprint, modelRadius, monasteryRoad, monasteryRoadInset, monasteryTurn } from './monasteryPlacement';
@@ -45,6 +45,9 @@ import type {
 
 /** Порог дробления прямых, который ничего не дробит (юниты) */
 const NO_SUBDIVIDE = 1e9;
+const CONTACT_PRECISION = 4;
+type TileSurface = Pick<TileGeometryResult, 'tessellation' | 'decorations' | 'monastery'>;
+type RoadConflict = { ids: string[]; reason: RoadRejection };
 
 // Реэкспортируем типы для совместимости
 export type {
@@ -196,13 +199,17 @@ export function processTileGeometry(
     }
 
     const noisedAreas = seed ? applyAreaNoise(areas, seed, citySettings) : areas;
-    const baseDecorations = generateDecorations({ areas: noisedAreas, lines: baseLines }, options?.tessellation, options?.plaza);
-    const build = (lines: TessellationResult['lines'], decorations = baseDecorations): TileGeometryResult => {
-        const tessellation = { areas: noisedAreas, lines };
-        const clipping = clipLines(tessellation, decorations);
+    const baseTessellation = { areas: noisedAreas, lines: baseLines };
+    const baseDecorations = generateDecorations(baseTessellation, options?.tessellation, options?.plaza);
+    const baseSurface = { tessellation: baseTessellation, decorations: baseDecorations, monastery };
+    const build = (
+        surface: TileSurface,
+        clipping = clipLines(surface.tessellation, surface.decorations),
+    ): TileGeometryResult => {
+        const { tessellation, decorations } = surface;
         const fields = computeFields(tessellation, clipping, decorations);
         return {
-            tessellation, decorations, clipping, fields, assignments: assignFieldPolygons(features, fields), monastery,
+            ...surface, clipping, fields, assignments: assignFieldPolygons(features, fields),
             ...(invalidRoads.length > 0 ? { invalidRoads } : {}),
         };
     };
@@ -235,6 +242,7 @@ export function processTileGeometry(
     const levels = new Map([...plans.keys()].map(id => [id, 0]));
     let result: TileGeometryResult | undefined;
     let baseline: TileGeometryResult | undefined;
+    let baseClipping: ClippingResult | undefined;
     let pending = [...plans.keys()];
     // Каждый отказ снижает коэффициент хотя бы одной изменённой дороги.
     // Последний уровень возвращает проверенную базу и завершает поиск.
@@ -257,18 +265,32 @@ export function processTileGeometry(
         }
         const changed = [...plans.keys()].filter(id => lines.get(id) !== baseLines.get(id));
         if (changed.length === 0) break;
+        const tessellation = { areas: noisedAreas, lines };
         const decorations = baseLines.size > 1
-            ? generateDecorations({ areas: noisedAreas, lines }, options?.tessellation, options?.plaza)
+            ? generateDecorations(tessellation, options?.tessellation, options?.plaza)
             : baseDecorations;
-        const candidate = build(lines, decorations);
+        const surface = { tessellation, decorations, monastery };
         // Простая лента на пустом тайле делит его только своими портами:
         // проверка ленты уже запрещает новые контакты с границей.
-        const conflict = baseLines.size > 1 || noisedAreas.size > 0 || monastery?.footprint
-            ? findRoadConflict(baseline ??= build(baseLines), candidate, changed)
-            : undefined;
+        const checkTopology = baseLines.size > 1 || noisedAreas.size > 0 || !!monastery?.footprint;
+        let conflict = checkTopology ? findRoadConflict(baseSurface, surface, changed) : undefined;
         if (!conflict) {
-            result = candidate;
-            break;
+            const clipping = clipLines(tessellation, decorations);
+            if (checkTopology) {
+                baseClipping ??= clipLines(baseTessellation, baseDecorations);
+                conflict = findClippingConflict(baseClipping, clipping, changed);
+            }
+            if (!conflict) {
+                const candidate = build(surface, clipping);
+                if (checkTopology) {
+                    baseline ??= build(baseSurface, baseClipping);
+                    conflict = findFieldConflict(baseline, candidate, changed);
+                }
+                if (!conflict) {
+                    result = candidate;
+                    break;
+                }
+            }
         }
         pending = conflict.ids;
         for (const id of pending) {
@@ -278,61 +300,138 @@ export function processTileGeometry(
         }
     }
     for (const [id, diagnostic] of diagnostics) options?.onRoadDiagnostic?.(id, diagnostic);
-    return result ?? baseline ?? build(baseLines);
+    return result ?? baseline ?? build(baseSurface, baseClipping);
 }
 
-/** Площади разрешают общий конец, город — только существующий контакт. */
+/**
+ * У каждой области контакта ровно одна пара с общей площадью, в обе стороны.
+ * Допустимый сдвиг ограничен одним рабочим шагом оси от фактического контура:
+ * его форма и площадь могут меняться в этой зоне, включая сдвиг шва вдоль ленты.
+ */
+export function preservesRoadContacts(before: MultiPolygon, after: MultiPolygon): boolean {
+    if (before.length !== after.length) return false;
+    const matched = new Set<number>();
+    for (const contact of after) {
+        const matches = before.map((old, i) =>
+            intersectPolygons([old], [contact], CONTACT_PRECISION).length > 0 ? i : -1,
+        ).filter(i => i >= 0);
+        if (matches.length !== 1 || matched.has(matches[0])) return false;
+        const old = before[matches[0]];
+        if (!polygonWithinOffset(contact, old, ROAD_SAMPLE_SPACING, CONTACT_PRECISION) ||
+            !polygonWithinOffset(old, contact, ROAD_SAMPLE_SPACING, CONTACT_PRECISION)) return false;
+        matched.add(matches[0]);
+    }
+    return true;
+}
+
+/** Контакты проверяются до обрезки и вычисления полей. */
 function findRoadConflict(
-    baseline: TileGeometryResult,
-    candidate: TileGeometryResult,
+    baseline: TileSurface,
+    candidate: TileSurface,
     changed: readonly string[],
-): { ids: string[]; reason: RoadRejection } | undefined {
-    const cuts = (result: TileGeometryResult, id: string) => result.decorations.plazaCuts.get(id) ?? [];
+): RoadConflict | undefined {
+    const cuts = (result: TileSurface, id: string) => result.decorations.plazaCuts.get(id) ?? [];
     const key = (cut: PlazaRoadCut) => String(cut.plazaIndex) + ':' + String(cut.atStart);
-    const rings = (result: TileGeometryResult) => new Map(
-        [...result.tessellation.lines].map(([id, line]) => [id, buildRoadPolygon(line, cuts(result, id))]),
-    );
-    const original = rings(baseline);
-    const next = rings(candidate);
-    const preservesContacts = (contacts: MultiPolygon, before: MultiPolygon): boolean =>
-        contacts.length === before.length && contacts.every(contact =>
-            before.some(old => intersectPolygons([contact], [old]).length > 0));
+    const roadIds = [...candidate.tessellation.lines.keys()];
+    if (candidate.decorations.plazas.length !== baseline.decorations.plazas.length ||
+        roadIds.some(id => cuts(candidate, id).map(key).join() !== cuts(baseline, id).map(key).join())) {
+        return { ids: [...changed], reason: 'перекрёсток' };
+    }
+
+    const roads = roadIds.map(id => {
+        const beforeCuts = cuts(baseline, id);
+        const afterCuts = cuts(candidate, id);
+        const beforeLine = baseline.tessellation.lines.get(id)!;
+        const afterLine = candidate.tessellation.lines.get(id)!;
+        return {
+            id, beforeLine, afterLine, beforeCuts, afterCuts,
+            before: buildRoadPolygon(beforeLine, beforeCuts),
+            after: buildRoadPolygon(afterLine, afterCuts),
+            moved: changed.includes(id) || afterCuts.some((cut, i) => cut.index !== beforeCuts[i].index),
+        };
+    });
     const obstacles: { area: MultiPolygon; reason: RoadRejection }[] =
         [...candidate.tessellation.areas.values()].map(area => ({ area, reason: 'пересечение с городом' }));
     if (candidate.monastery?.footprint) {
         obstacles.push({ area: [candidate.monastery.footprint], reason: 'пересечение с монастырём' });
     }
 
-    if (candidate.decorations.plazas.length !== baseline.decorations.plazas.length ||
-        [...next.keys()].some(id => cuts(candidate, id).map(key).join() !== cuts(baseline, id).map(key).join())) {
-        return { ids: [...changed], reason: 'перекрёсток' };
-    }
-
-    for (const id of changed) {
-        const ring = next.get(id);
-        const base = original.get(id);
-        if (!ring || !base) return { ids: [id], reason: 'перекрёсток' };
+    const intersections = (ring: Ring | null, area: MultiPolygon): MultiPolygon => {
+        if (!ring) return [];
         const bounds = ringBounds(ring);
-        for (const [other, otherRing] of next) {
-            if (other === id || !otherRing || !boundsOverlap(bounds, ringBounds(otherRing))) continue;
-            const contacts = intersectPolygons([[ring]], [[otherRing]]);
-            if (contacts.length === 0) continue;
-            const oldOther = original.get(other);
-            if (!oldOther || !preservesContacts(contacts, intersectPolygons([[base]], [[oldOther]]))) {
-                return { ids: changed.includes(other) ? [id, other] : [id], reason: 'пересечение дорог' };
+        return area.some(([outer]) => boundsOverlap(bounds, ringBounds(outer)))
+            ? intersectPolygons([[ring]], area, CONTACT_PRECISION)
+            : [];
+    };
+    const plazaContacts = (
+        plaza: Ring, ring: Ring | null, line: TessellatedLine, cut: PlazaRoadCut | undefined,
+    ): MultiPolygon | undefined => {
+        if (cut) {
+            const left = line.left[cut.index];
+            const right = line.right[cut.index];
+            if (!ring || !left || !right || !hasPlazaCut(plaza, left, right)) return undefined;
+            // Если общее ребро разделяет поверхности, Clipper вызывать
+            // не нужно. Если контур обходит срез, проверяем площадь точно.
+            if (ringsSeparatedByEdge(ring, plaza, left, right)) return [];
+        }
+        return intersections(ring, [[plaza]]);
+    };
+    const conflicts = (ids: string[], reason: RoadRejection): RoadConflict => {
+        const ownChanges = changed.filter(id => ids.includes(id));
+        return { ids: ownChanges.length ? ownChanges : [...changed], reason };
+    };
+    for (const [i, road] of roads.entries()) {
+        if (road.moved && (!road.before || !road.after)) return conflicts([road.id], 'перекрёсток');
+        for (let j = i + 1; j < roads.length; j++) {
+            const other = roads[j];
+            if ((!road.moved && !other.moved) || !other.before || !other.after) continue;
+            if (!preservesRoadContacts(intersections(road.before, [[other.before]]), intersections(road.after, [[other.after]]))) {
+                return conflicts([road.id, other.id], 'пересечение дорог');
             }
         }
-        for (const { area, reason } of obstacles) {
-            if (!area.some(polygon => boundsOverlap(bounds, ringBounds(polygon[0]))) &&
-                !area.some(polygon => boundsOverlap(ringBounds(base), ringBounds(polygon[0])))) continue;
-            const contacts = intersectPolygons([[ring]], area);
-            const originalContacts = intersectPolygons([[base]], area);
-            if (!preservesContacts(contacts, originalContacts)) return { ids: [id], reason };
+        if (road.moved) for (const { area, reason } of obstacles) {
+            if (!preservesRoadContacts(intersections(road.before, area), intersections(road.after, area))) {
+                return conflicts([road.id], reason);
+            }
         }
-        if (candidate.clipping.clippedLines.get(id)?.length !== baseline.clipping.clippedLines.get(id)?.length) {
-            return { ids: [id], reason: 'обрезка' };
+        for (const [plazaIndex, plaza] of candidate.decorations.plazas.entries()) {
+            const old = baseline.decorations.plazas[plazaIndex];
+            if (!road.moved && old === plaza) continue;
+            // Срез собственной площади уже задаёт предусмотренный контакт.
+            // Проверяем сохранение общего ребра и отдельно проверяем площади
+            // наложения вне среза, как у любой другой пары поверхностей.
+            const before = plazaContacts(old, road.before, road.beforeLine, road.beforeCuts.find(cut => cut.plazaIndex === plazaIndex));
+            const after = plazaContacts(plaza, road.after, road.afterLine, road.afterCuts.find(cut => cut.plazaIndex === plazaIndex));
+            if (!before || !after || !preservesRoadContacts(before, after)) {
+                return { ids: [...changed], reason: 'перекрёсток' };
+            }
         }
     }
+    return undefined;
+}
+
+function hasPlazaCut(plaza: Ring, left: Ring[number], right: Ring[number]): boolean {
+    const equal = (a: Ring[number], b: Ring[number]) => a[0] === b[0] && a[1] === b[1];
+    return plaza.some((a, i) => {
+        const b = plaza[(i + 1) % plaza.length];
+        return (equal(a, left) && equal(b, right)) || (equal(a, right) && equal(b, left));
+    });
+}
+
+function findClippingConflict(
+    baseline: ClippingResult, candidate: ClippingResult, changed: readonly string[],
+): RoadConflict | undefined {
+    const before = baseline.clippedLines;
+    const after = candidate.clippedLines;
+    const affected = [...new Set([...before.keys(), ...after.keys()])]
+        .filter(id => before.get(id)?.length !== after.get(id)?.length);
+    const ids = changed.filter(id => affected.includes(id));
+    return affected.length ? { ids: ids.length ? ids : [...changed], reason: 'обрезка' } : undefined;
+}
+
+function findFieldConflict(
+    baseline: TileGeometryResult, candidate: TileGeometryResult, changed: readonly string[],
+): RoadConflict | undefined {
     // Считаем связные компоненты полей и сверяем их привязку к игровым
     // фичам. Эталон использует те же городские контуры, включая их шум.
     const holes = (result: TileGeometryResult) => result.fields.fieldPolygons.map(p => p.length).sort().join();

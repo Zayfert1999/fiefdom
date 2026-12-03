@@ -13,7 +13,7 @@
       "flattenFade": 18
     },
     "road": {
-      "width": 12,
+      "width": 10,
       "cornerRadius": 25,
       "cornerTension": 0.6,
       "endOverlap": 14,
@@ -55,6 +55,8 @@
     "clampMargin": 0,
     "widthVariation": 2,
     "straightMultiplier": 1,
+    "straightFrequencyMultiplier": 0.4,
+    "straightFadeMultiplier": 2.5,
     "cornerMultiplier": 0.5,
     "deadEndMultiplier": 0.4,
     "cityApproachMultiplier": 0.4,
@@ -68,7 +70,6 @@
       "lineAmplitude": 16,
       "lineFrequency": 0.015,
       "octaves": 1,
-      "smoothIterations": 0,
       "boundaryEpsilon": 0.5,
       "edgeFadeDistance": 18,
       "edgeFadeCurve": "smootherstep",

@@ -12,6 +12,7 @@
 //
 // Правило стыковки: дорога входит в сторону тайла
 // строго перпендикулярно и в её центре.
+// У подхода к якорю длина контрольных ручек учитывает ширину ленты.
 // ============================================
 import type {
   LineGeometry,
@@ -130,8 +131,18 @@ function build(
       // Контрольные точки удерживают ось перпендикулярно фасаду и границе
       // тайла. Короткий хвост продолжает эту ось под каменный порог.
       const [x, z] = approach.entrance;
-      const straight = -HALF + Math.min(7, (HALF + z) / 4);
-      const lead = (z - straight) / 3;
+      const depth = HALF + z;
+      // У кубической дуги с вертикальными ручками длины h кривизна
+      // на её концах равна 2|x|/(3h²). Широкой ленте нужно увеличить
+      // ручки, а на коротком подходе — начать поворот ближе к порту.
+      // Прямой вход остаётся у границы, якорь и хвост под порогом прежние.
+      const straightLength = Math.min(7, depth / 4);
+      const originalLead = (depth - straightLength) / 3;
+      const tight = originalLead ** 2 <= Math.abs(x) * width / 3;
+      const straight = -HALF + (tight ? Math.min(straightLength, 3) : straightLength);
+      // Доля 0,55 распределяет поворот по короткой дуге. Она дала меньше
+      // откатов на сетке допустимых ширин и размеров модели.
+      const lead = tight ? (z - straight) * 0.55 : (z - straight) / 3;
       return rotatePath([0, -HALF], [
         line([0, straight]),
         bezier([0, straight + lead], [x, z - lead], [x, z]),

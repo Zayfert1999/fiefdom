@@ -6,12 +6,22 @@
 // касание по вершине или по общему ребру перекрытием не считается.
 // Нужна, чтобы понять, можно ли обойтись без вычитания одного полигона из другого.
 // Для дорожной ленты проверяем также касания несмежных рёбер.
+// Общее ребро среза может строго разделять площадь и дорогу.
 // ============================================
 import type { Point, Ring } from '@fiefdom/shared/core/geometry.types';
 import { pointInRing } from './geometryPointInPolygon';
 
 const orient = (a: Point, b: Point, c: Point): number =>
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+
+/** Кольца лежат в противоположных полуплоскостях, поэтому общей площади у них нет. */
+export function ringsSeparatedByEdge(first: Ring, second: Ring, a: Point, b: Point): boolean {
+    if (a[0] === b[0] && a[1] === b[1]) return false;
+    const side = first.find(p => orient(a, b, p) !== 0);
+    if (!side) return true;
+    const sign = Math.sign(orient(a, b, side));
+    return first.every(p => sign * orient(a, b, p) >= 0) && second.every(p => sign * orient(a, b, p) <= 0);
+}
 
 /** Рёбра пересекаются «по-настоящему»: пересечение внутри обоих рёбер, не в концах и не вдоль */
 function crossProperly(a: Point, b: Point, c: Point, d: Point): boolean {

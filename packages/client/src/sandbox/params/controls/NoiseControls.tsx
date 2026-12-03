@@ -1,5 +1,5 @@
 // packages/client/src/sandbox/params/controls/NoiseControls.tsx
-// Общие параметры Перлина, наследуемые настройками города и дороги.
+// Общие параметры Перлина и параметры обработки городских контуров.
 import { memo } from 'react';
 import { ParamSlider, ParamCheckbox, ParamSelect, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
@@ -99,22 +99,24 @@ export const NoiseControls = memo(({ params, onChange, onReset, disabled = false
         onChange={(v) => onChange({ edgeFadeCurve: v })}
       />
       <ParamCheckbox
-        label="Не выпускать точки за тайл (clamp)" checked={params.clampToTile} disabled={disabled}
+        label="Ограничивать контур города и включать отступ дороги"
+        hint="Дорожную ленту всегда проверяет граница тайла. Здесь задаётся общий флаг для дополнительного отступа дороги."
+        checked={params.clampToTile} disabled={disabled}
         onChange={(v) => onChange({ clampToTile: v })}
       />
       <ParamSlider
-        label="Отступ clamp от границы" value={params.clampMargin} min={0} max={10} step={0.1}
+        label="Общий отступ от границы" value={params.clampMargin} min={0} max={10} step={0.1}
         disabled={disabled || !params.clampToTile}
         onChange={(v) => onChange({ clampMargin: v })}
       />
       <ParamSlider
         label="Мёртвая зона у границы" value={params.boundaryEpsilon} min={0} max={5} step={0.1} disabled={disabled}
-        hint="Точки ближе этого расстояния к краю не смещаются."
+        hint="У города это расстояние до края. У дороги значение задаёт минимальную длину закрепления концов."
         onChange={(v) => onChange({ boundaryEpsilon: v })}
       />
     </ParamSection>
 
-    <ParamSection title="Контур и сглаживание" defaultOpen={false}>
+    <ParamSection title="Сглаживание городских контуров" defaultOpen={false}>
       <ParamSlider
         label="Окно нормали (вершин)" value={params.normalWindow} min={1} max={8} step={1} disabled={disabled}
         hint="Сколько соседей учитывать при оценке нормали контура. Больше — стабильнее на плотной сетке."

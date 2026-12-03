@@ -1,7 +1,9 @@
 // packages/client/src/sandbox/params/controls/TessellationControls.tsx
+// Регуляторы тесселяции контуров и рабочей сетки дорог в песочнице.
 import { memo } from 'react';
 import { ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
+import { ROAD_SAMPLE_SPACING_RANGE } from '@/core/geometry/tessellate';
 import type {
   TessellationParams,
 } from '@/core/geometry';
@@ -49,6 +51,15 @@ export const TessellationControls = memo(({ params, onChange, onReset }: Tessell
         label="Дробить рёбра на границе тайла" checked={params.subdivideBoundaryEdges}
         hint="Рёбра, лежащие на краю тайла, шумом не двигаются. Выключите, чтобы сэкономить вершины."
         onChange={(v) => onChange({ subdivideBoundaryEdges: v })}
+      />
+    </ParamSection>
+
+    <ParamSection title="Дороги">
+      <ParamSlider
+        label="Шаг дорожной сетки" value={params.roadSampleSpacing} step={0.1}
+        min={ROAD_SAMPLE_SPACING_RANGE.min} max={ROAD_SAMPLE_SPACING_RANGE.max}
+        hint="Целевое расстояние между сечениями вдоль оси дороги в юнитах."
+        onChange={(v) => onChange({ roadSampleSpacing: v })}
       />
     </ParamSection>
 

@@ -2,7 +2,7 @@
 // ============================================
 // 🏭 ГЕОМЕТРИЧЕСКИЙ ПРОЦЕССОР ТАЙЛОВ
 // ============================================
-// Строит локально корректные ленты, обрезает поверхности и привязывает поля к игровым фичам.
+// Тесселирует дороги на настроенной сетке, проверяет ленты и привязывает поля к игровым фичам.
 // ============================================
 import type { TileFeature } from '@fiefdom/shared/core/types';
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/core/geometry.types';
@@ -10,6 +10,7 @@ import {
     tessellateArea,
     sampleRoad,
     buildLineRibbon,
+    resolveTessellationParams,
     type TessellatedLine,
     type TessellationParams,
 } from './tessellate';
@@ -126,6 +127,7 @@ export function processTileGeometry(
     const seed = options?.noise?.enabled === false ? undefined : options?.noiseSeed;
     const citySettings = resolveNoiseSettings({ ...options?.noise, ...options?.noise?.byType?.city });
     const roadSettings = resolveNoiseSettings({ ...options?.noise, ...options?.noise?.byType?.road });
+    const { roadSampleSpacing } = resolveTessellationParams(options?.tessellation);
     const shapes = resolveShapeParams({ monastery: options?.monasteryShape, road: options?.roadShape });
     const model = options?.monasteryModel;
     const monasteryFeature = features.find(feature => feature.type === 'monastery');
@@ -157,7 +159,7 @@ export function processTileGeometry(
         }
         if (geo.kind !== 'line') continue;
 
-        const axis = sampleRoad(geo, roadSettings.endpointLockLength);
+        const axis = sampleRoad(geo, roadSettings.endpointLockLength, roadSampleSpacing);
         const lockIndices = roadLocks(axis);
         const finish = (line: TessellatedLine) => feature.id === road?.id ? taperRoadApproach(
             line, axis.arc, monasteryRoadInset(size), shapes.road.entranceWidthRatio,

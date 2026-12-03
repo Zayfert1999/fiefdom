@@ -9,7 +9,7 @@
 //   • «булевы»   — поля получили полигоны, дороги не вырезаны целиком
 //
 // Мутационные тесты сдвигают торец готовой ленты и проверяют реакцию аудита.
-// Расширенный набор проверяет ленты, поля, швы, контакты и меши на разных seed.
+// Расширенный набор проверяет ленты, поля, швы, контакты и меши на разных seed и шагах дорожной сетки.
 // ============================================
 import { describe, it, expect } from 'vitest';
 import { monasteryModel } from './monasteryModel.fixture';
@@ -298,9 +298,16 @@ describe('расширенный аудит дорожных лент', () => {
             }).geometry.tessellation.lines.values()][0];
         const standard = lineFor(tile.id);
         const peak = Math.max(...standard.center.map(([x]) => Math.abs(x)));
-        const broad = standard.center.filter(([x]) => Math.abs(x) >= peak / 2);
         expect(peak).toBeGreaterThan(5);
-        expect(broad[broad.length - 1][1] - broad[0][1]).toBeGreaterThan(30);
+        // Ищем пересечения порога на сегментах, чтобы величина не теряла
+        // по части шага при переходе к более редкой дорожной сетке.
+        const crossings = standard.center.slice(1).flatMap(([x, y], i) => {
+            const [px, py] = standard.center[i];
+            const from = Math.abs(px) - peak / 2;
+            const to = Math.abs(x) - peak / 2;
+            return (from < 0) === (to < 0) ? [] : [py + (y - py) * from / (from - to)];
+        });
+        expect(crossings[crossings.length - 1] - crossings[0]).toBeGreaterThan(30);
 
         const peaks = Array.from({ length: 32 }, (_, i) =>
             Math.max(...lineFor('road-audit-' + i).center.map(([x]) => Math.abs(x))));
@@ -315,12 +322,25 @@ describe('расширенный аудит дорожных лент', () => {
         expect(coarse.geometry.tessellation.lines).toEqual(dense.geometry.tessellation.lines);
     });
 
-    it('стыкует две дороги разных seed в одной мировой точке с общей касательной и шириной', () => {
+    it.each([1, 6])('аудит всех типов тайлов при шаге дорожной сетки %d', roadSampleSpacing => {
+        const audits = auditTiles(tiles, { ...GENERATED, tessellation: { roadSampleSpacing } });
+        for (const audit of audits) {
+            expect(describeIssues(audit, true), audit.tileId).toEqual([]);
+            for (const line of audit.geometry.tessellation.lines.values()) {
+                expect(checkRoadRibbon(line), audit.tileId).toBeUndefined();
+            }
+        }
+    });
+
+    it('стыкует дороги с разными seed и шагами сетки с общей касательной и шириной', () => {
         const tile = tiles.find(t => t.id === 'tile_RFRF')!;
-        const line = (seedOverride: string) => [...auditTile(tile, { ...GENERATED, seedOverride }).geometry.tessellation.lines.values()][0];
-        const north = line('seam-north');
-        const south = line('seam-south');
+        const line = (seedOverride: string, roadSampleSpacing: number) => [...auditTile(
+            tile, { ...GENERATED, seedOverride, tessellation: { roadSampleSpacing } },
+        ).geometry.tessellation.lines.values()][0];
+        const north = line('seam-north', 6);
+        const south = line('seam-south', 1);
         const last = north.center.length - 1;
+        expect(south.center.length).toBeGreaterThan(north.center.length);
         const toNorth = ([x, y]: Point): Point => [x, y + 100];
         expect(north.center[last]).toEqual(toNorth(south.center[0]));
         expect(north.left[last]).toEqual(toNorth(south.left[0]));

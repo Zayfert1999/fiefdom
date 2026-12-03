@@ -26,6 +26,7 @@
     "minCurveSegments": 4,
     "maxCurveSegments": 32,
     "lineDensity": 0.15,
+    "roadSampleSpacing": 5,
     "lineSubdivideThreshold": 4,
     "subdivideBoundaryEdges": false,
     "minRingPoints": 12,

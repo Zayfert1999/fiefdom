@@ -5,6 +5,7 @@
 // Проверяют сам файл geometryParams.json (чтобы после правок из песочницы он
 // не ломался) и то, что параметры «по типу фичи» и «по тайлу» реально доходят
 // до геометрии, включая ограничения дорожного шума и их вклад в ключ кеша.
+// Шаг дорожной сетки проверяется при чтении, записи и кешировании тайла.
 // Старые пресеты сохраняют сглаживание города и четыре параметра дорожного шума.
 // ============================================
 import { describe, it, expect } from 'vitest';
@@ -110,10 +111,12 @@ describe('parseGeometryParams', () => {
         const { params, warnings } = parseGeometryParams({
             version: 1,
             noise: { octaves: 99, edgeFadeCurve: 'зигзаг' },
-            tessellation: { curveDensity: -5 },
+            tessellation: { curveDensity: -5, roadSampleSpacing: 99 },
         });
         expect(params.noise.octaves).toBe(8);
         expect(params.tessellation.curveDensity).toBeGreaterThan(0);
+        expect(params.tessellation.roadSampleSpacing).toBe(6);
+        expect(warnings.some((w) => w.includes('tessellation.roadSampleSpacing'))).toBe(true);
         expect(warnings.some((w) => w.includes('noise.octaves'))).toBe(true);
         expect(warnings.some((w) => w.includes('edgeFadeCurve'))).toBe(true);
         expect(params.noise.edgeFadeCurve).toBe(DEFAULT_GEOMETRY_PARAMS.noise.edgeFadeCurve);
@@ -129,6 +132,7 @@ describe('parseGeometryParams', () => {
         expect(warnings).toEqual([]);
         expect(params.mesh.terrain.amplitude).toBe(16);
         expect(params.walls.tower.height).toBe(26);
+        expect(params.tessellation.roadSampleSpacing).toBe(3);
         const saved = serializeGeometryParams(params);
         expect(saved).not.toContain('"colors"');
         expect(saved).not.toContain('"heightTint"');
@@ -172,6 +176,7 @@ describe('parseGeometryParams', () => {
     it('сериализация и разбор обратимы, в том числе для настроек по типу и по тайлу', () => {
         const params = resolveGeometryParams({
             shapes: { road: { width: 24 } },
+            tessellation: { roadSampleSpacing: 1.5 },
             noise: { areaAmplitude: 3.5 },
             noiseByType: { city: { areaAmplitude: 1, areaFrequency: 0.09 } },
             mesh: { heights: { road: 3 } },
@@ -199,6 +204,12 @@ describe('hashGeometryParams', () => {
         expect(hashGeometryParams(withChanges({ plaza: { depth: 31 } }))).not.toBe(base);
         expect(hashGeometryParams(withChanges({ mesh: { baseHeight: 5 } }))).not.toBe(base);
         expect(hashGeometryParams(withChanges({ spots: { meepleRadius: 9 } }))).not.toBe(base);
+    });
+
+    it('правка шага дорожной сетки инвалидирует кеш тайла', () => {
+        const id = 'tile_RFRF';
+        expect(hashGeometryParams(withChanges({ tessellation: { roadSampleSpacing: 1.5 } }), id))
+            .not.toBe(hashGeometryParams(GEOMETRY_PARAMS, id));
     });
 
     it('стены меняют общий хэш, но не хэш тайла и не хэш геометрии без стен', () => {

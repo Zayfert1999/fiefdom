@@ -1,7 +1,7 @@
 // packages/client/src/core/geometry/tessellate.ts
 // ============================================
 // 📐 АДАПТИВНАЯ ТЕССЕЛЯЦИЯ КРИВЫХ В ПОЛИЛИНИИ
-// Рабочий шаг дорожной оси задаёт дискретизацию, сечения учитывают неравные хорды.
+// Рабочий шаг оси задаёт дорожную сетку, сечения учитывают неравные хорды.
 // ============================================
 // 🌟 ЧТО ИЗМЕНИЛОСЬ В ЭТОЙ ВЕРСИИ:
 //   • Все параметры вынесены в `TessellationParams` и могут
@@ -40,6 +40,8 @@ export interface TessellationParams {
     maxCurveSegments: number;
     /** Подотрезков на юнит длины прямой (больше = плотнее для шума) */
     lineDensity: number;
+    /** Целевой шаг рабочих сечений дороги в юнитах. */
+    roadSampleSpacing: number;
     /** Прямые короче этого порога (юниты) не разбиваются */
     lineSubdivideThreshold: number;
     /** Дробить ли рёбра, лежащие на границе тайла (на шум они не влияют) */
@@ -57,6 +59,7 @@ export const DEFAULT_TESSELLATION_PARAMS: Readonly<TessellationParams> = {
     minCurveSegments: 4,
     maxCurveSegments: 32,
     lineDensity: 0.3,
+    roadSampleSpacing: 3,
     lineSubdivideThreshold: 4,
     subdivideBoundaryEdges: true,
     minRingPoints: 12,
@@ -72,6 +75,8 @@ export const TESSELLATION = 8;
 
 const finite = (v: unknown, fallback: number): number =>
     typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+
+export const ROAD_SAMPLE_SPACING_RANGE = { min: 1, max: 6 } as const;
 
 /**
  * Достраивает частичные параметры значениями по умолчанию
@@ -92,6 +97,9 @@ export function resolveTessellationParams(
         minCurveSegments: minCurve,
         maxCurveSegments: maxCurve,
         lineDensity: Math.max(0.01, finite(partial?.lineDensity, d.lineDensity)),
+        roadSampleSpacing: Math.min(ROAD_SAMPLE_SPACING_RANGE.max, Math.max(
+            ROAD_SAMPLE_SPACING_RANGE.min, finite(partial?.roadSampleSpacing, d.roadSampleSpacing),
+        )),
         lineSubdivideThreshold: Math.max(0, finite(partial?.lineSubdivideThreshold, d.lineSubdivideThreshold)),
         subdivideBoundaryEdges: partial?.subdivideBoundaryEdges ?? d.subdivideBoundaryEdges,
         minRingPoints: minRing,
@@ -439,15 +447,13 @@ export function tessellateLine(
     return buildLineRibbon(center, geo.lineWidth / 2);
 }
 
-export const ROAD_SAMPLE_SPACING = 3;
-
 /**
  * Рабочая ось дороги. Таблица длины нужна только для поиска параметра t:
  * каждую вершину вычисляем на исходной кривой, сохраняя стыки сегментов.
  * Границы закрепления тоже входят в разбиение. Деформация дополнительно
  * сохраняет первую и последнюю хорды для точной касательной на стыках.
  */
-export function sampleRoad(geo: LineGeometry, lockLength: number): {
+export function sampleRoad(geo: LineGeometry, lockLength: number, spacing = DEFAULT_TESSELLATION_PARAMS.roadSampleSpacing): {
     center: Ring;
     arc: readonly number[];
     lock: number;
@@ -494,7 +500,7 @@ export function sampleRoad(geo: LineGeometry, lockLength: number): {
         for (let j = 1; j < splits.length; j++) {
             const from = splits[j - 1];
             const to = splits[j];
-            const count = Math.ceil((to - from) / ROAD_SAMPLE_SPACING);
+            const count = Math.ceil((to - from) / spacing);
             for (let i = 1; i <= count; i++) {
                 const travel = i === count ? to : from + (to - from) * i / count;
                 while (step < steps && lengths[step] < travel) step++;

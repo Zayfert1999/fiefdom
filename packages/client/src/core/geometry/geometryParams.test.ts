@@ -5,7 +5,7 @@
 // Проверяют сам файл geometryParams.json (чтобы после правок из песочницы он
 // не ломался) и то, что параметры «по типу фичи» и «по тайлу» реально доходят
 // до геометрии, включая ограничения дорожного шума и их вклад в ключ кеша.
-// Старые пресеты сохраняют сглаживание города и получают профиль прямой по умолчанию.
+// Старые пресеты сохраняют сглаживание города и четыре параметра дорожного шума.
 // ============================================
 import { describe, it, expect } from 'vitest';
 import baseData from '@fiefdom/shared/data/base.json';
@@ -260,7 +260,7 @@ describe('resolveTileParams', () => {
             tiles: { [id]: { noise: { areaAmplitude: 3, lineAmplitude: 0, widthVariation: 0 } } },
         });
         const resolved = resolveTileParams(params, id);
-        expect(resolved.noiseByType.road).toMatchObject({ lineAmplitude: 0, widthVariation: 0, octaves: 1 });
+        expect(resolved.noiseByType.road).toMatchObject({ lineAmplitude: 0, widthVariation: 0 });
         expect(resolved.noiseByType.city?.areaAmplitude).toBe(8);
         const noisy = auditTile(tileById(id), { geometryParams: params });
         const base = auditTile(tileById(id), { geometryParams: params, noiseEnabled: false });
@@ -268,54 +268,44 @@ describe('resolveTileParams', () => {
         expect(noisy.geometry.tessellation.areas).not.toEqual(base.geometry.tessellation.areas);
     });
 
-    it('сохраняет новые параметры, проверяет их диапазоны и учитывает в кеше', () => {
-        const tuned = withChanges({
-            noiseByType: { road: {
-                endpointLockLength: 7, minTurnRadius: 28, straightMultiplier: 0.6,
-                straightFrequencyMultiplier: 0.75, straightFadeMultiplier: 1.5,
-            } },
-        });
+    it('сохраняет четыре параметра дороги, проверяет их диапазоны и учитывает в кеше', () => {
+        const tuned = withChanges({ noiseByType: { road: {
+            lineAmplitude: 22, lineFrequency: 0.015, widthVariation: 0.4, endpointLockLength: 7,
+        } } });
         const saved = parseGeometryParams(JSON.parse(serializeGeometryParams(tuned)));
         expect(saved.warnings).toEqual([]);
         expect(saved.params).toEqual(tuned);
         expect(hashGeometryParams(saved.params, 'tile_RFRF')).not.toBe(hashGeometryParams(GEOMETRY_PARAMS, 'tile_RFRF'));
         const clamped = parseGeometryParams({ version: 1, noiseByType: { road: {
-            endpointLockLength: -3, cornerMultiplier: 99, straightFrequencyMultiplier: 0, straightFadeMultiplier: 99,
+            lineAmplitude: -1, lineFrequency: 0, widthVariation: 51, endpointLockLength: -3,
         } } });
-        expect(clamped.params.noiseByType.road).toMatchObject({
-            endpointLockLength: 0, cornerMultiplier: 4, straightFrequencyMultiplier: 0.05, straightFadeMultiplier: 6,
+        expect(clamped.params.noiseByType.road).toEqual({
+            lineAmplitude: 0, lineFrequency: 0.0001, widthVariation: 50, endpointLockLength: 0,
         });
         expect(clamped.warnings).toHaveLength(4);
     });
 
-    it('старый флаг alignNormals загружается и не меняет ленту', () => {
+    it('загружает действующие значения из старого пресета и пропускает удалённые настройки дороги', () => {
         const tile = tileById('tile_RFRF');
         const old = parseGeometryParams({
             version: 1,
-            noise: { alignNormals: false, lineAmplitude: 12, smoothIterations: 4 },
-            noiseByType: { road: { smoothIterations: 5, minPointDistance: 1 } },
+            noise: { alignNormals: false, lineAmplitude: 12, smoothIterations: 4, straightMultiplier: 0.6 },
+            noiseByType: { road: {
+                octaves: 4, edgeFadeDistance: 19, minTurnRadius: 28, smoothIterations: 5, lineFrequency: 0.019,
+            } },
         });
         expect(old.warnings).toEqual([]);
-        expect(old.params.noise).toMatchObject({ straightFrequencyMultiplier: 0.4, straightFadeMultiplier: 2.5, smoothIterations: 4 });
-        const legacy = auditTile(tile, { geometryParams: old.params });
-        const aligned = auditTile(tile, { geometryParams: old.params, noise: { alignNormals: true, smoothIterations: 0, minPointDistance: 0 } });
-        expect(legacy.geometry.tessellation.lines).toEqual(aligned.geometry.tessellation.lines);
-    });
+        expect(old.params.noise).toMatchObject({ lineAmplitude: 12, smoothIterations: 4 });
+        expect(old.params.noiseByType.road).toEqual({ lineFrequency: 0.019 });
+        expect(old.params.noise).not.toHaveProperty('alignNormals');
 
-    it('флаг дороги управляет дополнительным отступом, сохраняя проверку границы тайла', () => {
-        const tile = tileById('tile_RFRF');
-        const lineFor = (clampMargin: number, clampToTile: boolean) => auditTile(tile, {
-            geometryParams: GEOMETRY_PARAMS,
-            noiseByType: { road: { clampToTile, clampMargin } },
+        const legacy = auditTile(tile, { geometryParams: old.params });
+        const cityNoiseChanged = auditTile(tile, {
+            geometryParams: old.params, noise: { smoothIterations: 0, clampToTile: true, clampMargin: 49, octaves: 8 },
         });
-        const normal = lineFor(0, true);
-        const disabled = lineFor(49, false);
-        const confined = lineFor(49, true);
-        expect(disabled.geometry.tessellation.lines).toEqual(normal.geometry.tessellation.lines);
-        expect(confined.geometry.tessellation.lines).not.toEqual(normal.geometry.tessellation.lines);
-        expect(disabled.outOfTile).toBe(0);
-        expect(confined.outOfTile).toBe(0);
-        expect(confined.roadEndGap).toBe(0);
+        expect(legacy.geometry.tessellation.lines).toEqual(cityNoiseChanged.geometry.tessellation.lines);
+        expect(cityNoiseChanged.outOfTile).toBe(0);
+        expect(cityNoiseChanged.roadEndGap).toBe(0);
     });
 });
 

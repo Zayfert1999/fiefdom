@@ -5,10 +5,10 @@
 // Генерирует геометрию тайла по текущим параметрам (фичи → тесселяция + шум →
 // аудит), собирает диагностику дороги по запросу и передаёт результат в представления:
 //   • TileSvgView     — 2D схема
-//   • Tile3DView      — 3D меш
+//   • Tile3DView      — 3D меш и его каркас
 //   • TileDiagnostics — метрики, споты, проблемы
 // ============================================
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { generateFeatureGeometries, processTileGeometry } from '@/core/geometry';
 import { getTileModel } from '@/renderer3d/models/tileModelRegistry';
 import { auditGeometry } from '@/core/geometry/geometryAudit';
@@ -40,6 +40,7 @@ export const SandboxTileView = memo(({
   noiseEnabled,
   params,
 }: SandboxTileViewProps) => {
+  const [wireframe, setWireframe] = useState(false);
   // ============================================
   // 🔑 SEED (для шума, не для генераторов)
   // ============================================
@@ -142,8 +143,8 @@ export const SandboxTileView = memo(({
           {roadDiagnostics.size > 0 && (
             <div style={{ color: '#e5e7eb', fontSize: 12, padding: '0 24px' }}>
               <ul style={{ margin: '0 0 4px', paddingLeft: 16 }}>
-                {[...roadDiagnostics].map(([id, { scale, reason }]) => (
-                  <li key={id}>{id} · ×{scale}{reason ? ' · ' + reason : ''}</li>
+                {[...roadDiagnostics].map(([id, { type, scale, reason, maxOffset }]) => (
+                  <li key={id}>{id} · {type} · смещение {maxOffset.toFixed(1)} · ×{scale}{reason ? ' · ' + reason : ''}</li>
                 ))}
               </ul>
               <div>Пунктиром показана исходная ось, голубым итоговая, жёлтым закрепление, розовым края.</div>
@@ -153,8 +154,11 @@ export const SandboxTileView = memo(({
 
         {/* 🎮 3D ВИД */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          <div style={{ marginBottom: 8, color: '#fff', fontSize: 14, fontWeight: 700, letterSpacing: 1 }}>3D</div>
-          <Tile3DView result={result} size={size} features={generation.features} meshParams={params.mesh} />
+          <label style={{ marginBottom: 8, color: '#fff', fontSize: 14 }}>
+            <input type="checkbox" checked={wireframe} onChange={(event) => setWireframe(event.target.checked)} />
+            Каркас
+          </label>
+          <Tile3DView result={result} size={size} features={generation.features} meshParams={params.mesh} wireframe={wireframe} />
         </div>
       </div>
 

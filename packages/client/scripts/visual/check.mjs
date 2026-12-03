@@ -1,4 +1,4 @@
-/** Браузерная проверка игровой доски, песочницы и диагностики дорог со снимками сцен. */
+/** Браузерная проверка игровой доски, дорожных стыков и диагностики в песочнице со снимками сцен. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -314,6 +314,11 @@ try {
   await waitFor(() => evaluate('document.querySelector("[data-road-diagnostic]")?.querySelectorAll("polyline").length === 6'), 'road diagnostics');
   await captureSandbox('sandbox-road-diagnostics');
   await setCheckbox('Диагностика дорог', false);
+  await selectSandboxTile('tile_CRRR');
+  await captureSandbox('sandbox-road-junction-city');
+  await setCheckbox('Каркас', true);
+  await captureSandbox('sandbox-road-junction-city-wireframe');
+  await setCheckbox('Каркас', false);
   await selectSandboxTile('tile_CCFC');
   await captureSandbox('sandbox-tile');
   await clickButton('3D доска');

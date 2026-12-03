@@ -2,8 +2,7 @@
 // ============================================
 // 🏭 ГЕОМЕТРИЧЕСКИЙ ПРОЦЕССОР ТАЙЛОВ
 // ============================================
-// Выбирает профиль шума оси по портам и проверяет допустимые контакты
-// лент до обрезки поверхностей и привязки полей к игровым фичам.
+// Строит локально корректные ленты, обрезает поверхности и привязывает поля к игровым фичам.
 // ============================================
 import type { TileFeature } from '@fiefdom/shared/core/types';
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/core/geometry.types';
@@ -11,27 +10,25 @@ import {
     tessellateArea,
     sampleRoad,
     buildLineRibbon,
-    ROAD_SAMPLE_SPACING,
     type TessellatedLine,
     type TessellationParams,
 } from './tessellate';
-import { intersectPolygons, polygonWithinOffset, subtractPolygons } from './booleanOps';
-import { ringsOverlap, ringBounds, boundsOverlap, ringsSeparatedByEdge } from './ringOverlap';
+import { intersectPolygons, subtractPolygons } from './booleanOps';
+import { ringBounds, boundsOverlap, ringsSeparatedByEdge } from './ringOverlap';
 import { generateJunctions, type PlazaParams } from './generators/plaza';
 import { computeFieldPolygons, assignFieldFeaturesDetailed } from './generators/field';
 import { modelFootprint, modelRadius, monasteryRoad, monasteryRoadInset, monasteryTurn } from './monasteryPlacement';
-import { buildContext, centerSides, mod4, rotatePoint, type Side } from './generators/sides';
+import { buildContext, centerSides, mod4 } from './generators/sides';
 import { resolveShapeParams, type MonasteryShapeParams, type RoadShapeParams } from './generators/shapeParams';
-import { applyAreaNoise, createSampler, resolveNoiseSettings, type NoiseOptions } from './geometryPostProcessor';
+import { applyAreaNoise, createRoadSampler, resolveNoiseSettings, type NoiseOptions } from './geometryPostProcessor';
 import {
     checkRoadRibbon,
-    DEFORMATION_SCALES,
-    prepareRoadDeformation,
+    deformRoad,
+    roadLocks,
     roadRing,
     type RoadDiagnostic,
     type RoadRejection,
 } from './roadDeformation';
-// 🌟 Типы из нового файла
 import type {
     TessellationResult,
     DecorationResult,
@@ -79,49 +76,42 @@ export interface ProcessOptions {
 // ============================================
 // 🛠️ ХЕЛПЕРЫ
 // ============================================
-function buildRoadPolygon(tessellated: TessellatedLine, cuts: readonly PlazaRoadCut[] = []): Ring | null {
-    if (tessellated.center.length < 2) return null;
-    if (cuts.length === 0) return roadRing(tessellated);
-    // Дорога обрывается там, где её срезает площадь: полигон начинается на ребре среза
+/** Индексы первого и последнего поперечника после срезов площадей. */
+export function roadSectionRange(line: TessellatedLine, cuts: readonly PlazaRoadCut[]): readonly [number, number] {
     let from = 0;
-    let to = tessellated.center.length - 1;
+    let to = line.center.length - 1;
     for (const cut of cuts) {
         if (cut.atStart) from = Math.max(from, cut.index);
         else to = Math.min(to, cut.index);
     }
-    if (to - from < 1) return null; // дорога целиком под площадью
+    return [from, to];
+}
 
-    const left = tessellated.left.slice(from, to + 1);
-    const reversedRight = tessellated.right.slice(from, to + 1).reverse();
-    return [...left, ...reversedRight];
+function buildRoadPolygon(line: TessellatedLine, cuts: readonly PlazaRoadCut[]): Ring | null {
+    if (cuts.length === 0) return roadRing(line);
+    const [from, to] = roadSectionRange(line, cuts);
+    if (from >= to) return null;
+    return [...line.left.slice(from, to + 1), ...line.right.slice(from, to + 1).reverse()];
 }
 
 function taperRoadApproach(
-    line: TessellatedLine, side: Side, inset: number, ratio: number, length: number, lock: number, legacy = false,
+    line: TessellatedLine, arc: readonly number[], inset: number, ratio: number, length: number, lock: number,
 ): TessellatedLine {
-    const arc = [0];
-    for (let i = 1; i < line.center.length; i++) {
-        const [x, y] = line.center[i];
-        const [px, py] = line.center[i - 1];
-        arc.push(arc[i - 1] + Math.hypot(x - px, y - py));
-    }
     const distance = arc[arc.length - 1] - inset;
     if (distance <= 0 || length <= 0) return line;
 
-    // У длинного закрепления оси сужение всё равно начинается перед входом.
+    // Профиль ширины привязан к длине исходной оси. Тогда шум не сдвигает
+    // начало сужения и не меняет сечения у порта и входа.
     const transition = Math.min(Math.max(distance * 0.25, distance - lock), length);
     const factors = arc.map(travel => {
         const t = Math.max(0, Math.min(1, (distance - travel) / transition));
         return ratio + (1 - ratio) * t * t * (3 - 2 * t);
     });
-    // У стандартного подхода сужаем уже построенные сечения. Для тесного
-    // эталонного поворота сохранён прежний запасной вариант вдоль оси фасада.
-    const [nx, ny] = rotatePoint([-1, 0], side);
-    const edge = (points: Ring, sign: number): Ring => line.center.map(([x, y], i) => {
-        const [px, py] = legacy ? [x + nx * sign * line.halfWidth, y + ny * sign * line.halfWidth] : points[i];
-        return [x + (px - x) * factors[i], y + (py - y) * factors[i]];
+    const edge = (points: Ring): Ring => points.map(([px, py], i) => {
+        const [x, y] = line.center[i];
+        return factors[i] === 1 ? points[i] : [x + (px - x) * factors[i], y + (py - y) * factors[i]];
     });
-    return { ...line, left: edge(line.left, 1), right: edge(line.right, -1) };
+    return { ...line, left: edge(line.left), right: edge(line.right) };
 }
 
 // ============================================
@@ -148,64 +138,60 @@ export function processTileGeometry(
         radius: model && modelRadius(model, size),
         footprint: model && modelFootprint(model, size, turn),
     } : undefined;
-    const taper = road ? (line: TessellatedLine, lock: number, legacy = false) => taperRoadApproach(
-        line, road.side, monasteryRoadInset(size), shapes.road.entranceWidthRatio, shapes.road.entranceTaperLength, lock, legacy,
-    ) : undefined;
-
     const baseLines = new Map<string, TessellatedLine>();
+    const lines = new Map<string, TessellatedLine>();
     const areas = new Map<string, MultiPolygon>();
-    const samples = new Map<string, ReturnType<typeof sampleRoad>>();
     const diagnostics = new Map<string, RoadDiagnostic>();
     const invalidRoads: string[] = [];
+    const sampler = seed && features.some(feature => feature.geometry?.kind === 'line')
+        ? createRoadSampler(seed, roadSettings) : undefined;
+    const context = options?.onRoadDiagnostic && buildContext(features);
+
+    // Локальные кандидаты не зависят от площадей, соседних дорог и полей.
     for (const feature of features) {
         const geo = feature.geometry;
         if (!geo || feature.type === 'monastery') continue;
-        if (geo.kind === 'area') areas.set(feature.id, [[tessellateArea(geo, options?.tessellation)]]);
+        if (geo.kind === 'area') {
+            areas.set(feature.id, [[tessellateArea(geo, options?.tessellation)]]);
+            continue;
+        }
         if (geo.kind !== 'line') continue;
 
-        const axis = sampleRoad(geo, Math.max(roadSettings.endpointLockLength, roadSettings.boundaryEpsilon));
-        const ribbon = buildLineRibbon(axis.center, geo.lineWidth / 2);
-        let base = ribbon;
-        let failure: ReturnType<typeof checkRoadRibbon>;
-        if (taper && feature.id === road?.id) {
-            base = taper(ribbon, axis.lock);
-            failure = checkRoadRibbon(base, base);
-            if (failure) {
-                // У очень тесного поворота прежний вариант оставляет
-                // поперечники параллельными фасаду. Регулярность такого
-                // подхода определяется ходом между сечениями и простотой
-                // контура: формула кривизны для нормальных сечений неприменима.
-                base = taper(ribbon, axis.lock, true);
-                if (checkRoadRibbon(base, base, 0, false)) failure = { ...failure, reason: 'базовая геометрия' };
-            }
-        } else {
-            const invalid = checkRoadRibbon(base, base);
-            if (invalid) failure = { ...invalid, reason: 'базовая геометрия' };
-        }
-        if (!failure) samples.set(feature.id, axis);
-        if (failure?.reason === 'базовая геометрия') {
+        const axis = sampleRoad(geo, roadSettings.endpointLockLength);
+        const lockIndices = roadLocks(axis);
+        const finish = (line: TessellatedLine) => feature.id === road?.id ? taperRoadApproach(
+            line, axis.arc, monasteryRoadInset(size), shapes.road.entranceWidthRatio,
+            shapes.road.entranceTaperLength, axis.lock,
+        ) : line;
+        const base = finish(buildLineRibbon(axis.center, geo.lineWidth / 2));
+        const invalid = checkRoadRibbon(base);
+        const candidate = !invalid && sampler ? deformRoad(axis, base, lockIndices, sampler, roadSettings, finish)
+            : { line: base, scale: 0 };
+        if (invalid) {
             invalidRoads.push(feature.id);
+        } else {
+            baseLines.set(feature.id, base);
+            lines.set(feature.id, candidate.line);
         }
-        if (options?.onRoadDiagnostic) {
-            const endLock = axis.arc[axis.arc.length - 1] - axis.lock;
-            const unlocked = axis.arc.findIndex(s => s > axis.lock);
+        if (context) {
+            const sides = centerSides(feature);
             diagnostics.set(feature.id, {
-                base, scale: 0, ...failure,
-                lockIndices: [unlocked < 0 ? axis.arc.length - 1 : unlocked - 1,
-                    axis.arc.findIndex(s => s >= endLock)],
+                base, lockIndices, scale: candidate.scale, maxOffset: 0,
+                type: sides.length === 2 ? (mod4(sides[1] - sides[0]) === 2 ? 'прямая' : 'поворот')
+                    : feature.id === road?.id ? 'монастырь'
+                    : sides.some(side => context.cityArcSides.has(side)) ? 'город' : 'тупик',
+                ...(invalid ? { ...invalid, reason: 'базовая геометрия' } : candidate.rejection),
             });
         }
-        baseLines.set(feature.id, base);
     }
 
     const noisedAreas = seed ? applyAreaNoise(areas, seed, citySettings) : areas;
-    const baseTessellation = { areas: noisedAreas, lines: baseLines };
-    const baseDecorations = generateDecorations(baseTessellation, options?.tessellation, options?.plaza);
-    const baseSurface = { tessellation: baseTessellation, decorations: baseDecorations, monastery };
-    const build = (
-        surface: TileSurface,
-        clipping = clipLines(surface.tessellation, surface.decorations),
-    ): TileGeometryResult => {
+    const decorate = (roadLines: typeof lines): TileSurface => {
+        const tessellation = { areas: noisedAreas, lines: roadLines };
+        return { tessellation, decorations: generateDecorations(tessellation, options?.tessellation, options?.plaza), monastery };
+    };
+    const clip = (surface: TileSurface) => clipLines(surface.tessellation, surface.decorations);
+    const build = (surface: TileSurface, clipping = clip(surface)): TileGeometryResult => {
         const { tessellation, decorations } = surface;
         const fields = computeFields(tessellation, clipping, decorations);
         return {
@@ -214,112 +200,71 @@ export function processTileGeometry(
         };
     };
 
-    const context = buildContext(features);
-    const sampler = seed && samples.size > 0 ? createSampler(seed, roadSettings) : undefined;
-    const plans = new Map<string, ReturnType<typeof prepareRoadDeformation>>();
-    if (sampler) for (const feature of features) {
-        const axis = samples.get(feature.id);
-        const base = baseLines.get(feature.id);
-        if (!axis || !base) continue;
-        const sides = centerSides(feature);
-        const isStraightThrough = sides.length === 2 && mod4(sides[1] - sides[0]) === 2;
-        const multiplier = isStraightThrough ? roadSettings.straightMultiplier
-            : sides.length === 2 ? roadSettings.cornerMultiplier
-            : feature.id === road?.id ? roadSettings.monasteryApproachMultiplier
-                : sides.some(side => context.cityArcSides.has(side)) ? roadSettings.cityApproachMultiplier
-                    : baseDecorations.plazaCuts.has(feature.id) ? roadSettings.junctionMultiplier
-                        : roadSettings.deadEndMultiplier;
-        const plan = prepareRoadDeformation(
-            axis, base, sampler, roadSettings, multiplier, isStraightThrough,
-            line => taper && feature.id === road?.id ? taper(line, axis.lock) : line,
-        );
-        const diagnostic = diagnostics.get(feature.id);
-        if (diagnostic) diagnostics.set(feature.id, { ...diagnostic, lockIndices: plan.lockIndices });
-        if (plan.active) plans.set(feature.id, plan);
+    const changed = [...lines.keys()].filter(id => lines.get(id) !== baseLines.get(id));
+    const surface = decorate(lines);
+    let result: TileGeometryResult;
+    // Простая лента на пустом тайле делит его только неизменными портами.
+    if (!changed.length || (lines.size === 1 && noisedAreas.size === 0 && !monastery?.footprint)) {
+        result = build(surface);
+    } else {
+        const baseSurface = decorate(baseLines);
+        const baseClipping = clip(baseSurface);
+        let baseline: TileGeometryResult | undefined;
+        const checkTile = (candidate: TileSurface, moved: string[]): TileGeometryResult | RoadConflict => {
+            const contact = findRoadConflict(baseSurface, candidate, moved);
+            if (contact) return contact;
+            const clipping = clip(candidate);
+            const split = findClippingConflict(baseClipping, clipping, moved);
+            if (split) return split;
+            const tile = build(candidate, clipping);
+            baseline ??= build(baseSurface, baseClipping);
+            return findFieldConflict(baseline, tile, moved) ?? tile;
+        };
+        const rollBack = ({ ids, reason }: RoadConflict) => {
+            for (const id of ids) {
+                lines.set(id, baseLines.get(id)!);
+                const diagnostic = diagnostics.get(id);
+                if (diagnostic) diagnostics.set(id, { ...diagnostic, scale: 0, reason, problem: undefined });
+            }
+        };
+        const candidate = checkTile(surface, changed);
+        if ('tessellation' in candidate) {
+            result = candidate;
+        } else {
+            rollBack(candidate);
+            const remaining = changed.filter(id => lines.get(id) !== baseLines.get(id));
+            // После локального выбора допускается одна пересборка с откатом
+            // затронутых дорог. При вторичном конфликте берём эталонный тайл.
+            const retry = remaining.length ? checkTile(decorate(lines), remaining) : undefined;
+            if (retry && 'tessellation' in retry) {
+                result = retry;
+            } else {
+                if (retry) rollBack({ ids: remaining, reason: retry.reason });
+                result = baseline ?? build(baseSurface, baseClipping);
+            }
+        }
     }
 
-    const lines = new Map(baseLines);
-    const levels = new Map([...plans.keys()].map(id => [id, 0]));
-    let result: TileGeometryResult | undefined;
-    let baseline: TileGeometryResult | undefined;
-    let baseClipping: ClippingResult | undefined;
-    let pending = [...plans.keys()];
-    // Каждый отказ снижает коэффициент хотя бы одной изменённой дороги.
-    // Последний уровень возвращает проверенную базу и завершает поиск.
-    while (pending.length > 0) {
-        for (const id of pending) {
-            const plan = plans.get(id)!;
-            let level = levels.get(id)!;
-            let diagnostic = diagnostics.get(id);
-            for (; level < DEFORMATION_SCALES.length; level++) {
-                const scale = DEFORMATION_SCALES[level];
-                const attempt = plan.attempt(scale);
-                if ('line' in attempt) {
-                    lines.set(id, attempt.line);
-                    if (diagnostic) diagnostics.set(id, { ...diagnostic, scale });
-                    break;
-                }
-                if (diagnostic) diagnostic = { ...diagnostic, ...attempt };
-            }
-            levels.set(id, level);
-        }
-        const changed = [...plans.keys()].filter(id => lines.get(id) !== baseLines.get(id));
-        if (changed.length === 0) break;
-        const tessellation = { areas: noisedAreas, lines };
-        const decorations = baseLines.size > 1
-            ? generateDecorations(tessellation, options?.tessellation, options?.plaza)
-            : baseDecorations;
-        const surface = { tessellation, decorations, monastery };
-        // Простая лента на пустом тайле делит его только своими портами:
-        // проверка ленты уже запрещает новые контакты с границей.
-        const checkTopology = baseLines.size > 1 || noisedAreas.size > 0 || !!monastery?.footprint;
-        let conflict = checkTopology ? findRoadConflict(baseSurface, surface, changed) : undefined;
-        if (!conflict) {
-            const clipping = clipLines(tessellation, decorations);
-            if (checkTopology) {
-                baseClipping ??= clipLines(baseTessellation, baseDecorations);
-                conflict = findClippingConflict(baseClipping, clipping, changed);
-            }
-            if (!conflict) {
-                const candidate = build(surface, clipping);
-                if (checkTopology) {
-                    baseline ??= build(baseSurface, baseClipping);
-                    conflict = findFieldConflict(baseline, candidate, changed);
-                }
-                if (!conflict) {
-                    result = candidate;
-                    break;
-                }
-            }
-        }
-        pending = conflict.ids;
-        for (const id of pending) {
-            levels.set(id, levels.get(id)! + 1);
-            const diagnostic = diagnostics.get(id);
-            if (diagnostic) diagnostics.set(id, { ...diagnostic, reason: conflict.reason, problem: undefined });
-        }
+    for (const [id, diagnostic] of diagnostics) {
+        const line = result.tessellation.lines.get(id);
+        const maxOffset = line ? Math.max(...line.center.map(([x, y], i) =>
+            Math.hypot(x - diagnostic.base.center[i][0], y - diagnostic.base.center[i][1]))) : 0;
+        const type = diagnostic.type === 'тупик' && result.decorations.plazaCuts.has(id) ? 'перекрёсток' : diagnostic.type;
+        options?.onRoadDiagnostic?.(id, { ...diagnostic, type, maxOffset });
     }
-    for (const [id, diagnostic] of diagnostics) options?.onRoadDiagnostic?.(id, diagnostic);
-    return result ?? baseline ?? build(baseSurface, baseClipping);
+    return result;
 }
 
-/**
- * У каждой области контакта ровно одна пара с общей площадью, в обе стороны.
- * Допустимый сдвиг ограничен одним рабочим шагом оси от фактического контура:
- * его форма и площадь могут меняться в этой зоне, включая сдвиг шва вдоль ленты.
- */
+/** Связные контакты должны остаться в своих зонах. Изменение площади и формы допустимо. */
 export function preservesRoadContacts(before: MultiPolygon, after: MultiPolygon): boolean {
     if (before.length !== after.length) return false;
     const matched = new Set<number>();
     for (const contact of after) {
-        const matches = before.map((old, i) =>
-            intersectPolygons([old], [contact], CONTACT_PRECISION).length > 0 ? i : -1,
-        ).filter(i => i >= 0);
-        if (matches.length !== 1 || matched.has(matches[0])) return false;
-        const old = before[matches[0]];
-        if (!polygonWithinOffset(contact, old, ROAD_SAMPLE_SPACING, CONTACT_PRECISION) ||
-            !polygonWithinOffset(old, contact, ROAD_SAMPLE_SPACING, CONTACT_PRECISION)) return false;
-        matched.add(matches[0]);
+        const matches = before.filter(old => intersectPolygons([old], [contact], CONTACT_PRECISION).length > 0);
+        if (matches.length !== 1) return false;
+        const index = before.indexOf(matches[0]);
+        if (matched.has(index)) return false;
+        matched.add(index);
     }
     return true;
 }
@@ -424,7 +369,7 @@ function findClippingConflict(
     const before = baseline.clippedLines;
     const after = candidate.clippedLines;
     const affected = [...new Set([...before.keys(), ...after.keys()])]
-        .filter(id => before.get(id)?.length !== after.get(id)?.length);
+        .filter(id => before.get(id)?.map(p => p.length).sort().join() !== after.get(id)?.map(p => p.length).sort().join());
     const ids = changed.filter(id => affected.includes(id));
     return affected.length ? { ids: ids.length ? ids : [...changed], reason: 'обрезка' } : undefined;
 }
@@ -512,18 +457,15 @@ function clipLines(
         const mayTouch = (obstacle: Ring): boolean => boundsOverlap(bounds, ringBounds(obstacle));
 
         for (const obstacle of areaObstacles) {
-            if (!mayTouch(obstacle[0])) continue;
+            // Проверяем площадь пересечения, чтобы не пропустить ленту
+            // через округление Clipper из-за одного пересечения габаритов.
+            if (!mayTouch(obstacle[0]) || !intersectPolygons(clipped, [obstacle], CONTACT_PRECISION).length) continue;
             clipped = subtractPolygons(clipped, [obstacle]);
             if (clipped.length === 0) break;
         }
 
-        const owners = new Set(cuts.map(cut => cut.plazaIndex));
-        for (let i = 0; i < decorations.plazas.length && clipped.length > 0; i++) {
-            const plaza = decorations.plazas[i];
-            if (!mayTouch(plaza)) continue;
-            // Своя площадь стыкуется с дорогой по ребру среза: вычитать нечего.
-            // Если же изогнутая дорога заходит на свою площадь, режем булевой операцией.
-            if (owners.has(i) && !ringsOverlap(ring, plaza)) continue;
+        for (const plaza of decorations.plazas) {
+            if (!mayTouch(plaza) || !intersectPolygons(clipped, [[plaza]], CONTACT_PRECISION).length) continue;
             clipped = subtractPolygons(clipped, [[plaza]]);
         }
 

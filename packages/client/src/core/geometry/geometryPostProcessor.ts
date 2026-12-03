@@ -1,5 +1,5 @@
 // packages/client/src/core/geometry/geometryPostProcessor.ts
-/** Общие настройки и выборки Перлина, профили дорожной оси и постобработка городских контуров. */
+/** Настройки Перлина, независимые выборки для дорожной оси и ширины, постобработка городских контуров. */
 import type { Point, Ring } from '@fiefdom/shared/core/geometry.types';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import type { TessellationResult } from './types';
@@ -64,35 +64,27 @@ export interface NoiseSettings {
     edgeFadeDistance: number;
     /** Форма нарастания */
     edgeFadeCurve: EdgeFadeCurve;
-    /** Устаревший флаг для чтения старых пресетов. */
-    alignNormals: boolean;
-    /** Ограничивает координаты города и включает дополнительный отступ для дороги. */
+    /** Ограничивает координаты городского контура после сглаживания. */
     clampToTile: boolean;
-    /** Отступ в юнитах: город ограничивается им, для дороги он действует только на деформацию. */
+    /** Отступ городского контура от края тайла в юнитах. */
     clampMargin: number;
 
     // --- Ширина дороги ---
     /** Вариация полуширины дороги по шуму (± юниты). 0 = ширина постоянна */
     widthVariation: number;
-    straightMultiplier: number;
-    /** Масштаб частоты оси прямой между противоположными портами. */
-    straightFrequencyMultiplier: number;
-    /** Масштаб длины затухания прямой между противоположными портами. */
-    straightFadeMultiplier: number;
-    cornerMultiplier: number;
-    deadEndMultiplier: number;
-    cityApproachMultiplier: number;
-    monasteryApproachMultiplier: number;
-    junctionMultiplier: number;
-    minTurnRadius: number;
     endpointLockLength: number;
 }
 
+export const ROAD_NOISE_PARAMS = {
+    lineAmplitude: 18,
+    lineFrequency: 0.012,
+    widthVariation: 0.7,
+    endpointLockLength: 4,
+} as const;
+
 export const NOISE_PARAMS: Readonly<NoiseSettings> = {
     areaAmplitude: 2.5,
-    lineAmplitude: 1.5,
     areaFrequency: 0.05,
-    lineFrequency: 0.02,
     octaves: 2,
     lacunarity: 2.0,
     gain: 0.5,
@@ -106,20 +98,9 @@ export const NOISE_PARAMS: Readonly<NoiseSettings> = {
     boundaryEpsilon: 0.5,
     edgeFadeDistance: 18,
     edgeFadeCurve: 'smoothstep',
-    alignNormals: true,
     clampToTile: true,
     clampMargin: 0,
-    widthVariation: 0,
-    straightMultiplier: 1,
-    straightFrequencyMultiplier: 0.4,
-    straightFadeMultiplier: 2.5,
-    cornerMultiplier: 0.5,
-    deadEndMultiplier: 0.4,
-    cityApproachMultiplier: 0.4,
-    monasteryApproachMultiplier: 0.3,
-    junctionMultiplier: 0.4,
-    minTurnRadius: 20,
-    endpointLockLength: 4,
+    ...ROAD_NOISE_PARAMS,
 };
 
 /** Тип фичи, для которой можно задать свои настройки шума */
@@ -167,19 +148,9 @@ export function resolveNoiseSettings(
         edgeFadeCurve: EDGE_FADE_CURVES.includes(o.edgeFadeCurve as EdgeFadeCurve)
             ? (o.edgeFadeCurve as EdgeFadeCurve)
             : d.edgeFadeCurve,
-        alignNormals: o.alignNormals ?? d.alignNormals,
         clampToTile: o.clampToTile ?? d.clampToTile,
         clampMargin: num(o.clampMargin, d.clampMargin, 0, HALF),
         widthVariation: num(o.widthVariation, d.widthVariation, 0, HALF),
-        straightMultiplier: num(o.straightMultiplier, d.straightMultiplier, 0, 4),
-        straightFrequencyMultiplier: num(o.straightFrequencyMultiplier, d.straightFrequencyMultiplier, 0.05, 4),
-        straightFadeMultiplier: num(o.straightFadeMultiplier, d.straightFadeMultiplier, 0, 6),
-        cornerMultiplier: num(o.cornerMultiplier, d.cornerMultiplier, 0, 4),
-        deadEndMultiplier: num(o.deadEndMultiplier, d.deadEndMultiplier, 0, 4),
-        cityApproachMultiplier: num(o.cityApproachMultiplier, d.cityApproachMultiplier, 0, 4),
-        monasteryApproachMultiplier: num(o.monasteryApproachMultiplier, d.monasteryApproachMultiplier, 0, 4),
-        junctionMultiplier: num(o.junctionMultiplier, d.junctionMultiplier, 0, 4),
-        minTurnRadius: num(o.minTurnRadius, d.minTurnRadius, 0, HALF),
         endpointLockLength: num(o.endpointLockLength, d.endpointLockLength, 0, HALF),
     };
 }
@@ -189,19 +160,12 @@ export function resolveNoiseSettings(
 // ============================================
 
 export interface NoiseSampler {
-    readonly area: Noise2D;
     readonly line: Noise2D;
     readonly width: Noise2D;
 }
 
-/**
- * Строит три выборки шума с общей перестановочной таблицей (seed),
- * но разной частотой/смещением. Координаты — в системе тайла [-50, 50].
- */
-export function createSampler(seed: string, s: NoiseSettings): NoiseSampler {
-    const base = createNoise2D(seed);
-    const fbm = s.octaves > 1 ? createFBM(base, s.octaves, s.lacunarity, s.gain) : base;
-
+/** Сдвиг по seed выводит рабочий участок из узлов решётки Перлина. */
+function shiftedNoise(seed: string, noise: Noise2D, s: NoiseSettings) {
     let ox = s.offsetX;
     let oy = s.offsetY;
     if (s.useSeedOffset) {
@@ -210,14 +174,16 @@ export function createSampler(seed: string, s: NoiseSettings): NoiseSampler {
         oy += rng() * 128 + 0.61;
     }
 
-    const make = (freq: number, shiftX = 0, shiftY = 0): Noise2D =>
-        (x, y) => fbm(x * freq + ox + shiftX, y * freq + oy + shiftY);
+    return (freq: number, shiftX = 0, shiftY = 0): Noise2D =>
+        (x, y) => noise(x * freq + ox + shiftX, y * freq + oy + shiftY);
+}
 
+export function createRoadSampler(seed: string, { lineFrequency }: NoiseSettings): NoiseSampler {
+    const make = shiftedNoise(seed, createNoise2D(seed), NOISE_PARAMS);
     return {
-        area: make(s.areaFrequency),
-        line: make(s.lineFrequency),
-        // другая часть поля, чтобы ширина не была копией смещения оси
-        width: make(s.lineFrequency * 1.7, 41.3, 17.9),
+        line: make(lineFrequency),
+        // Ширина берётся из отдельного участка поля при той же частоте.
+        width: make(lineFrequency, 41.3, 17.9),
     };
 }
 
@@ -436,7 +402,9 @@ export function applyAreaNoise(
     settings: NoiseSettings,
 ): TessellationResult['areas'] {
     if (areas.size === 0 || settings.areaAmplitude === 0) return areas;
-    const { area } = createSampler(seed, settings);
+    const base = createNoise2D(seed);
+    const noise = settings.octaves > 1 ? createFBM(base, settings.octaves, settings.lacunarity, settings.gain) : base;
+    const area = shiftedNoise(seed, noise, settings)(settings.areaFrequency);
     return new Map([...areas].map(([id, multi]) => [
         id,
         multi.map(polygon => polygon.map(ring => applyNoiseToRing(ring, area, settings))),

@@ -1,6 +1,6 @@
 // packages/client/src/core/geometry/tileMesh.ts
 // ============================================
-// 🧱 МЕШ ТАЙЛА: ТРИАНГУЛЯЦИЯ ЧЕРЕЗ EARCUT
+// 🧱 МЕШ ТАЙЛА: ДОРОЖНЫЕ ЛЕНТЫ И ПОЛИГОНАЛЬНЫЕ ПОВЕРХНОСТИ
 // ============================================
 // Превращает результат процессора (полигоны фич) в готовые буферы
 // для three: positions / normals / indices + группы по фичам.
@@ -55,6 +55,8 @@ import {
 } from './terrain';
 import { triangulateFieldUniform } from './fieldTriangulation';
 import { SegmentGrid, edgeChain, refineTriangles } from './terrainSurface';
+import { roadSectionRange } from './geometryProcessor';
+import type { TessellatedLine } from './tessellate';
 import type { TileGeometryResult } from './types';
 
 // ============================================
@@ -242,6 +244,11 @@ interface TerrainContext {
     readonly adjustHeight?: (x: number, z: number, height: number) => number;
 }
 
+type Edge = readonly [Point, Point];
+const samePoint = (a: Point, b: Point) => a[0] === b[0] && a[1] === b[1];
+const sameEdge = (a: Point, b: Point, [c, d]: Edge) =>
+    (samePoint(a, c) && samePoint(b, d)) || (samePoint(a, d) && samePoint(b, c));
+
 class MeshBuilder {
     readonly pos: number[] = [];
     readonly nor: number[] = [];
@@ -275,7 +282,10 @@ class MeshBuilder {
     }
 
     /** Один полигон: крышка + стены. Записывается как одна группа. */
-    addPolygon(featureId: string, surface: MeshSurface, polygon: Polygon, top: number, bottom: number): void {
+    addPolygon(
+        featureId: string, surface: MeshSurface, polygon: Polygon, top: number, bottom: number,
+        sharedEdges?: readonly Edge[],
+    ): void {
         const rings = polygon.map(cleanRing).filter((r) => r.length >= 3);
         if (rings.length === 0 || signedArea(rings[0]) === 0) return;
         this.currentLabel = `${surface}:${featureId}`;
@@ -283,10 +293,32 @@ class MeshBuilder {
         const start = this.idx.length;
 
         if (top > bottom) this.addCap(rings, top);
-        rings.forEach((ring, ringIndex) => this.addWalls(ring, ringIndex > 0, top, bottom));
+        rings.forEach((ring, ringIndex) => this.addWalls(ring, ringIndex > 0, top, bottom, undefined, sharedEdges));
 
         const count = this.idx.length - start;
         if (count > 0) this.groups.push({ featureId, surface, start, count });
+    }
+
+    /** Два треугольника на пару сечений. Индексы идут по часовой в плоскости XZ, нормаль смотрит вверх. */
+    addRoadRibbon(
+        featureId: string, line: TessellatedLine, from: number, to: number, ring: Ring,
+        top: number, bottom: number, sharedEdges: readonly Edge[],
+    ): void {
+        if (top <= bottom) return;
+        const start = this.idx.length;
+        const base = this.pos.length / 3;
+        for (let i = from; i <= to; i++) {
+            const [lx, lz] = line.left[i];
+            const [rx, rz] = line.right[i];
+            this.vertex(lx, top, lz, [0, 1, 0]);
+            this.vertex(rx, top, rz, [0, 1, 0]);
+        }
+        for (let i = base; i < base + 2 * (to - from); i += 2) {
+            this.idx.push(i, i + 2, i + 1, i + 1, i + 2, i + 3);
+            this.topTriangles += 2;
+        }
+        this.addWalls(ring, false, top, bottom, undefined, sharedEdges);
+        this.groups.push({ featureId, surface: 'road', start, count: this.idx.length - start });
     }
 
     /** Только стены (подложка: крышку скрывают поверхности над ней) */
@@ -474,11 +506,12 @@ class MeshBuilder {
 
     // --- Стены ---
     private addWalls(
-        ring: Point[],
+        ring: Ring,
         isHole: boolean,
         top: number,
         bottom: number,
-        profile?: WallProfile
+        profile?: WallProfile,
+        sharedEdges: readonly Edge[] = [],
     ): void {
         const n = ring.length;
         if (top <= bottom) return;
@@ -498,6 +531,7 @@ class MeshBuilder {
             normals[i] = [(sign * dz) / len, (-sign * dx) / len];
             skip[i] = !this.params.boundaryWalls && isBoundaryEdge(a, b);
             if (skip[i]) this.skippedBoundary++;
+            else skip[i] = sharedEdges.some(edge => sameEdge(a, b, edge));
         }
 
         const cosCrease = Math.cos((this.params.wallCreaseAngle * Math.PI) / 180);
@@ -659,16 +693,41 @@ export function buildTileMesh(
         }
     }
 
-    // Дороги (после обрезки)
+    // У дороги и площади одной высоты общее ребро среза остаётся в двух
+    // крышках без внутренних стен. После булевой обрезки сверяем итоговое ребро.
+    const plazaSeams = new Map<number, Edge[]>();
     for (const [featureId, multi] of geometry.clipping.clippedLines) {
+        const line = geometry.tessellation.lines.get(featureId);
+        const cuts = geometry.decorations.plazaCuts.get(featureId) ?? [];
+        const seams: Edge[] = [];
+        if (line && top('road') === top('plaza')) for (const cut of cuts) {
+            const edge: Edge = [line.left[cut.index], line.right[cut.index]];
+            if (!multi.some(polygon => polygon[0].some((a, i, ring) => sameEdge(a, ring[(i + 1) % ring.length], edge)))) continue;
+            seams.push(edge);
+            const plaza = plazaSeams.get(cut.plazaIndex);
+            if (plaza) plaza.push(edge);
+            else plazaSeams.set(cut.plazaIndex, [edge]);
+        }
+        if (line && multi.length === 1 && multi[0].length === 1) {
+            const [from, to] = roadSectionRange(line, cuts);
+            const ring = multi[0][0];
+            const count = to - from + 1;
+            // Срезы площадей оставляют порядок сечений. После настоящего
+            // вычитания города или площади контур может иметь другую форму.
+            if (count >= 2 && ring.length === 2 * count && ring.every((point, i) =>
+                samePoint(point, i < count ? line.left[from + i] : line.right[to - (i - count)]))) {
+                builder.addRoadRibbon(featureId, line, from, to, ring, top('road'), p.baseHeight, seams);
+                continue;
+            }
+        }
         for (const polygon of multi) {
-            builder.addPolygon(featureId, 'road', polygon, top('road'), p.baseHeight);
+            builder.addPolygon(featureId, 'road', polygon, top('road'), p.baseHeight, seams);
         }
     }
 
     // Площади
     geometry.decorations.plazas.forEach((ring, i) => {
-        builder.addPolygon(`__plaza_${i}`, 'plaza', [ring], top('plaza'), p.baseHeight);
+        builder.addPolygon(`__plaza_${i}`, 'plaza', [ring], top('plaza'), p.baseHeight, plazaSeams.get(i));
     });
 
     for (const [featureId, multi] of geometry.tessellation.areas) {

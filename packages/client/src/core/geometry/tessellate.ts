@@ -1,7 +1,7 @@
 // packages/client/src/core/geometry/tessellate.ts
 // ============================================
 // 📐 АДАПТИВНАЯ ТЕССЕЛЯЦИЯ КРИВЫХ В ПОЛИЛИНИИ
-// Рабочий шаг дорожной оси задаёт дискретизацию и допустимый сдвиг контакта.
+// Рабочий шаг дорожной оси задаёт дискретизацию, сечения учитывают неравные хорды.
 // ============================================
 // 🌟 ЧТО ИЗМЕНИЛОСЬ В ЭТОЙ ВЕРСИИ:
 //   • Все параметры вынесены в `TessellationParams` и могут
@@ -401,8 +401,17 @@ export function computeLineNormals(points: readonly Point[]): Point[] {
     for (let i = 0; i < n; i++) {
         const prev = points[Math.max(0, i - 1)];
         const next = points[Math.min(n - 1, i + 1)];
-        const dx = next[0] - prev[0];
-        const dy = next[1] - prev[1];
+        const [x, y] = points[i];
+        const ax = x - prev[0], ay = y - prev[1];
+        const bx = next[0] - x, by = next[1] - y;
+        const before = Math.hypot(ax, ay), after = Math.hypot(bx, by);
+        // Производная квадратичной интерполяции по длине хорды. При
+        // неодинаковых шагах длинная хорда не перетягивает нормаль на себя.
+        // Это существенно рядом со стыками дуг и границами закрепления.
+        const wa = before > 0 && after > 0 ? after / before : 1;
+        const wb = before > 0 && after > 0 ? before / after : 1;
+        const dx = wa * ax + wb * bx;
+        const dy = wa * ay + wb * by;
         const len = Math.sqrt(dx * dx + dy * dy);
 
         if (len >= 1e-9) {
@@ -435,8 +444,8 @@ export const ROAD_SAMPLE_SPACING = 3;
 /**
  * Рабочая ось дороги. Таблица длины нужна только для поиска параметра t:
  * каждую вершину вычисляем на исходной кривой, сохраняя стыки сегментов.
- * Границы закрепления тоже входят в разбиение, поэтому первая и последняя
- * хорды остаются исходными при любом принятом коэффициенте шума.
+ * Границы закрепления тоже входят в разбиение. Деформация дополнительно
+ * сохраняет первую и последнюю хорды для точной касательной на стыках.
  */
 export function sampleRoad(geo: LineGeometry, lockLength: number): {
     center: Ring;
@@ -470,7 +479,7 @@ export function sampleRoad(geo: LineGeometry, lockLength: number): {
         return [{ evaluate, lengths, steps, length, offset }];
     });
 
-    const lock = Math.min(total / 2, Math.max(0.5, lockLength));
+    const lock = Math.min(total / 2, Math.max(0, lockLength));
     const center: Point[] = [geo.start];
     const arc = [0];
     for (const { evaluate, lengths, steps, length, offset } of segments) {

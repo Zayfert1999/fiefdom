@@ -1,5 +1,5 @@
 // packages/client/src/sandbox/params/controls/NoiseControls.tsx
-// Общие параметры Перлина и параметры обработки городских контуров.
+// Параметры Перлина и постобработки городских контуров в песочнице.
 import { memo } from 'react';
 import { ParamSlider, ParamCheckbox, ParamSelect, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
@@ -33,16 +33,6 @@ export const NoiseControls = memo(({ params, onChange, onReset, disabled = false
         hint="Макс. смещение контура вдоль нормали (юниты). Реальный размах ≈ 0.3–0.7 от значения."
         onChange={(v) => onChange({ areaAmplitude: v })}
       />
-      <ParamSlider
-        label="Дороги (общая амплитуда оси)" value={params.lineAmplitude} min={0} max={100} step={0.1} disabled={disabled}
-        hint="Используется, если для дорог или конкретного тайла амплитуда не задана."
-        onChange={(v) => onChange({ lineAmplitude: v })}
-      />
-      <ParamSlider
-        label="Вариация ширины дороги" value={params.widthVariation} min={0} max={15} step={0.1} disabled={disabled}
-        hint="± юниты к полуширине. На краю тайла ширина всегда исходная."
-        onChange={(v) => onChange({ widthVariation: v })}
-      />
     </ParamSection>
 
     <ParamSection title="Частота и октавы">
@@ -50,10 +40,6 @@ export const NoiseControls = memo(({ params, onChange, onReset, disabled = false
         label="Частота: города / монастыри" value={params.areaFrequency} min={0.005} max={0.3} step={0.005} disabled={disabled}
         hint="Длина волны ≈ 1 / частота. Монастырь 40×40 — берите ≥ 0.05."
         onChange={(v) => onChange({ areaFrequency: v })}
-      />
-      <ParamSlider
-        label="Частота: дороги" value={params.lineFrequency} min={0.005} max={0.3} step={0.005} disabled={disabled}
-        onChange={(v) => onChange({ lineFrequency: v })}
       />
       <ParamSlider
         label="Октавы" value={params.octaves} min={1} max={6} step={1} disabled={disabled}
@@ -87,10 +73,10 @@ export const NoiseControls = memo(({ params, onChange, onReset, disabled = false
       />
     </ParamSection>
 
-    <ParamSection title="Край тайла и концы дороги">
+    <ParamSection title="Край тайла">
       <ParamSlider
         label="Дистанция затухания" value={params.edgeFadeDistance} min={0} max={60} step={1} disabled={disabled}
-        hint="На этом расстоянии от края тайла (и от свободного конца дороги) смещение растёт от 0 до 100%. 0 — резкая граница."
+        hint="На этом расстоянии от края тайла смещение растёт от 0 до 100%. 0 — резкая граница."
         onChange={(v) => onChange({ edgeFadeDistance: v })}
       />
       <ParamSelect
@@ -99,8 +85,7 @@ export const NoiseControls = memo(({ params, onChange, onReset, disabled = false
         onChange={(v) => onChange({ edgeFadeCurve: v })}
       />
       <ParamCheckbox
-        label="Ограничивать контур города и включать отступ дороги"
-        hint="Дорожную ленту всегда проверяет граница тайла. Здесь задаётся общий флаг для дополнительного отступа дороги."
+        label="Ограничивать контур города"
         checked={params.clampToTile} disabled={disabled}
         onChange={(v) => onChange({ clampToTile: v })}
       />
@@ -111,7 +96,6 @@ export const NoiseControls = memo(({ params, onChange, onReset, disabled = false
       />
       <ParamSlider
         label="Мёртвая зона у границы" value={params.boundaryEpsilon} min={0} max={5} step={0.1} disabled={disabled}
-        hint="У города это расстояние до края. У дороги значение задаёт минимальную длину закрепления концов."
         onChange={(v) => onChange({ boundaryEpsilon: v })}
       />
     </ParamSection>

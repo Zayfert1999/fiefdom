@@ -3,7 +3,7 @@
 // 🔲 БУЛЕВЫ ОПЕРАЦИИ НАД ПОЛИГОНАМИ (clipper2-ts)
 // ============================================
 // Модуль живёт ТОЛЬКО на клиенте (рендеринг/песочница).
-// Для контактов дорог поддерживает дробную точность и отступ от полигона.
+// Для контактов дорог поддерживает пересечения с дробной точностью.
 //
 // Отличия от прежней реализации на polygon-clipping:
 //   • clipper2-ts принимает/возвращает ПЛОСКИЕ пути {x, y}:
@@ -13,7 +13,7 @@
 //     поэтому здесь конвертеры в обе стороны + нормализация
 //     ориентации колец (обязательна для FillRule.NonZero)
 // ============================================
-import { difference, differenceD, union, intersect, intersectD, inflatePathsD, EndType, FillRule, JoinType } from 'clipper2-ts';
+import { difference, union, intersect, intersectD, FillRule } from 'clipper2-ts';
 import type { Point, Ring, Polygon, MultiPolygon } from '@fiefdom/shared/core/geometry.types';
 import { pointInRing } from './geometryPointInPolygon';
 
@@ -176,10 +176,4 @@ export function intersectPolygons(
   return fromClipPaths(precision === undefined
     ? intersect(subject, clip, FILL_RULE)
     : intersectD(subject, clip, FILL_RULE, precision));
-}
-
-/** Учитывает участки рёбер между вершинами и вырезы в эталонном полигоне. */
-export function polygonWithinOffset(polygon: Polygon, reference: Polygon, margin: number, precision: number): boolean {
-  const zone = inflatePathsD(toClipPaths([reference]), margin, JoinType.Round, EndType.Polygon, 2, precision, 0.05);
-  return fromClipPaths(differenceD(toClipPaths([polygon]), zone, FILL_RULE, precision)).length === 0;
 }

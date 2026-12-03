@@ -3,7 +3,8 @@
 // 🧪 ТЕСТЫ МЕША ТАЙЛА
 // ============================================
 // Проверяют, что буферы, отданные в three, корректны на ВСЕХ тайлах:
-//   • триангуляция покрывает ровно площадь полигонов (earcut не «съел» дырки)
+//   • триангуляция покрывает площадь полигонов с учётом дырок
+//   • дорожная крышка на Т-перекрёстке состоит из сечений и стыкуется с площадью
 //   • нормали согласованы с ориентацией граней (нет вывернутых треугольников)
 //   • геометрия лежит внутри тайла и ниже максимальной высоты
 //   • группы по фичам покрывают весь буфер индексов без дыр и наложений
@@ -19,6 +20,7 @@ import { rotatePoint } from '@fiefdom/shared/core/tileUtils';
 import { GEOMETRY_PARAMS } from './loadedGeometryParams';
 import { auditTile, type AuditTile, type TileAudit } from './geometryAudit';
 import { monasteryModel } from './monasteryModel.fixture';
+import { intersectPolygons } from './booleanOps';
 import {
     buildTileMesh,
     findMeshGroup,
@@ -142,6 +144,64 @@ describe('меш тайла', () => {
         for (const face of [0, Math.floor(triangles / 2), triangles - 1]) {
             expect(findMeshGroup(mesh, face)).not.toBeNull();
         }
+    });
+});
+
+describe('Т-перекрёсток с городом', () => {
+    it('строит ленты до точных рёбер площади без перекрытий и внутренних стен', () => {
+        const { geometry } = audits.get('tile_CRRR')!;
+        const mesh = meshOf('tile_CRRR');
+        const { positions, indices, normals } = mesh;
+        const triangles = (id: string) => {
+            const group = mesh.groups.find(item => item.featureId === id)!;
+            const faces = [];
+            for (let i = group.start; i < group.start + group.count; i += 3) {
+                faces.push([indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3]);
+            }
+            return faces;
+        };
+        const plaza = triangles('__plaza_0');
+        const top = (a: number) => normals[a + 1] === 1;
+        let seamCount = 0;
+        for (const [id, cuts] of geometry.decorations.plazaCuts) {
+            expect(cuts).toHaveLength(1);
+            const [{ index, atStart }] = cuts;
+            const line = geometry.tessellation.lines.get(id)!;
+            const sections = atStart ? line.center.length - index : index + 1;
+            const road = triangles(id);
+            const caps = road.filter(([a]) => top(a));
+            expect(caps).toHaveLength(2 * (sections - 1));
+            const polygons = geometry.clipping.clippedLines.get(id)!;
+            expect(intersectPolygons(polygons, [[geometry.decorations.plazas[0]]], 4)).toEqual([]);
+            for (const city of geometry.tessellation.areas.values()) {
+                expect(intersectPolygons(polygons, city, 4)).toEqual([]);
+                expect(intersectPolygons([[geometry.decorations.plazas[0]]], city, 4)).toEqual([]);
+            }
+
+            const isSeam = (face: number[]) => [line.left[index], line.right[index]].every(([x, z]) =>
+                face.some(v => positions[v] === Math.fround(x) && positions[v + 2] === Math.fround(z)));
+            expect(road.filter(isSeam).map(([v]) => top(v))).toEqual([true]);
+            expect(plaza.filter(isSeam).map(([v]) => top(v))).toEqual([true]);
+            seamCount++;
+
+            let area = 0;
+            for (const [a, b, c] of caps) {
+                const cross = (positions[b] - positions[a]) * (positions[c + 2] - positions[a + 2])
+                    - (positions[b + 2] - positions[a + 2]) * (positions[c] - positions[a]);
+                expect(cross).toBeLessThan(-1e-3);
+                area -= cross / 2;
+                for (const [u, v] of [[a, b], [a, c], [b, c]]) {
+                    expect(Math.hypot(positions[u] - positions[v], positions[u + 2] - positions[v + 2])).toBeLessThan(13);
+                }
+            }
+            const [ring] = polygons[0];
+            const polygonArea = ring.reduce((sum, [x, z], i) => {
+                const [nx, nz] = ring[(i + 1) % ring.length];
+                return sum + x * nz - z * nx;
+            }, 0) / 2;
+            expect(area).toBeCloseTo(Math.abs(polygonArea), 4);
+        }
+        expect(seamCount).toBe(3);
     });
 });
 

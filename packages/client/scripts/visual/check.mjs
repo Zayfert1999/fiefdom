@@ -1,4 +1,4 @@
-/** Браузерная проверка игровой доски и песочницы с сохранением снимков сцен. */
+/** Браузерная проверка игровой доски, песочницы и диагностики дорог со снимками сцен. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -126,12 +126,15 @@ try {
     ...(typeof process.getuid === 'function' && process.getuid() === 0 ? ['--no-sandbox'] : []),
     'about:blank',
   ], { stdio: 'ignore', windowsHide: true });
-  const exited = new Promise((done) => browser.once('exit', done));
   browser.once('error', (error) => { browserError = error; });
 
   const port = await waitFor(async () => {
     if (browserError) throw browserError;
-    if (browser.exitCode !== null) throw new Error(`Chromium exited with ${browser.exitCode}`);
+    // В Windows стартовый msedge.exe может завершиться успешно сразу
+    // после передачи аргументов процессу браузера, до готовности DevTools.
+    if (browser.exitCode !== null && (process.platform !== 'win32' || browser.exitCode !== 0)) {
+      throw new Error(`Chromium exited with ${browser.exitCode}`);
+    }
     try {
       return (await readFile(join(profileDir, 'DevToolsActivePort'), 'utf8')).trim().split(/\r?\n/)[0];
     } catch (error) {
@@ -305,6 +308,12 @@ try {
   }
   await selectSandboxTile('tile_FFRF-M');
   await captureSandbox('sandbox-monastery-entrance');
+  await selectSandboxTile('tile_RFRF');
+  assert.equal(await evaluate('document.querySelectorAll("[data-road-diagnostic]").length'), 0);
+  await setCheckbox('Диагностика дорог', true);
+  await waitFor(() => evaluate('document.querySelector("[data-road-diagnostic]")?.querySelectorAll("polyline").length === 6'), 'road diagnostics');
+  await captureSandbox('sandbox-road-diagnostics');
+  await setCheckbox('Диагностика дорог', false);
   await selectSandboxTile('tile_CCFC');
   await captureSandbox('sandbox-tile');
   await clickButton('3D доска');
@@ -337,13 +346,14 @@ try {
 
   assert.deepEqual(issues, [], 'Browser reported rendering issues');
   console.log(`Visual check passed. Artifacts: ${output}`);
-  void call('Browser.close').catch(() => {});
-  await Promise.race([exited, delay(1500)]);
 } finally {
+  if (devtools) {
+    await Promise.race([devtools.call('Browser.close').catch(() => {}), delay(1500)]);
+  }
   devtools?.close();
   browser?.kill();
   await server?.close();
   await writeFile(join(output, 'report.json'), JSON.stringify({ software, captures, issues }, null, 2));
   assert.equal(dirname(profileDir), tempRoot);
-  await rm(profileDir, { recursive: true, force: true, maxRetries: 4 });
+  await rm(profileDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
 }

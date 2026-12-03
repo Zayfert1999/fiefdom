@@ -1,5 +1,5 @@
 // packages/client/src/sandbox/types.ts
-// Общие типы песочницы геометрии.
+// Общие типы тайлов и диагностических слоёв песочницы геометрии.
 import type { TileFeature } from '@fiefdom/shared/core/types';
 
 /**
@@ -27,6 +27,7 @@ export interface TileLayers {
   geometry: boolean;
   /** Вершины тесселяции */
   vertices: boolean;
+  roadDiagnostics: boolean;
 }
 
 export const DEFAULT_TILE_LAYERS: TileLayers = {
@@ -37,4 +38,5 @@ export const DEFAULT_TILE_LAYERS: TileLayers = {
   ports: true,
   geometry: true,
   vertices: false,
+  roadDiagnostics: false,
 };

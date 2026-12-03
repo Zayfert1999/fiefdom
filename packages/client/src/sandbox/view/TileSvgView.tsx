@@ -3,12 +3,13 @@
 // 📐 2D SVG-ВИД ТАЙЛА
 // ============================================
 // Рисует только то, что ему передали: геометрию после тесселяции и шума,
-// порты, споты, вершины, оси и сетку. Никакой генерации внутри нет.
+// порты, споты, вершины, оси и диагностику деформации дорог.
 // ============================================
 import { memo } from 'react';
 import { ringToPathD } from '@/core/geometry';
 import type { TileGeometryResult } from '@/core/geometry';
 import type { TileAudit } from '@/core/geometry/geometryAudit';
+import type { RoadDiagnostic } from '@/core/geometry/roadDeformation';
 import type { TileFeature } from '@fiefdom/shared/core/types';
 import type { SandboxTile, TileLayers } from '../types';
 import { CompassLabels } from './CompassLabels';
@@ -25,6 +26,7 @@ interface TileSvgViewProps {
   generatedIds: ReadonlySet<string>;
   result: TileGeometryResult;
   audit: TileAudit;
+  roadDiagnostics: ReadonlyMap<string, RoadDiagnostic>;
   /** Радиус мипла: размер круга вычисленного спота */
   meepleRadius: number;
 }
@@ -37,6 +39,7 @@ export const TileSvgView = memo(({
   generatedIds,
   result,
   audit,
+  roadDiagnostics,
   meepleRadius,
 }: TileSvgViewProps) => {
   const { grid: showGrid, axes: showAxes, spots: showSpots, autoSpots: showAutoSpots, ports: showPorts, geometry: showGeometry, vertices: showVertices } = layers;
@@ -152,6 +155,22 @@ export const TileSvgView = memo(({
             ])}
           </g>
         )}
+
+        {[...roadDiagnostics].map(([id, { base, lockIndices: [start, end], problem }]) => {
+          const line = tessellation.lines.get(id);
+          if (!line) return null;
+          return (
+            <g key={id} data-road-diagnostic={id} fill="none" strokeWidth={0.75} pointerEvents="none">
+              <polyline points={base.center.join(' ')} stroke="#e5e7eb" strokeDasharray="2 2" strokeWidth={1.6} />
+              <polyline points={line.center.join(' ')} stroke="#38bdf8" />
+              <polyline points={line.left.join(' ')} stroke="#f472b6" />
+              <polyline points={line.right.join(' ')} stroke="#f472b6" />
+              <polyline points={base.center.slice(0, start + 1).join(' ')} stroke="#fde047" />
+              <polyline points={base.center.slice(end).join(' ')} stroke="#fde047" />
+              {problem && <circle cx={problem[0]} cy={problem[1]} r={2.2} stroke="#ef4444" strokeWidth={1.2} />}
+            </g>
+          );
+        })}
 
         {/* Порты */}
         {showPorts && tile.features.map((feature) => (

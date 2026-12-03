@@ -5,6 +5,7 @@
 // Быстрая проверка без булевых операций. «Перекрытие» — общая площадь:
 // касание по вершине или по общему ребру перекрытием не считается.
 // Нужна, чтобы понять, можно ли обойтись без вычитания одного полигона из другого.
+// Для дорожной ленты проверяем также касания несмежных рёбер.
 // ============================================
 import type { Point, Ring } from '@fiefdom/shared/core/geometry.types';
 import { pointInRing } from './geometryPointInPolygon';
@@ -101,7 +102,7 @@ function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
 }
 
 /** Число самопересечений замкнутого кольца (O(n²), кольца небольшие) */
-export function countSelfIntersections(ring: Ring): number {
+export function countSelfIntersections(ring: Ring, includeTouches = false): number {
     const n = ring.length;
     if (n < 4) return 0;
 
@@ -111,7 +112,16 @@ export function countSelfIntersections(ring: Ring): number {
         const b = ring[(i + 1) % n];
         for (let j = i + 2; j < n; j++) {
             if (i === 0 && j === n - 1) continue; // соседние через замыкание
-            if (segmentsCross(a, b, ring[j], ring[(j + 1) % n])) count++;
+            const c = ring[j];
+            const d = ring[(j + 1) % n];
+            if (Math.max(a[0], b[0]) < Math.min(c[0], d[0]) ||
+                Math.max(c[0], d[0]) < Math.min(a[0], b[0]) ||
+                Math.max(a[1], b[1]) < Math.min(c[1], d[1]) ||
+                Math.max(c[1], d[1]) < Math.min(a[1], b[1])) continue;
+            if (segmentsCross(a, b, c, d) || (includeTouches && (
+                distanceToSegment(a, c, d) <= 1e-9 || distanceToSegment(b, c, d) <= 1e-9 ||
+                distanceToSegment(c, a, b) <= 1e-9 || distanceToSegment(d, a, b) <= 1e-9
+            ))) count++;
         }
     }
     return count;

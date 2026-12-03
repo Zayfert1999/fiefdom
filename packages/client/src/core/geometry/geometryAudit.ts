@@ -10,6 +10,7 @@
 // Что проверяется по каждому тайлу:
 //   • out-of-tile       — геометрия вышла за квадрат тайла
 //   • road-end-gap      — торец дороги на границе не лежит ровно на ней
+//   • road-base         — исходный генератор не построил корректную ленту
 //   • self-intersection — контур или контур дороги самопересекается
 //   • tight-spacing     — вершины почти совпадают (слипшиеся точки)
 //   • area-drift        — шум слишком сильно изменил площадь фичи
@@ -40,6 +41,7 @@ import type { ShapeParamsInput } from './generators/shapeParams';
 import type { PlazaParams } from './generators/plaza';
 import { HALF } from './generators/sides';
 import { measureOutOfTile, type NoiseByType, type NoiseSettings } from './geometryPostProcessor';
+import { roadRing, type RoadDiagnostic } from './roadDeformation';
 import { resolveTileParams, type GeometryParams } from './geometryParams';
 import {
     computeTileSpots,
@@ -75,6 +77,7 @@ export type AuditSeverity = 'error' | 'warn';
 export type AuditCode =
     | 'out-of-tile'
     | 'road-end-gap'
+    | 'road-base'
     | 'self-intersection'
     | 'tight-spacing'
     | 'area-drift'
@@ -194,10 +197,7 @@ function ringArea(ring: Ring): number {
     return Math.abs(area) / 2;
 }
 
-/** Замкнутый контур дороги: левая сторона + обращённая правая */
-export function roadRing(line: TessellatedLine): Ring {
-    return [...line.left, ...[...line.right].reverse()];
-}
+export { roadRing } from './roadDeformation';
 
 /** Минимальная длина ребра (замкнутого кольца или открытой полилинии) */
 function minEdgeLength(points: readonly Point[], closed: boolean): number {
@@ -344,6 +344,9 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
 
     for (const warning of input.warnings ?? []) {
         issues.push({ severity: 'error', code: 'generation', message: warning });
+    }
+    for (const featureId of result.invalidRoads ?? []) {
+        issues.push({ severity: 'error', code: 'road-base', featureId, message: `Некорректная базовая лента "${featureId}"` });
     }
 
     // --- Вершины ---
@@ -661,6 +664,7 @@ export interface AuditPipelineOptions {
     readonly noise?: Partial<NoiseSettings>;
     /** Настройки шума города и дороги */
     readonly noiseByType?: NoiseByType;
+    readonly onRoadDiagnostic?: (id: string, diagnostic: RoadDiagnostic) => void;
     readonly tessellation?: Partial<TessellationParams>;
     /** Параметры площадей на перекрёстках */
     readonly plaza?: Partial<PlazaParams>;
@@ -680,7 +684,10 @@ export function auditTile(tile: AuditTile, options: AuditPipelineOptions = {}): 
 
         const seed = options.seedOverride?.trim() || forTile?.seed || tile.id;
         const noise = { ...forTile?.noise, ...options.noise };
-        const noiseByType = options.noiseByType ?? forTile?.noiseByType;
+        const noiseByType: NoiseByType = {
+            city: { ...forTile?.noiseByType.city, ...options.noise, ...options.noiseByType?.city },
+            road: { ...forTile?.noiseByType.road, ...options.noise, ...options.noiseByType?.road },
+        };
         const tessellation = { ...params?.tessellation, ...options.tessellation };
         const plaza = { ...params?.plaza, ...options.plaza };
         const spotParams = { ...params?.spots, ...options.spots };
@@ -709,6 +716,7 @@ export function auditTile(tile: AuditTile, options: AuditPipelineOptions = {}): 
             roadShape: shapes.road,
             monasteryShape: shapes.monastery,
             monasteryModel: options.monasteryModel,
+            onRoadDiagnostic: options.onRoadDiagnostic,
         });
 
         return auditGeometry({

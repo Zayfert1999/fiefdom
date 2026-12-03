@@ -1,6 +1,7 @@
 // packages/client/src/core/geometry/tessellate.ts
 // ============================================
 // 📐 АДАПТИВНАЯ ТЕССЕЛЯЦИЯ КРИВЫХ В ПОЛИЛИНИИ
+// Для деформации дорог используется отдельный шаг по длине дуги.
 // ============================================
 // 🌟 ЧТО ИЗМЕНИЛОСЬ В ЭТОЙ ВЕРСИИ:
 //   • Все параметры вынесены в `TessellationParams` и могут
@@ -426,7 +427,78 @@ export function tessellateLine(
     // Дорога не замкнута, но для корректных нормалей нужно достаточно точек
     const center = subdivideLongestEdges(raw.points, p.minLinePoints, false);
 
-    const halfWidth = geo.lineWidth / 2;
+    return buildLineRibbon(center, geo.lineWidth / 2);
+}
+
+/**
+ * Рабочая ось дороги. Таблица длины нужна только для поиска параметра t:
+ * каждую вершину вычисляем на исходной кривой, сохраняя стыки сегментов.
+ * Границы закрепления тоже входят в разбиение, поэтому первая и последняя
+ * хорды остаются исходными при любом принятом коэффициенте шума.
+ */
+export function sampleRoad(geo: LineGeometry, lockLength: number): {
+    center: Ring;
+    arc: readonly number[];
+    lock: number;
+} {
+    const spacing = 3;
+    let start = geo.start;
+    let total = 0;
+    const segments = geo.path.flatMap(seg => {
+        const from = start;
+        const evaluate = (t: number): Point => {
+            if (t === 0) return from;
+            if (t === 1) return seg.to;
+            if (seg.type === 'quadratic') return quadAt(from, seg.cp, seg.to, t);
+            if (seg.type === 'bezier') return cubicAt(from, seg.cp1, seg.cp2, seg.to, t);
+            return lineAt(from, seg.to, t);
+        };
+        const steps = seg.type === 'line' ? 1 : 64;
+        const lengths = [0];
+        let prev = from;
+        for (let i = 1; i <= steps; i++) {
+            const point = evaluate(i / steps);
+            lengths.push(lengths[i - 1] + dist(prev, point));
+            prev = point;
+        }
+        start = seg.to;
+        const length = lengths[steps];
+        if (length <= 1e-6) return [];
+        const offset = total;
+        total += length;
+        return [{ evaluate, lengths, steps, length, offset }];
+    });
+
+    const lock = Math.min(total / 2, Math.max(0.5, lockLength));
+    const center: Point[] = [geo.start];
+    const arc = [0];
+    for (const { evaluate, lengths, steps, length, offset } of segments) {
+        const splits = [0];
+        for (const cut of [lock - offset, total - lock - offset]) {
+            // Стык исходных сегментов важнее дополнительной точки
+            // в нескольких сотых юнита от него.
+            if (cut - splits[splits.length - 1] > 0.1 && length - cut > 0.1) splits.push(cut);
+        }
+        splits.push(length);
+        let step = 1;
+        for (let j = 1; j < splits.length; j++) {
+            const from = splits[j - 1];
+            const to = splits[j];
+            const count = Math.ceil((to - from) / spacing);
+            for (let i = 1; i <= count; i++) {
+                const travel = i === count ? to : from + (to - from) * i / count;
+                while (step < steps && lengths[step] < travel) step++;
+                const fraction = (travel - lengths[step - 1]) / (lengths[step] - lengths[step - 1]);
+                center.push(evaluate(travel === length ? 1 : (step - 1 + fraction) / steps));
+                arc.push(offset + travel);
+            }
+        }
+    }
+    return { center, arc, lock };
+}
+
+/** Собирает поперечные сечения ленты по нормалям фактической оси. */
+export function buildLineRibbon(center: Ring, halfWidth: number, widths?: readonly number[]): TessellatedLine {
     const normals = computeLineNormals(center);
     const left: Point[] = new Array(center.length);
     const right: Point[] = new Array(center.length);
@@ -434,8 +506,9 @@ export function tessellateLine(
     for (let i = 0; i < center.length; i++) {
         const [cx, cy] = center[i];
         const [nx, ny] = normals[i];
-        left[i] = [cx + nx * halfWidth, cy + ny * halfWidth];
-        right[i] = [cx - nx * halfWidth, cy - ny * halfWidth];
+        const width = widths?.[i] ?? halfWidth;
+        left[i] = [cx + nx * width, cy + ny * width];
+        right[i] = [cx - nx * width, cy - ny * width];
     }
 
     return { center, left, right, halfWidth };

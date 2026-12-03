@@ -14,7 +14,8 @@
 //     tiles: { "<tileId>": { seed?, noise? } }      ← настройки конкретного тайла
 //   }
 //
-// Порядок применения шума для фичи: noise → tiles[tileId].noise → noiseByType[тип].
+// Для города сохраняется порядок noise → tiles[tileId].noise → noiseByType.city.
+// Для дороги настройка конкретного тайла имеет приоритет над noiseByType.road.
 //
 // Модуль чистый: без React и без three. Умеет:
 //   • parseGeometryParams — толерантный разбор с понятными предупреждениями
@@ -520,6 +521,8 @@ export function resolveTileParams(params: GeometryParams, tileId: string): Resol
         seed: override?.seed,
         shieldAnchor: override?.shieldAnchor,
         noise: override?.noise ? resolveNoiseSettings({ ...params.noise, ...override.noise }) : params.noise,
-        noiseByType: params.noiseByType,
+        noiseByType: override?.noise && params.noiseByType.road
+            ? { ...params.noiseByType, road: { ...params.noiseByType.road, ...override.noise } }
+            : params.noiseByType,
     };
 }

@@ -1,25 +1,7 @@
 // packages/client/src/core/geometry/geometryPostProcessor.ts
-// ============================================
-// 🔧 ПОСТ-ПРОЦЕССОР ГЕОМЕТРИИ: ШУМ ПЕРЛИНА
-// ============================================
-// Кольца городов смещаются вдоль нормалей, дороги — вдоль нормалей оси.
-// Касательная кольца равна сумме разностей ring[i+k] − ring[i−k]
-// по положительным k, а нормаль направлена наружу по знаку площади.
-//
-// 🌟 КРАЙ ТАЙЛА И КОНЦЫ ДОРОГ:
-//   Вес смещения w ∈ [0, 1] плавно растёт от 0 на краю тайла
-//   (и на свободном конце дороги) до 1 на расстоянии `edgeFadeDistance`.
-//     • смещение оси       = нормаль · шум · амплитуда · w
-//     • нормаль «раздувания» = lerp(нормаль_без_шума, нормаль_после_шума, w)
-//   На самом краю w = 0, поэтому нормаль строго перпендикулярна краю,
-//   левая/правая точки лежат ровно на границе тайла и совпадают
-//   с точками соседнего тайла. Поверх этого — страховочный clamp.
-//
-// 🎛 Всё настраивается через `NoiseSettings` (см. песочницу).
-// ============================================
-import type { Point, Ring, MultiPolygon } from '@fiefdom/shared/core/geometry.types';
+/** Общие настройки и выборки Перлина, постобработка городских контуров. */
+import type { Point, Ring } from '@fiefdom/shared/core/geometry.types';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
-import { computeLineNormals, type TessellatedLine } from './tessellate';
 import type { TessellationResult } from './types';
 import { createNoise2D, createFBM, type Noise2D } from './generators/perlin';
 import { HALF } from './generators/sides';
@@ -82,7 +64,7 @@ export interface NoiseSettings {
     edgeFadeDistance: number;
     /** Форма нарастания */
     edgeFadeCurve: EdgeFadeCurve;
-    /** Выравнивать нормаль «раздувания» дороги к исходной при приближении к краю */
+    /** Устаревший флаг для чтения старых пресетов. */
     alignNormals: boolean;
     /** Страховочное ограничение: ни одна точка не выходит за тайл */
     clampToTile: boolean;
@@ -92,6 +74,14 @@ export interface NoiseSettings {
     // --- Ширина дороги ---
     /** Вариация полуширины дороги по шуму (± юниты). 0 = ширина постоянна */
     widthVariation: number;
+    straightMultiplier: number;
+    cornerMultiplier: number;
+    deadEndMultiplier: number;
+    cityApproachMultiplier: number;
+    monasteryApproachMultiplier: number;
+    junctionMultiplier: number;
+    minTurnRadius: number;
+    endpointLockLength: number;
 }
 
 export const NOISE_PARAMS: Readonly<NoiseSettings> = {
@@ -116,6 +106,14 @@ export const NOISE_PARAMS: Readonly<NoiseSettings> = {
     clampToTile: true,
     clampMargin: 0,
     widthVariation: 0,
+    straightMultiplier: 1,
+    cornerMultiplier: 0.5,
+    deadEndMultiplier: 0.4,
+    cityApproachMultiplier: 0.4,
+    monasteryApproachMultiplier: 0.3,
+    junctionMultiplier: 0.4,
+    minTurnRadius: 20,
+    endpointLockLength: 4,
 };
 
 /** Тип фичи, для которой можно задать свои настройки шума */
@@ -167,6 +165,14 @@ export function resolveNoiseSettings(
         clampToTile: o.clampToTile ?? d.clampToTile,
         clampMargin: num(o.clampMargin, d.clampMargin, 0, HALF),
         widthVariation: num(o.widthVariation, d.widthVariation, 0, HALF),
+        straightMultiplier: num(o.straightMultiplier, d.straightMultiplier, 0, 4),
+        cornerMultiplier: num(o.cornerMultiplier, d.cornerMultiplier, 0, 4),
+        deadEndMultiplier: num(o.deadEndMultiplier, d.deadEndMultiplier, 0, 4),
+        cityApproachMultiplier: num(o.cityApproachMultiplier, d.cityApproachMultiplier, 0, 4),
+        monasteryApproachMultiplier: num(o.monasteryApproachMultiplier, d.monasteryApproachMultiplier, 0, 4),
+        junctionMultiplier: num(o.junctionMultiplier, d.junctionMultiplier, 0, 4),
+        minTurnRadius: num(o.minTurnRadius, d.minTurnRadius, 0, HALF),
+        endpointLockLength: num(o.endpointLockLength, d.endpointLockLength, 0, HALF),
     };
 }
 
@@ -174,7 +180,7 @@ export function resolveNoiseSettings(
 // 🌊 ГЕНЕРАТОР ШУМА
 // ============================================
 
-interface NoiseSampler {
+export interface NoiseSampler {
     readonly area: Noise2D;
     readonly line: Noise2D;
     readonly width: Noise2D;
@@ -184,7 +190,7 @@ interface NoiseSampler {
  * Строит три выборки шума с общей перестановочной таблицей (seed),
  * но разной частотой/смещением. Координаты — в системе тайла [-50, 50].
  */
-function createSampler(seed: string, s: NoiseSettings): NoiseSampler {
+export function createSampler(seed: string, s: NoiseSettings): NoiseSampler {
     const base = createNoise2D(seed);
     const fbm = s.octaves > 1 ? createFBM(base, s.octaves, s.lacunarity, s.gain) : base;
 
@@ -220,7 +226,7 @@ function dist2d(a: Point, b: Point): number {
 const clamp01 = (t: number): number => (t < 0 ? 0 : t > 1 ? 1 : t);
 
 /** Профиль нарастания t ∈ [0, 1] → [0, 1] */
-function fadeShape(t: number, curve: EdgeFadeCurve): number {
+export function fadeShape(t: number, curve: EdgeFadeCurve): number {
     const x = clamp01(t);
     switch (curve) {
         case 'linear':
@@ -312,25 +318,6 @@ function deduplicateRing(ring: Ring, minDist: number): Ring {
     return result;
 }
 
-/** Убирает дубликаты в ОТКРЫТОЙ полилинии. Первая и последняя точки всегда сохраняются. */
-function deduplicatePolyline(points: Ring, minDist: number): Ring {
-    if (points.length < 3 || minDist <= 0) return points;
-
-    const last = points[points.length - 1];
-    const result: Point[] = [points[0]];
-    for (let i = 1; i < points.length - 1; i++) {
-        if (dist2d(result[result.length - 1], points[i]) >= minDist) {
-            result.push(points[i]);
-        }
-    }
-    // Хвост: если предпоследняя слишком близко к концу — жертвуем ею, а не концом
-    if (result.length > 1 && dist2d(result[result.length - 1], last) < minDist) {
-        result.pop();
-    }
-    result.push(last);
-    return result;
-}
-
 /**
  * Сглаживание Лапласа (Якоби). Закреплённые точки не двигаются.
  * Новая точка = lerp(p, среднее соседей, strength).
@@ -339,7 +326,6 @@ function deduplicatePolyline(points: Ring, minDist: number): Ring {
 function smoothPoints(
     points: readonly Point[],
     pinned: readonly boolean[],
-    closed: boolean,
     iterations: number,
     strength: number
 ): Point[] {
@@ -350,8 +336,7 @@ function smoothPoints(
     for (let it = 0; it < iterations; it++) {
         const next: Point[] = new Array(n);
         for (let i = 0; i < n; i++) {
-            const isEnd = !closed && (i === 0 || i === n - 1);
-            if (pinned[i] || isEnd) {
+            if (pinned[i]) {
                 next[i] = current[i];
                 continue;
             }
@@ -402,124 +387,10 @@ function applyNoiseToRing(ring: Ring, noise: Noise2D, s: NoiseSettings): Ring {
     }
 
     // Шаг 3: сглаживание
-    moved = smoothPoints(moved, pinned, true, s.smoothIterations, s.smoothStrength);
+    moved = smoothPoints(moved, pinned, s.smoothIterations, s.smoothStrength);
 
     // Шаг 4: страховка
     return s.clampToTile ? moved.map(p => clampPoint(p, s.clampMargin)) : moved;
-}
-
-// ============================================
-// 🛤️ ШУМ ДЛЯ ДОРОГИ
-// ============================================
-
-function applyNoiseToTessellatedLine(
-    tessellated: TessellatedLine,
-    sampler: NoiseSampler,
-    s: NoiseSettings
-): TessellatedLine {
-    const amplitude = s.lineAmplitude;
-    const widthVar = s.widthVariation;
-    if ((amplitude <= 0 && widthVar <= 0) || tessellated.center.length < 2) {
-        return tessellated;
-    }
-
-    const halfWidth = tessellated.halfWidth;
-
-    // Шаг 1: дедупликация оси (концы сохраняются)
-    const center = deduplicatePolyline(tessellated.center, s.minPointDistance);
-    if (center.length < 2) return tessellated;
-    const count = center.length;
-
-    // Шаг 2: нормали ИСХОДНОЙ оси — они же задают направление на краю тайла
-    const baseNormals = computeLineNormals(center);
-
-    // Шаг 3: веса. Смещение гаснет и у края тайла, и у свободных концов оси
-    //         (там дорога стыкуется с площадью, городом или входом модели).
-    const arc: number[] = new Array(count);
-    arc[0] = 0;
-    for (let i = 1; i < count; i++) arc[i] = arc[i - 1] + dist2d(center[i - 1], center[i]);
-    const total = arc[count - 1];
-
-    const weights: number[] = new Array(count);
-    for (let i = 0; i < count; i++) {
-        weights[i] = Math.min(
-            edgeWeight(distanceToTileEdge(center[i]), s),
-            edgeWeight(arc[i], s),
-            edgeWeight(total - arc[i], s)
-        );
-    }
-
-    // Шаг 4: смещаем ось вдоль исходной нормали
-    const pinned = weights.map(w => w <= 0);
-    let moved: Point[] = new Array(count);
-    for (let i = 0; i < count; i++) {
-        const [x, y] = center[i];
-        if (weights[i] <= 0 || amplitude <= 0) {
-            moved[i] = center[i];
-            continue;
-        }
-        const offset = sampler.line(x, y) * amplitude * weights[i];
-        moved[i] = [x + baseNormals[i][0] * offset, y + baseNormals[i][1] * offset];
-    }
-
-    // Шаг 5: сглаживание оси (концы закреплены)
-    moved = smoothPoints(moved, pinned, false, s.smoothIterations, s.smoothStrength);
-
-    // Шаг 6: «раздувание». Нормаль плавно переходит от исходной (на краю)
-    //         к нормали зашумлённой оси (в глубине тайла).
-    const noisedNormals = computeLineNormals(moved);
-    const noisedCenter: Point[] = new Array(count);
-    const left: Point[] = new Array(count);
-    const right: Point[] = new Array(count);
-
-    for (let i = 0; i < count; i++) {
-        const w = weights[i];
-        const [bx, by] = baseNormals[i];
-        let [mx, my] = noisedNormals[i];
-        if (bx * mx + by * my < 0) {
-            mx = -mx;
-            my = -my;
-        }
-
-        let nx = bx;
-        let ny = by;
-        if (!s.alignNormals) {
-            nx = mx;
-            ny = my;
-        } else if (w > 0) {
-            nx = bx + (mx - bx) * w;
-            ny = by + (my - by) * w;
-            const len = Math.sqrt(nx * nx + ny * ny);
-            if (len > 1e-9) {
-                nx /= len;
-                ny /= len;
-            } else {
-                nx = bx;
-                ny = by;
-            }
-        }
-
-        let hw = halfWidth;
-        if (widthVar > 0 && w > 0) {
-            const [cx, cy] = center[i];
-            hw = Math.max(0.5, halfWidth + sampler.width(cx, cy) * widthVar * w);
-        }
-
-        const [cx, cy] = moved[i];
-        noisedCenter[i] = [cx, cy];
-        left[i] = [cx + nx * hw, cy + ny * hw];
-        right[i] = [cx - nx * hw, cy - ny * hw];
-    }
-
-    const m = s.clampMargin;
-    return s.clampToTile
-        ? {
-            center: noisedCenter.map(p => clampPoint(p, m)),
-            left: left.map(p => clampPoint(p, m)),
-            right: right.map(p => clampPoint(p, m)),
-            halfWidth,
-        }
-        : { center: noisedCenter, left, right, halfWidth };
 }
 
 // ============================================
@@ -551,63 +422,15 @@ export function measureOutOfTile(tessellation: TessellationResult): number {
 // 📤 PUBLIC API
 // ============================================
 
-export function applyGeometryNoise(
-    tessellation: TessellationResult,
-    options: NoiseOptions
-): TessellationResult {
-    if (options.enabled === false) {
-        console.log(`🔇 [NoisePostProcessor] Шум отключён`);
-        return tessellation;
-    }
-
-    const settings = resolveNoiseSettings(options);
-    const sampler = createSampler(options.seed, settings);
-
-    // Настройки по типам фич считаем лениво и один раз на тип
-    const variants = new Map<NoiseFeatureType, { settings: NoiseSettings; sampler: NoiseSampler }>();
-    const variantFor = (type: NoiseFeatureType): { settings: NoiseSettings; sampler: NoiseSampler } => {
-        const override = options.byType?.[type];
-        if (!override) return { settings, sampler };
-
-        let variant = variants.get(type);
-        if (!variant) {
-            const merged = resolveNoiseSettings({ ...settings, ...override });
-            variant = { settings: merged, sampler: createSampler(options.seed, merged) };
-            variants.set(type, variant);
-        }
-        return variant;
-    };
-
-    console.log(
-        `🌊 [NoisePostProcessor] seed="${options.seed}", ` +
-        `area=${settings.areaAmplitude}@${settings.areaFrequency}, ` +
-        `line=${settings.lineAmplitude}@${settings.lineFrequency}, ` +
-        `octaves=${settings.octaves}, fade=${settings.edgeFadeDistance}/${settings.edgeFadeCurve}, ` +
-        `align=${settings.alignNormals}, smooth=${settings.smoothIterations}` +
-        (options.byType ? `, byType=[${Object.keys(options.byType).join(',')}]` : '')
-    );
-
-    // Шумим области
-    const noisedAreas = new Map<string, MultiPolygon>();
-    const cityVariant = variantFor('city');
-    for (const [featureId, multiPolygon] of tessellation.areas) {
-        noisedAreas.set(
-            featureId,
-            multiPolygon.map(polygon =>
-                polygon.map(ring => applyNoiseToRing(ring, cityVariant.sampler.area, cityVariant.settings))
-            )
-        );
-    }
-
-    // Шумим дороги
-    const noisedLines = new Map<string, TessellatedLine>();
-    const roadVariant = variantFor('road');
-    for (const [featureId, tessLine] of tessellation.lines) {
-        noisedLines.set(
-            featureId,
-            applyNoiseToTessellatedLine(tessLine, roadVariant.sampler, roadVariant.settings)
-        );
-    }
-
-    return { areas: noisedAreas, lines: noisedLines };
+export function applyAreaNoise(
+    areas: TessellationResult['areas'],
+    seed: string,
+    settings: NoiseSettings,
+): TessellationResult['areas'] {
+    if (areas.size === 0 || settings.areaAmplitude === 0) return areas;
+    const { area } = createSampler(seed, settings);
+    return new Map([...areas].map(([id, multi]) => [
+        id,
+        multi.map(polygon => polygon.map(ring => applyNoiseToRing(ring, area, settings))),
+    ]));
 }

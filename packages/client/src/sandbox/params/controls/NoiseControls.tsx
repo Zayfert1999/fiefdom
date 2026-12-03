@@ -1,4 +1,5 @@
 // packages/client/src/sandbox/params/controls/NoiseControls.tsx
+// Общие параметры Перлина, наследуемые настройками города и дороги.
 import { memo } from 'react';
 import { ParamSlider, ParamCheckbox, ParamSelect, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
@@ -11,7 +12,7 @@ import type {
 // 🌊 ШУМ
 // ============================================
 
-const FADE_CURVE_OPTIONS: ReadonlyArray<{ value: EdgeFadeCurve; label: string }> = [
+export const FADE_CURVE_OPTIONS: ReadonlyArray<{ value: EdgeFadeCurve; label: string }> = [
   { value: 'linear', label: 'Линейная' },
   { value: 'smoothstep', label: 'Smoothstep (3t² − 2t³)' },
   { value: 'smootherstep', label: 'Smootherstep (мягче на концах)' },
@@ -33,7 +34,8 @@ export const NoiseControls = memo(({ params, onChange, onReset, disabled = false
         onChange={(v) => onChange({ areaAmplitude: v })}
       />
       <ParamSlider
-        label="Дороги (ось)" value={params.lineAmplitude} min={0} max={100} step={0.1} disabled={disabled}
+        label="Дороги (общая амплитуда оси)" value={params.lineAmplitude} min={0} max={100} step={0.1} disabled={disabled}
+        hint="Используется, если для дорог или конкретного тайла амплитуда не задана."
         onChange={(v) => onChange({ lineAmplitude: v })}
       />
       <ParamSlider
@@ -95,11 +97,6 @@ export const NoiseControls = memo(({ params, onChange, onReset, disabled = false
         label="Профиль затухания" value={params.edgeFadeCurve} options={FADE_CURVE_OPTIONS}
         disabled={disabled || params.edgeFadeDistance <= 0}
         onChange={(v) => onChange({ edgeFadeCurve: v })}
-      />
-      <ParamCheckbox
-        label="Выравнивать нормали к краю" checked={params.alignNormals} disabled={disabled}
-        hint="Нормаль «раздувания» дороги плавно переходит к исходной (перпендикулярной краю). Выключите, чтобы увидеть проблему «до»."
-        onChange={(v) => onChange({ alignNormals: v })}
       />
       <ParamCheckbox
         label="Не выпускать точки за тайл (clamp)" checked={params.clampToTile} disabled={disabled}

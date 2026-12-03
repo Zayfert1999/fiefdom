@@ -3,7 +3,7 @@
 // 👁️ ВЬЮ ОДНОГО ТАЙЛА В ПЕСОЧНИЦЕ
 // ============================================
 // Генерирует геометрию тайла по текущим параметрам (фичи → тесселяция + шум →
-// аудит) и раскладывает результат по трём представлениям:
+// аудит), собирает диагностику дороги по запросу и передаёт результат в представления:
 //   • TileSvgView     — 2D схема
 //   • Tile3DView      — 3D меш
 //   • TileDiagnostics — метрики, споты, проблемы
@@ -12,6 +12,7 @@ import { memo, useMemo } from 'react';
 import { generateFeatureGeometries, processTileGeometry } from '@/core/geometry';
 import { getTileModel } from '@/renderer3d/models/tileModelRegistry';
 import { auditGeometry } from '@/core/geometry/geometryAudit';
+import type { RoadDiagnostic } from '@/core/geometry/roadDeformation';
 import { resolveTileParams, type GeometryParams } from '@/core/geometry/geometryParams';
 import type { TileFeature } from '@fiefdom/shared/core/types';
 import type { SandboxTile, TileLayers } from '../types';
@@ -79,11 +80,12 @@ export const SandboxTileView = memo(({
   // ============================================
   // 🏭 ПРОЦЕССОР С ШУМОМ ПЕРЛИНА
   // ============================================
-  const result = useMemo(() => {
+  const { result, roadDiagnostics } = useMemo(() => {
     console.log(`🏭 [Sandbox] Процессор: "${tile.id}", noise=${noiseEnabled}`);
 
     // 🌟 Все параметры приходят из панелей песочницы
-    return processTileGeometry(generation.features, {
+    const roadDiagnostics = new Map<string, RoadDiagnostic>();
+    const result = processTileGeometry(generation.features, {
       noiseSeed: noiseEnabled ? seed : undefined,
       noise: { ...tileParams.noise, byType: tileParams.noiseByType },
       tessellation: params.tessellation,
@@ -91,8 +93,10 @@ export const SandboxTileView = memo(({
       roadShape: shapes.road,
       monasteryShape: shapes.monastery,
       monasteryModel: getTileModel('monastery').metadata,
+      onRoadDiagnostic: layers.roadDiagnostics ? (id, info) => roadDiagnostics.set(id, info) : undefined,
     });
-  }, [generation.features, tile.id, seed, noiseEnabled, tileParams, params.tessellation, params.plaza, shapes]);
+    return { result, roadDiagnostics };
+  }, [generation.features, tile.id, seed, noiseEnabled, tileParams, params.tessellation, params.plaza, shapes, layers.roadDiagnostics]);
 
   // ============================================
   // 🧱 ПОРЯДОК ОТРИСОВКИ
@@ -123,16 +127,29 @@ export const SandboxTileView = memo(({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
         {/* 📐 2D SVG ВИД */}
-        <TileSvgView
-          size={size}
-          tile={tile}
-          layers={layers}
-          orderedFeatures={orderedFeatures}
-          generatedIds={generation.generatedIds}
-          result={result}
-          audit={audit}
-          meepleRadius={params.spots.meepleRadius}
-        />
+        <div>
+          <TileSvgView
+            size={size}
+            tile={tile}
+            layers={layers}
+            orderedFeatures={orderedFeatures}
+            generatedIds={generation.generatedIds}
+            result={result}
+            audit={audit}
+            meepleRadius={params.spots.meepleRadius}
+            roadDiagnostics={roadDiagnostics}
+          />
+          {roadDiagnostics.size > 0 && (
+            <div style={{ color: '#e5e7eb', fontSize: 12, padding: '0 24px' }}>
+              <ul style={{ margin: '0 0 4px', paddingLeft: 16 }}>
+                {[...roadDiagnostics].map(([id, { scale, reason }]) => (
+                  <li key={id}>{id} · ×{scale}{reason ? ' · ' + reason : ''}</li>
+                ))}
+              </ul>
+              <div>Пунктиром показана исходная ось, голубым итоговая, жёлтым закрепление, розовым края.</div>
+            </div>
+          )}
+        </div>
 
         {/* 🎮 3D ВИД */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>

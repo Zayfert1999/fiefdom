@@ -8,15 +8,24 @@
 //   • «контуры»  — считаются по тесселяции, не зависят от clipper2-ts
 //   • «булевы»   — поля получили полигоны, дороги не вырезаны целиком
 //
-// Мутационные тесты намеренно ломают параметры и проверяют, что аудит
-// это ЗАМЕЧАЕТ. Иначе зелёные тесты ничего не доказывают.
+// Мутационные тесты сдвигают торец готовой ленты и проверяют реакцию аудита.
+// Расширенный набор проверяет ленты, поля, швы и размах изгибов на разных seed.
 // ============================================
 import { describe, it, expect } from 'vitest';
 import { monasteryModel } from './monasteryModel.fixture';
 import baseData from '@fiefdom/shared/data/base.json';
+import type { Point } from '@fiefdom/shared/core/geometry.types';
+import { rotateFeature } from '@fiefdom/shared/core/tileUtils';
+import type { TileFeature } from '@fiefdom/shared/core/types';
 import { GEOMETRY_PARAMS } from './loadedGeometryParams';
+import { countSelfIntersections } from './ringOverlap';
+import { getPortPoint, HALF } from './generators/sides';
+import { roadCurvature, roadRing, type RoadDiagnostic } from './roadDeformation';
+import { processTileGeometry } from './geometryProcessor';
+import { intersectPolygons } from './booleanOps';
 import {
     CLIPPER_DEPENDENT_CODES,
+    auditGeometry,
     auditSeams,
     auditTile,
     auditTiles,
@@ -35,16 +44,21 @@ const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
  */
 const GENERATED: AuditPipelineOptions = { geometryParams: GEOMETRY_PARAMS, monasteryModel };
 
-/** Намеренно сломанные края: торцы дорог наклоняются и вылезают за тайл */
-const BROKEN_EDGES: AuditPipelineOptions = {
-    ...GENERATED,
-    noise: {
-        lineAmplitude: 8,
-        alignNormals: false,
-        edgeFadeDistance: 0,
-        clampToTile: false,
-    },
-};
+/** Срезаем торцы на портах после процессора, чтобы проверять именно аудит. */
+function breakRoadEnds(audit: TileAudit): TileAudit {
+    const { tessellation } = audit.geometry;
+    const lines = new Map([...tessellation.lines].map(([id, line]) => {
+        const move = (p: Point, i: number): Point =>
+            line.center[i].some(v => Math.abs(v) === HALF) ? [p[0] * 0.88, p[1] * 0.88] : p;
+        return [id, { ...line, left: line.left.map(move), right: line.right.map(move) }];
+    }));
+    return auditGeometry({
+        tileId: audit.tileId,
+        seed: audit.seed,
+        features: audit.features,
+        result: { ...audit.geometry, tessellation: { ...tessellation, lines } },
+    });
+}
 
 const byId = (audits: readonly TileAudit[]): Map<string, TileAudit> =>
     new Map(audits.map((a) => [a.tileId, a]));
@@ -81,7 +95,7 @@ describe('контуры тайлов (без булевых операций)',
 // ============================================
 describe('шум Перлина', () => {
     // Тайлы, где есть контур, не лежащий целиком на границе тайла
-    const WITH_FREE_CONTOURS = ['tile_CCFC', 'tile_CRRC', 'tile_FFRF-M'];
+    const WITH_FREE_CONTOURS = ['tile_CCFC', 'tile_CRRC', 'tile_RFRF'];
 
     it.each(WITH_FREE_CONTOURS)('%s: шум меняет свободные контуры городов и дорог', (id) => {
         const tile = tiles.find((t) => t.id === id)!;
@@ -92,8 +106,8 @@ describe('шум Перлина', () => {
     });
 
     it('нулевые амплитуды дают ту же форму, что и выключенный шум', () => {
-        const tile = tiles.find((t) => t.id === 'tile_CCFC')!;
-        const zero = auditTile(tile, { ...GENERATED, noise: { areaAmplitude: 0, lineAmplitude: 0 } });
+        const tile = tiles.find((t) => t.id === 'tile_CRRC')!;
+        const zero = auditTile(tile, { ...GENERATED, noise: { areaAmplitude: 0, lineAmplitude: 0, widthVariation: 0 } });
         const clean = auditTile(tile, { ...GENERATED, noiseEnabled: false });
         expect(zero.signature).toBe(clean.signature);
     });
@@ -109,8 +123,33 @@ describe('шум Перлина', () => {
         }
     });
 
-    it('мутация: без выравнивания нормалей аудит ловит торцы дорог', () => {
-        const audits = auditTiles(tiles, BROKEN_EDGES);
+    it('крайние настройки дороги дают ограниченный детерминированный откат', () => {
+        const diagnostics: number[] = [];
+        const options: AuditPipelineOptions = {
+            ...GENERATED,
+            seedOverride: 'extreme-road',
+            noiseByType: { road: {
+                lineAmplitude: 1000, lineFrequency: 10, octaves: 8, widthVariation: 50,
+                edgeFadeDistance: 0, clampToTile: false, clampMargin: 12,
+            } },
+            onRoadDiagnostic: (_, road) => diagnostics.push(road.scale),
+        };
+        const audits = auditTiles(tiles, options);
+        const firstDiagnostics = diagnostics.splice(0);
+        expect(firstDiagnostics).toContain(0);
+        expect(auditTiles(tiles, options).map(a => a.signature)).toEqual(audits.map(a => a.signature));
+        expect(diagnostics).toEqual(firstDiagnostics);
+        for (const audit of audits) {
+            expect(audit.issues.filter(i => i.severity === 'error')).toEqual([]);
+            for (const line of audit.geometry.tessellation.lines.values()) {
+                expect(line.center.flat().every(Number.isFinite)).toBe(true);
+                expect(countSelfIntersections(roadRing(line), true)).toBe(0);
+            }
+        }
+    });
+
+    it('мутация: аудит ловит смещённые торцы дорог', () => {
+        const audits = auditTiles(tiles, GENERATED).map(breakRoadEnds);
         const flagged = audits.filter((a) =>
             a.issues.some((i) => i.code === 'out-of-tile' || i.code === 'road-end-gap')
         );
@@ -141,12 +180,186 @@ describe('швы между тайлами', () => {
     });
 
     it('мутация: при сломанных краях хотя бы один стык расходится', () => {
-        const audits = byId(auditTiles(tiles, BROKEN_EDGES));
-        const worst = SEEDS.map((seed) => {
-            const board = generateSeamBoard(tiles, 6, 4, seed)!;
-            return auditSeams(board, audits).worstFraction;
-        });
-        expect(Math.max(...worst)).toBeGreaterThan(0);
+        const tile = tiles.find(t => t.id === 'tile_RFRF')!;
+        const broken = { ...tile, id: 'broken_RFRF' };
+        const audits = byId([auditTile(tile, GENERATED), breakRoadEnds(auditTile(broken, GENERATED))]);
+        const board = [{ tile, col: 0, row: 0, rotation: 0 }, { tile: broken, col: 0, row: 1, rotation: 0 }] as const;
+        expect(auditSeams(board, audits).badPairs).toBe(1);
+    });
+});
+
+describe('расширенный аудит дорожных лент', () => {
+    it.each([0, 90, 180, 270] as const)('все типы тайлов, поворот %d°', (rotation) => {
+        const rotated = tiles.map(tile => ({
+            ...tile,
+            features: tile.features.map(feature => rotateFeature(feature, rotation)),
+        }));
+        const seedOf = (seed: number) => 'road-audit-' + seed;
+        const variants = new Map<string, Set<string>>();
+        const seedCount = rotation === 0 || process.env.FIEFDOM_FULL_ROAD_AUDIT === '1' ? 32 : 4;
+        for (let i = 0; i < seedCount; i++) {
+            const options = { ...GENERATED, seedOverride: seedOf(i) };
+            const audits = auditTiles(rotated, options);
+            const base = auditTiles(rotated, {
+                ...options, noiseByType: { road: { lineAmplitude: 0, widthVariation: 0 } },
+            });
+            for (const [j, audit] of audits.entries()) {
+                const label = [audit.tileId, rotation, audit.seed].join(' / ');
+                const result = audit.geometry;
+                const reference = base[j].geometry;
+                expect(audit.issues.filter(issue => issue.severity === 'error'), label).toEqual([]);
+                expect(result.fields.fieldPolygons.map(p => p.length).sort(), label)
+                    .toEqual(reference.fields.fieldPolygons.map(p => p.length).sort());
+                expect([...result.assignments.fieldBinding ?? []], label).toEqual([...reference.assignments.fieldBinding ?? []]);
+                expect(result.decorations.plazas.length, label).toBe(reference.decorations.plazas.length);
+
+                for (const feature of audit.features.filter(f => f.type === 'road')) {
+                    const line = result.tessellation.lines.get(feature.id)!;
+                    const clean = reference.tessellation.lines.get(feature.id)!;
+                    const last = line.center.length - 1;
+                    const portWidth = 2 * line.halfWidth;
+                    expect(line.left.length, label).toBe(line.center.length);
+                    expect(line.right.length, label).toBe(line.center.length);
+                    expect(countSelfIntersections(roadRing(line), true), label).toBe(0);
+                    for (const ring of [line.center, line.left, line.right]) {
+                        expect(ring.every(p => p.every(v => Number.isFinite(v) && Math.abs(v) <= HALF + 1e-6)), label).toBe(true);
+                        expect(ring.slice(1).every(([x, y], k) => Math.hypot(x - ring[k][0], y - ring[k][1]) > 1e-6), label).toBe(true);
+                    }
+                    for (const port of feature.ports) {
+                        const [x, y] = getPortPoint(port);
+                        const start = line.center[0][0] === x && line.center[0][1] === y;
+                        const k = start ? 0 : last;
+                        const adjacent = start ? 1 : last - 1;
+                        const alongEdge = Math.abs(x) === HALF ? 1 : 0;
+                        expect(line.center[k], label).toEqual([x, y]);
+                        expect(line.center[adjacent][alongEdge], label).toBe(line.center[k][alongEdge]);
+                        expect(line.left[k], label).toEqual(clean.left[k]);
+                        expect(line.right[k], label).toEqual(clean.right[k]);
+                        expect(Math.abs(line.right[k][alongEdge] - line.left[k][alongEdge]), label).toBe(portWidth);
+                    }
+                    const widths = line.center.map((_, k) =>
+                        Math.hypot(line.right[k][0] - line.left[k][0], line.right[k][1] - line.left[k][1]));
+                    const approach = !!result.monastery?.footprint;
+                    expect(Math.min(...widths), label).toBeGreaterThanOrEqual((approach ? portWidth * 0.7 - 1.4 : 10.6) - 1e-6);
+                    expect(Math.max(...widths), label).toBeLessThanOrEqual(13.4 + 1e-6);
+                    if (approach) {
+                        expect(widths[last], label).toBeCloseTo(portWidth * 0.7);
+                        expect(line.center[last], label).toEqual(clean.center[last]);
+                        expect(line.center[last - 1], label).toEqual(clean.center[last - 1]);
+                    }
+                    const curvatureRatios = line.center.slice(1, -1).map((b, k) =>
+                        roadCurvature(line.center[k], b, line.center[k + 2]) * widths[k + 1] / 2);
+                    expect(Math.max(...curvatureRatios), label).toBeLessThan(1);
+                    expect(result.clipping.clippedLines.get(feature.id)?.length, label)
+                        .toBe(reference.clipping.clippedLines.get(feature.id)?.length);
+                    const key = audit.tileId + '/' + feature.id;
+                    const shapes = variants.get(key) ?? new Set<string>();
+                    shapes.add(JSON.stringify(line.center));
+                    variants.set(key, shapes);
+                }
+            }
+        }
+        const straightVariants = [...variants].find(([key]) => key.startsWith('tile_RFRF/'));
+        expect(straightVariants?.[1].size ?? 0).toBeGreaterThan(1);
+        if (seedCount === 32) {
+            const monasteryVariants = [...variants].find(([key]) => key.startsWith('tile_FFRF-M/'));
+            expect(monasteryVariants?.[1].size ?? 0).toBeGreaterThan(1);
+        }
+    }, 30_000);
+
+    it('сквозная прямая заметно отклоняется на длинном участке оси', () => {
+        const tile = tiles.find(t => t.id === 'tile_RFRF')!;
+        const lineFor = (seedOverride: string) =>
+            [...auditTile(tile, { ...GENERATED, seedOverride }).geometry.tessellation.lines.values()][0];
+        const standard = lineFor(tile.id);
+        const peak = Math.max(...standard.center.map(([x]) => Math.abs(x)));
+        const broad = standard.center.filter(([x]) => Math.abs(x) >= peak / 2);
+        expect(peak).toBeGreaterThan(8);
+        expect(broad[broad.length - 1][1] - broad[0][1]).toBeGreaterThan(30);
+
+        const peaks = Array.from({ length: 32 }, (_, i) =>
+            Math.max(...lineFor('road-audit-' + i).center.map(([x]) => Math.abs(x))));
+        peaks.sort((a, b) => a - b);
+        expect(peaks[peaks.length / 2]).toBeGreaterThan(8);
+    });
+
+    it('плотность тесселяции контуров не влияет на рабочую дорожную ось', () => {
+        const tile = tiles.find(t => t.id === 'tile_FRRF')!;
+        const coarse = auditTile(tile, { ...GENERATED, tessellation: { lineDensity: 0.01, curveDensity: 0.01 } });
+        const dense = auditTile(tile, { ...GENERATED, tessellation: { lineDensity: 2, curveDensity: 2 } });
+        expect(coarse.geometry.tessellation.lines).toEqual(dense.geometry.tessellation.lines);
+    });
+
+    it('стыкует две дороги разных seed в одной мировой точке с общей касательной и шириной', () => {
+        const tile = tiles.find(t => t.id === 'tile_RFRF')!;
+        const line = (seedOverride: string) => [...auditTile(tile, { ...GENERATED, seedOverride }).geometry.tessellation.lines.values()][0];
+        const north = line('seam-north');
+        const south = line('seam-south');
+        const last = north.center.length - 1;
+        const toNorth = ([x, y]: Point): Point => [x, y + 100];
+        expect(north.center[last]).toEqual(toNorth(south.center[0]));
+        expect(north.left[last]).toEqual(toNorth(south.left[0]));
+        expect(north.right[last]).toEqual(toNorth(south.right[0]));
+        expect(north.center[last - 1][0]).toBe(south.center[1][0]);
+    });
+});
+
+describe('совместная проверка дорожных лент и препятствий', () => {
+    const straight = (id: string, x: number): TileFeature => ({
+        id, type: 'road', ports: [], meepleSpot: { x, y: 0 },
+        geometry: { kind: 'line', lineWidth: 12, start: [x, -HALF], path: [{ type: 'line', to: [x, HALF] }] },
+    });
+
+    it('снижает деформацию независимых дорог, когда появляется пересечение', () => {
+        const features = [straight('left', -6.4), straight('right', 6.4)];
+        const reasons = new Set<RoadDiagnostic['reason']>();
+        for (let i = 0; i < 16; i++) {
+            const result = processTileGeometry(features, {
+                noiseSeed: 'roads-contact-' + i,
+                noise: { lineAmplitude: 0, widthVariation: 5, edgeFadeDistance: 18 },
+                onRoadDiagnostic: (_, road) => reasons.add(road.reason),
+            });
+            const [a, b] = [...result.tessellation.lines.values()];
+            expect(intersectPolygons([[roadRing(a)]], [[roadRing(b)]])).toEqual([]);
+        }
+        expect(reasons).toContain('пересечение дорог');
+    });
+
+    it('отклоняет новые пересечения с городом при неизменном городском контуре', () => {
+        const city: TileFeature = {
+            id: 'city', type: 'city', ports: [], meepleSpot: { x: 10, y: 0 },
+            geometry: {
+                kind: 'area', start: [6.4, -15], outline: [
+                    { type: 'line', to: [16, -15] }, { type: 'line', to: [16, 15] },
+                    { type: 'line', to: [6.4, 15] }, { type: 'close' },
+                ],
+            },
+        };
+        const features = [straight('road', 0), city];
+        const clean = processTileGeometry(features);
+        const reasons = new Set<RoadDiagnostic['reason']>();
+        for (let i = 0; i < 16; i++) {
+            const result = processTileGeometry(features, {
+                noiseSeed: 'city-contact-' + i,
+                noise: { lineAmplitude: 0, areaAmplitude: 0, widthVariation: 5 },
+                onRoadDiagnostic: (_, road) => reasons.add(road.reason),
+            });
+            const line = result.tessellation.lines.get('road')!;
+            const area = result.tessellation.areas.get('city')!;
+            expect(area).toEqual(clean.tessellation.areas.get('city'));
+            expect(intersectPolygons([[roadRing(line)]], area)).toEqual([]);
+        }
+        expect(reasons).toContain('пересечение с городом');
+    });
+
+    it('помечает ошибку базового генератора при вырожденной дороге', () => {
+        const feature: TileFeature = {
+            ...straight('broken', 0),
+            geometry: { kind: 'line', lineWidth: 12, start: [0, -HALF], path: [{ type: 'line', to: [0, -HALF] }] },
+        };
+        const result = processTileGeometry([feature], { noiseSeed: 'invalid' });
+        const audit = auditGeometry({ tileId: 'broken', seed: 'invalid', features: [feature], result });
+        expect(audit.issues.map(i => i.code)).toContain('road-base');
     });
 });
 

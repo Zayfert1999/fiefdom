@@ -4,7 +4,7 @@
 // ============================================
 // Проверяют сам файл geometryParams.json (чтобы после правок из песочницы он
 // не ломался) и то, что параметры «по типу фичи» и «по тайлу» реально доходят
-// до геометрии, а кэш бандлов не путает тайлы и не сбрасывается зря.
+// до геометрии, включая ограничения дорожного шума и их вклад в ключ кеша.
 // ============================================
 import { describe, it, expect } from 'vitest';
 import baseData from '@fiefdom/shared/data/base.json';
@@ -250,6 +250,43 @@ describe('resolveTileParams', () => {
         expect(resolved.seed).toBe('pinned');
         expect(resolved.noise.areaAmplitude).toBe(7);
         expect(resolved.noise.lineAmplitude).toBe(params.noise.lineAmplitude);
+    });
+
+    it('переопределение тайла имеет приоритет над пресетом дороги, порядок настроек города сохраняется', () => {
+        const id = 'tile_CRRC';
+        const params = withChanges({
+            noiseByType: { city: { areaAmplitude: 8 }, road: { ...GEOMETRY_PARAMS.noiseByType.road } },
+            tiles: { [id]: { noise: { areaAmplitude: 3, lineAmplitude: 0, widthVariation: 0 } } },
+        });
+        const resolved = resolveTileParams(params, id);
+        expect(resolved.noiseByType.road).toMatchObject({ lineAmplitude: 0, widthVariation: 0, octaves: 1 });
+        expect(resolved.noiseByType.city?.areaAmplitude).toBe(8);
+        const noisy = auditTile(tileById(id), { geometryParams: params });
+        const base = auditTile(tileById(id), { geometryParams: params, noiseEnabled: false });
+        expect(noisy.geometry.tessellation.lines).toEqual(base.geometry.tessellation.lines);
+        expect(noisy.geometry.tessellation.areas).not.toEqual(base.geometry.tessellation.areas);
+    });
+
+    it('сохраняет новые параметры, проверяет их диапазоны и учитывает в кеше', () => {
+        const tuned = withChanges({
+            noiseByType: { road: { endpointLockLength: 7, minTurnRadius: 28, straightMultiplier: 0.6 } },
+        });
+        const saved = parseGeometryParams(JSON.parse(serializeGeometryParams(tuned)));
+        expect(saved.warnings).toEqual([]);
+        expect(saved.params).toEqual(tuned);
+        expect(hashGeometryParams(saved.params, 'tile_RFRF')).not.toBe(hashGeometryParams(GEOMETRY_PARAMS, 'tile_RFRF'));
+        const clamped = parseGeometryParams({ version: 1, noiseByType: { road: { endpointLockLength: -3, cornerMultiplier: 99 } } });
+        expect(clamped.params.noiseByType.road).toMatchObject({ endpointLockLength: 0, cornerMultiplier: 4 });
+        expect(clamped.warnings).toHaveLength(2);
+    });
+
+    it('старый флаг alignNormals загружается и не меняет ленту', () => {
+        const tile = tileById('tile_RFRF');
+        const old = parseGeometryParams({ version: 1, noise: { alignNormals: false, lineAmplitude: 12 } });
+        expect(old.warnings).toEqual([]);
+        const legacy = auditTile(tile, { geometryParams: old.params });
+        const aligned = auditTile(tile, { geometryParams: old.params, noise: { alignNormals: true } });
+        expect(legacy.geometry.tessellation.lines).toEqual(aligned.geometry.tessellation.lines);
     });
 });
 

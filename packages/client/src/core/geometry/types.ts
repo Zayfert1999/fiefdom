@@ -2,8 +2,8 @@
 // ============================================
 // 📦 ОБЩИЕ ТИПЫ ГЕОМЕТРИЧЕСКОГО ПАЙПЛАЙНА
 // ============================================
-// Вынесены из geometryProcessor для разрыва
-// циклической зависимости с geometryPostProcessor.
+// Передают стадии обработки поверхностей, ошибки базовых лент
+// и параметры размещения моделей аудиту и рендереру.
 // ============================================
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/core/geometry.types';
 import type { Side } from './generators/sides';
@@ -71,6 +71,7 @@ export interface MonasteryPlacement {
 
 /** Финальный результат процессора геометрии тайла. */
 export interface TileGeometryResult {
+    readonly invalidRoads?: readonly string[];
     readonly monastery?: MonasteryPlacement;
     readonly tessellation: TessellationResult;
     readonly decorations: DecorationResult;

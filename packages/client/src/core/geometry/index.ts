@@ -1,6 +1,7 @@
 // packages/client/src/core/geometry/index.ts
 // ============================================
 // 📦 ЭКСПОРТ ГЕОМЕТРИЧЕСКИХ МОДУЛЕЙ
+// Публичные точки входа для сборки тайла, рендера и песочницы.
 // ============================================
 export { processTileGeometry, computeTileGeometry } from './geometryProcessor';
 export type { ProcessOptions } from './geometryProcessor';
@@ -35,7 +36,7 @@ export type { Noise2D } from './generators/perlin';
 
 // 🔧 Пост-процессор
 export {
-    applyGeometryNoise, NOISE_PARAMS, resolveNoiseSettings, measureOutOfTile,
+    NOISE_PARAMS, resolveNoiseSettings, measureOutOfTile,
 } from './geometryPostProcessor';
 export type {
     NoiseOptions, NoiseSettings, EdgeFadeCurve, NoiseByType, NoiseFeatureType,

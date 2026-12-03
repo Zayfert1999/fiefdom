@@ -53,9 +53,31 @@
     "alignNormals": true,
     "clampToTile": true,
     "clampMargin": 0,
-    "widthVariation": 2
+    "widthVariation": 2,
+    "straightMultiplier": 1,
+    "cornerMultiplier": 0.5,
+    "deadEndMultiplier": 0.4,
+    "cityApproachMultiplier": 0.4,
+    "monasteryApproachMultiplier": 0.3,
+    "junctionMultiplier": 0.4,
+    "minTurnRadius": 20,
+    "endpointLockLength": 4
   },
-  "noiseByType": {},
+  "noiseByType": {
+    "road": {
+      "lineAmplitude": 16,
+      "lineFrequency": 0.015,
+      "octaves": 1,
+      "smoothIterations": 0,
+      "boundaryEpsilon": 0.5,
+      "edgeFadeDistance": 18,
+      "edgeFadeCurve": "smootherstep",
+      "clampToTile": true,
+      "clampMargin": 0,
+      "widthVariation": 0.7,
+      "straightMultiplier": 1
+    }
+  },
   "plaza": {
     "depth": 14,
     "cornerRadius": 6,

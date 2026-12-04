@@ -229,23 +229,18 @@ describe('форма остаётся простой в допустимых д�
         }
     });
 
-    it('нулевой заход дороги слишком мал: поля сливаются, и аудит это замечает заметно чаще, чем при нормальном заходе', () => {
-        // Заход меньше амплитуды шума оставляет щель у торца: поля по бокам дороги соединяются
-        // в один полигон, и второму полю не достаётся своего (field-unassigned)
-        const noise = { areaAmplitude: 6, lineAmplitude: 6 };
-        const count = (endOverlap: number): number => {
-            let hits = 0;
+    it('городской шум сохраняет связность полей при нулевом и стандартном заходе дороги', () => {
+        const tile = tileById(CITY_ROAD_ARC);
+        for (const endOverlap of [0, 14]) {
+            const options = { geometryParams: GEOMETRY_PARAMS, shapes: { road: { endOverlap } } };
+            const before = auditTile(tile, { ...options, noiseEnabled: false });
             for (let i = 0; i < 20; i++) {
-                const audit = auditTile(tileById(CITY_ROAD_ARC), {
-                    geometryParams: GEOMETRY_PARAMS,
-                    seedOverride: `s${i}`,
-                    noise,
-                    shapes: { road: { endOverlap } },
-                });
-                if (audit.issues.some((issue) => issue.code === 'field-unassigned')) hits++;
+                const after = auditTile(tile, { ...options, seedOverride: 's' + i,
+                    noiseByType: { city: { areaAmplitude: 30 } } });
+                expect(after.geometry.fields.fieldPolygons.map(p => p.length).sort())
+                    .toEqual(before.geometry.fields.fieldPolygons.map(p => p.length).sort());
+                expect(after.geometry.assignments.fieldBinding).toEqual(before.geometry.assignments.fieldBinding);
             }
-            return hits;
-        };
-        expect(count(0)).toBeGreaterThan(count(14));
+        }
     });
 });

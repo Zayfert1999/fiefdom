@@ -13,6 +13,7 @@ import { generateFeatureGeometries, processTileGeometry } from '@/core/geometry'
 import { getTileModel } from '@/renderer3d/models/tileModelRegistry';
 import { auditGeometry } from '@/core/geometry/geometryAudit';
 import type { RoadDiagnostic } from '@/core/geometry/roadDeformation';
+import type { CityDiagnostic } from '@/core/geometry/cityDeformation';
 import { resolveTileParams, resolveTileSeed, type GeometryParams } from '@/core/geometry/geometryParams';
 import type { TileFeature } from '@fiefdom/shared/core/types';
 import type { SandboxTileInstance, TileLayers } from '../types';
@@ -78,11 +79,12 @@ export const SandboxTileView = memo(({
   // ============================================
   // 🏭 ПРОЦЕССОР С ШУМОМ ПЕРЛИНА
   // ============================================
-  const { result, roadDiagnostics } = useMemo(() => {
+  const { result, roadDiagnostics, cityDiagnostic } = useMemo(() => {
     console.log(`🏭 [Sandbox] Процессор: "${tile.id}", noise=${noiseEnabled}`);
 
     // 🌟 Все параметры приходят из панелей песочницы
     const roadDiagnostics = new Map<string, RoadDiagnostic>();
+    let cityDiagnostic: CityDiagnostic | undefined;
     const result = processTileGeometry(generation.features, {
       noiseSeed: noiseEnabled ? seed : undefined,
       noise: { ...tileParams.noise, byType: tileParams.noiseByType },
@@ -92,8 +94,9 @@ export const SandboxTileView = memo(({
       monasteryShape: shapes.monastery,
       monasteryModel: getTileModel('monastery').metadata,
       onRoadDiagnostic: layers.roadDiagnostics ? (id, info) => roadDiagnostics.set(id, info) : undefined,
+      onCityDiagnostic: info => { cityDiagnostic = info; },
     });
-    return { result, roadDiagnostics };
+    return { result, roadDiagnostics, cityDiagnostic };
   }, [generation.features, tile.id, seed, noiseEnabled, tileParams, params.tessellation, params.plaza, shapes, layers.roadDiagnostics]);
 
   // ============================================
@@ -139,6 +142,13 @@ export const SandboxTileView = memo(({
             meepleRadius={params.spots.meepleRadius}
             roadDiagnostics={roadDiagnostics}
           />
+          {cityDiagnostic && (
+            <div data-city-diagnostic style={{ color: '#e5e7eb', fontSize: 12, padding: '4px 24px' }}>
+              Контур города · смещение {cityDiagnostic.maxOffset.toFixed(1)} · ×{cityDiagnostic.scale}
+              {cityDiagnostic.reason && ` · ${cityDiagnostic.reason}`}
+              {cityDiagnostic.problem && ` (${cityDiagnostic.problem.map(value => value.toFixed(2)).join(', ')})`}
+            </div>
+          )}
           {roadDiagnostics.size > 0 && (
             <div style={{ color: '#e5e7eb', fontSize: 12, padding: '0 24px' }}>
               <ul style={{ margin: '0 0 4px', paddingLeft: 16 }}>

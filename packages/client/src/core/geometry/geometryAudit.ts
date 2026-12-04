@@ -6,7 +6,7 @@
 //   • галерея и «доска швов» в песочнице (GeometryGallery.tsx)
 //   • панель проблем под одиночным тайлом
 //   • автотесты (geometryAudit.test.ts)
-// Зерно тайла разрешается по тем же правилам, что и при построении бандла игры.
+// Зерно тайла разрешается как в игре, диагностика фиксирует откаты городов и дорог.
 //
 // Что проверяется по каждому тайлу:
 //   • out-of-tile       — геометрия вышла за квадрат тайла
@@ -42,6 +42,7 @@ import type { ShapeParamsInput } from './generators/shapeParams';
 import type { PlazaParams } from './generators/plaza';
 import { HALF } from './generators/sides';
 import { measureOutOfTile, type NoiseByType, type NoiseSettings } from './geometryPostProcessor';
+import type { CityDiagnostic } from './cityDeformation';
 import { roadRing, type RoadDiagnostic } from './roadDeformation';
 import { resolveTileParams, resolveTileSeed, type GeometryParams } from './geometryParams';
 import {
@@ -54,6 +55,8 @@ import {
 import { pointInRing, multiPolygonContainsPoint } from './geometryPointInPolygon';
 import {
     tessellateArea,
+    sampleCity,
+    resolveTessellationParams,
     tessellateLine,
     type TessellatedLine,
     type TessellationParams,
@@ -82,6 +85,7 @@ export type AuditCode =
     | 'out-of-tile'
     | 'road-end-gap'
     | 'road-base'
+    | 'city-base'
     | 'self-intersection'
     | 'tight-spacing'
     | 'area-drift'
@@ -357,6 +361,7 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
     for (const featureId of result.invalidRoads ?? []) {
         issues.push({ severity: 'error', code: 'road-base', featureId, message: `Некорректная базовая лента "${featureId}"` });
     }
+    if (result.invalidCityBase) issues.push({ severity: 'error', code: 'city-base', message: 'Некорректный базовый контур города' });
 
     // --- Вершины ---
     const vertexCounts: Record<string, number> = {};
@@ -463,7 +468,9 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
             const multi = tessellation.areas.get(feature.id);
             if (!multi) continue;
             areas = [
-                ringArea(tessellateArea(geo, input.tessellation)),
+                ringArea(feature.type === 'city'
+                    ? sampleCity(geo, resolveTessellationParams(input.tessellation).citySampleSpacing)
+                    : tessellateArea(geo, input.tessellation)),
                 multi.reduce((sum, polygon) => sum + ringArea(polygon[0]), 0),
             ];
         } else if (geo.kind === 'line') {
@@ -675,6 +682,7 @@ export interface AuditPipelineOptions {
     /** Настройки шума города и дороги */
     readonly noiseByType?: NoiseByType;
     readonly onRoadDiagnostic?: (id: string, diagnostic: RoadDiagnostic) => void;
+    readonly onCityDiagnostic?: (diagnostic: CityDiagnostic) => void;
     readonly tessellation?: Partial<TessellationParams>;
     /** Параметры площадей на перекрёстках */
     readonly plaza?: Partial<PlazaParams>;
@@ -695,7 +703,7 @@ export function auditTile(tile: AuditTile, options: AuditPipelineOptions = {}): 
         const seed = resolveTileSeed(tile, params, options.seedOverride);
         const noise = { ...forTile?.noise, ...options.noise };
         const noiseByType: NoiseByType = {
-            city: { ...forTile?.noiseByType.city, ...options.noise, ...options.noiseByType?.city },
+            city: { ...forTile?.noiseByType.city, ...options.noiseByType?.city },
             road: { ...forTile?.noiseByType.road, ...options.noise, ...options.noiseByType?.road },
         };
         const tessellation = { ...params?.tessellation, ...options.tessellation };
@@ -727,6 +735,7 @@ export function auditTile(tile: AuditTile, options: AuditPipelineOptions = {}): 
             monasteryShape: shapes.monastery,
             monasteryModel: options.monasteryModel,
             onRoadDiagnostic: options.onRoadDiagnostic,
+            onCityDiagnostic: options.onCityDiagnostic,
         });
 
         return auditGeometry({

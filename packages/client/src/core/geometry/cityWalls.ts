@@ -5,10 +5,9 @@
 // Чистый модуль. Связывает cityRegions (контур, замкнутость, ворота),
 // wallLayout (башни, ворота, зубцы) и wallMesh (буферы).
 //
-// Стены получают только ЗАМКНУТЫЕ города. В игре вызывающий код дополнительно
-// передаёт `onlyFeatureKeys` — города, которые RegionManager считает завершёнными.
+// Стены получают замкнутые регионы из общего расчёта доски.
 // ============================================
-import { buildCityRegions, type CityRegionTile } from './cityRegions';
+import type { CityRegion } from './cityRegions';
 import type { TileMeshData } from './tileMesh';
 import { layoutCityWalls } from './wallLayout';
 import { buildWallMesh } from './wallMesh';
@@ -58,22 +57,15 @@ export class CityWallCache {
     }
 }
 
-export interface BuildCityWallsOptions {
-    /** Строить стены только для этих городов (ключи `col,row:featureId`) */
-    readonly onlyFeatureKeys?: ReadonlySet<string>;
-    readonly cache?: CityWallCache;
-}
-
 /**
  * Модели стен для всех замкнутых городов доски. Порядок детерминирован (по id).
  * Выключенные стены (`params.enabled === false`) дают пустой список.
  */
 export function buildCityWallModels(
-    tiles: readonly CityRegionTile[],
+    regions: readonly CityRegion[],
     params: WallParams,
-    options: BuildCityWallsOptions = {}
+    cache?: CityWallCache
 ): CityWallModel[] {
-    const { onlyFeatureKeys, cache } = options;
     if (!params.enabled) {
         cache?.retain(new Set());
         return [];
@@ -83,10 +75,10 @@ export function buildCityWallModels(
     const used = new Set<string>();
     const result: CityWallModel[] = [];
 
-    for (const region of buildCityRegions(tiles, onlyFeatureKeys)) {
+    for (const region of regions) {
         if (!region.closed) continue;
 
-        const key = `${region.signature}|${paramsKey}`;
+        const key = `${region.geometrySignature}|${paramsKey}`;
         used.add(key);
 
         let model = cache?.get(key);
@@ -97,7 +89,7 @@ export function buildCityWallModels(
                 ? {
                     id: region.id,
                     featureKeys: region.featureKeys,
-                    signature: region.signature,
+                    signature: region.geometrySignature,
                     mesh,
                     stats: {
                         towers: layout.towers.length,

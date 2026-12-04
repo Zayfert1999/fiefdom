@@ -4,7 +4,7 @@
 // ============================================
 // Сворачиваемые блоки (ParamGroup) в три категории: «Геометрия тайла»,
 // «Шум», «3D». Панель только отображает параметры и зовёт `actions`
-// из useSandboxParams. Передаёт общее зерно и зерно выбранного экземпляра.
+// из useSandboxParams. Передаёт общее зерно, зерно экземпляра и его профиль шума.
 // ============================================
 import { useCallback, useMemo } from 'react';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
@@ -242,7 +242,6 @@ export const ParamsPanel = ({
 
           <NoiseByTypeControls
             byType={params.noiseByType}
-            base={params.noise}
             onChange={setNoiseByType}
             disabled={!noiseEnabled}
           />
@@ -257,6 +256,9 @@ export const ParamsPanel = ({
           >
             <TileOverrideControls
               override={params.tiles[selectedTileId]}
+              noiseByType={params.noiseByType}
+              onNoiseByType={next => actions.setTileNoiseByType(selectedTileId, next)}
+              noiseEnabled={noiseEnabled}
               hasShield={selectedHasShield}
               onShieldAnchor={handleShieldAnchor}
               previewSeed={seedOverride}

@@ -25,6 +25,7 @@ import { FrameOutline } from './primitives';
 import { useShieldResources } from './models/ShieldModel';
 import { worldToCell } from './boardMath';
 import { clearBoardBundles } from './tileBundles';
+import { clearBoardCities } from './boardCities';
 import { CellsLayer3D } from './layers/CellsLayer3D';
 import { CityWallsLayer3D } from './layers/CityWallsLayer3D';
 import { CityTownLayer3D } from './layers/CityTownLayer3D';
@@ -196,7 +197,10 @@ export const GameBoard3D = ({
   const placementAnimation = useGameStore((s) => s.placementAnimation);
   const setPlacementAnimation = useGameStore((s) => s.setPlacementAnimation);
 
-  useEffect(() => clearBoardBundles, []);
+  useEffect(() => () => {
+    clearBoardCities();
+    clearBoardBundles();
+  }, []);
 
   // Очистка анимации установки (как в SVG Board)
   useEffect(() => {

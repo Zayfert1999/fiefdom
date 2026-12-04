@@ -2,12 +2,13 @@
 // ============================================
 // 🏭 ГЕОМЕТРИЧЕСКИЙ ПРОЦЕССОР ТАЙЛОВ
 // ============================================
-// Тесселирует дороги, деформирует их общим полем экземпляра, проверяет ленты и привязывает поля к фичам.
+// Тесселирует города и дороги, проверяет деформации и привязывает поля к фичам тайла.
 // ============================================
 import type { TileFeature } from '@fiefdom/shared/core/types';
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/core/geometry.types';
 import {
     tessellateArea,
+    sampleCity,
     sampleRoad,
     buildLineRibbon,
     resolveTessellationParams,
@@ -21,7 +22,9 @@ import { computeFieldPolygons, assignFieldFeaturesDetailed } from './generators/
 import { modelFootprint, modelRadius, monasteryRoad, monasteryRoadInset, monasteryTurn } from './monasteryPlacement';
 import { buildContext, centerSides, mod4 } from './generators/sides';
 import { resolveShapeParams, type MonasteryShapeParams, type RoadShapeParams } from './generators/shapeParams';
-import { applyAreaNoise, createRoadSampler, resolveNoiseSettings, type NoiseOptions } from './geometryPostProcessor';
+import { createTileNoise, createRoadSampler, resolveCityNoise, resolveNoiseSettings, type NoiseOptions } from './geometryPostProcessor';
+import { deformCities, type CityAreas, type CityDiagnostic, type CityRejection } from './cityDeformation';
+import { pointInPolygon } from './geometryPointInPolygon';
 import {
     checkRoadRibbon,
     deformRoad,
@@ -61,8 +64,7 @@ export type {
 export interface ProcessOptions {
     /** Seed для шума Перлина. Если не указан — шум не применяется */
     readonly noiseSeed?: string;
-    /** Параметры шума (амплитуды, частоты, октавы, края тайла, сглаживание...) */
-    readonly noise?: Partial<Omit<NoiseOptions, 'seed'>>;
+    readonly noise?: NoiseOptions;
     /** Параметры тесселяции (плотность, min/max точек...) */
     readonly tessellation?: Partial<TessellationParams>;
     /** Параметры площадей на перекрёстках (глубина, радиус скругления...) */
@@ -72,6 +74,7 @@ export interface ProcessOptions {
     readonly monasteryModel?: ModelMetadata;
     /** Получатель отчёта включается песочницей и аудитом. */
     readonly onRoadDiagnostic?: (id: string, diagnostic: RoadDiagnostic) => void;
+    readonly onCityDiagnostic?: (diagnostic: CityDiagnostic) => void;
 }
 
 // ============================================
@@ -125,9 +128,9 @@ export function processTileGeometry(
     console.log(`🏭 [GeometryProcessor] Начало обработки ${features.length} фич`);
 
     const seed = options?.noise?.enabled === false ? undefined : options?.noiseSeed;
-    const citySettings = resolveNoiseSettings({ ...options?.noise, ...options?.noise?.byType?.city });
+    const citySettings = resolveCityNoise(options?.noise?.byType?.city);
     const roadSettings = resolveNoiseSettings({ ...options?.noise, ...options?.noise?.byType?.road });
-    const { roadSampleSpacing } = resolveTessellationParams(options?.tessellation);
+    const { citySampleSpacing, roadSampleSpacing } = resolveTessellationParams(options?.tessellation);
     const shapes = resolveShapeParams({ monastery: options?.monasteryShape, road: options?.roadShape });
     const model = options?.monasteryModel;
     const monasteryFeature = features.find(feature => feature.type === 'monastery');
@@ -143,10 +146,13 @@ export function processTileGeometry(
     const baseLines = new Map<string, TessellatedLine>();
     const lines = new Map<string, TessellatedLine>();
     const areas = new Map<string, MultiPolygon>();
+    const cities = new Map<string, MultiPolygon>();
     const diagnostics = new Map<string, RoadDiagnostic>();
     const invalidRoads: string[] = [];
-    const sampler = seed && features.some(feature => feature.geometry?.kind === 'line')
-        ? createRoadSampler(seed, roadSettings) : undefined;
+    const noise = seed && features.some(feature => feature.geometry?.kind === 'line' || feature.type === 'city')
+        ? createTileNoise(seed, roadSettings) : undefined;
+    const sampler = seed && noise && features.some(feature => feature.geometry?.kind === 'line')
+        ? createRoadSampler(seed, roadSettings, noise) : undefined;
     const context = options?.onRoadDiagnostic && buildContext(features);
 
     // Локальные кандидаты не зависят от площадей, соседних дорог и полей.
@@ -154,7 +160,8 @@ export function processTileGeometry(
         const geo = feature.geometry;
         if (!geo || feature.type === 'monastery') continue;
         if (geo.kind === 'area') {
-            areas.set(feature.id, [[tessellateArea(geo, options?.tessellation)]]);
+            if (feature.type === 'city') cities.set(feature.id, [[sampleCity(geo, citySampleSpacing)]]);
+            else areas.set(feature.id, [[tessellateArea(geo, options?.tessellation)]]);
             continue;
         }
         if (geo.kind !== 'line') continue;
@@ -187,9 +194,8 @@ export function processTileGeometry(
         }
     }
 
-    const noisedAreas = seed ? applyAreaNoise(areas, seed, citySettings) : areas;
-    const decorate = (roadLines: typeof lines): TileSurface => {
-        const tessellation = { areas: noisedAreas, lines: roadLines };
+    const decorate = (roadLines: typeof lines, surfaceAreas: CityAreas): TileSurface => {
+        const tessellation = { areas: surfaceAreas, lines: roadLines };
         return { tessellation, decorations: generateDecorations(tessellation, options?.tessellation, options?.plaza), monastery };
     };
     const clip = (surface: TileSurface) => clipLines(surface.tessellation, surface.decorations);
@@ -202,16 +208,43 @@ export function processTileGeometry(
         };
     };
 
+    // Сначала проверяем город с эталонными дорогами. Затем дорожная проверка
+    // работает уже с принятым контуром и сохраняет ограниченное число попыток.
+    let baseCitySurface: TileSurface | undefined;
+    let noisyRoadSurface: TileSurface | undefined;
+    let baseTile: TileGeometryResult | undefined;
+    let acceptedTile: TileGeometryResult | undefined;
+    const city = deformCities(cities, noise?.(citySettings.areaFrequency), citySettings, candidate => {
+        const baseSurface = baseCitySurface ??= decorate(baseLines, new Map([...areas, ...cities]));
+        const surface = { ...baseSurface, tessellation: { areas: new Map([...areas, ...candidate]), lines: baseLines } };
+        const contact = findCityConflict(cities, candidate, baseSurface,
+            () => noisyRoadSurface ??= decorate(lines, baseSurface.tessellation.areas));
+        if (contact) return contact;
+        // У одного проверенного полигона без других препятствий связность
+        // дополнения определяется неподвижными стыками и вложенностью колец.
+        // Булева сверка нужна только там, где контур может изменить контакты.
+        if (baseLines.size === 0 && areas.size === 0 && cities.size === 1 && [...cities.values()][0].length === 1) return;
+        baseTile ??= build(baseSurface);
+        const clipping = clip(surface);
+        if (findClippingConflict(baseTile.clipping, clipping, [])) return 'обрезка';
+        const tile = build(surface, clipping);
+        if (findFieldConflict(baseTile, tile, [])) return 'поля';
+        acceptedTile = tile;
+        return undefined;
+    });
+    if (cities.size) options?.onCityDiagnostic?.(city.diagnostic);
+    const noisedAreas = new Map([...areas, ...city.areas]);
+    const acceptedBase = acceptedTile ?? baseTile;
+
     const changed = [...lines.keys()].filter(id => lines.get(id) !== baseLines.get(id));
-    const surface = decorate(lines);
     let result: TileGeometryResult;
     // Простая лента на пустом тайле делит его только неизменными портами.
     if (!changed.length || (lines.size === 1 && noisedAreas.size === 0 && !monastery?.footprint)) {
-        result = build(surface);
+        result = acceptedBase ?? build(decorate(lines, noisedAreas));
     } else {
-        const baseSurface = decorate(baseLines);
-        const baseClipping = clip(baseSurface);
-        let baseline: TileGeometryResult | undefined;
+        const baseSurface = acceptedBase ?? decorate(baseLines, noisedAreas);
+        const baseClipping = acceptedBase?.clipping ?? clip(baseSurface);
+        let baseline = acceptedBase;
         const checkTile = (candidate: TileSurface, moved: string[]): TileGeometryResult | RoadConflict => {
             const contact = findRoadConflict(baseSurface, candidate, moved);
             if (contact) return contact;
@@ -229,7 +262,9 @@ export function processTileGeometry(
                 if (diagnostic) diagnostics.set(id, { ...diagnostic, scale: 0, reason, problem: undefined });
             }
         };
-        const candidate = checkTile(surface, changed);
+        const candidate = checkTile(noisyRoadSurface
+            ? { ...noisyRoadSurface, tessellation: { areas: noisedAreas, lines } }
+            : decorate(lines, noisedAreas), changed);
         if ('tessellation' in candidate) {
             result = candidate;
         } else {
@@ -237,7 +272,7 @@ export function processTileGeometry(
             const remaining = changed.filter(id => lines.get(id) !== baseLines.get(id));
             // После локального выбора допускается одна пересборка с откатом
             // затронутых дорог. При вторичном конфликте берём эталонный тайл.
-            const retry = remaining.length ? checkTile(decorate(lines), remaining) : undefined;
+            const retry = remaining.length ? checkTile(decorate(lines, noisedAreas), remaining) : undefined;
             if (retry && 'tessellation' in retry) {
                 result = retry;
             } else {
@@ -254,7 +289,44 @@ export function processTileGeometry(
         const type = diagnostic.type === 'тупик' && result.decorations.plazaCuts.has(id) ? 'перекрёсток' : diagnostic.type;
         options?.onRoadDiagnostic?.(id, { ...diagnostic, type, maxOffset });
     }
-    return result;
+    return city.diagnostic.reason === 'базовая геометрия' ? { ...result, invalidCityBase: true } : result;
+}
+
+function areaContacts(ring: Ring | null, area: MultiPolygon): MultiPolygon {
+    if (!ring) return [];
+    const bounds = ringBounds(ring);
+    return area.some(([outer]) => boundsOverlap(bounds, ringBounds(outer)))
+        ? intersectPolygons([[ring]], area, CONTACT_PRECISION) : [];
+}
+
+function findCityConflict(
+    before: CityAreas, after: CityAreas, surface: TileSurface, noisyRoads: () => TileSurface,
+): CityRejection | undefined {
+    for (const [id, city] of after) {
+        const base = before.get(id)!;
+        const changed = (ring: Ring | null) => !preservesRoadContacts(areaContacts(ring, base), areaContacts(ring, city));
+        if (surface.monastery?.footprint && changed(surface.monastery.footprint[0])) return 'пересечение с монастырём';
+        if (surface.decorations.plazas.some(changed)) return 'перекрёсток';
+        for (const [roadId, line] of surface.tessellation.lines) {
+            const cuts = surface.decorations.plazaCuts.get(roadId) ?? [];
+            const inside = (p: Ring[number], polygons: MultiPolygon) => polygons.some(poly => pointInPolygon(p, poly));
+            const [start, end] = roadSectionRange(line, cuts);
+            const ring = buildRoadPolygon(line, cuts);
+            const original = areaContacts(ring, base);
+            const movedCity = areaContacts(ring, city);
+            if (!preservesRoadContacts(original, movedCity) ||
+                [line.center[start], line.center[end]].some(p => inside(p, base) !== inside(p, city))) return 'вход дороги';
+            const noisy = noisyRoads();
+            const movedLine = noisy.tessellation.lines.get(roadId);
+            const movedCuts = noisy.decorations.plazaCuts.get(roadId) ?? [];
+            if (!movedLine || (movedLine === line && !cuts.length && !movedCuts.length)) continue;
+            const movedRing = buildRoadPolygon(movedLine, movedCuts);
+            // Если дорога сама по себе проходила проверку контакта на
+            // эталоне, комбинированный конфликт относится к городу.
+            if (!preservesRoadContacts(movedCity, areaContacts(movedRing, city)) &&
+                preservesRoadContacts(original, areaContacts(movedRing, base))) return 'вход дороги';
+        }
+    }
 }
 
 /** Связные контакты должны остаться в своих зонах. Изменение площади и формы допустимо. */
@@ -303,13 +375,6 @@ function findRoadConflict(
         obstacles.push({ area: [candidate.monastery.footprint], reason: 'пересечение с монастырём' });
     }
 
-    const intersections = (ring: Ring | null, area: MultiPolygon): MultiPolygon => {
-        if (!ring) return [];
-        const bounds = ringBounds(ring);
-        return area.some(([outer]) => boundsOverlap(bounds, ringBounds(outer)))
-            ? intersectPolygons([[ring]], area, CONTACT_PRECISION)
-            : [];
-    };
     const plazaContacts = (
         plaza: Ring, ring: Ring | null, line: TessellatedLine, cut: PlazaRoadCut | undefined,
     ): MultiPolygon | undefined => {
@@ -321,7 +386,7 @@ function findRoadConflict(
             // не нужно. Если контур обходит срез, проверяем площадь точно.
             if (ringsSeparatedByEdge(ring, plaza, left, right)) return [];
         }
-        return intersections(ring, [[plaza]]);
+        return areaContacts(ring, [[plaza]]);
     };
     const conflicts = (ids: string[], reason: RoadRejection): RoadConflict => {
         const ownChanges = changed.filter(id => ids.includes(id));
@@ -332,12 +397,12 @@ function findRoadConflict(
         for (let j = i + 1; j < roads.length; j++) {
             const other = roads[j];
             if ((!road.moved && !other.moved) || !other.before || !other.after) continue;
-            if (!preservesRoadContacts(intersections(road.before, [[other.before]]), intersections(road.after, [[other.after]]))) {
+            if (!preservesRoadContacts(areaContacts(road.before, [[other.before]]), areaContacts(road.after, [[other.after]]))) {
                 return conflicts([road.id, other.id], 'пересечение дорог');
             }
         }
         if (road.moved) for (const { area, reason } of obstacles) {
-            if (!preservesRoadContacts(intersections(road.before, area), intersections(road.after, area))) {
+            if (!preservesRoadContacts(areaContacts(road.before, area), areaContacts(road.after, area))) {
                 return conflicts([road.id], reason);
             }
         }

@@ -6,7 +6,8 @@
 // результат на k·90° по часовой стрелке (ось Y направлена вниз).
 // Поворот — точная перестановка координат, без sin/cos:
 // углы тайла и центры сторон остаются целыми числами,
-// а значит соседние тайлы стыкуются бит-в-бит.
+// а значит соседние тайлы стыкуются бит-в-бит. Контекст отмечает
+// независимые городские шапки, которые могут сходиться в одном углу.
 // ============================================
 import type { Point } from '@fiefdom/shared/core/geometry.types';
 import type { TileFeature } from '@fiefdom/shared/core/types';
@@ -83,12 +84,14 @@ export interface TileContext {
   readonly roadSides: ReadonlySet<Side>;
   /** Стороны, на которых у города дуга-вырез */
   readonly cityArcSides: ReadonlySet<Side>;
+  readonly cityCapSides: ReadonlySet<Side>;
 }
 
 export function buildContext(features: readonly TileFeature[]): TileContext {
   const deadEnd = new Set<Side>();
   const roadSides = new Set<Side>();
   const arcSides = new Set<Side>();
+  const capSides = new Set<Side>();
 
   for (const f of features) {
     if (f.type === 'road') {
@@ -96,7 +99,9 @@ export function buildContext(features: readonly TileFeature[]): TileContext {
       for (const s of sides) roadSides.add(s);
       if (sides.length === 1) deadEnd.add(sides[0]);
     } else if (f.type === 'city') {
-      for (const s of cityArcSides(centerSides(f))) arcSides.add(s);
+      const sides = centerSides(f);
+      if (sides.length === 1) capSides.add(sides[0]);
+      for (const s of cityArcSides(sides)) arcSides.add(s);
     }
   }
 
@@ -104,5 +109,6 @@ export function buildContext(features: readonly TileFeature[]): TileContext {
     deadEndRoadSides: deadEnd,
     roadSides,
     cityArcSides: arcSides,
+    cityCapSides: capSides,
   };
 }

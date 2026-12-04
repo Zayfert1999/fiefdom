@@ -113,16 +113,14 @@ describe('parseGeometryParams', () => {
     it('значения вне диапазона обрезаются и об этом сообщается', () => {
         const { params, warnings } = parseGeometryParams({
             version: 1,
-            noise: { octaves: 99, edgeFadeCurve: 'зигзаг' },
+            noiseByType: { city: { areaAmplitude: 9999 } },
             tessellation: { curveDensity: -5, roadSampleSpacing: 99 },
         });
-        expect(params.noise.octaves).toBe(8);
+        expect(params.noiseByType.city?.areaAmplitude).toBe(1000);
         expect(params.tessellation.curveDensity).toBeGreaterThan(0);
         expect(params.tessellation.roadSampleSpacing).toBe(6);
         expect(warnings.some((w) => w.includes('tessellation.roadSampleSpacing'))).toBe(true);
-        expect(warnings.some((w) => w.includes('noise.octaves'))).toBe(true);
-        expect(warnings.some((w) => w.includes('edgeFadeCurve'))).toBe(true);
-        expect(params.noise.edgeFadeCurve).toBe(DEFAULT_GEOMETRY_PARAMS.noise.edgeFadeCurve);
+        expect(warnings.some((w) => w.includes('noiseByType.city.areaAmplitude'))).toBe(true);
     });
 
     it('читает старые пресеты и сохраняет только параметры геометрии', () => {
@@ -180,10 +178,10 @@ describe('parseGeometryParams', () => {
         const params = resolveGeometryParams({
             shapes: { road: { width: 24 } },
             tessellation: { roadSampleSpacing: 1.5 },
-            noise: { areaAmplitude: 3.5 },
+            noise: { offsetX: 3.5 },
             noiseByType: { city: { areaAmplitude: 1, areaFrequency: 0.09 } },
             mesh: { heights: { road: 3 } },
-            tiles: { tile_CCFC: { seed: 'другой', shieldAnchor: 'SW', noise: { areaAmplitude: 6 } } },
+            tiles: { tile_CCFC: { seed: 'другой', shieldAnchor: 'SW', noiseByType: { city: { areaAmplitude: 6 } } } },
         });
         const roundTrip = parseGeometryParams(JSON.parse(serializeGeometryParams(params)));
         expect(roundTrip.warnings).toEqual([]);
@@ -203,7 +201,7 @@ describe('hashGeometryParams', () => {
 
     it('меняется при правке любого параметра', () => {
         const base = hashGeometryParams(GEOMETRY_PARAMS);
-        expect(hashGeometryParams(withChanges({ noise: { areaAmplitude: 3.1 } }))).not.toBe(base);
+        expect(hashGeometryParams(withChanges({ noiseByType: { city: { areaAmplitude: 3.1 } } }))).not.toBe(base);
         expect(hashGeometryParams(withChanges({ plaza: { depth: 31 } }))).not.toBe(base);
         expect(hashGeometryParams(withChanges({ mesh: { baseHeight: 5 } }))).not.toBe(base);
         expect(hashGeometryParams(withChanges({ spots: { meepleRadius: 9 } }))).not.toBe(base);
@@ -245,6 +243,32 @@ describe('hashGeometryParams', () => {
 // 🎯 ПАРАМЕТРЫ ТАЙЛА
 // ============================================
 describe('resolveTileParams', () => {
+    it('мигрирует городские значения старых пресетов и сохраняет канонический профиль тайла', () => {
+        const { params, warnings } = parseGeometryParams({
+            version: 1,
+            noise: { areaAmplitude: 10, areaFrequency: 0.007, edgeFadeDistance: 19, octaves: 3 },
+            noiseByType: { city: { areaAmplitude: 20 } },
+            tiles: {
+                tile_CCFC: { noise: { areaAmplitude: 6, areaFrequency: 0.02, edgeFadeDistance: 11 } },
+                tile_CCRC: {
+                    noise: { areaAmplitude: 6, edgeFadeDistance: 11 },
+                    noiseByType: { city: { areaAmplitude: 8, fadeDistance: 4 } },
+                },
+            },
+        });
+        expect(warnings).toEqual([]);
+        expect(params.noiseByType.city).toEqual({ areaAmplitude: 20, areaFrequency: 0.007, fadeDistance: 19 });
+        expect(resolveTileParams(params, 'tile_CCFC').noiseByType.city).toEqual({
+            areaAmplitude: 20, areaFrequency: 0.02, fadeDistance: 11,
+        });
+        expect(resolveTileParams(params, 'tile_CCRC').noiseByType.city).toEqual({
+            areaAmplitude: 8, areaFrequency: 0.007, fadeDistance: 4,
+        });
+        const canonical = serializeGeometryParams(params);
+        expect(canonical).not.toContain('edgeFadeDistance');
+        expect(parseGeometryParams(JSON.parse(canonical)).params).toEqual(params);
+    });
+
     it('без настроек тайла возвращает общие', () => {
         const resolved = resolveTileParams(GEOMETRY_PARAMS, 'tile_CCFC');
         expect(resolved.seed).toBeUndefined();
@@ -260,22 +284,22 @@ describe('resolveTileParams', () => {
     });
 
     it('настройки тайла накладываются на общие', () => {
-        const params = withChanges({ tiles: { tile_CCFC: { seed: 'pinned', noise: { areaAmplitude: 7 } } } });
+        const params = withChanges({ tiles: { tile_CCFC: { seed: 'pinned', noiseByType: { city: { areaAmplitude: 7 } } } } });
         const resolved = resolveTileParams(params, 'tile_CCFC');
         expect(resolved.seed).toBe('pinned');
-        expect(resolved.noise.areaAmplitude).toBe(7);
-        expect(resolved.noise.lineAmplitude).toBe(params.noise.lineAmplitude);
+        expect(resolved.noiseByType.city?.areaAmplitude).toBe(7);
+        expect(resolved.noiseByType.road).toEqual(params.noiseByType.road);
     });
 
-    it('переопределение тайла имеет приоритет над пресетом дороги, порядок настроек города сохраняется', () => {
+    it('индивидуальные профили тайла имеют приоритет над общими профилями', () => {
         const id = 'tile_CRRC';
         const params = withChanges({
             noiseByType: { city: { areaAmplitude: 8 }, road: { ...GEOMETRY_PARAMS.noiseByType.road } },
-            tiles: { [id]: { noise: { areaAmplitude: 3, lineAmplitude: 0, widthVariation: 0 } } },
+            tiles: { [id]: { noiseByType: { city: { areaAmplitude: 3 }, road: { lineAmplitude: 0, widthVariation: 0 } } } },
         });
         const resolved = resolveTileParams(params, id);
         expect(resolved.noiseByType.road).toMatchObject({ lineAmplitude: 0, widthVariation: 0 });
-        expect(resolved.noiseByType.city?.areaAmplitude).toBe(8);
+        expect(resolved.noiseByType.city?.areaAmplitude).toBe(3);
         const noisy = auditTile(tileById(id), { geometryParams: params });
         const base = auditTile(tileById(id), { geometryParams: params, noiseEnabled: false });
         expect(noisy.geometry.tessellation.lines).toEqual(base.geometry.tessellation.lines);
@@ -310,14 +334,13 @@ describe('resolveTileParams', () => {
             } },
         });
         expect(old.warnings).toEqual([]);
-        expect(old.params.noise).toMatchObject({ lineAmplitude: 12, smoothIterations: 4 });
-        expect(old.params.noiseByType.road).toEqual({ lineFrequency: 0.019 });
-        expect(old.params.noise.fadeDistance).toBe(25);
+        expect(old.params.noise).toEqual({ useSeedOffset: true, offsetX: 0, offsetY: 0 });
+        expect(old.params.noiseByType.road).toEqual({ lineFrequency: 0.019, lineAmplitude: 12 });
         expect(old.params.noise).not.toHaveProperty('alignNormals');
 
         const legacy = auditTile(tile, { geometryParams: old.params });
         const cityNoiseChanged = auditTile(tile, {
-            geometryParams: old.params, noise: { smoothIterations: 0, clampToTile: true, clampMargin: 49, octaves: 8 },
+            geometryParams: old.params, noiseByType: { city: { areaAmplitude: 900, fadeDistance: 1 } },
         });
         expect(legacy.geometry.tessellation.lines).toEqual(cityNoiseChanged.geometry.tessellation.lines);
         expect(cityNoiseChanged.outOfTile).toBe(0);

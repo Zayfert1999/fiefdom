@@ -331,6 +331,7 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
         buildTileBundle(
           {
             tileId: audit.tileId,
+            geometrySeed: audit.seed,
             features: audit.features,
             geometry: audit.geometry,
             spots: audit.spots,
@@ -353,10 +354,14 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
     [board]
   );
 
-  // Объект стен стабилен, пока не меняются параметры и рост (Board3D мемоизирован)
+  // Скрытие слоя стен сохраняет профиль проходов и препятствий застройки.
+  const effectiveWalls = useMemo(
+    () => wallParams && (showWalls ? wallParams : { ...wallParams, enabled: false }),
+    [showWalls, wallParams]
+  );
   const wallsProp = useMemo(
-    () => (showWalls && wallParams ? { params: wallParams, growth: wallGrowth } : undefined),
-    [showWalls, wallParams, wallGrowth]
+    () => effectiveWalls && { params: effectiveWalls, growth: wallGrowth },
+    [effectiveWalls, wallGrowth]
   );
 
   // Объект застройки стабилен, пока не меняются параметры и прогресс (Board3D мемоизирован)

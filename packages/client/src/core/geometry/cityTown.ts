@@ -5,13 +5,14 @@
 // Чистый модуль. Связывает cityRegions (контур, замкнутость, ворота),
 // townGeometry (площадь, улицы, дома) и townMesh (буферы). Устроен так же, как cityWalls.ts.
 //
-// Застройку получают только ЗАМКНУТЫЕ города. В игре вызывающий код дополнительно
-// передаёт `onlyFeatureKeys` — города, которые RegionManager считает завершёнными.
+// Застройка получает общие регионы и параметры препятствий независимо от видимости стен.
 // ============================================
-import { buildCityRegions, type CityRegionTile } from './cityRegions';
+import type { CityRegion } from './cityRegions';
 import { layoutCityTown } from './townGeometry';
 import { buildTownMeshes, type TownMeshes } from './townMesh';
 import { townParamsKey, type TownParams } from './townParams';
+import { cityBoundaryKey } from './wallLayout';
+import { DEFAULT_WALL_PARAMS, type WallParams } from './wallParams';
 
 export interface CityTownModel {
     /** Наименьший ключ фичи города */
@@ -56,46 +57,40 @@ export class CityTownCache {
     }
 }
 
-export interface BuildCityTownOptions {
-    /** Строить застройку только для этих городов (ключи `col,row:featureId`) */
-    readonly onlyFeatureKeys?: ReadonlySet<string>;
-    readonly cache?: CityTownCache;
-}
-
 /**
  * Модели застройки для всех замкнутых городов доски. Порядок детерминирован (по id).
  * Выключенная застройка (`params.enabled === false`) даёт пустой список.
  */
 export function buildCityTownModels(
-    tiles: readonly CityRegionTile[],
+    regions: readonly CityRegion[],
     params: TownParams,
-    options: BuildCityTownOptions = {}
+    cache?: CityTownCache,
+    walls: WallParams = DEFAULT_WALL_PARAMS,
 ): CityTownModel[] {
-    const { onlyFeatureKeys, cache } = options;
     if (!params.enabled) {
         cache?.retain(new Set());
         return [];
     }
 
-    const paramsKey = townParamsKey(params);
+    const paramsKey = `${townParamsKey(params)}|${cityBoundaryKey(walls)}`;
     const used = new Set<string>();
     const result: CityTownModel[] = [];
 
-    for (const region of buildCityRegions(tiles, onlyFeatureKeys)) {
+    for (const region of regions) {
         if (!region.closed) continue;
 
-        const key = `${region.signature}|${paramsKey}`;
+        const key = `${region.geometrySignature}|${paramsKey}`;
         used.add(key);
 
         let model = cache?.get(key);
         if (model === undefined) {
-            const layout = layoutCityTown(region, params);
+            const layout = layoutCityTown(region, params, walls);
             const meshes = buildTownMeshes(layout, params);
             model = meshes
                 ? {
                     id: region.id,
                     featureKeys: region.featureKeys,
-                    signature: region.signature,
+                    signature: region.geometrySignature,
                     meshes,
                     stats: {
                         squares: layout.squares.length,

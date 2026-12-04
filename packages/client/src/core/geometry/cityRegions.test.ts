@@ -68,21 +68,35 @@ describe('buildCityRegions', () => {
     });
 
     it('подпись зависит от состава, поворота и бандла', () => {
-        const a = buildCityRegions(crossTiles())[0].signature;
+        const a = buildCityRegions(crossTiles())[0].geometrySignature;
         const rotated = crossTiles();
         rotated[1] = { ...rotated[1], rotation: 0 };
-        expect(buildCityRegions(rotated)[0].signature).not.toBe(a);
+        expect(buildCityRegions(rotated)[0].geometrySignature).not.toBe(a);
         const other = crossTiles();
         other[0] = { ...other[0], tileId: 'another' };
-        expect(buildCityRegions(other)[0].signature).not.toBe(a);
-        expect(buildCityRegions(crossTiles())[0].signature).toBe(a);
+        expect(buildCityRegions(other)[0].geometrySignature).not.toBe(a);
+        expect(buildCityRegions(crossTiles())[0].geometrySignature).toBe(a);
     });
 
     it('порядок регионов детерминирован и не зависит от порядка тайлов', () => {
         const forward = buildCityRegions([...crossTiles(), cityTile(10, 10, 0, capCity())]);
         const backward = buildCityRegions([cityTile(10, 10, 0, capCity()), ...crossTiles().reverse()]);
         expect(forward.map((r) => r.id)).toEqual(backward.map((r) => r.id));
-        expect(forward.map((r) => r.signature)).toEqual(backward.map((r) => r.signature));
+        expect(forward.map((r) => r.geometrySignature)).toEqual(backward.map((r) => r.geometrySignature));
+        expect(forward).toEqual(backward);
+    });
+
+    it('локальный токен меняет кэш, а зерно раскладки зависит от экземпляра', () => {
+        const build = (token: string, seed: string) => buildCityRegions(crossTiles().map(tile => ({
+            ...tile, tileId: `${tile.tileId}~${token}`, geometrySeed: seed,
+        })))[0];
+        const first = build('client-a', 'instance-1');
+        const otherClient = build('client-b', 'instance-1');
+        expect(otherClient.geometrySignature).not.toEqual(first.geometrySignature);
+        expect(otherClient.layoutSeed).toEqual(first.layoutSeed);
+        const otherTile = build('client-a', 'instance-2');
+        expect(otherTile.geometrySignature).not.toEqual(first.geometrySignature);
+        expect(otherTile.layoutSeed).not.toEqual(first.layoutSeed);
     });
 });
 

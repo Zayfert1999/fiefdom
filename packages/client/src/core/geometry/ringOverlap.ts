@@ -6,7 +6,7 @@
 // касание по вершине или по общему ребру перекрытием не считается.
 // Нужна, чтобы понять, можно ли обойтись без вычитания одного полигона из другого.
 // Для дорожной ленты проверяем также касания несмежных рёбер.
-// Общее ребро среза может строго разделять площадь и дорогу.
+// Общее ребро среза может строго разделять площадь и дорогу. Для отверстий проверяем любое касание.
 // ============================================
 import type { Point, Ring } from '@fiefdom/shared/core/geometry.types';
 import { pointInRing } from './geometryPointInPolygon';
@@ -109,6 +109,18 @@ function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
     const o3 = orientWithTolerance(c, d, a);
     const o4 = orientWithTolerance(c, d, b);
     return o1 * o2 < 0 && o3 * o4 < 0;
+}
+
+export function ringsTouch(first: Ring, second: Ring): boolean {
+    return first.some((a, i) => {
+        const b = first[(i + 1) % first.length];
+        return second.some((c, j) => {
+            const d = second[(j + 1) % second.length];
+            return segmentsCross(a, b, c, d) || distanceToSegment(a, c, d) <= 1e-9 ||
+                distanceToSegment(b, c, d) <= 1e-9 || distanceToSegment(c, a, b) <= 1e-9 ||
+                distanceToSegment(d, a, b) <= 1e-9;
+        });
+    });
 }
 
 /** Число самопересечений замкнутого кольца (O(n²), кольца небольшие) */

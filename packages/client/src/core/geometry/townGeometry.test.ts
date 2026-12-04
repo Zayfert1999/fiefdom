@@ -3,7 +3,7 @@
 // 🧪 ТЕСТЫ ЗАСТРОЙКИ ГОРОДОВ: ПАРАМЕТРЫ, РАСКЛАДКА, МЕШ, КЭШ
 // ============================================
 // Города — те же синтетические тайлы, что и в тестах стен (wallTestFixtures.ts): проверяем саму
-// застройку, а не пайплайн геометрии тайлов.
+// застройку, геометрию полос и свесов и совместимость со стенами.
 // ============================================
 import { describe, it, expect } from 'vitest';
 import type { Polygon } from '@fiefdom/shared/core/geometry.types';
@@ -22,6 +22,9 @@ import {
     townProgressAt,
 } from './townParams';
 import { signedDistanceToPolygon } from './spots';
+import { getCityBoundary } from './wallLayout';
+import { resolveWallParams } from './wallParams';
+import { insideStrip, polygonEdges, segmentHit } from './townSpatial';
 import type { TileMeshData } from './tileMesh';
 import { crossTiles, lensTiles, ringTiles } from './wallTestFixtures';
 
@@ -101,7 +104,8 @@ function plainRegion(signature: string, polygons?: readonly Polygon[]): CityRegi
         featureKeys: [signature],
         cells: [],
         closed: true,
-        signature,
+        layoutSeed: signature,
+        geometrySignature: signature,
         polygons: polygons ?? [[ring]],
         gates: [{ x: 70, z: 96, dirX: 0, dirZ: -1, path: [[70, 96], [70, 140]] }],
     } as unknown as CityRegion;
@@ -187,19 +191,17 @@ describe('townParams', () => {
         expect(p.animation.buckets).toBe(4);
     });
 
-    it('параметры подъезда, лучей и дальних дорог приводятся к диапазонам', () => {
+    it('параметры подъезда и лучей приводятся к диапазонам', () => {
         const p = resolveTownParams({
             square: { approachMin: 20, approachMax: 3, approachRatio: -1, passWidth: 500 },
-            streets: { maxRays: 2.6, farRoads: 99, entranceMinSep: -5, raySep: 999, farCover: 1 },
+            streets: { maxRays: 2.6, entranceMinSep: -5, raySep: 999 },
         });
         expect(p.square.approachMax).toBeGreaterThanOrEqual(p.square.approachMin);
         expect(p.square.approachRatio).toBe(TOWN_PARAM_LIMITS.square.approachRatio.min);
         expect(p.square.passWidth).toBe(TOWN_PARAM_LIMITS.square.passWidth.max);
         expect(p.streets.maxRays).toBe(3);
-        expect(p.streets.farRoads).toBe(TOWN_PARAM_LIMITS.streets.farRoads.max);
         expect(p.streets.entranceMinSep).toBe(0);
         expect(p.streets.raySep).toBe(TOWN_PARAM_LIMITS.streets.raySep.max);
-        expect(p.streets.farCover).toBe(TOWN_PARAM_LIMITS.streets.farCover.min);
     });
 
     it('mergeTownParams дополняет вложенные группы, а не заменяет их', () => {
@@ -483,6 +485,56 @@ describe('площадь как место назначения', () => {
 });
 
 describe('охват города улицами', () => {
+    it('главная улица обходит вырез U-образного города, пересечения становятся узлами', () => {
+        const polygon: Polygon = [[[0, 0], [190, 0], [190, 160], [138, 160], [138, 23], [82, 23], [82, 160], [0, 160]]];
+        const region: CityRegion = {
+            ...plainRegion('u-shape', [polygon]),
+            gates: [{ x: 165, z: 147, dirX: 0, dirZ: -1, path: [[165, 147], [165, 180]] }],
+        };
+        const config = mergeTownParams(params, { square: { minCityArea: 10 } });
+        const layout = layoutCityTown(region, config);
+        const main = layout.streets.filter(street => street.kind === 'main');
+        expect(main.some(street => street.points.some(([x, z]) => x < 82 && z > 23)), layout.warnings.join('; ')).toBe(true);
+        expect(main.some(street => street.points.some(([x, z]) => x > 138 && z === 160))).toBe(true);
+        const edges = polygonEdges(polygon);
+        const segments = layout.streets.flatMap(street => street.points.slice(1).map((b, i) => ({
+            a: street.points[i], b, width: street.width,
+        })));
+        for (const [i, { a, b, width }] of segments.entries()) {
+            if (Math.max(a[1], b[1]) < 159.99) expect(insideStrip(polygon, edges, a, b, width / 2)).toBe(true);
+            for (const { a: c, b: d } of segments.slice(i + 1)) {
+                const hit = segmentHit(a, b, c, d);
+                if (hit) expect(hit.every(t => Math.min(t, 1 - t) < 1e-5)).toBe(true);
+            }
+        }
+    });
+
+    it('свесы крыш в городе с внутренним кольцом целиком остаются в области застройки', () => {
+        const region = regionOf(ringTiles());
+        const config = mergeTownParams(params, { houses: { roofOverhang: 0.3 } });
+        const { houses } = layoutCityTown(region, config);
+        expect(houses.length).toBeGreaterThan(0);
+        const polygon = region.polygons[0];
+        const edges = polygonEdges(polygon);
+        const roofs = houses.map(h => ({ ...h, width: h.width * 1.3, depth: h.depth * 1.3 }));
+        for (const [i, roof] of roofs.entries()) {
+            const corners = footprint(roof).slice(0, 4);
+            corners.forEach((point, j) => expect(insideStrip(polygon, edges, point, corners[(j + 1) % 4], config.edgeInset - 1e-6)).toBe(true));
+            expect(roofs.slice(i + 1).some(other => overlap(roof, other))).toBe(false);
+        }
+    });
+
+    it('скрытие стен сохраняет положение и ширину прохода и раскладку города', () => {
+        const region = regionOf();
+        const walls = resolveWallParams({ gate: { archWidth: 5 } });
+        const layout = layoutCityTown(region, params, walls);
+        const [gate] = getCityBoundary(region, walls).passages;
+        const throat = layout.streets.find(s => s.kind === 'main' && s.points.some(([x, z]) =>
+            Math.hypot(x - gate.position[0], z - gate.position[1]) < 1e-6));
+        expect(throat?.width).toBe(gate.archWidth);
+        expect(layoutCityTown(region, params, { ...walls, enabled: false })).toEqual(layout);
+    });
+
     it('прореживание и площадь не отрезают кварталы: охват высокий даже в «рогатой» фикстуре', () => {
         // Эти seed раньше давали охват 41–54%: сеть рвалась на обломки в узких рукавах города.
         // Мосты между обломками и «лучи связности» через площадь частично дублируют друг друга,
@@ -491,7 +543,7 @@ describe('охват города улицами', () => {
         let sum = 0;
         const seeds = [2, 7, 8, 10, 15, 18, 20, 24];
         for (const i of seeds) {
-            const region = { ...base, signature: `cross-${i}` } as CityRegion;
+            const region = { ...base, layoutSeed: `cross-${i}` } as CityRegion;
             const cover = streetCoverage(region, layoutCityTown(region, params));
             expect(cover).toBeGreaterThan(0.7);
             if (i === 18) expect(cover).toBeGreaterThan(0.85);
@@ -506,16 +558,12 @@ describe('охват города улицами', () => {
         }
     });
 
-    it('дальние дороги: включены по умолчанию, дальше уходят от площади и не ломают инварианты', () => {
-        expect(params.streets.farRoads).toBeGreaterThan(0);
-        const region = threeGateRegion('far');
-        const off = layoutCityTown(region, mergeTownParams(params, { streets: { farRoads: 0 } }));
+    it('второстепенные улицы достигают дальнего рукава вытянутого города', () => {
+        const polygon: Polygon = [[[0, 0], [300, 0], [300, 80], [115, 80], [115, 170], [0, 170]]];
+        const region = plainRegion('far', [polygon]);
         const on = layoutCityTown(region, params);
-        const mainLength = (layout: TownLayout): number =>
-            layout.streets
-                .filter((s) => s.kind === 'main')
-                .reduce((sum, s) => sum + s.points.slice(1).reduce((l, p, i) => l + Math.hypot(p[0] - s.points[i][0], p[1] - s.points[i][1]), 0), 0);
-        expect(mainLength(on)).toBeGreaterThan(mainLength(off));
+        expect(on.streets.some(s => s.kind === 'side' && s.points.some(([x]) => x > 250))).toBe(true);
+        expect(streetCoverage(region, on)).toBeGreaterThan(0.7);
         for (const h of on.houses) {
             for (const [x, z] of footprint(h)) expect(signedDistanceToPolygon(x, z, region.polygons[0])).toBeGreaterThanOrEqual(params.edgeInset - 1e-6);
         }
@@ -688,23 +736,23 @@ describe('buildCityTownModels', () => {
     it('строит модель для замкнутого города; повторный вызов берёт её из кэша, смена параметров — перестраивает', () => {
         const cache = new CityTownCache();
         const tiles = lensTiles();
-        const first = buildCityTownModels(tiles, params, { cache });
+        const first = buildCityTownModels(buildCityRegions(tiles), params, cache);
         expect(first).toHaveLength(1);
         expect(first[0].stats.houses).toBeGreaterThan(0);
-        expect(buildCityTownModels(tiles, params, { cache })[0]).toBe(first[0]);
-        const changed = buildCityTownModels(tiles, mergeTownParams(params, { houses: { fill: 0.5 } }), { cache });
+        expect(buildCityTownModels(buildCityRegions(tiles), params, cache)[0]).toBe(first[0]);
+        const changed = buildCityTownModels(buildCityRegions(tiles), mergeTownParams(params, { houses: { fill: 0.5 } }), cache);
         expect(changed[0]).not.toBe(first[0]);
         expect(cache.size).toBe(1);
     });
 
     it('выключенная застройка даёт пустой список и очищает кэш', () => {
         const cache = new CityTownCache();
-        buildCityTownModels(lensTiles(), params, { cache });
-        expect(buildCityTownModels(lensTiles(), mergeTownParams(params, { enabled: false }), { cache })).toEqual([]);
+        buildCityTownModels(buildCityRegions(lensTiles()), params, cache);
+        expect(buildCityTownModels(buildCityRegions(lensTiles()), mergeTownParams(params, { enabled: false }), cache)).toEqual([]);
         expect(cache.size).toBe(0);
     });
 
     it('onlyFeatureKeys: города вне списка не застраиваются', () => {
-        expect(buildCityTownModels(lensTiles(), params, { onlyFeatureKeys: new Set() })).toEqual([]);
+        expect(buildCityTownModels(buildCityRegions(lensTiles(), new Set()), params)).toEqual([]);
     });
 });

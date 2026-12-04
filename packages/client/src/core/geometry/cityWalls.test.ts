@@ -7,7 +7,8 @@
 import { describe, it, expect } from 'vitest';
 import { buildCityRegions } from './cityRegions';
 import { CityWallCache, buildCityWallModels } from './cityWalls';
-import { layoutCityWalls } from './wallLayout';
+import { getCityBoundary, layoutCityWalls } from './wallLayout';
+import { pointGap } from './townSpatial';
 import { buildWallMesh } from './wallMesh';
 import {
     DEFAULT_WALL_PARAMS,
@@ -22,6 +23,33 @@ import type { TileMeshData } from './tileMesh';
 import { capCity, cityTile, crossTiles, lensTiles, ringTiles, southRoadEnd, threeSidedCity } from './wallTestFixtures';
 
 const params = resolveWallParams();
+
+it('два близких прохода оставляют разрыв в стене, а грани башен держат по зубцу', () => {
+    const [region] = buildCityRegions(crossTiles());
+    const original = region.gates[0];
+    const neighbor = {
+        ...original, x: original.x + 7, id: 'neighbor',
+        path: original.path?.map(([x, z]) => [x + 7, z] as const),
+    };
+    const pair = { ...region, gates: [original, neighbor] };
+    const boundary = getCityBoundary(pair, params);
+    const walls = layoutCityWalls(pair, params);
+    expect(boundary.passages).toHaveLength(2);
+    expect(walls.gates).toHaveLength(0);
+    for (const { position } of boundary.passages) {
+        expect(walls.runs.every(run => run.points.slice(1).every((p, i) => pointGap(run.points[i], p, position) > 2))).toBe(true);
+    }
+    const towers = layoutCityWalls(region, params);
+    expect(towers.merlons.filter(m => m.part === 'tower')).toHaveLength(6 * towers.towers.length);
+    for (const tower of towers.towers) {
+        const apothem = tower.radius * Math.cos(Math.PI / 6);
+        const adjacent = towers.merlons.filter(m => m.part === 'tower' && Math.hypot(m.x - tower.x, m.z - tower.z) < tower.radius);
+        expect(adjacent).toHaveLength(6);
+        for (const merlon of adjacent) {
+            expect(Math.hypot(merlon.x - tower.x, merlon.z - tower.z) + merlon.thickness / 2).toBeCloseTo(apothem, 7);
+        }
+    }
+});
 const regionOf = (tiles = crossTiles()) => buildCityRegions(tiles)[0];
 
 /** Структурные инварианты меша: индексы в диапазоне, числа конечны, группы покрывают индексы без дыр */
@@ -265,12 +293,12 @@ describe('layoutCityWalls', () => {
         expect(layout.runs[0].closed).toBe(true);
     });
 
-    it('вторые ворота рядом с первыми пропускаются с предупреждением', () => {
+    it('близкие ворота оставляют простые проходы с диагностикой', () => {
         const region = regionOf();
         const twin = { ...region, gates: [region.gates[0], { ...region.gates[0], x: region.gates[0].x + 3 }] };
         const layout = layoutCityWalls(twin, params);
-        expect(layout.gates).toHaveLength(1);
-        expect(layout.warnings).toHaveLength(1);
+        expect(layout.gates).toHaveLength(0);
+        expect(layout.warnings).toHaveLength(2);
     });
 
     it('башня на углу тайла уступает воротам, если стоит слишком близко', () => {
@@ -358,58 +386,58 @@ describe('buildCityWallModels', () => {
     const all = new Set(['0,0:city_1', '0,-1:city_1', '-1,0:city_1', '1,0:city_1']);
 
     it('стены получает только замкнутый город; сводка считает башни, ворота и зубцы', () => {
-        const models = buildCityWallModels(crossTiles(), params);
+        const models = buildCityWallModels(buildCityRegions(crossTiles()), params);
         expect(models).toHaveLength(1);
         expect(models[0].stats.gates).toBe(1);
         expect(models[0].stats.towers).toBe(6);
         expect(models[0].stats.merlons).toBeGreaterThan(0);
         expect(models[0].featureKeys).toEqual([...all].sort());
-        expect(buildCityWallModels([cityTile(0, 0, 0, capCity())], params)).toEqual([]);
+        expect(buildCityWallModels(buildCityRegions([cityTile(0, 0, 0, capCity())]), params)).toEqual([]);
     });
 
     it('onlyFeatureKeys ограничивает города (как завершённые по RegionManager)', () => {
-        expect(buildCityWallModels(crossTiles(), params, { onlyFeatureKeys: all })).toHaveLength(1);
-        expect(buildCityWallModels(crossTiles(), params, { onlyFeatureKeys: new Set(['0,0:city_1']) })).toHaveLength(0);
+        expect(buildCityWallModels(buildCityRegions(crossTiles(), all), params)).toHaveLength(1);
+        expect(buildCityWallModels(buildCityRegions(crossTiles(), new Set(['0,0:city_1'])), params)).toHaveLength(0);
     });
 
     it('enabled=false отключает стены', () => {
-        expect(buildCityWallModels(crossTiles(), resolveWallParams({ enabled: false }))).toEqual([]);
+        expect(buildCityWallModels(buildCityRegions(crossTiles()), resolveWallParams({ enabled: false }))).toEqual([]);
     });
 
     it('кэш возвращает тот же объект, пока не меняются состав города и параметры', () => {
         const cache = new CityWallCache();
-        const first = buildCityWallModels(crossTiles(), params, { cache });
-        const second = buildCityWallModels(crossTiles(), params, { cache });
+        const first = buildCityWallModels(buildCityRegions(crossTiles()), params, cache);
+        const second = buildCityWallModels(buildCityRegions(crossTiles()), params, cache);
         expect(second[0]).toBe(first[0]);
         expect(cache.size).toBe(1);
 
-        const edited = buildCityWallModels(crossTiles(), mergeWallParams(params, { wall: { height: 20 } }), { cache });
+        const edited = buildCityWallModels(buildCityRegions(crossTiles()), mergeWallParams(params, { wall: { height: 20 } }), cache);
         expect(edited[0]).not.toBe(first[0]);
         expect(cache.size).toBe(1); // старая запись вытеснена
 
         const rotated = crossTiles();
         rotated[1] = { ...rotated[1], rotation: 180, tileId: 'changed' };
-        const changed = buildCityWallModels(rotated, mergeWallParams(params, { wall: { height: 20 } }), { cache });
+        const changed = buildCityWallModels(buildCityRegions(rotated), mergeWallParams(params, { wall: { height: 20 } }), cache);
         expect(changed[0]).not.toBe(edited[0]);
     });
 
     it('кэш забывает город, когда он исчезает с доски', () => {
         const cache = new CityWallCache();
-        buildCityWallModels(crossTiles(), params, { cache });
+        buildCityWallModels(buildCityRegions(crossTiles()), params, cache);
         expect(cache.size).toBe(1);
-        buildCityWallModels([], params, { cache });
+        buildCityWallModels(buildCityRegions([]), params, cache);
         expect(cache.size).toBe(0);
     });
 
     it('ворота в модели нет, если тупик дороги не привязан к городу региона', () => {
         const tiles = crossTiles();
         tiles[0] = { ...tiles[0], roadEnds: [{ ...southRoadEnd, cityFeatureId: 'other' }] };
-        const [model] = buildCityWallModels(tiles, params);
+        const [model] = buildCityWallModels(buildCityRegions(tiles), params);
         expect(model.stats.gates).toBe(0);
         expect(model.stats.runs).toBe(1);
     });
 
     it('трёхсторонний город без соседей не замкнут и стен не получает', () => {
-        expect(buildCityWallModels([cityTile(0, 0, 0, threeSidedCity(), [southRoadEnd])], params)).toEqual([]);
+        expect(buildCityWallModels(buildCityRegions([cityTile(0, 0, 0, threeSidedCity(), [southRoadEnd])]), params)).toEqual([]);
     });
 });

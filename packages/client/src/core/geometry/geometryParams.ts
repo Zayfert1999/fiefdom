@@ -14,8 +14,8 @@
 //     tiles: { "<tileId>": { seed?, noise? } }      ← настройки конкретного тайла
 //   }
 //
-// Для города сохраняется порядок noise → tiles[tileId].noise → noiseByType.city.
-// Для дороги параметры деформации конкретного тайла имеют приоритет над noiseByType.road.
+// Общие параметры выборки и профили деформации разделены. Профиль тайла
+// переопределяет профиль секции, старые значения переносятся при чтении JSON.
 //
 // Модуль чистый: без React и без three. Умеет:
 //   • parseGeometryParams — толерантный разбор с понятными предупреждениями
@@ -43,13 +43,15 @@ import {
     type SpotParams,
 } from './spots';
 import {
-    EDGE_FADE_CURVES,
+    CITY_NOISE_PARAMS,
     NOISE_PARAMS,
     ROAD_NOISE_PARAMS,
-    resolveNoiseSettings,
+    resolveCityNoise,
+    resolveCommonNoise,
+    resolveRoadNoise,
+    type CommonNoiseSettings,
     type NoiseByType,
     type NoiseFeatureType,
-    type NoiseSettings,
 } from './geometryPostProcessor';
 import {
     DEFAULT_TESSELLATION_PARAMS,
@@ -88,7 +90,8 @@ export interface TileParamOverride {
     /** Куда поставить щит: угол тайла (NW, NE, SE, SW) или середина стороны (N, E, S, W). Без этого — автоматически */
     shieldAnchor?: ShieldAnchor;
     /** Свои настройки шума поверх общих */
-    noise?: Partial<NoiseSettings>;
+    noise?: Partial<CommonNoiseSettings>;
+    noiseByType?: NoiseByType;
 }
 
 export interface GeometryParams {
@@ -96,7 +99,7 @@ export interface GeometryParams {
     /** Формы городов, монастырей и дорог */
     shapes: ShapeParams;
     tessellation: TessellationParams;
-    noise: NoiseSettings;
+    noise: CommonNoiseSettings;
     noiseByType: NoiseByType;
     plaza: PlazaParams;
     spots: SpotParams;
@@ -113,7 +116,7 @@ export interface GeometryParamsInput {
     version?: number;
     shapes?: ShapeParamsInput;
     tessellation?: Partial<TessellationParams>;
-    noise?: Partial<NoiseSettings>;
+    noise?: Partial<CommonNoiseSettings>;
     noiseByType?: NoiseByType;
     plaza?: Partial<PlazaParams>;
     spots?: Partial<SpotParams>;
@@ -124,9 +127,6 @@ export interface GeometryParamsInput {
 }
 
 export const NOISE_FEATURE_TYPES: readonly NoiseFeatureType[] = ['city', 'road'];
-
-const NOISE_KEYS = Object.keys(NOISE_PARAMS) as (keyof NoiseSettings)[];
-const ROAD_NOISE_KEYS = Object.keys(ROAD_NOISE_PARAMS) as (keyof typeof ROAD_NOISE_PARAMS)[];
 
 // ============================================
 // 🔧 НОРМАЛИЗАЦИЯ
@@ -139,44 +139,45 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * Приводит частичные настройки шума к допустимым диапазонам,
  * сохраняя только те ключи, которые были заданы.
  */
-function normalizeNoisePartial(
-    partial: Partial<NoiseSettings> | undefined,
-    base: NoiseSettings,
-    keys: readonly (keyof NoiseSettings)[] = NOISE_KEYS,
-): Partial<NoiseSettings> | undefined {
+function normalizeNoisePartial<T extends object>(
+    partial: Partial<T> | undefined,
+    resolved: T,
+): Partial<T> | undefined {
     if (!partial) return undefined;
 
-    const resolved = resolveNoiseSettings({ ...base, ...partial });
-    const result: Record<string, unknown> = {};
-    for (const key of keys) {
+    const result: Partial<T> = {};
+    for (const key of Object.keys(resolved) as (keyof T)[]) {
         if (partial[key] !== undefined) result[key] = resolved[key];
     }
-    return Object.keys(result).length > 0 ? (result as Partial<NoiseSettings>) : undefined;
+    return Object.keys(result).length > 0 ? result : undefined;
+}
+
+function normalizeNoiseByType(input?: NoiseByType): NoiseByType {
+    const city = normalizeNoisePartial(input?.city, resolveCityNoise(input?.city));
+    const road = normalizeNoisePartial(input?.road, resolveRoadNoise(input?.road));
+    return { ...(city && { city }), ...(road && { road }) };
 }
 
 /** Достраивает любой ввод до полного набора параметров */
 export function resolveGeometryParams(input: GeometryParamsInput = {}): GeometryParams {
-    const noise = resolveNoiseSettings(input.noise);
-
-    const noiseByType: NoiseByType = {};
-    for (const type of NOISE_FEATURE_TYPES) {
-        const normalized = normalizeNoisePartial(input.noiseByType?.[type], noise, type === 'road' ? ROAD_NOISE_KEYS : NOISE_KEYS);
-        if (normalized) noiseByType[type] = normalized;
-    }
+    const noise = resolveCommonNoise(input.noise);
+    const noiseByType = normalizeNoiseByType(input.noiseByType);
 
     const tiles: Record<string, TileParamOverride> = {};
     for (const tileId of Object.keys(input.tiles ?? {}).sort()) {
         const raw = input.tiles![tileId];
         const seed = typeof raw?.seed === 'string' && raw.seed.trim() ? raw.seed.trim() : undefined;
-        const tileNoise = normalizeNoisePartial(raw?.noise, noise);
+        const tileNoise = normalizeNoisePartial(raw?.noise, resolveCommonNoise(raw?.noise));
+        const tileNoiseByType = normalizeNoiseByType(raw?.noiseByType);
         const shieldAnchor = SHIELD_ANCHORS.includes(raw?.shieldAnchor as ShieldAnchor)
             ? (raw!.shieldAnchor as ShieldAnchor)
             : undefined;
-        if (seed === undefined && tileNoise === undefined && shieldAnchor === undefined) continue;
+        if (seed === undefined && tileNoise === undefined && shieldAnchor === undefined && !Object.keys(tileNoiseByType).length) continue;
         tiles[tileId] = {
             ...(seed !== undefined ? { seed } : {}),
             ...(shieldAnchor !== undefined ? { shieldAnchor } : {}),
             ...(tileNoise ? { noise: tileNoise } : {}),
+            ...(Object.keys(tileNoiseByType).length ? { noiseByType: tileNoiseByType } : {}),
         };
     }
 
@@ -215,13 +216,19 @@ const LEGACY_RENDER_PARAMS = new Set([
     'shapes.monastery.footprintPaddingX', 'shapes.monastery.footprintPaddingZ',
 ]);
 
-// Старые пресеты сохраняют рабочие значения четырёх регуляторов и
-// настройки городов. Параметры удалённых дорожных режимов пропускаем.
+// Удалённые режимы пропускаем при чтении старых пресетов. Общие ключи
+// городского шума собираются отдельно перед разрешением профилей.
 const LEGACY_NOISE_KEYS = new Set([
     'alignNormals', 'straightMultiplier', 'straightFrequencyMultiplier', 'straightFadeMultiplier',
     'cornerMultiplier', 'deadEndMultiplier', 'cityApproachMultiplier', 'monasteryApproachMultiplier',
     'junctionMultiplier', 'minTurnRadius', 'bendScale',
+    'octaves', 'lacunarity', 'gain', 'normalWindow', 'smoothIterations', 'smoothStrength',
+    'minPointDistance', 'boundaryEpsilon', 'edgeFadeCurve', 'clampToTile', 'clampMargin',
 ]);
+const LEGACY_CITY_NOISE = {
+    areaAmplitude: CITY_NOISE_PARAMS.areaAmplitude, areaFrequency: CITY_NOISE_PARAMS.areaFrequency,
+    edgeFadeDistance: CITY_NOISE_PARAMS.fadeDistance,
+};
 
 /** Оставляет у секции только известные ключи нужного типа, остальное — в предупреждения */
 function sanitizeSection(
@@ -240,8 +247,10 @@ function sanitizeSection(
     const result: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(input)) {
         if (LEGACY_RENDER_PARAMS.has(`${path}.${key}`)) continue;
+        if (path === 'town.streets' && (key === 'farRoads' || key === 'farCover')) continue;
         if ((path === 'noise' || path.includes('.noise') || path.startsWith('noiseByType.')) && LEGACY_NOISE_KEYS.has(key)) continue;
-        if (path === 'noiseByType.road' && key in NOISE_PARAMS && !(key in ROAD_NOISE_PARAMS)) continue;
+        if (path.endsWith('.road') && path.includes('noiseByType') && (key in NOISE_PARAMS || key in LEGACY_CITY_NOISE)) continue;
+        if (path.endsWith('.city') && path.includes('noiseByType') && (key in NOISE_PARAMS || (key in ROAD_NOISE_PARAMS && key !== 'fadeDistance'))) continue;
         if (!(key in defaultsRecord)) {
             warnings.push(`${path}.${key}: неизвестный параметр, проигнорирован`);
             continue;
@@ -256,13 +265,42 @@ function sanitizeSection(
             warnings.push(`${path}.${key}: ожидался ${typeof expected}, получено ${JSON.stringify(value)}`);
             continue;
         }
-        if (key === 'edgeFadeCurve' && !(EDGE_FADE_CURVES as readonly unknown[]).includes(value)) {
-            warnings.push(`${path}.${key}: допустимо ${EDGE_FADE_CURVES.join(' | ')}, получено ${JSON.stringify(value)}`);
-            continue;
-        }
         result[key] = value;
     }
     return result;
+}
+
+function readNoise(path: string, raw: unknown, profiles: unknown, warnings: string[], oldCityProfile?: Record<string, unknown>) {
+    const legacy = sanitizeSection(`${path}noise`, raw, { ...NOISE_PARAMS, ...ROAD_NOISE_PARAMS, ...LEGACY_CITY_NOISE }, warnings);
+    const common = normalizeNoisePartial(legacy, resolveCommonNoise(legacy));
+    reportClamped(`${path}noise`, legacy, common, warnings);
+    const typedPath = `${path}noiseByType`;
+    const typed = isRecord(profiles) ? profiles : {};
+    if (profiles !== undefined && !isRecord(profiles)) warnings.push(`${typedPath}: ожидался объект, секция пропущена`);
+    for (const key of Object.keys(typed)) {
+        if (key !== 'city' && key !== 'road' && key !== 'monastery') warnings.push(`${typedPath}.${key}: неизвестный тип фичи, проигнорирован`);
+    }
+    const city = sanitizeSection(`${typedPath}.city`, typed.city, { ...CITY_NOISE_PARAMS, ...LEGACY_CITY_NOISE }, warnings);
+    const road = sanitizeSection(`${typedPath}.road`, typed.road, ROAD_NOISE_PARAMS, warnings);
+    const asNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+    // В старой схеме профиль города действовал поверх общих настроек
+    // тайла. Подавляем только перекрытые старые значения, а явно заданный
+    // новый профиль тайла имеет приоритет.
+    const areaAmplitude = asNumber(city?.areaAmplitude) ??
+        (asNumber(oldCityProfile?.areaAmplitude) === undefined ? asNumber(legacy?.areaAmplitude) : undefined);
+    const areaFrequency = asNumber(city?.areaFrequency) ??
+        (asNumber(oldCityProfile?.areaFrequency) === undefined ? asNumber(legacy?.areaFrequency) : undefined);
+    const fadeDistance = asNumber(city?.fadeDistance ?? city?.edgeFadeDistance) ??
+        (asNumber(oldCityProfile?.fadeDistance ?? oldCityProfile?.edgeFadeDistance) === undefined ? asNumber(legacy?.edgeFadeDistance) : undefined);
+    const cityInput = { areaAmplitude, areaFrequency, fadeDistance };
+    const roadInput = { ...legacy, ...road };
+    const noiseByType: NoiseByType = {
+        city: normalizeNoisePartial(cityInput, resolveCityNoise(cityInput)),
+        road: normalizeNoisePartial(roadInput, resolveRoadNoise(roadInput)),
+    };
+    reportClamped(`${typedPath}.city`, cityInput, noiseByType.city, warnings);
+    reportClamped(`${typedPath}.road`, roadInput, noiseByType.road, warnings);
+    return { noise: common, noiseByType };
 }
 
 /** Сообщает о числах, которые resolve* привёл к допустимому диапазону */
@@ -302,7 +340,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
         shapes: sanitizeSection('shapes', raw.shapes, DEFAULT_SHAPE_PARAMS, warnings) as GeometryParamsInput['shapes'],
         tessellation: sanitizeSection('tessellation', raw.tessellation, DEFAULT_TESSELLATION_PARAMS, warnings) as
             GeometryParamsInput['tessellation'],
-        noise: sanitizeSection('noise', raw.noise, NOISE_PARAMS, warnings) as GeometryParamsInput['noise'],
+        ...readNoise('', raw.noise, raw.noiseByType, warnings),
         plaza: sanitizeSection('plaza', raw.plaza, DEFAULT_PLAZA_PARAMS, warnings) as GeometryParamsInput['plaza'],
         spots: sanitizeSection('spots', raw.spots, DEFAULT_SPOT_PARAMS, warnings) as GeometryParamsInput['spots'],
         mesh: sanitizeSection('mesh', raw.mesh, DEFAULT_MESH_PARAMS, warnings) as GeometryParamsInput['mesh'],
@@ -346,30 +384,12 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
         }
     }
 
-    // Настройки шума по типу фичи
-    if (raw.noiseByType !== undefined) {
-        if (!isRecord(raw.noiseByType)) {
-            warnings.push('noiseByType: ожидался объект, секция пропущена');
-        } else {
-            const byType: NoiseByType = {};
-            for (const [type, value] of Object.entries(raw.noiseByType)) {
-                if (type === 'monastery') continue;
-                if (!(NOISE_FEATURE_TYPES as readonly string[]).includes(type)) {
-                    warnings.push(`noiseByType.${type}: неизвестный тип фичи, проигнорирован`);
-                    continue;
-                }
-                const section = sanitizeSection(`noiseByType.${type}`, value, type === 'road' ? ROAD_NOISE_PARAMS : NOISE_PARAMS, warnings);
-                if (section) byType[type as NoiseFeatureType] = section as Partial<NoiseSettings>;
-            }
-            input.noiseByType = byType;
-        }
-    }
-
     // Настройки конкретных тайлов
     if (raw.tiles !== undefined) {
         if (!isRecord(raw.tiles)) {
             warnings.push('tiles: ожидался объект, секция пропущена');
         } else {
+            const oldCityProfile = isRecord(raw.noiseByType) && isRecord(raw.noiseByType.city) ? raw.noiseByType.city : undefined;
             const tiles: Record<string, TileParamOverride> = {};
             for (const [tileId, value] of Object.entries(raw.tiles)) {
                 if (!isRecord(value)) {
@@ -377,7 +397,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
                     continue;
                 }
                 for (const key of Object.keys(value)) {
-                    if (key !== 'seed' && key !== 'noise' && key !== 'shieldAnchor') {
+                    if (key !== 'seed' && key !== 'noise' && key !== 'noiseByType' && key !== 'shieldAnchor') {
                         warnings.push(`tiles.${tileId}.${key}: неизвестный параметр, проигнорирован`);
                     }
                 }
@@ -392,8 +412,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
                 tiles[tileId] = {
                     seed: typeof value.seed === 'string' ? value.seed : undefined,
                     shieldAnchor: value.shieldAnchor as ShieldAnchor | undefined,
-                    noise: sanitizeSection(`tiles.${tileId}.noise`, value.noise, NOISE_PARAMS, warnings) as
-                        Partial<NoiseSettings> | undefined,
+                    ...readNoise(`tiles.${tileId}.`, value.noise, value.noiseByType, warnings, oldCityProfile),
                 };
             }
             input.tiles = tiles;
@@ -425,33 +444,11 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
 // 📝 КАНОНИЧЕСКАЯ СЕРИАЛИЗАЦИЯ
 // ============================================
 
-/** Упорядочивает ключи настроек шума по порядку NOISE_PARAMS */
-function orderNoise(partial: Partial<NoiseSettings> | undefined): Partial<NoiseSettings> | undefined {
-    if (!partial) return undefined;
-    const ordered: Record<string, unknown> = {};
-    for (const key of NOISE_KEYS) {
-        if (partial[key] !== undefined) ordered[key] = partial[key];
-    }
-    return ordered as Partial<NoiseSettings>;
-}
-
 function canonicalObject(
     params: GeometryParams,
     onlyTile?: string,
     includeWalls: boolean = onlyTile === undefined
 ): unknown {
-    // У старых пресетов сохраняем общие переопределения дороги. Значения
-    // по умолчанию достаточно записать один раз, в секции профиля дороги.
-    const noise: Partial<NoiseSettings> = { ...params.noise };
-    for (const key of ROAD_NOISE_KEYS) {
-        if (noise[key] === ROAD_NOISE_PARAMS[key]) delete noise[key];
-    }
-    const noiseByType: Record<string, unknown> = {};
-    for (const type of NOISE_FEATURE_TYPES) {
-        const ordered = orderNoise(params.noiseByType[type]);
-        if (ordered) noiseByType[type] = ordered;
-    }
-
     const tiles: Record<string, unknown> = {};
     for (const tileId of Object.keys(params.tiles).sort()) {
         if (onlyTile !== undefined && tileId !== onlyTile) continue;
@@ -459,7 +456,8 @@ function canonicalObject(
         tiles[tileId] = {
             ...(override.seed !== undefined ? { seed: override.seed } : {}),
             ...(override.shieldAnchor !== undefined ? { shieldAnchor: override.shieldAnchor } : {}),
-            ...(override.noise ? { noise: orderNoise(override.noise) } : {}),
+            ...(override.noise ? { noise: override.noise } : {}),
+            ...(override.noiseByType ? { noiseByType: override.noiseByType } : {}),
         };
     }
 
@@ -467,8 +465,8 @@ function canonicalObject(
         version: params.version,
         shapes: params.shapes,
         tessellation: params.tessellation,
-        noise,
-        noiseByType,
+        noise: params.noise,
+        noiseByType: params.noiseByType,
         plaza: params.plaza,
         spots: params.spots,
         mesh: params.mesh,
@@ -529,8 +527,8 @@ export interface ResolvedTileParams {
     /** Заданная привязка щита (если задана) */
     readonly shieldAnchor?: ShieldAnchor;
     /** Общие настройки шума с учётом tiles[tileId].noise */
-    readonly noise: NoiseSettings;
-    /** Переопределения по типу фичи (применяются поверх noise) */
+    readonly noise: CommonNoiseSettings;
+    /** Профили деформации конкретного тайла */
     readonly noiseByType: NoiseByType;
 }
 
@@ -548,11 +546,11 @@ export function resolveTileParams(params: GeometryParams, tileId: string): Resol
     return {
         seed: override?.seed,
         shieldAnchor: override?.shieldAnchor,
-        noise: override?.noise ? resolveNoiseSettings({ ...params.noise, ...override.noise }) : params.noise,
-        noiseByType: override?.noise && params.noiseByType.road
+        noise: override?.noise ? { ...params.noise, ...override.noise } : params.noise,
+        noiseByType: override?.noiseByType
             ? {
-                ...params.noiseByType,
-                road: { ...params.noiseByType.road, ...normalizeNoisePartial(override.noise, params.noise, ROAD_NOISE_KEYS) },
+                city: { ...params.noiseByType.city, ...override.noiseByType.city },
+                road: { ...params.noiseByType.road, ...override.noiseByType.road },
             }
             : params.noiseByType,
     };

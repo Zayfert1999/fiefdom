@@ -1,9 +1,9 @@
 // packages/client/src/sandbox/params/controls/TessellationControls.tsx
-// Регуляторы тесселяции контуров и рабочей сетки дорог в песочнице.
+// Регуляторы шага городских контуров, осей дорог и тесселяции прочих фич.
 import { memo } from 'react';
 import { ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
-import { ROAD_SAMPLE_SPACING_RANGE } from '@/core/geometry/tessellate';
+import { CITY_SAMPLE_SPACING_RANGE, ROAD_SAMPLE_SPACING_RANGE } from '@/core/geometry/tessellate';
 import type {
   TessellationParams,
 } from '@/core/geometry';
@@ -20,7 +20,15 @@ interface TessellationControlsProps {
 
 export const TessellationControls = memo(({ params, onChange, onReset }: TessellationControlsProps) => (
   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-    <ParamSection title="Кривые Безье">
+    <ParamSection title="Города">
+      <ParamSlider
+        label="Шаг городского контура" value={params.citySampleSpacing} step={0.1}
+        min={CITY_SAMPLE_SPACING_RANGE.min} max={CITY_SAMPLE_SPACING_RANGE.max}
+        hint="Целевое расстояние между точками свободного контура в юнитах."
+        onChange={(v) => onChange({ citySampleSpacing: v })}
+      />
+    </ParamSection>
+    <ParamSection title="Кривые Безье (прочие фичи)">
       <ParamSlider
         label="Плотность кривых" value={params.curveDensity} min={0.02} max={1.5} step={0.01}
         hint="Сегментов на юнит длины. Больше — гладче кривая и точнее нормали."
@@ -36,7 +44,7 @@ export const TessellationControls = memo(({ params, onChange, onReset }: Tessell
       />
     </ParamSection>
 
-    <ParamSection title="Прямые отрезки">
+    <ParamSection title="Прямые отрезки (прочие фичи)">
       <ParamSlider
         label="Плотность прямых" value={params.lineDensity} min={0.02} max={1.5} step={0.01}
         hint="Подотрезков на юнит. Чем плотнее, тем мельче рябь шума на прямых."

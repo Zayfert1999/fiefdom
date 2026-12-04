@@ -1,4 +1,4 @@
-/** Браузерная проверка доски, экземпляров тайлов и параметров дорожной сетки в песочнице. */
+/** Браузерная проверка доски, экземпляров тайлов, профилей шума и городской застройки. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -282,7 +282,7 @@ try {
 
   assert.ok(await evaluate('document.body.textContent.includes("Палитра Painterly")'));
   assert.equal(await evaluate('document.querySelectorAll("input[type=color]").length'), 0);
-  const { shapes, tessellation, noiseByType } = JSON.parse(await readFile(join(client, 'src/core/geometry/geometryParams.json'), 'utf8'));
+  const { shapes, tessellation, noiseByType, town } = JSON.parse(await readFile(join(client, 'src/core/geometry/geometryParams.json'), 'utf8'));
   assert.ok(await evaluate(`(() => {
     const summary = [...document.querySelectorAll("summary")].find(item => item.textContent.trim() === "Монастырь");
     const panel = summary?.parentElement?.textContent ?? "";
@@ -357,8 +357,20 @@ try {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(value)});
     input.dispatchEvent(new Event("input", { bubbles: true }));
   })()`);
-  const fade = `[...document.querySelectorAll('span')].find(item => item.textContent === 'Дистанция затухания').parentElement.querySelector('input[type="number"]')`;
-  assert.equal(await evaluate(`Number((${fade}).value)`), noiseByType.road.fadeDistance);
+  const field = (section, label) => `[...document.querySelectorAll('span')].find(item =>
+    item.textContent === ${JSON.stringify(label)} &&
+    item.closest('details')?.querySelector(':scope > summary')?.textContent.trim() === ${JSON.stringify(section)}).parentElement`;
+  const readNumber = (section, label) => evaluate(`Number((${field(section, label)}).querySelector('input[type=number]').value)`);
+  const setNumber = async (section, label, value) => {
+    await evaluate(`(() => {
+      const input = (${field(section, label)}).parentElement.querySelector('input[type=range]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(String(value))});
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await waitFor(async () => Math.abs(await readNumber(section, label) - value) < 1e-8, section + ' / ' + label);
+  };
+  assert.equal(await readNumber('Дороги', 'Дистанция затухания'), noiseByType.road.fadeDistance);
+  assert.equal(await readNumber('Города', 'Дистанция затухания'), noiseByType.city.fadeDistance);
   await setSeed('visual-roads');
   await waitFor(async () => await roadAxis() !== firstAxis, 'geometry changes with the sandbox seed');
   await setSeed('sandbox');
@@ -378,6 +390,7 @@ try {
   await captureSandbox('sandbox-road-junction-city-wireframe');
   await setCheckbox('Каркас', false);
   await selectSandboxTile('tile_CCFC');
+  await waitFor(() => evaluate('document.querySelector("[data-city-diagnostic]")?.textContent.includes("смещение")'), 'city diagnostics');
   await captureSandbox('sandbox-tile');
   await clickButton('3D доска');
   await waitFor(() => evaluate('document.querySelector("canvas")?.width > 300'), 'sandbox board renderer');
@@ -385,6 +398,26 @@ try {
   await waitFor(() => evaluate('/стены: городов [1-9]/.test(document.body.textContent)'), 'sandbox closed city');
   await waitFor(() => evaluate('/застройка: городов [1-9]/.test(document.body.textContent)'), 'sandbox city buildings');
   await captureSandbox('sandbox-board');
+  if (process.argv.includes('--city-matrix')) {
+    // У всех вариантов одинаковые экземпляры и зерно. После одного
+    // эксперимента восстанавливаем параметр до следующего сравнения.
+    for (const [section, label, base, variants, name] of [
+      ['Города', 'Амплитуда', noiseByType.city.areaAmplitude, [10, 20], 'amplitude'],
+      ['Города', 'Частота', noiseByType.city.areaFrequency, [0.005, 0.015], 'frequency'],
+      ['Города', 'Дистанция затухания', noiseByType.city.fadeDistance, [15, 35], 'fade'],
+      ['Города', 'Шаг городского контура', tessellation.citySampleSpacing, [3, 7], 'spacing'],
+      ['Улицы (Вороной + Лаплас)', 'Доля второстепенных улиц', town.streets.keepFraction, [0.4, 0.6], 'blocks'],
+    ]) {
+      for (const variant of variants) {
+        await setNumber(section, label, variant);
+        await waitFor(() => evaluate(`![...document.querySelectorAll('div')].some(element =>
+          element.childElementCount === 0 && element.textContent.trim() === '⏳ Пересчёт…' &&
+          getComputedStyle(element).visibility === 'visible')`), 'updated city layout');
+        await captureSandbox(`sandbox-city-wall-${name}-${variant}`);
+      }
+      await setNumber(section, label, base);
+    }
+  }
   await setCheckbox('Тени', false);
   await setCheckbox('Каркас', true);
   await captureSandbox('sandbox-wireframe');

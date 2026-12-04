@@ -2,7 +2,7 @@
 // ============================================
 // 📦 ОБЩИЕ ТИПЫ ГЕОМЕТРИЧЕСКОГО ПАЙПЛАЙНА
 // ============================================
-// Передают стадии обработки поверхностей, ошибки базовых лент
+// Передают стадии обработки поверхностей, ошибки базовых контуров и лент
 // и параметры размещения моделей аудиту и рендереру.
 // ============================================
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/core/geometry.types';
@@ -71,6 +71,8 @@ export interface MonasteryPlacement {
 
 /** Финальный результат процессора геометрии тайла. */
 export interface TileGeometryResult {
+    /** Ошибка эталонного контура обнаружена до применения шума. */
+    readonly invalidCityBase?: boolean;
     readonly invalidRoads?: readonly string[];
     readonly monastery?: MonasteryPlacement;
     readonly tessellation: TessellationResult;

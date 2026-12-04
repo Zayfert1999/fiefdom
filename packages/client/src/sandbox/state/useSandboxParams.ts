@@ -3,7 +3,7 @@
 // 🎛 СОСТОЯНИЕ ПАРАМЕТРОВ ПЕСОЧНИЦЫ
 // ============================================
 // Хранит GeometryParams (то, что лежит в geometryParams.json), копию «как в файле»
-// для индикации несохранённых изменений и все операции над параметрами.
+// для индикации несохранённых изменений, общие и индивидуальные профили шума.
 // Вьюхи и панели получают значения и `actions`, сами состояние не держат.
 // ============================================
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
@@ -16,7 +16,7 @@ import {
 } from '@/core/geometry';
 import type {
   NoiseByType,
-  NoiseSettings,
+  CommonNoiseSettings,
   PlazaParams,
   ShapeParams,
   ShieldAnchor,
@@ -61,7 +61,7 @@ export const useSandboxParams = () => {
   );
 
   const patchNoise = useCallback(
-    (patch: Partial<NoiseSettings>) => setParams((prev) => ({ ...prev, noise: { ...prev.noise, ...patch } })),
+    (patch: Partial<CommonNoiseSettings>) => setParams((prev) => ({ ...prev, noise: { ...prev.noise, ...patch } })),
     []
   );
   const patchTess = useCallback(
@@ -171,10 +171,7 @@ export const useSandboxParams = () => {
         const current = prev.tiles[tileId];
         if (!current) return prev;
         const tiles = { ...prev.tiles };
-        tiles[tileId] = {
-          ...(current.shieldAnchor ? { shieldAnchor: current.shieldAnchor } : {}),
-          ...(current.noise ? { noise: current.noise } : {}),
-        };
+        tiles[tileId] = { ...current, seed: undefined };
         return resolveGeometryParams({ ...prev, tiles });
       }),
     []
@@ -189,6 +186,15 @@ export const useSandboxParams = () => {
           tiles: { ...prev.tiles, [tileId]: { ...prev.tiles[tileId], shieldAnchor: anchor } },
         })
       ),
+    []
+  );
+
+  const setTileNoiseByType = useCallback(
+    (tileId: string, noiseByType: NoiseByType) =>
+      setParams((prev) => resolveGeometryParams({
+        ...prev,
+        tiles: { ...prev.tiles, [tileId]: { ...prev.tiles[tileId], noiseByType } },
+      })),
     []
   );
 
@@ -227,6 +233,7 @@ export const useSandboxParams = () => {
       pinSeed,
       clearPin,
       setShieldAnchor,
+      setTileNoiseByType,
     }),
     [
       patchShapes,
@@ -253,6 +260,7 @@ export const useSandboxParams = () => {
       pinSeed,
       clearPin,
       setShieldAnchor,
+      setTileNoiseByType,
     ]
   );
 

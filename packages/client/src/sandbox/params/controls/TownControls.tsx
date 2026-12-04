@@ -115,13 +115,13 @@ export const TownControls = memo(({ params, onChange, onReset }: TownControlsPro
         <ParamSlider
           label="Доля второстепенных улиц" value={params.streets.keepFraction}
           min={L.streets.keepFraction.min} max={L.streets.keepFraction.max} step={0.05}
-          hint="Сколько рёбер сети остаётся после случайного прореживания. Главные улицы остаются всегда."
+          hint="Доля дополнительных рёбер Вороного поверх связующего остова. Большая доля даёт больше замкнутых кварталов."
           onChange={(v) => onChange({ streets: { keepFraction: v } })}
         />
         <ParamSlider
           label="Сглаживание главных дорог" value={params.streets.mainSmoothing}
           min={L.streets.mainSmoothing.min} max={L.streets.mainSmoothing.max} step={1}
-          hint="Итерации Лапласа по точкам главной дороги от арки до площади. Идёт первым и сильнее всего: 0 — ломаный путь по рёбрам Вороного, больше — плавная дуга."
+          hint="Итерации Лапласа на маршруте от выхода из арки до подхода к площади."
           onChange={(v) => onChange({ streets: { mainSmoothing: v } })}
         />
         <ParamSlider
@@ -131,21 +131,9 @@ export const TownControls = memo(({ params, onChange, onReset }: TownControlsPro
           onChange={(v) => onChange({ streets: { archRun: v } })}
         />
         <ParamSlider
-          label="Дальние дороги (не больше)" value={params.streets.farRoads}
-          min={L.streets.farRoads.min} max={L.streets.farRoads.max} step={1}
-          hint="Главные дороги от площади в самые удалённые от главной сети концы города: они ведут сеть улиц во все стороны. 0 — выключены. Останавливаются раньше, когда весь город ближе порога к главным дорогам."
-          onChange={(v) => onChange({ streets: { farRoads: v } })}
-        />
-        <ParamSlider
-          label="Порог удалённости для дальней дороги" value={params.streets.farCover}
-          min={L.streets.farCover.min} max={L.streets.farCover.max} step={1}
-          hint="Если какой-то конец города дальше этого от главных дорог — к нему проводится дальняя дорога. Меньше — больше дорог."
-          onChange={(v) => onChange({ streets: { farCover: v } })}
-        />
-        <ParamSlider
           label="Вторичные лучи к площади (не больше)" value={params.streets.maxRays}
           min={L.streets.maxRays.min} max={L.streets.maxRays.max} step={1}
-          hint="Сколько вторичных улиц присоединяется к площади радиальными подъездами. Без ворот — не меньше 4. Кварталы, отрезанные площадью, получают луч сверх лимита."
+          hint="Сколько вторичных улиц присоединяется к площади радиальными подъездами. В городе без ворот допускается как минимум два подхода."
           onChange={(v) => onChange({ streets: { maxRays: v } })}
         />
         <ParamSlider

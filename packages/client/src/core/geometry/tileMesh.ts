@@ -851,6 +851,8 @@ export function sampleMeshHeight(mesh: TileMeshData, x: number, z: number): numb
 /** Всё, что нужно рендереру, интеракции и аудиту для одного тайла */
 export interface TileBundle {
     readonly tileId: string;
+    /** Эффективное зерно геометрии, которое можно использовать на другом клиенте. */
+    readonly geometrySeed?: string;
     readonly features: readonly MeshFeature[];
     readonly geometry: TileGeometryResult;
     readonly mesh: TileMeshData;
@@ -867,6 +869,7 @@ export interface TileBundle {
 export function buildTileBundle(
     source: {
         readonly tileId: string;
+        readonly geometrySeed?: string;
         readonly features: readonly MeshFeature[];
         readonly geometry: TileGeometryResult;
         readonly spots?: ReadonlyMap<string, FeatureSpot>;
@@ -879,6 +882,7 @@ export function buildTileBundle(
 
     return {
         tileId: source.tileId,
+        geometrySeed: source.geometrySeed,
         features: source.features,
         geometry: source.geometry,
         mesh: buildTileMesh(source.geometry, source.features, params, { fields: fieldsOmitted ? 'none' : 'flat' }),

@@ -36,7 +36,7 @@ import {
 import { CityWallCache, buildCityWallModels } from '@/core/geometry/cityWalls';
 import { CityTownCache, buildCityTownModels } from '@/core/geometry/cityTown';
 import { geometryTileId } from '@/core/geometry/bundleToken';
-import { getCityRefs, type CityRegionTile } from '@/core/geometry/cityRegions';
+import { buildCityRegions, getCityRefs, type CityRegionTile } from '@/core/geometry/cityRegions';
 import type { WallParams } from '@/core/geometry/wallParams';
 import type { TownParams } from '@/core/geometry/townParams';
 import { CityWallMeshObject } from '@/components/CityWallMeshObject';
@@ -197,7 +197,7 @@ export const Board3D = memo(({
   }, [regionTiles, bundles, placements]);
 
   // Тайлы с городами: общий вход для стен и застройки
-  const cityTiles = useMemo(() => {
+  const cityRegions = useMemo(() => {
     const tiles: CityRegionTile[] = [];
     for (const placement of placements) {
       const bundle = bundles.get(placement.tileId);
@@ -210,26 +210,27 @@ export const Board3D = memo(({
         row: placement.row,
         rotation: placement.rotation,
         tileId: geometryTileId(placement.tileId, bundle),
+        geometrySeed: bundle.geometrySeed,
         cities: refs.cities,
         roadEnds: refs.roadEnds,
       });
     }
-    return tiles;
+    return buildCityRegions(tiles).filter(region => region.closed);
   }, [placements, bundles]);
 
   // Стены замкнутых городов: меши кэшируются по составу города и параметрам стен
   const wallParams = walls?.params;
   const wallModels = useMemo(() => {
-    if (!wallParams || cityTiles.length === 0) return [];
-    return buildCityWallModels(cityTiles, wallParams, { cache: wallCache.current });
-  }, [cityTiles, wallParams]);
+    if (!wallParams) return [];
+    return buildCityWallModels(cityRegions, wallParams, wallCache.current);
+  }, [cityRegions, wallParams]);
 
   // Застройка замкнутых городов: площадь, улицы, дома (так же кэшируется)
   const townParams = town?.params;
   const townModels = useMemo(() => {
-    if (!townParams || cityTiles.length === 0) return [];
-    return buildCityTownModels(cityTiles, townParams, { cache: townCache.current });
-  }, [cityTiles, townParams]);
+    if (!townParams) return [];
+    return buildCityTownModels(cityRegions, townParams, townCache.current, wallParams);
+  }, [cityRegions, townParams, wallParams]);
 
   // Поверхность города берём у первого бандла (параметры меша у всех одинаковые)
   const wallBaseY = useMemo(() => {

@@ -1,11 +1,12 @@
 // packages/client/src/sandbox/params/controls/TileOverrideControls.tsx
-// Переопределяет зерно экземпляра для предпросмотра и сохраняет настройки шаблона.
+// Управляет зерном предпросмотра и профилями шума конкретного шаблона.
 import { memo } from 'react';
 import { TEXT, MUTED, FIELD_BG, FIELD_BORDER, ParamSelect, ResetButton } from './base';
 import type {
-  ShieldAnchor,
+  NoiseByType, ShieldAnchor,
 } from '@/core/geometry';
 import type { TileParamOverride } from '@/core/geometry/geometryParams';
+import { NoiseByTypeControls } from './NoiseByTypeControls';
 
 // ============================================
 // 📌 НАСТРОЙКИ КОНКРЕТНОГО ТАЙЛА
@@ -36,6 +37,9 @@ interface TileOverrideControlsProps {
   onRandomize: () => void;
   onPin: () => void;
   onClear: () => void;
+  noiseByType: NoiseByType;
+  onNoiseByType: (next: NoiseByType) => void;
+  noiseEnabled: boolean;
 }
 
 /** Закрепление seed за тайлом: «этот тайл вышел некрасивым — берём другой seed» */
@@ -49,6 +53,9 @@ export const TileOverrideControls = memo(({
   onRandomize,
   onPin,
   onClear,
+  noiseByType,
+  onNoiseByType,
+  noiseEnabled,
 }: TileOverrideControlsProps) => (
   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
     <div style={{ fontSize: 11.5, color: TEXT, lineHeight: 1.4 }}>
@@ -87,6 +94,8 @@ export const TileOverrideControls = memo(({
         onChange={(v) => onShieldAnchor(v === 'auto' ? undefined : v)}
       />
     )}
+    <NoiseByTypeControls byType={override?.noiseByType ?? {}} base={noiseByType}
+      onChange={onNoiseByType} disabled={!noiseEnabled} />
   </div>
 ));
 TileOverrideControls.displayName = 'TileOverrideControls';

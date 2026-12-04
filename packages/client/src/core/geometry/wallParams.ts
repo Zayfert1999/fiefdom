@@ -91,7 +91,7 @@ export const DEFAULT_WALL_PARAMS: Readonly<WallParams> = {
     innerRings: true,
     riseFraction: 0.7,
     wall: { width: 5, height: 14, sink: 1.5, creaseAngle: 35 },
-    tower: { radius: 7.5, height: 22, segments: 16 },
+    tower: { radius: 7.5, height: 22, segments: 6 },
     gate: {
         width: 24,
         height: 17,
@@ -217,8 +217,9 @@ export function mergeWallParams(current: WallParams, patch: WallParamsInput): Wa
     });
 }
 
-/** Ключ кэша мешей стен: любое изменение параметров даёт другой ключ */
-export const wallParamsKey = (params: WallParams): string => JSON.stringify(params);
+/** Ключ меша учитывает размеры и форму стены. Тайминг роста читает слой рендера. */
+export const wallParamsKey = ({ wall, tower, gate, merlon, innerRings }: WallParams): string =>
+    JSON.stringify([wall, tower, gate, merlon, innerRings]);
 
 // ============================================
 // 🌱 РОСТ ИЗ ЗЕМЛИ

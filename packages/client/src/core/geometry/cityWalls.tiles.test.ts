@@ -63,7 +63,7 @@ describe('стены на реальных тайлах', () => {
         expect(region.closed).toBe(true);
         expect(region.polygons[0]).toHaveLength(1);
 
-        const [model] = buildCityWallModels(board, GEOMETRY_PARAMS.walls);
+        const [model] = buildCityWallModels(buildCityRegions(board), GEOMETRY_PARAMS.walls);
         expect(model.stats.towers).toBe(2);
         expect(model.stats.gates).toBe(0);
         expect(model.warnings).toEqual([]);
@@ -81,7 +81,7 @@ describe('стены на реальных тайлах', () => {
         expect(region.closed).toBe(true);
         expect(region.gates).toHaveLength(1);
 
-        const [model] = buildCityWallModels(board, GEOMETRY_PARAMS.walls);
+        const [model] = buildCityWallModels(buildCityRegions(board), GEOMETRY_PARAMS.walls);
         expect(model.stats.gates).toBe(1);
         expect(model.stats.towers).toBe(6);
         expect(model.warnings).toEqual([]);
@@ -92,6 +92,6 @@ describe('стены на реальных тайлах', () => {
         const cap = capTile();
         const board = [placed(tileById('tile_CCRC'), 0, 0, 0), placed(cap, 0, -1, 180), placed(cap, -1, 0, 90)];
         expect(buildCityRegions(board)[0].closed).toBe(false);
-        expect(buildCityWallModels(board, GEOMETRY_PARAMS.walls)).toEqual([]);
+        expect(buildCityWallModels(buildCityRegions(board), GEOMETRY_PARAMS.walls)).toEqual([]);
     });
 });

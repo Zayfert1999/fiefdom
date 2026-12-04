@@ -26,6 +26,7 @@
     "minCurveSegments": 4,
     "maxCurveSegments": 32,
     "lineDensity": 0.15,
+    "citySampleSpacing": 5,
     "roadSampleSpacing": 5,
     "lineSubdivideThreshold": 4,
     "subdivideBoundaryEdges": false,
@@ -34,25 +35,16 @@
     "minLinePoints": 4
   },
   "noise": {
-    "areaAmplitude": 15,
-    "areaFrequency": 0.01,
-    "octaves": 2,
-    "lacunarity": 2,
-    "gain": 0.5,
     "useSeedOffset": true,
     "offsetX": 0,
-    "offsetY": 0,
-    "normalWindow": 2,
-    "smoothIterations": 1,
-    "smoothStrength": 0.5,
-    "minPointDistance": 0.3,
-    "boundaryEpsilon": 0.5,
-    "edgeFadeDistance": 25,
-    "edgeFadeCurve": "smoothstep",
-    "clampToTile": true,
-    "clampMargin": 0
+    "offsetY": 0
   },
   "noiseByType": {
+    "city": {
+      "areaAmplitude": 15,
+      "areaFrequency": 0.01,
+      "fadeDistance": 25
+    },
     "road": {
       "lineAmplitude": 18,
       "lineFrequency": 0.025,
@@ -114,7 +106,7 @@
     "tower": {
       "radius": 7.5,
       "height": 22,
-      "segments": 16
+      "segments": 6
     },
     "gate": {
       "width": 24,
@@ -151,15 +143,13 @@
     },
     "streets": {
       "blockSize": 32,
-      "keepFraction": 0.1,
+      "keepFraction": 0.5,
       "mainSmoothing": 15,
       "sideSmoothing": 5,
       "archRun": 10,
       "entranceMinSep": 40,
       "maxRays": 3,
       "raySep": 45,
-      "farRoads": 3,
-      "farCover": 100,
       "wobble": 1.5,
       "mainWidth": 8,
       "sideWidth": 4,

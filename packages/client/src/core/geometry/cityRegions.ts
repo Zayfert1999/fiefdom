@@ -18,7 +18,7 @@
 // 🚪 ВОРОТА
 //    Дорога входит в город «тупиком»: ось дороги заканчивается внутри полигона города того же тайла
 //    (не на краю тайла). Конец оси и направление внутрь города — это место ворот;
-//    точное положение на контуре находит wallLayout.ts (пересечение луча с кольцом).
+//    общий проход для стены и улиц находит wallLayout.ts по фактической оси дороги.
 // ============================================
 import type { MultiPolygon, Point, Polygon, Ring } from '@fiefdom/shared/core/geometry.types';
 import { HALF } from './generators/sides';
@@ -62,12 +62,15 @@ export interface CityRegionTile {
     readonly rotation: number;
     /** id бандла: разные бандлы в одной клетке — разные регионы */
     readonly tileId: string;
+    /** Эффективное зерно экземпляра, независимое от локального токена бандла. */
+    readonly geometrySeed?: string;
     readonly cities: readonly CityPolygonRef[];
     readonly roadEnds: readonly RoadEndRef[];
 }
 
 /** Место ворот: конец дороги в мировых координатах и направление внутрь города */
 export interface GateSite {
+    readonly id?: string;
     readonly x: number;
     readonly z: number;
     readonly dirX: number;
@@ -88,8 +91,10 @@ export interface CityRegion {
     /** Контур нигде не упирается в край клетки без соседа */
     readonly closed: boolean;
     readonly gates: readonly GateSite[];
-    /** Подпись состава: меняется при любом изменении региона */
-    readonly signature: string;
+    /** Подпись фактических бандлов для локального кэша. */
+    readonly geometrySignature: string;
+    /** Канонический состав региона и зерна экземпляров для PRNG. */
+    readonly layoutSeed: string;
 }
 
 /** Всё, что нужно от бандла тайла (подходит и TileBundle, и результат аудита) */
@@ -231,6 +236,10 @@ export function buildCityRegions(
             items.push({ key, tile, featureId: city.featureId, rings });
         }
     }
+    // Сшивка обходит рёбра в порядке входа. На разных клиентах порядок
+    // постановки и восстановления состояния может отличаться.
+    items.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 :
+        a.rings[0][0][0] - b.rings[0][0][0] || a.rings[0][0][1] - b.rings[0][0][1]);
 
     const regions: CityRegion[] = [];
     for (const group of stitchItems(items)) {
@@ -238,10 +247,11 @@ export function buildCityRegions(
         if (polygons.length === 0) continue;
 
         const featureKeys = [...new Set(members.map((i) => items[i].key))].sort();
-        const signature = members
-            .map((i) => `${items[i].key}@${items[i].tile.rotation}#${items[i].tile.tileId}`)
-            .sort()
-            .join(';');
+        const identity = (geometry: boolean) => JSON.stringify(members.map(i => {
+            const { key, tile } = items[i];
+            const template = tile.tileId.split('~', 1)[0];
+            return JSON.stringify([key, tile.rotation, geometry ? tile.tileId : template, tile.geometrySeed ?? template]);
+        }).sort());
 
         const cellKeys = new Map<string, { col: number; row: number }>();
         const gates: GateSite[] = [];
@@ -250,9 +260,9 @@ export function buildCityRegions(
             const { tile, featureId } = items[i];
             cellKeys.set(`${tile.col},${tile.row}`, { col: tile.col, row: tile.row });
 
-            tile.roadEnds.forEach((end, endIndex) => {
+            tile.roadEnds.forEach(end => {
                 if (end.cityFeatureId !== featureId) return;
-                const id = `${tile.col},${tile.row}:${end.featureId}:${endIndex}`;
+                const id = `${tile.col},${tile.row}:${end.featureId}:${end.point.join(',')}`;
                 if (seenEnds.has(id)) return;
                 seenEnds.add(id);
 
@@ -260,6 +270,7 @@ export function buildCityRegions(
                 const [ox, oz] = tileToWorld(tile.col, tile.row, tile.rotation, 0, 0);
                 const [dx, dz] = tileToWorld(tile.col, tile.row, tile.rotation, end.dir[0], end.dir[1]);
                 gates.push({
+                    id,
                     x: wx,
                     z: wz,
                     dirX: dx - ox,
@@ -275,8 +286,9 @@ export function buildCityRegions(
             cells: [...cellKeys.values()],
             polygons,
             closed: group.openSeamEdges === 0,
-            gates,
-            signature,
+            gates: gates.sort((a, b) => (a.id! < b.id! ? -1 : a.id! > b.id! ? 1 : 0)),
+            geometrySignature: identity(true),
+            layoutSeed: identity(false),
         });
     }
     return regions.sort((p, q) => (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));

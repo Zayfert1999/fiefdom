@@ -21,7 +21,7 @@ export {
     subtractPolygons, subtractOne, unionPolygons, intersectPolygons, TILE_SQUARE,
 } from './booleanOps';
 export {
-    tessellateArea, tessellateLine, tessellateFeature, TESSELLATION,
+    tessellateArea, sampleCity, tessellateLine, tessellateFeature, TESSELLATION,
     TESSELLATION_CONFIG, DEFAULT_TESSELLATION_PARAMS,
     resolveTessellationParams, computeLineNormals,
 } from './tessellate';
@@ -36,11 +36,12 @@ export type { Noise2D } from './generators/perlin';
 
 // 🔧 Пост-процессор
 export {
-    NOISE_PARAMS, resolveNoiseSettings, measureOutOfTile,
+    NOISE_PARAMS, CITY_NOISE_PARAMS, ROAD_NOISE_PARAMS, resolveCityNoise, resolveRoadNoise, measureOutOfTile,
 } from './geometryPostProcessor';
 export type {
-    NoiseOptions, NoiseSettings, EdgeFadeCurve, NoiseByType, NoiseFeatureType,
+    NoiseOptions, CommonNoiseSettings, CityNoiseSettings, RoadNoiseSettings, NoiseByType,
 } from './geometryPostProcessor';
+export type { CityDiagnostic } from './cityDeformation';
 
 // 📍 Споты мипла и щита (вычисляются из геометрии)
 export {

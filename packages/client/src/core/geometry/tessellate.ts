@@ -1,7 +1,7 @@
 // packages/client/src/core/geometry/tessellate.ts
 // ============================================
 // 📐 АДАПТИВНАЯ ТЕССЕЛЯЦИЯ КРИВЫХ В ПОЛИЛИНИИ
-// Рабочий шаг оси задаёт дорожную сетку для ленты и выборки пространственного шума.
+// Рабочий шаг задаёт сетку для городских колец и отдельно для дорожных осей.
 // ============================================
 // 🌟 ЧТО ИЗМЕНИЛОСЬ В ЭТОЙ ВЕРСИИ:
 //   • Все параметры вынесены в `TessellationParams` и могут
@@ -40,6 +40,8 @@ export interface TessellationParams {
     maxCurveSegments: number;
     /** Подотрезков на юнит длины прямой (больше = плотнее для шума) */
     lineDensity: number;
+    /** Целевой шаг свободного городского контура в юнитах. */
+    citySampleSpacing: number;
     /** Целевой шаг рабочих сечений дороги в юнитах. */
     roadSampleSpacing: number;
     /** Прямые короче этого порога (юниты) не разбиваются */
@@ -59,6 +61,7 @@ export const DEFAULT_TESSELLATION_PARAMS: Readonly<TessellationParams> = {
     minCurveSegments: 4,
     maxCurveSegments: 32,
     lineDensity: 0.3,
+    citySampleSpacing: 5,
     roadSampleSpacing: 5,
     lineSubdivideThreshold: 4,
     subdivideBoundaryEdges: true,
@@ -77,6 +80,7 @@ const finite = (v: unknown, fallback: number): number =>
     typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 
 export const ROAD_SAMPLE_SPACING_RANGE = { min: 1, max: 6 } as const;
+export const CITY_SAMPLE_SPACING_RANGE = { min: 1, max: 12 } as const;
 
 /**
  * Достраивает частичные параметры значениями по умолчанию
@@ -97,6 +101,9 @@ export function resolveTessellationParams(
         minCurveSegments: minCurve,
         maxCurveSegments: maxCurve,
         lineDensity: Math.max(0.01, finite(partial?.lineDensity, d.lineDensity)),
+        citySampleSpacing: Math.min(CITY_SAMPLE_SPACING_RANGE.max, Math.max(
+            CITY_SAMPLE_SPACING_RANGE.min, finite(partial?.citySampleSpacing, d.citySampleSpacing),
+        )),
         roadSampleSpacing: Math.min(ROAD_SAMPLE_SPACING_RANGE.max, Math.max(
             ROAD_SAMPLE_SPACING_RANGE.min, finite(partial?.roadSampleSpacing, d.roadSampleSpacing),
         )),
@@ -462,33 +469,18 @@ export function sampleRoad(geo: LineGeometry, lockLength: number, spacing = DEFA
     let total = 0;
     const segments = geo.path.flatMap(seg => {
         const from = start;
-        const evaluate = (t: number): Point => {
-            if (t === 0) return from;
-            if (t === 1) return seg.to;
-            if (seg.type === 'quadratic') return quadAt(from, seg.cp, seg.to, t);
-            if (seg.type === 'bezier') return cubicAt(from, seg.cp1, seg.cp2, seg.to, t);
-            return lineAt(from, seg.to, t);
-        };
-        const steps = seg.type === 'line' ? 1 : 64;
-        const lengths = [0];
-        let prev = from;
-        for (let i = 1; i <= steps; i++) {
-            const point = evaluate(i / steps);
-            lengths.push(lengths[i - 1] + dist(prev, point));
-            prev = point;
-        }
+        const segment = measureSegment(from, seg);
         start = seg.to;
-        const length = lengths[steps];
-        if (length <= 1e-6) return [];
+        if (segment.length <= 1e-6) return [];
         const offset = total;
-        total += length;
-        return [{ evaluate, lengths, steps, length, offset }];
+        total += segment.length;
+        return [{ ...segment, offset }];
     });
 
     const lock = Math.min(total / 2, Math.max(0, lockLength));
     const center: Point[] = [geo.start];
     const arc = [0];
-    for (const { evaluate, lengths, steps, length, offset } of segments) {
+    for (const { atDistance, length, offset } of segments) {
         const splits = [0];
         for (const cut of [lock - offset, total - lock - offset]) {
             // Стык исходных сегментов важнее дополнительной точки
@@ -496,21 +488,69 @@ export function sampleRoad(geo: LineGeometry, lockLength: number, spacing = DEFA
             if (cut - splits[splits.length - 1] > 0.1 && length - cut > 0.1) splits.push(cut);
         }
         splits.push(length);
-        let step = 1;
         for (let j = 1; j < splits.length; j++) {
             const from = splits[j - 1];
             const to = splits[j];
             const count = Math.ceil((to - from) / spacing);
             for (let i = 1; i <= count; i++) {
                 const travel = i === count ? to : from + (to - from) * i / count;
-                while (step < steps && lengths[step] < travel) step++;
-                const fraction = (travel - lengths[step - 1]) / (lengths[step] - lengths[step - 1]);
-                center.push(evaluate(travel === length ? 1 : (step - 1 + fraction) / steps));
+                center.push(atDistance(travel));
                 arc.push(offset + travel);
             }
         }
     }
     return { center, arc, lock };
+}
+
+/** Таблица длины дуги сохраняет точки на кривой и точные координаты её концов. */
+function measureSegment(from: Point, segment: PathSegment) {
+    const { to } = segment;
+    const evaluate = (t: number): Point => {
+        if (t === 0) return from;
+        if (t === 1) return to;
+        if (segment.type === 'quadratic') return quadAt(from, segment.cp, to, t);
+        if (segment.type === 'bezier') return cubicAt(from, segment.cp1, segment.cp2, to, t);
+        return lineAt(from, to, t);
+    };
+    const steps = segment.type === 'line' ? 1 : 64;
+    const lengths = [0];
+    let prev = from;
+    for (let i = 1; i <= steps; i++) {
+        const point = evaluate(i / steps);
+        lengths.push(lengths[i - 1] + dist(prev, point));
+        prev = point;
+    }
+    const length = lengths[steps];
+    let step = 1;
+    return {
+        length,
+        // Вызывающие обходят сегмент в порядке возрастания длины дуги.
+        atDistance(travel: number): Point {
+            if (travel === length) return to;
+            while (step < steps && lengths[step] < travel) step++;
+            const fraction = (travel - lengths[step - 1]) / (lengths[step] - lengths[step - 1]);
+            return evaluate((step - 1 + fraction) / steps);
+        },
+    };
+}
+
+/** Тесселирует эталонный город по длине дуги, сохраняя углы и не дробя стыки тайлов. */
+export function sampleCity(geo: AreaGeometry, spacing: number): Ring {
+    const points: Point[] = [];
+    let from = geo.start;
+    const outline: readonly OutlineSegment[] = [...geo.outline, { type: 'close' }];
+    for (const part of outline) {
+        const segment: PathSegment = part.type === 'close' ? { type: 'line', to: geo.start } : part;
+        const { length, atDistance } = measureSegment(from, segment);
+        if (length > 1e-6) {
+            points.push(from);
+            const count = segment.type === 'line' && isBoundaryEdge(from, segment.to)
+                ? 1 : Math.max(segment.type === 'line' ? 1 : 2, Math.ceil(length / spacing));
+            for (let i = 1; i < count; i++) points.push(atDistance(length * i / count));
+        }
+        from = segment.to;
+    }
+    return points;
 }
 
 /** Собирает поперечные сечения ленты по нормалям фактической оси. */

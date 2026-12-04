@@ -47,11 +47,11 @@ describe('смена геометрии тайла меняет подпись �
         const withToken = (bundle: object) => crossTiles().map((tile) => ({ ...tile, tileId: geometryTileId(tile.tileId, bundle) }));
 
         const before = {};
-        const first = buildCityWallModels(withToken(before), params, { cache });
-        expect(buildCityWallModels(withToken(before), params, { cache })[0]).toBe(first[0]);
+        const first = buildCityWallModels(buildCityRegions(withToken(before)), params, cache);
+        expect(buildCityWallModels(buildCityRegions(withToken(before)), params, cache)[0]).toBe(first[0]);
 
-        const rebuilt = buildCityWallModels(withToken({}), params, { cache });
+        const rebuilt = buildCityWallModels(buildCityRegions(withToken({})), params, cache);
         expect(rebuilt[0]).not.toBe(first[0]);
-        expect(buildCityRegions(withToken(before))[0].signature).not.toBe(rebuilt[0].signature);
+        expect(buildCityRegions(withToken(before))[0].geometrySignature).not.toBe(rebuilt[0].signature);
     });
 });

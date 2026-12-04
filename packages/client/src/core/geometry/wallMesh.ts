@@ -13,7 +13,7 @@
 // Примитивы:
 //   • стена     — лента по контуру (выдавленный контур) с miter-стыками; повороты острее
 //                 порога creaseAngle получают чёткий угол, мягче — сглаженную нормаль;
-//   • башня     — цилиндр с плоской крышей;
+//   • башня     — многогранник с плоскими боковыми нормалями и плоской крышей;
 //   • ворота    — блок с проходом: прямые стойки, полукруглый свод, без пола;
 //   • зубец     — бокс без дна.
 // ============================================
@@ -228,16 +228,13 @@ function addCylinder(b: MeshBuilder, tower: TowerSpec, sink: number, segments: n
         ring.push({ x: cx + Math.cos(angle) * r, z: cz + Math.sin(angle) * r, c: Math.cos(angle), s: Math.sin(angle) });
     }
 
-    // Бок: сглаженные радиальные нормали
+    // У каждой грани своя плоская нормаль. Её направление совпадает с
+    // серединой грани, относительно которой раскладывается зубец.
     for (let k = 0; k < segments; k++) {
         const p = ring[k];
         const q = ring[(k + 1) % segments];
         const mid: V3 = [p.c + q.c, 0, p.s + q.s];
-        b.quad(
-            [p.x, -sink, p.z], [q.x, -sink, q.z], [q.x, h, q.z], [p.x, h, p.z],
-            [p.c, 0, p.s], [q.c, 0, q.s], [q.c, 0, q.s], [p.c, 0, p.s],
-            mid
-        );
+        b.flatQuad([p.x, -sink, p.z], [q.x, -sink, q.z], [q.x, h, q.z], [p.x, h, p.z], mid);
     }
 
     // Крыша: веер из центра
@@ -281,7 +278,7 @@ function addGate(b: MeshBuilder, g: GateSpec, gate: GateParams, sink: number): v
     const W = g.width;
     const D = g.depth;
     const H = gate.height;
-    const r = Math.min(gate.archWidth / 2, W / 2 - 0.5);
+    const r = g.archWidth / 2;
     const ys = Math.max(0, gate.archHeight - r); // уровень начала свода
     const S = gate.archSegments;
 

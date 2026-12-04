@@ -5,7 +5,7 @@
  */
 import type { Point, Ring } from '@fiefdom/shared/core/geometry.types';
 import { HALF } from './generators/sides';
-import type { NoiseSampler, NoiseSettings } from './geometryPostProcessor';
+import { smootherstep, type NoiseSampler, type RoadNoiseSettings } from './geometryPostProcessor';
 import { countSelfIntersections } from './ringOverlap';
 import { buildLineRibbon, computeLineNormals, type sampleRoad, type TessellatedLine } from './tessellate';
 
@@ -89,17 +89,12 @@ export function roadLocks({ arc, lock }: ReturnType<typeof sampleRoad>): RoadDia
     return [Math.max(1, start), Math.min(last - 1, end)];
 }
 
-function smootherstep(t: number): number {
-    const x = Math.max(0, Math.min(1, t));
-    return x * x * x * (x * (x * 6 - 15) + 10);
-}
-
 export function deformRoad(
     samples: ReturnType<typeof sampleRoad>,
     base: TessellatedLine,
     lockIndices: RoadDiagnostic['lockIndices'],
     sampler: NoiseSampler,
-    { lineAmplitude, widthVariation, fadeDistance }: NoiseSettings,
+    { lineAmplitude, widthVariation, fadeDistance }: RoadNoiseSettings,
     finish: (line: TessellatedLine) => TessellatedLine,
 ): { line: TessellatedLine; scale: number; rejection?: Rejection } {
     const { center, arc } = samples;

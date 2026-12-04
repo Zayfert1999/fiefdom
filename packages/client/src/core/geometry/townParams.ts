@@ -56,7 +56,7 @@ export interface TownStreetParams {
     keepFraction: number;
     /**
      * Итерации сглаживания Лапласа главных дорог. Сглаживаются первыми и сильнее всего:
-     * точки главной дороги от арки ворот до площади (0 — ломаный путь по рёбрам Вороного).
+     * точки маршрута от выхода из арки до закреплённого подъезда к площади.
      */
     mainSmoothing: number;
     /** Итерации сглаживания второстепенных улиц (после главных; их концы на главных дорогах не двигаются) */
@@ -68,18 +68,10 @@ export interface TownStreetParams {
     archRun: number;
     /** Минимальный угол между въездами на площадь (°): ворота не сходятся в одной точке кромки */
     entranceMinSep: number;
-    /** Сколько вторичных улиц-«лучей» присоединяется к площади (0 — ни одной; без ворот — не меньше 4) */
+    /** Сколько вторичных улиц присоединяется к площади (без ворот — минимум два при наличии места) */
     maxRays: number;
     /** Минимальный угол между лучами и въездами (°) */
     raySep: number;
-    /**
-     * Дальние дороги: главные дороги от площади в самые удалённые от главной сети концы города.
-     * Столько дорог проводится не больше (0 — выключены); останавливаются раньше, когда весь город
-     * ближе `farCover` к главным дорогам.
-     */
-    farRoads: number;
-    /** Расстояние от главных дорог, дальше которого конец города получает дальнюю дорогу */
-    farCover: number;
     /** Случайный изгиб улиц до сглаживания */
     wobble: number;
     mainWidth: number;
@@ -183,15 +175,13 @@ export const DEFAULT_TOWN_PARAMS: Readonly<TownParams> = {
     },
     streets: {
         blockSize: 24,
-        keepFraction: 0.85,
+        keepFraction: 0.5,
         mainSmoothing: 16,
         sideSmoothing: 5,
         archRun: 6,
         entranceMinSep: 40,
         maxRays: 3,
         raySep: 45,
-        farRoads: 4,
-        farCover: 38,
         wobble: 1.5,
         mainWidth: 8,
         sideWidth: 4,
@@ -244,8 +234,6 @@ export const TOWN_PARAM_LIMITS = {
         entranceMinSep: { min: 0, max: 120 },
         maxRays: { min: 0, max: 8 },
         raySep: { min: 0, max: 120 },
-        farRoads: { min: 0, max: 10 },
-        farCover: { min: 15, max: 150 },
         wobble: { min: 0, max: 5 },
         mainWidth: { min: 2, max: 20 },
         sideWidth: { min: 1, max: 12 },
@@ -352,8 +340,6 @@ export function resolveTownParams(input: TownParamsInput = {}): TownParams {
         ),
         maxRays: clampInt(input.streets?.maxRays, d.streets.maxRays, L.streets.maxRays.min, L.streets.maxRays.max),
         raySep: clamp(input.streets?.raySep, d.streets.raySep, L.streets.raySep.min, L.streets.raySep.max),
-        farRoads: clampInt(input.streets?.farRoads, d.streets.farRoads, L.streets.farRoads.min, L.streets.farRoads.max),
-        farCover: clamp(input.streets?.farCover, d.streets.farCover, L.streets.farCover.min, L.streets.farCover.max),
         wobble: clamp(input.streets?.wobble, d.streets.wobble, L.streets.wobble.min, L.streets.wobble.max),
         mainWidth: clamp(input.streets?.mainWidth, d.streets.mainWidth, L.streets.mainWidth.min, L.streets.mainWidth.max),
         sideWidth: clamp(input.streets?.sideWidth, d.streets.sideWidth, L.streets.sideWidth.min, L.streets.sideWidth.max),

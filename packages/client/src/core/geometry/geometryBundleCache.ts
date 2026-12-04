@@ -2,7 +2,7 @@
 // ============================================
 // 🗄 КЭШ БАНДЛОВ ТАЙЛОВ
 // ============================================
-// Бандл (полигоны и данные меша) переиспользуется по шаблону, итоговому
+// Бандл (полигоны, эффективное зерно и данные меша) переиспользуется по шаблону, итоговому
 // зерну и параметрам. Поворот и клетка применяются к готовой геометрии.
 // ============================================
 import { auditTile, type AuditTile } from './geometryAudit';
@@ -38,6 +38,7 @@ export function getTileBundle(tile: AuditTile, params: GeometryParams, monastery
     const bundle = buildTileBundle(
         {
             tileId: audit.tileId,
+            geometrySeed: audit.seed,
             features: audit.features,
             geometry: audit.geometry,
             spots: audit.spots,

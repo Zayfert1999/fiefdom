@@ -3,13 +3,14 @@
 // 🧪 СТЕНЫ ЗАВЕРШЁННЫХ ГОРОДОВ ИГРОВОЙ ДОСКИ
 // ============================================
 // Настоящие тайлы набора и настоящий RegionManager: стена нужна городу, который завершён
-// по RegionManager И замкнут геометрически.
+// по RegionManager И замкнут геометрически. Проверяем кэш обоих слоёв.
 // ============================================
 import { describe, expect, it } from 'vitest';
 import { RegionManager } from '@fiefdom/shared/core/regionManager';
 import { TILE_DEFINITIONS } from '@fiefdom/shared/core/tileData';
 import type { PlacedTile, Tile } from '@fiefdom/shared/core/types';
 import { getBoardCityWalls } from './cityWalls';
+import { getBoardCityTowns } from './cityTown';
 
 /** Тайл-«шапка»: город на одной стороне, остальное поля */
 const capDefinition = (): Tile => {
@@ -58,6 +59,20 @@ const regionOf = (keys: string[], complete: boolean): RegionManager => {
 };
 
 describe('getBoardCityWalls', () => {
+  it('два экземпляра одинакового шаблона перестраивают стены и застройку', () => {
+    const { board, cityKeys } = crossBoard();
+    const firstManager = regionOf(cityKeys, true);
+    const firstWall = getBoardCityWalls(board, firstManager)[0].model;
+    const firstTown = getBoardCityTowns(board, firstManager)[0].model;
+    const next = new Map(board);
+    const city = next.get('0,0')!;
+    next.set('0,0', { ...city, geometrySeed: 'other-instance' });
+    const nextManager = firstManager.clone();
+    expect(getBoardCityWalls(next, nextManager)[0].model.signature).not.toBe(firstWall.signature);
+    expect(getBoardCityTowns(next, nextManager)[0].model.signature).not.toBe(firstTown.signature);
+    expect(getBoardCityWalls(new Map(next), nextManager.clone())[0].model).toBe(getBoardCityWalls(next, nextManager)[0].model);
+  });
+
   it('завершённый и замкнутый город получает стену с воротами; rootKey — корень региона', () => {
     const { board, cityKeys } = crossBoard();
     const rm = regionOf(cityKeys, true);

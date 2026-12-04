@@ -3,7 +3,7 @@
 // 🧭 РАСКЛАДКА СТЕН ГОРОДА: УЧАСТКИ, БАШНИ, ВОРОТА, ЗУБЦЫ
 // ============================================
 // Чистый модуль (без three, React и clipper). Превращает регион города (кольца контура
-// и места ворот из cityRegions.ts) в список примитивов; сами меши строит wallMesh.ts.
+// и оси дорог из cityRegions.ts) в общие проходы и препятствия для стен и улиц.
 //
 //   • участки стены  — кольца контура, разрезанные в местах ворот (без ворот — замкнутое кольцо);
 //   • башни          — на углах тайлов (точках сетки), через которые проходит контур,
@@ -12,7 +12,7 @@
 //                      блок ориентируется вдоль стены, арка идёт поперёк;
 //   • зубцы (мерлоны) — равномерно вдоль участков, по кругу на башнях, поверх ворот.
 // ============================================
-import type { Point, Polygon } from '@fiefdom/shared/core/geometry.types';
+import type { Point } from '@fiefdom/shared/core/geometry.types';
 import type { CityRegion } from './cityRegions';
 import { HALF } from './generators/sides';
 import { BOARD_TILE_SIZE } from './regionStitch';
@@ -51,6 +51,25 @@ export interface GateSpec {
     readonly width: number;
     /** Толщина блока (стена + extraDepth) */
     readonly depth: number;
+    readonly archWidth: number;
+}
+
+export interface ResolvedCityGate {
+    readonly id: string;
+    readonly position: Point;
+    readonly inward: Point;
+    readonly tangent: Point;
+    readonly archWidth: number;
+    readonly depth: number;
+    readonly polygon: number;
+}
+
+interface CityBoundary {
+    readonly runs: readonly WallRun[];
+    readonly towers: readonly TowerSpec[];
+    readonly gates: readonly GateSpec[];
+    readonly passages: readonly ResolvedCityGate[];
+    readonly warnings: readonly string[];
 }
 
 export interface MerlonSpec {
@@ -216,7 +235,7 @@ function castRay(paths: readonly Path[], origin: Point, dir: Point, maxT: number
 }
 
 /** Пересечение ломаной (в порядке обхода) с кольцами: первое от её начала */
-function castPolyline(paths: readonly Path[], polyline: readonly Point[]): (RayHit & { point: Point }) | null {
+function castPolyline(paths: readonly Path[], polyline: readonly Point[]): (RayHit & { point: Point; inward: Point }) | null {
     for (let i = 0; i + 1 < polyline.length; i++) {
         const a = polyline[i];
         const b = polyline[i + 1];
@@ -224,7 +243,7 @@ function castPolyline(paths: readonly Path[], polyline: readonly Point[]): (RayH
         if (len < DUPLICATE) continue;
         const dir: Point = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
         const hit = castRay(paths, a, dir, len);
-        if (hit) return { ...hit, point: [a[0] + dir[0] * hit.t, a[1] + dir[1] * hit.t] };
+        if (hit) return { ...hit, point: [a[0] + dir[0] * hit.t, a[1] + dir[1] * hit.t], inward: [-dir[0], -dir[1]] };
     }
     return null;
 }
@@ -262,68 +281,99 @@ const CORNER_TOLERANCE = 0.75;
 /** Колец короче этой длины стены не получают (вырожденные огрызки) */
 const MIN_RING_LENGTH_FACTOR = 4;
 
-export function layoutCityWalls(
+export const cityBoundaryKey = ({ wall, gate, tower, innerRings }: WallParams): string =>
+    JSON.stringify([wall.width, gate.width, gate.archWidth, gate.extraDepth, gate.towerRadius, tower.radius, innerRings]);
+
+const boundaryCache = new WeakMap<Pick<CityRegion, 'polygons' | 'gates' | 'cells'>, { key: string; boundary: CityBoundary }>();
+
+export function getCityBoundary(
     region: Pick<CityRegion, 'polygons' | 'gates' | 'cells'>,
-    params: WallParams
-): WallLayout {
+    params: WallParams,
+): CityBoundary {
+    const key = JSON.stringify([cityBoundaryKey(params), params.tower.height, params.gate.towerHeight]);
+    const cached = boundaryCache.get(region);
+    if (cached?.key === key) return cached.boundary;
+
     const warnings: string[] = [];
-    const { wall, tower, gate: gateParams, merlon } = params;
+    const { wall, tower, gate: gateParams } = params;
 
     // 1) Кольца
     const paths: Path[] = [];
-    for (const polygon of region.polygons as readonly Polygon[]) {
-        const rings = params.innerRings ? polygon : polygon.slice(0, 1);
-        for (const ring of rings) {
+    const owners: number[] = [];
+    const walled: boolean[] = [];
+    region.polygons.forEach((polygon, index) => {
+        polygon.forEach((ring, ringIndex) => {
             const path = makePath(ring, true);
-            if (path && path.length >= wall.width * MIN_RING_LENGTH_FACTOR) paths.push(path);
-        }
-    }
+            if (path) {
+                paths.push(path);
+                owners.push(index);
+                walled.push((ringIndex === 0 || params.innerRings) && path.length >= wall.width * MIN_RING_LENGTH_FACTOR);
+            }
+        });
+    });
 
     // 2) Ворота
     const towers: TowerSpec[] = [];
     const gates: GateSpec[] = [];
+    const passages: ResolvedCityGate[] = [];
     // from..to — участок кольца, вырезаемый под ворота; center — дуга, где ось дороги пересекает контур
-    const cuts: { ring: number; center: number; from: number; to: number }[] = [];
-    for (const site of region.gates) {
+    const cuts: { ring: number; from: number; to: number }[] = [];
+    const hits = region.gates.flatMap((site, index) => {
         // Центр ворот — там, где ОСЬ ДОРОГИ (а не её прямое продолжение от конца) выходит на контур.
         // После шума ось изгибается, и луч по направлению конца промахивается мимо неё на единицы длины.
         const hit =
             (site.path && castPolyline(paths, site.path)) ||
             (() => {
                 const ray = castRay(paths, [site.x, site.z], [-site.dirX, -site.dirZ], MAX_GATE_REACH);
-                return ray && { ...ray, point: [site.x - site.dirX * ray.t, site.z - site.dirZ * ray.t] as Point };
+                return ray && {
+                    ...ray, point: [site.x - site.dirX * ray.t, site.z - site.dirZ * ray.t] as Point,
+                    inward: [site.dirX, site.dirZ] as Point,
+                };
             })();
         if (!hit) {
             warnings.push(`Ворота у (${site.x.toFixed(1)}, ${site.z.toFixed(1)}): дорога не пересекает контур города`);
-            continue;
+            return [];
         }
+        return [{ hit, id: site.id ?? String(index) }];
+    });
+    for (const { hit, id } of hits) {
         const path = paths[hit.ring];
         const half = gateParams.width / 2;
         const clearance = gateParams.width + 2 * gateParams.towerRadius;
-        if (path.length < 2 * clearance) {
-            warnings.push(`Ворота у (${site.x.toFixed(1)}, ${site.z.toFixed(1)}): кольцо слишком короткое`);
-            continue;
-        }
-        const tooClose = cuts.some((c) => {
-            if (c.ring !== hit.ring) return false;
-            const d = Math.abs(c.center - hit.s);
-            return Math.min(d, path.length - d) < clearance;
+        const tooClose = hits.some(({ hit: other }) => {
+            if (other === hit || !walled[other.ring]) return false;
+            // На перешейке два блока конфликтуют также на разных кольцах
+            // или на удалённых по дуге, но близких в пространстве рёбрах.
+            if (dist(hit.point, other.point) < clearance) return true;
+            const d = Math.abs(other.s - hit.s);
+            return other.ring === hit.ring && Math.min(d, path.length - d) < clearance;
         });
-        if (tooClose) {
-            warnings.push(`Ворота у (${site.x.toFixed(1)}, ${site.z.toFixed(1)}): слишком близко к другим воротам`);
-            continue;
-        }
-
         // Направление блока — по хорде контура вокруг центра; блок стоит ровно на контуре в точке
         // пересечения с осью дороги, а не на середине хорды (она смещена внутрь изгиба и уходит
         // вбок, когда контур несимметричен)
-        const chordA = pointAt(path, hit.s - half);
-        const chordB = pointAt(path, hit.s + half);
-        const chord = dist(chordA, chordB);
-        if (chord < 1) continue;
-        const px = (chordB[0] - chordA[0]) / chord;
-        const pz = (chordB[1] - chordA[1]) / chord;
+        const [px, pz] = tangentAt(path, hit.s, Math.min(half, path.length / 8));
         const [cx, cz] = hit.point;
+        const direction = -pz * hit.inward[0] + px * hit.inward[1];
+        const sign = direction < 0 ? -1 : 1;
+        const depth = wall.width + gateParams.extraDepth;
+        const archWidth = Math.min(gateParams.archWidth, gateParams.width - 1);
+        const skew = Math.abs(px * hit.inward[0] + pz * hit.inward[1]);
+        const simple = !walled[hit.ring] || tooClose || path.length < 2 * clearance ||
+            skew * depth > archWidth * Math.abs(direction) * 0.6;
+        const inward: Point = simple ? hit.inward : [-pz * sign, px * sign];
+        passages.push({
+            id, position: hit.point, inward, tangent: [px, pz],
+            archWidth, depth: simple ? wall.width : depth, polygon: owners[hit.ring],
+        });
+        if (!walled[hit.ring]) continue;
+        if (simple) {
+            // Сохраняем разрыв под дорогу, даже если стойки арки или башни
+            // пересекаются. Соседние разрывы могут слиться в один проход.
+            const opening = Math.min(path.length / 4, archWidth / (2 * Math.max(0.35, Math.abs(direction))) + wall.width / 2);
+            cuts.push({ ring: hit.ring, from: hit.s - opening, to: hit.s + opening });
+            warnings.push(`Ворота у (${cx.toFixed(1)}, ${cz.toFixed(1)}): оставлен простой проход`);
+            continue;
+        }
 
         // Боковые башни — на расстоянии half от центра вдоль блока; стена обрезается по ближайшим к ним точкам контура
         const left: Point = [cx - px * half, cz - pz * half];
@@ -337,7 +387,7 @@ export function layoutCityWalls(
             to = hit.s + half;
         }
 
-        cuts.push({ ring: hit.ring, center: hit.s, from, to });
+        cuts.push({ ring: hit.ring, from, to });
         gates.push({
             cx,
             cz,
@@ -346,7 +396,7 @@ export function layoutCityWalls(
             ax: -pz,
             az: px,
             width: gateParams.width,
-            depth: wall.width + gateParams.extraDepth,
+            depth, archWidth,
         });
         for (const p of [left, right]) {
             towers.push({ x: p[0], z: p[1], radius: gateParams.towerRadius, height: gateParams.towerHeight, kind: 'gate' });
@@ -357,15 +407,27 @@ export function layoutCityWalls(
     const runs: WallRun[] = [];
     const runPaths: Path[] = [];
     paths.forEach((path, ring) => {
-        const ringCuts = cuts.filter((c) => c.ring === ring).sort((a, b) => a.center - b.center);
+        if (!walled[ring]) return;
+        const L = path.length;
+        const ringCuts = cuts.filter(c => c.ring === ring).flatMap(({ from, to }) => {
+            const start = normalizeS(path, from);
+            const end = start + to - from;
+            return end <= L ? [{ from: start, to: end }] : [{ from: start, to: L }, { from: 0, to: end - L }];
+        }).sort((a, b) => a.from - b.from);
         if (ringCuts.length === 0) {
             runs.push({ points: path.pts, closed: true });
             runPaths.push(path);
             return;
         }
-        ringCuts.forEach((cut, k) => {
+        const merged: typeof ringCuts = [];
+        for (const cut of ringCuts) {
+            const last = merged[merged.length - 1];
+            if (last && last.to >= cut.from) last.to = Math.max(last.to, cut.to);
+            else merged.push(cut);
+        }
+        merged.forEach((cut, k) => {
             const from = cut.to;
-            const next = k + 1 < ringCuts.length ? ringCuts[k + 1].from : ringCuts[0].from + path.length;
+            const next = k + 1 < merged.length ? merged[k + 1].from : merged[0].from + L;
             const to = next;
             if (to - from < 1) return;
             const points = sliceClosed(path, from, to);
@@ -392,6 +454,7 @@ export function layoutCityWalls(
                 // Ворота приоритетнее: башня не должна пересекаться с воротами и их башнями
                 const blocked =
                     gates.some((g) => Math.hypot(x - g.cx, z - g.cz) < g.width / 2 + tower.radius) ||
+                    passages.some(({ position, archWidth }) => dist([x, z], position) < archWidth / 2 + tower.radius) ||
                     towers.some((t) => Math.hypot(x - t.x, z - t.z) < t.radius + tower.radius);
                 if (blocked) continue;
                 towers.push({ x, z, radius: tower.radius, height: tower.height, kind: 'corner' });
@@ -399,14 +462,22 @@ export function layoutCityWalls(
         }
     }
 
-    // 5) Зубцы
+    const boundary = { runs, towers, gates, passages, warnings };
+    boundaryCache.set(region, { key, boundary });
+    return boundary;
+}
+
+export function layoutCityWalls(region: Pick<CityRegion, 'polygons' | 'gates' | 'cells'>, params: WallParams): WallLayout {
+    const { runs, towers, gates, warnings } = getCityBoundary(region, params);
+    const { wall, tower, gate: gateParams, merlon } = params;
     const merlons: MerlonSpec[] = [];
     if (merlon.enabled) {
         const pitch = merlon.width + merlon.gap;
         const wallThickness = wall.width * merlon.depth;
 
         // 5а) Вдоль участков стены
-        for (const run of runPaths) {
+        for (const { points, closed } of runs) {
+            const run = makePath(points, closed)!;
             let count: number;
             if (run.closed) {
                 count = Math.max(3, Math.round(run.length / pitch));
@@ -435,19 +506,23 @@ export function layoutCityWalls(
             }
         }
 
-        // 5б) По кругу на башнях
+        // Зубец центрируется на плоскости каждой грани. Радиальная толщина
+        // уходит внутрь апофемы, длина ограничена шириной грани.
         for (const t of towers) {
-            const thickness = Math.min(wallThickness, t.radius * 0.45);
-            const r = t.radius - thickness / 2;
-            const count = Math.max(6, Math.floor((2 * Math.PI * r) / pitch));
+            const count = tower.segments;
+            const halfAngle = Math.PI / count;
+            const apothem = t.radius * Math.cos(halfAngle);
+            const faceWidth = 2 * t.radius * Math.sin(halfAngle);
+            const thickness = Math.min(wallThickness, apothem * 0.45);
+            const r = apothem - thickness / 2;
             for (let k = 0; k < count; k++) {
-                const angle = (k / count) * 2 * Math.PI;
+                const angle = (2 * k + 1) * halfAngle;
                 merlons.push({
                     x: t.x + Math.cos(angle) * r,
                     z: t.z + Math.sin(angle) * r,
                     ux: -Math.sin(angle),
                     uz: Math.cos(angle),
-                    length: Math.min(merlon.width, (2 * Math.PI * r) / count * 0.8),
+                    length: Math.min(merlon.width, faceWidth * 0.8),
                     thickness,
                     y: t.height,
                     height: merlon.height,

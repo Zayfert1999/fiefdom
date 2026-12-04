@@ -3,8 +3,8 @@
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
 import type { GamePhase, LastPlacedTile, CompletionAnimation, MoveSnapshot } from '../types';
-import type { Player, PlacedTile, Tile, FeatureType } from '@fiefdom/shared/core/types';
-import { getTilePorts, rotateFeatures } from '@fiefdom/shared/core/tileUtils';
+import type { Player, PlacedTile, Tile, FeatureType } from '@fiefdom/shared/game/types';
+import { getTilePorts, rotateFeatures } from '@fiefdom/shared/game/tileUtils';
 import {
     SAVE_KEYS,
     saveGameState,
@@ -12,14 +12,14 @@ import {
     clearGameState,
     type GameStateForSave,
     type SavedClockState,
-} from '@/core/gameSaveManager';
-import { RegionManager } from '@fiefdom/shared/core/regionManager';
-import { findCompletedRegionsOnTile, findAllIncompleteRegionsWithMeeples, type CompletedRegion } from '@fiefdom/shared/core/scoring';
-import { CAMERA_CONFIG } from '@fiefdom/shared/core/constants'
-import { createDeck, drawPlayableTile, takeStartTile } from '@fiefdom/shared/core/deck';
-import { settleRegions, applyDeltasToPlayers } from '@fiefdom/shared/core/applyRegions';
+} from '@/state/gameSaveManager';
+import { RegionManager } from '@fiefdom/shared/game/regionManager';
+import { findCompletedRegionsOnTile, findAllIncompleteRegionsWithMeeples, type CompletedRegion } from '@fiefdom/shared/game/scoring';
+import { CAMERA_CONFIG } from '@fiefdom/shared/game/constants'
+import { createDeck, drawPlayableTile, takeStartTile } from '@fiefdom/shared/game/deck';
+import { settleRegions, applyDeltasToPlayers } from '@fiefdom/shared/game/applyRegions';
 import { toast } from '@/state/useToastStore';
-import { normalizeTimeControl, type TimeControl } from '@fiefdom/shared/core/fischerClock';
+import { normalizeTimeControl, type TimeControl } from '@fiefdom/shared/game/fischerClock';
 
 
 export interface GameSlice {

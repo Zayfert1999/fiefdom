@@ -1,10 +1,10 @@
-// packages/client/src/sandbox/params/controls/SpotControls.tsx
+/** Контролы размещения миплов и щитов для пресета песочницы. */
 import { memo } from 'react';
 import { MUTED, ParamSlider, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
 import type {
   SpotParams,
-} from '@/core/geometry';
+} from '@/geometry/index.ts';
 
 // ============================================
 // 📍 СПОТЫ МИПЛА И ЩИТА

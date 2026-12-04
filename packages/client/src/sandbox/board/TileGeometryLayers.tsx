@@ -7,9 +7,9 @@
 // Порядок слоёв: поля → дороги → города/монастыри → площади.
 // ============================================
 import { memo } from 'react';
-import { toPathD, ringToPathD } from '@/core/geometry';
-import type { TileAudit } from '@/core/geometry/geometryAudit';
-import { PAINTERLY_TILE_COLORS } from '@/renderer3d/renderPalette';
+import { toPathD, ringToPathD } from '@/geometry/index.ts';
+import type { TileAudit } from '@/geometry/diagnostics/geometryAudit';
+import { PAINTERLY_TILE_COLORS } from '@/theme/renderPalette';
 interface TileGeometryLayersProps {
   audit: Pick<TileAudit, 'features' | 'geometry'> & Partial<Pick<TileAudit, 'spots'>>;
   /** Рисовать вершины тесселяции */

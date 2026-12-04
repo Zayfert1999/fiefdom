@@ -1,6 +1,7 @@
-import type { Tile, PlacedTile, PreviewTile, PlacedMeeple, Player } from '@fiefdom/shared/core/types';
-import type { RegionManager } from '@fiefdom/shared/core/regionManager';
-import type { CompletedRegion } from '@fiefdom/shared/core/scoring';
+/** Типы клиентских срезов состояния, представления и сетевой сессии. */
+import type { Tile, PlacedTile, PreviewTile, PlacedMeeple, Player } from '@fiefdom/shared/game/types';
+import type { RegionManager } from '@fiefdom/shared/game/regionManager';
+import type { CompletedRegion } from '@fiefdom/shared/game/scoring';
 
 export type GamePhase = 'lobby' | 'startTurn' | 'placeTile' | 'placeMeeple' | 'endTurn' | 'gameOver';
 

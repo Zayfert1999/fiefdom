@@ -3,10 +3,10 @@
 import { memo } from 'react';
 import { ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
-import { CITY_SAMPLE_SPACING_RANGE, ROAD_SAMPLE_SPACING_RANGE } from '@/core/geometry/tessellate';
+import { CITY_SAMPLE_SPACING_RANGE, ROAD_SAMPLE_SPACING_RANGE } from '@/geometry/tile/tessellate';
 import type {
   TessellationParams,
-} from '@/core/geometry';
+} from '@/geometry/index.ts';
 
 // ============================================
 // 📐 ТЕССЕЛЯЦИЯ

@@ -1,8 +1,8 @@
-// packages/client/src/sandbox/params/controls/WallControls.tsx
+/** Контролы стен, башен и ворот в песочнице. */
 import { memo } from 'react';
 import { ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
-import { WALL_PARAM_LIMITS, type WallParams, type WallParamsInput } from '@/core/geometry/wallParams';
+import { WALL_PARAM_LIMITS, type WallParams, type WallParamsInput } from '@/geometry/city/walls/wallParams';
 
 // ============================================
 // 🏰 ГОРОДСКИЕ СТЕНЫ

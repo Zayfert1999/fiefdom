@@ -1,23 +1,23 @@
 /** Игровая сцена для браузерной проверки рендеринга экземпляров, моделей и миплов. */
 import { createRoot } from 'react-dom/client';
-import { getTileModel, loadTileModels } from '@/renderer3d/models/tileModelRegistry';
+import { getTileModel, loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import type { RootState } from '@react-three/fiber';
 import {
   Quaternion, Vector3, type BufferGeometry, type Camera, type InstancedMesh, type Mesh,
   type MeshBasicMaterial, type MeshStandardMaterial, type Scene, type ShaderMaterial,
 } from 'three';
-import { TILE_SIZE } from '@fiefdom/shared/core/constants';
-import { ANIMATION_TIMING } from '@fiefdom/shared/core/animationTiming';
-import { ActionPanel } from '@/components/ActionPanel';
-import { GameHUD } from '@/components/GameHUD';
-import { syncCssVariables } from '@/core/cssVariables';
-import { GameBoard3D } from '@/renderer3d/GameBoard3D';
-import { DEFAULT_OFFSET } from '@/renderer3d/cameraPreset';
-import { parseFeatureKey } from '@/renderer3d/boardMath';
-import { getTileDefinition } from '@/renderer3d/tileBundles';
+import { TILE_SIZE } from '@fiefdom/shared/game/constants';
+import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
+import { ActionPanel } from '@/ui/game/ActionPanel';
+import { GameHUD } from '@/ui/game/GameHUD';
+import { syncCssVariables } from '@/theme/cssVariables';
+import { GameBoard3D } from '@/renderer3d/board/GameBoard3D';
+import { DEFAULT_OFFSET } from '@/renderer3d/camera/cameraPreset';
+import { parseFeatureKey } from '@/renderer3d/board/boardMath';
+import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { useGameStore } from '@/state/useGameStore';
-import '@/index.css';
-import '@/App.css';
+import '@/theme/base.css';
+import '@/app/App.css';
 import { makeFixture, SEED } from './fixture';
 
 const VIEW_DISTANCE = { city: 300, monastery: 210, board: 760, wide: 2600 } as const;

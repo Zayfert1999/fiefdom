@@ -1,8 +1,8 @@
 // packages/client/src/sandbox/view/svgHelpers.tsx
 // Мелкие SVG-помощники 2D-вида тайла: координаты портов и отрисовка MultiPolygon.
-import { toPathD } from '@/core/geometry';
-import type { Port } from '@fiefdom/shared/core/types';
-import type { MultiPolygon } from '@fiefdom/shared/core/geometry.types';
+import { toPathD } from '@/geometry/index.ts';
+import type { Port } from '@fiefdom/shared/game/types';
+import type { MultiPolygon } from '@fiefdom/shared/geometry/types';
 
 // ============================================
 // 📍 ГЕОМЕТРИЯ ПОРТОВ ДЛЯ ОТЛАДКИ

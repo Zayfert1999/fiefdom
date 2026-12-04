@@ -2,7 +2,7 @@
 import { memo } from 'react';
 import { ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
-import type { MeshParams, MeshParamsInput } from '@/core/geometry/tileMesh';
+import type { MeshParams, MeshParamsInput } from '@/geometry/tile/tileMesh';
 
 // ============================================
 // 🧱 МЕШ (3D)

@@ -1,7 +1,8 @@
+/** Клиентские действия на доске: примерка, выбор мипла и откат хода. */
 import type { StateCreator } from 'zustand';
-import type { PreviewTile, PlacedMeeple } from '@fiefdom/shared/core/types';
-import type { RegionManager, FeatureKey } from '@fiefdom/shared/core/regionManager';
-import { applyTileToBoardAndRM, getValidRotations } from '@fiefdom/shared/core/tileUtils';
+import type { PreviewTile, PlacedMeeple } from '@fiefdom/shared/game/types';
+import type { RegionManager, FeatureKey } from '@fiefdom/shared/game/regionManager';
+import { applyTileToBoardAndRM, getValidRotations } from '@fiefdom/shared/game/tileUtils';
 import type { GameStore } from '../useGameStore';
 import type { MoveSnapshot, PlacementAnimation } from '../types';
 

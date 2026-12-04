@@ -8,10 +8,10 @@
 // ============================================
 import { useCallback, useMemo } from 'react';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
-import { PAINTERLY_PALETTE } from '@/renderer3d/renderPalette';
-import type { ShieldAnchor } from '@/core/geometry';
-import type { GeometryParams } from '@/core/geometry/geometryParams';
-import { GEOMETRY_PARAMS_WARNINGS } from '@/core/geometry/loadedGeometryParams';
+import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
+import type { ShieldAnchor } from '@/geometry/index.ts';
+import type { GeometryParams } from '@/geometry/config/geometryParams';
+import { GEOMETRY_PARAMS_WARNINGS } from '@/geometry/config/loadedGeometryParams';
 import type { SandboxParamsActions } from '../state/useSandboxParams';
 import type { SandboxTile, SandboxTileInstance } from '../types';
 import { ParamCategory, ParamGroup, collapseAllParamGroups, paramsDiffer } from './ParamGroup';

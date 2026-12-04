@@ -13,7 +13,7 @@ import {
   DEFAULT_PLAZA_PARAMS,
   DEFAULT_SPOT_PARAMS,
   DEFAULT_SHAPE_PARAMS,
-} from '@/core/geometry';
+} from '@/geometry/index.ts';
 import type {
   NoiseByType,
   CommonNoiseSettings,
@@ -22,18 +22,18 @@ import type {
   ShieldAnchor,
   SpotParams,
   TessellationParams,
-} from '@/core/geometry';
-import { resolveMeshParams, type MeshParamsInput } from '@/core/geometry/tileMesh';
-import { mergeWallParams, resolveWallParams, type WallParamsInput } from '@/core/geometry/wallParams';
-import { mergeTownParams, resolveTownParams, type TownParamsInput } from '@/core/geometry/townParams';
+} from '@/geometry/index.ts';
+import { resolveMeshParams, type MeshParamsInput } from '@/geometry/tile/tileMesh';
+import { mergeWallParams, resolveWallParams, type WallParamsInput } from '@/geometry/city/walls/wallParams';
+import { mergeTownParams, resolveTownParams, type TownParamsInput } from '@/geometry/city/town/townParams';
 import {
   DEFAULT_GEOMETRY_PARAMS,
   cloneGeometryParams,
   hashGeometryParams,
   resolveGeometryParams,
   type GeometryParams,
-} from '@/core/geometry/geometryParams';
-import { GEOMETRY_PARAMS } from '@/core/geometry/loadedGeometryParams';
+} from '@/geometry/config/geometryParams';
+import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 
 export const useSandboxParams = () => {
   const [params, setParams] = useState<GeometryParams>(() => cloneGeometryParams(GEOMETRY_PARAMS));

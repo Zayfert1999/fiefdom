@@ -2,12 +2,12 @@
 // 🌟 Игровой цикл: старт, ходы, таймер, конец игры.
 // Отделён от Room для чёткого разделения ответственности.
 
-import { COMPLITED_REGION_ANIMATION_DURATION } from '@fiefdom/shared/core/constants';
-import { ANIMATION_TIMING } from '@fiefdom/shared/core/animationTiming';
+import { COMPLITED_REGION_ANIMATION_DURATION } from '@fiefdom/shared/game/constants';
+import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import type { RoomSettings } from '@fiefdom/shared/protocol/events';
 import type { PlayerConnection } from '../state/PlayerConnection';
 import type { ServerGameState } from '../state/ServerGameState';
-import { FischerClock, normalizeTimeControl } from '@fiefdom/shared/core/fischerClock';
+import { FischerClock, normalizeTimeControl } from '@fiefdom/shared/game/fischerClock';
 import type { RoomBroadcaster } from './RoomBroadcaster';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
 import { logger } from '../utils/logger';

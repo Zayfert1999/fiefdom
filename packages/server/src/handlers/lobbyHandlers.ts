@@ -5,7 +5,7 @@ import type { GameServer, GameSocket } from '../types';
 import type { RoomManager } from '../rooms/RoomManager';
 import { Room } from '../rooms/Room';
 import { PlayerConnection } from '../state/PlayerConnection';
-import type { Player } from '@fiefdom/shared/core/types';
+import type { Player } from '@fiefdom/shared/game/types';
 import {
   CreateRoomSchema,
   JoinRoomSchema,

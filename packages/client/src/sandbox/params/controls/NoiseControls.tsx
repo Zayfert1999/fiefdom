@@ -2,7 +2,7 @@
 import { memo } from 'react';
 import { ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
-import type { CommonNoiseSettings } from '@/core/geometry';
+import type { CommonNoiseSettings } from '@/geometry/index.ts';
 
 interface NoiseControlsProps {
   params: CommonNoiseSettings;

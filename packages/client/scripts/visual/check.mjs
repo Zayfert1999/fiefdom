@@ -282,7 +282,7 @@ try {
 
   assert.ok(await evaluate('document.body.textContent.includes("Палитра Painterly")'));
   assert.equal(await evaluate('document.querySelectorAll("input[type=color]").length'), 0);
-  const { shapes, tessellation, noiseByType, town } = JSON.parse(await readFile(join(client, 'src/core/geometry/geometryParams.json'), 'utf8'));
+  const { shapes, tessellation, noiseByType, town } = JSON.parse(await readFile(join(client, 'src/geometry/config/geometryParams.json'), 'utf8'));
   assert.ok(await evaluate(`(() => {
     const summary = [...document.querySelectorAll("summary")].find(item => item.textContent.trim() === "Монастырь");
     const panel = summary?.parentElement?.textContent ?? "";

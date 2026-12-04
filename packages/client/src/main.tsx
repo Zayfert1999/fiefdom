@@ -1,12 +1,12 @@
 /** Точка входа клиента. Запускает React после подготовки ресурсов тайлов. */
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import './index.css'
-import App from './App.tsx'
-import {syncCssVariables} from '@/core/cssVariables'
-import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { loadTileModels } from '@/renderer3d/models/tileModelRegistry';
-import './App.css';
+import './theme/base.css'
+import App from './app/App.tsx'
+import {syncCssVariables} from '@/theme/cssVariables'
+import { ErrorBoundary } from '@/ui/common/ErrorBoundary';
+import { loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
+import './app/App.css';
 
 syncCssVariables();
 

@@ -7,7 +7,7 @@
 // поэтому живут в правой области, под переключателем вкладок.
 // ============================================
 import { memo } from 'react';
-import { auditTileKey } from '@/core/geometry/geometryAudit';
+import { auditTileKey } from '@/geometry/diagnostics/geometryAudit';
 import type { SandboxTileInstance, TileLayers } from '../types';
 import { COLORS } from './colors';
 

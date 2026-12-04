@@ -3,7 +3,7 @@
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { GameSocket, ServerEventName, ServerEventArgs } from '../types';
-import type { Player } from '@fiefdom/shared/core/types';
+import type { Player } from '@fiefdom/shared/game/types';
 import type { LobbyPlayer } from '@fiefdom/shared/protocol/events';
 
 /** Сколько после ротации ещё принимается прежний токен */

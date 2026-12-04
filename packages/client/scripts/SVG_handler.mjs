@@ -1,26 +1,24 @@
 #!/usr/bin/env node
+/** Сопоставляет фичи старых SVG-тайлов с текущим базовым набором и чистит разметку. */
 import fs from 'fs';
 import path from 'path';
 import * as cheerio from 'cheerio';
 
 const SVG_DIR = './src/assets/svg/tiles';
-const TILE_DATA_PATH = './src/core/tileData.ts';
+const TILE_DATA_PATH = new URL(import.meta.resolve('@fiefdom/shared/content/expansions/base.json'));
 
-// --- 1. Парсинг ID фич из tileData.ts ---
+// --- 1. Чтение ID фич из базового набора ---
 function parseFeatureIdsFromTileData(filePath) {
   console.log(`📖 Читаю данные из ${filePath}...`);
   if (!fs.existsSync(filePath)) {
     console.error(`❌ Файл не найден: ${filePath}`);
     process.exit(1);
   }
-  const content = fs.readFileSync(filePath, 'utf-8');
+  const { tiles } = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
   const featureIds = new Map();
 
-  // Ищем pattern: id: 'some_id', type: 'some_type'
-  const featureRegex = /\{\s*id:\s*['"]([^'"]+)['"]\s*,\s*type:\s*['"]([^'"]+)['"]/g;
-  let match;
-  while ((match = featureRegex.exec(content)) !== null) {
-    featureIds.set(match[1], match[2]);
+  for (const tile of tiles) {
+    for (const { id, type } of tile.features) featureIds.set(id, type);
   }
 
   console.log(`✅ Найдено ${featureIds.size} уникальных ID фич`);
@@ -154,7 +152,7 @@ console.log('ℹ️  Слой подсветки больше не генери�
 const featureIds = parseFeatureIdsFromTileData(TILE_DATA_PATH);
 
 if (featureIds.size === 0) {
-  console.error('❌ Не найдено ID фич в tileData.ts!');
+  console.error('❌ Не найдено ID фич в базовом наборе!');
   process.exit(1);
 }
 

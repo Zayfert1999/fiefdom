@@ -6,7 +6,7 @@
 // заголовок и рамку рисует ParamGroup.
 // ============================================
 import { memo } from 'react';
-import { DEFAULT_TERRAIN_PARAMS, type TerrainParams } from '@/core/geometry/terrain';
+import { DEFAULT_TERRAIN_PARAMS, type TerrainParams } from '@/geometry/terrain/terrain';
 import { ParamCheckbox, ParamSlider } from './base';
 import { ParamSection } from '../ParamGroup';
 

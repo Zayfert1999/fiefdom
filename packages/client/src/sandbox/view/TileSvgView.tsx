@@ -6,11 +6,11 @@
 // порты, споты, вершины, оси и диагностику деформации дорог.
 // ============================================
 import { memo } from 'react';
-import { ringToPathD } from '@/core/geometry';
-import type { TileGeometryResult } from '@/core/geometry';
-import type { TileAudit } from '@/core/geometry/geometryAudit';
-import type { RoadDiagnostic } from '@/core/geometry/roadDeformation';
-import type { TileFeature } from '@fiefdom/shared/core/types';
+import { ringToPathD } from '@/geometry/index.ts';
+import type { TileGeometryResult } from '@/geometry/index.ts';
+import type { TileAudit } from '@/geometry/diagnostics/geometryAudit';
+import type { RoadDiagnostic } from '@/geometry/tile/roads/roadDeformation';
+import type { TileFeature } from '@fiefdom/shared/game/types';
 import type { SandboxTile, TileLayers } from '../types';
 import { CompassLabels } from './CompassLabels';
 import { COLORS, getFeatureFill } from './colors';

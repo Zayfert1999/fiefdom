@@ -2,7 +2,7 @@
 // 🌟 Отдельный модуль для работы с localStorage.
 // Используется и в networkSlice, и в stateSync.
 
-import { DEFAULT_TIME_CONTROL, normalizeTimeControl, type TimeControl } from '@fiefdom/shared/core/fischerClock';
+import { DEFAULT_TIME_CONTROL, normalizeTimeControl, type TimeControl } from '@fiefdom/shared/game/fischerClock';
 
 const STORAGE_KEYS = {
   PLAYER_ID: 'Fiefdom_player_id',

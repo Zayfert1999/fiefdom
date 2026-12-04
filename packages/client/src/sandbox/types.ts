@@ -1,6 +1,6 @@
 // packages/client/src/sandbox/types.ts
 // Данные шаблонов, экземпляров и диагностических слоёв песочницы геометрии.
-import type { TileFeature } from '@fiefdom/shared/core/types';
+import type { TileFeature } from '@fiefdom/shared/game/types';
 
 /**
  * Минимальная структурная типизация тайла, чтобы не зависеть

@@ -7,10 +7,10 @@
 // Возвращает фрагмент: блоки встают в колонку SandboxTileView.
 // ============================================
 import { memo, useMemo } from 'react';
-import { measureOutOfTile } from '@/core/geometry';
-import type { TileGeometryResult } from '@/core/geometry';
-import type { TileAudit } from '@/core/geometry/geometryAudit';
-import type { TileFeature } from '@fiefdom/shared/core/types';
+import { measureOutOfTile } from '@/geometry/index.ts';
+import type { TileGeometryResult } from '@/geometry/index.ts';
+import type { TileAudit } from '@/geometry/diagnostics/geometryAudit';
+import type { TileFeature } from '@fiefdom/shared/game/types';
 
 interface TileDiagnosticsProps {
   size: number;

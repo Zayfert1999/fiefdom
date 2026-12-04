@@ -3,7 +3,7 @@
 // 🎮 3D ВЬЮПОРТ ОДНОГО ТАЙЛА
 // ============================================
 // 🌟 ЧТО ИЗМЕНИЛОСЬ:
-//   • Вместо 6–7 ExtrudeGeometry — один меш из core/geometry/tileMesh.ts
+//   • Вместо 6–7 ExtrudeGeometry — один меш из geometry/tile/tileMesh.ts
 //     (триангуляция earcut, стены без лишних граней, группы по фичам).
 //     Тот же меш используется на 3D-доске (Board3D) — они не разойдутся.
 //   • Исправлено зеркало: раньше rotateX(-π/2) отправлял y формы в −z,
@@ -14,20 +14,20 @@
 //     поэтому одиночный тайл выглядит как кусок той же местности, что и на доске.
 // ============================================
 import { memo, useMemo } from 'react';
-import { TILE_SIZE } from '@fiefdom/shared/core/constants';
-import { BoardCanvas } from '@/renderer3d/BoardCanvas';
+import { TILE_SIZE } from '@fiefdom/shared/game/constants';
+import { BoardCanvas } from '@/renderer3d/board/BoardCanvas';
 import { OrbitControls } from '@react-three/drei';
-import type { TileGeometryResult } from '@/core/geometry';
+import type { TileGeometryResult } from '@/geometry/index.ts';
 import {
   buildTileMesh,
   collectFieldPolygons,
   resolveMeshParams,
   type MeshFeature,
   type MeshParamsInput,
-} from '@/core/geometry/tileMesh';
-import { tileTerrainFlatten } from '@/core/geometry/terrainFlatten';
-import { buildFieldRegionMeshes } from '@/core/geometry/fieldRegions';
-import { TileMeshObject } from '@/components/TileMeshObjects';
+} from '@/geometry/tile/tileMesh';
+import { tileTerrainFlatten } from '@/geometry/terrain/terrainFlatten';
+import { buildFieldRegionMeshes } from '@/geometry/terrain/fieldRegions';
+import { TileMeshObject } from '@/renderer3d/tiles/TileMeshObjects';
 
 interface Tile3DViewProps {
   result: TileGeometryResult;

@@ -2,10 +2,10 @@
 // 🌟 Определения всех сетевых событий Client ↔ Server
 // Единый источник истины для обоих сторон
 
-import type { Player, Tile } from '../core/types';
-import type { SerializedGameState } from '../core/serialization';
-import type { CompletedRegion } from '../core/scoring'
-import type { TimeControl } from '../core/fischerClock';
+import type { Player, Tile } from '../game/types';
+import type { SerializedGameState } from '../serialization/serialization';
+import type { CompletedRegion } from '../game/scoring'
+import type { TimeControl } from '../game/fischerClock';
 
 // ============================================
 // 📦 ТИПЫ ДАННЫХ

@@ -3,8 +3,8 @@
 // Сервер использует их для проверки клиентских запросов
 
 import { z } from 'zod';
-import { TIME_CONTROL_LIMITS } from '../core/fischerClock';
-import { WORLD_BOUNDS } from '../core/constants';
+import { TIME_CONTROL_LIMITS } from '../game/fischerClock';
+import { WORLD_BOUNDS } from '../game/constants';
 
 // ============================================
 // 🏠 Лобби

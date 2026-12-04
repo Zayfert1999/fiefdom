@@ -25,13 +25,13 @@ import {
   type AuditTile,
   type SeamReport,
   type TileAudit,
-} from '@/core/geometry/geometryAudit';
-import { buildTileBundle, type MeshParamsInput, type TileBundle } from '@/core/geometry/tileMesh';
-import { DEFAULT_SPOT_PARAMS } from '@/core/geometry/spots';
-import { ANIMATION_TIMING } from '@fiefdom/shared/core/animationTiming';
-import { buildCityRegions, getCityRefs, type CityRegionTile } from '@/core/geometry/cityRegions';
-import { wallGrowthAt, type WallParams } from '@/core/geometry/wallParams';
-import { townProgressAt, type TownParams } from '@/core/geometry/townParams';
+} from '@/geometry/diagnostics/geometryAudit';
+import { buildTileBundle, type MeshParamsInput, type TileBundle } from '@/geometry/tile/tileMesh';
+import { DEFAULT_SPOT_PARAMS } from '@/geometry/tile/spots';
+import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
+import { buildCityRegions, getCityRefs, type CityRegionTile } from '@/geometry/city/cityRegions';
+import { wallGrowthAt, type WallParams } from '@/geometry/city/walls/wallParams';
+import { townProgressAt, type TownParams } from '@/geometry/city/town/townParams';
 import { Board3D, type Board3DHover, type BoardPlacement, type BoardTownInfo, type BoardWallsInfo } from './Board3D';
 import { TileGeometryLayers } from './TileGeometryLayers';
 

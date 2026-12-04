@@ -7,11 +7,16 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./core": "./src/core/index.ts",
-    "./core/*": "./src/core/*",
+    "./game/*": "./src/game/*.ts",
+    "./content/tileData": "./src/content/tileData.ts",
+    "./content/expansions/base.json": "./src/content/expansions/base.json",
+    "./geometry/types": "./src/geometry/types.ts",
+    "./serialization/serialization": "./src/serialization/serialization.ts",
+    "./utils/coordUtils": "./src/utils/coordUtils.ts",
     "./protocol": "./src/protocol/index.ts",
-    "./protocol/*": "./src/protocol/*",
-    "./prng/*": "./src/prng/*"
+    "./protocol/*": "./src/protocol/*.ts",
+    "./prng": "./src/prng/index.ts",
+    "./prng/*": "./src/prng/*.ts"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",

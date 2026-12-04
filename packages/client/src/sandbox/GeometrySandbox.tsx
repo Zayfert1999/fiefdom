@@ -21,10 +21,10 @@
 // ============================================
 import { useState, useMemo, useCallback, useEffect, useDeferredValue } from 'react';
 import { useGameStore } from '@/state/useGameStore';
-import { useLiveTiles } from '@/hooks/useLiveTiles';
-import { auditTileKey, type AuditPipelineOptions } from '@/core/geometry/geometryAudit';
-import { getTileModel } from '@/renderer3d/models/tileModelRegistry';
-import styles from '@/components/styles/modal.module.css';
+import { useLiveTiles } from '@/sandbox/state/useLiveTiles';
+import { auditTileKey, type AuditPipelineOptions } from '@/geometry/diagnostics/geometryAudit';
+import { getTileModel } from '@/renderer3d/tiles/tileModelRegistry';
+import styles from '@/ui/common/modal.module.css';
 import { GeometryGallery } from './board/GeometryGallery';
 import { ParamsPanel } from './params/ParamsPanel';
 import { useSandboxParams } from './state/useSandboxParams';

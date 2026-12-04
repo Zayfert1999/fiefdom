@@ -9,7 +9,7 @@
 // ============================================
 import { memo, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { TILE_SIZE } from '@fiefdom/shared/core/constants';
+import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 
 // ============================================
 // 🖼 РАМКА

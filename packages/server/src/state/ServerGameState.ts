@@ -4,25 +4,25 @@
 // Тайл в руке видит только текущий игрок, зерно колоды остаётся на сервере.
 
 import { createHmac } from 'node:crypto';
-import type { Player, PlacedTile, Tile } from '@fiefdom/shared/core/types';
-import type { FeatureKey } from '@fiefdom/shared/core/regionManager';
-import { RegionManager } from '@fiefdom/shared/core/regionManager';
-import { createDeck, drawPlayableTile, takeStartTile } from '@fiefdom/shared/core/deck';
-import { settleRegions } from '@fiefdom/shared/core/applyRegions';
-import { toSvg } from '@fiefdom/shared/core/coordUtils';
+import type { Player, PlacedTile, Tile } from '@fiefdom/shared/game/types';
+import type { FeatureKey } from '@fiefdom/shared/game/regionManager';
+import { RegionManager } from '@fiefdom/shared/game/regionManager';
+import { createDeck, drawPlayableTile, takeStartTile } from '@fiefdom/shared/game/deck';
+import { settleRegions } from '@fiefdom/shared/game/applyRegions';
+import { toSvg } from '@fiefdom/shared/utils/coordUtils';
 import {
   applyTileToBoardAndRM,
   getTilePorts,
   getValidPlacementCells,
   rotateFeatures,      // 🌟 НОВОЕ: для валидации
   isValidPlacement,    // 🌟 НОВОЕ: для валидации
-} from '@fiefdom/shared/core/tileUtils';
+} from '@fiefdom/shared/game/tileUtils';
 import {
   findCompletedRegionsOnTile,
   findAllIncompleteRegionsWithMeeples,
   type CompletedRegion,
-} from '@fiefdom/shared/core/scoring';
-import type { SerializedGameState } from '@fiefdom/shared/core/serialization';
+} from '@fiefdom/shared/game/scoring';
+import type { SerializedGameState } from '@fiefdom/shared/serialization/serialization';
 import { logger } from '../utils/logger';
 
 export type ServerPhase = 'lobby' | 'playing' | 'gameOver';

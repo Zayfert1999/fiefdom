@@ -1,9 +1,9 @@
 /** Детерминированная игровая доска с отдельным зерном у каждого экземпляра. */
-import { TILE_DEFINITIONS } from '@fiefdom/shared/core/tileData';
-import { RegionManager } from '@fiefdom/shared/core/regionManager';
-import { buildCompletedRegion, checkRegionCompleteness } from '@fiefdom/shared/core/scoring';
-import { applyTileToBoardAndRM, getValidPlacementCells, getValidRotations } from '@fiefdom/shared/core/tileUtils';
-import type { PlacedTile, Player, Tile } from '@fiefdom/shared/core/types';
+import { TILE_DEFINITIONS } from '@fiefdom/shared/content/tileData';
+import { RegionManager } from '@fiefdom/shared/game/regionManager';
+import { buildCompletedRegion, checkRegionCompleteness } from '@fiefdom/shared/game/scoring';
+import { applyTileToBoardAndRM, getValidPlacementCells, getValidRotations } from '@fiefdom/shared/game/tileUtils';
+import type { PlacedTile, Player, Tile } from '@fiefdom/shared/game/types';
 import type { GameStore } from '@/state/useGameStore';
 
 export const SEED = 72183;

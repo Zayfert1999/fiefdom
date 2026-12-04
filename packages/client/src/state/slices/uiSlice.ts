@@ -4,7 +4,7 @@
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
 import { loadPlayerName, loadPlayerColor, savePlayerName, savePlayerColor, loadLocalTimeControl, saveLocalTimeControl } from '@/network/persistence';
-import type { TimeControl } from '@fiefdom/shared/core/fischerClock';
+import type { TimeControl } from '@fiefdom/shared/game/fischerClock';
 
 const MAX_NAME_LENGTH = 20;
 const DEFAULT_NAME = 'Игрок';

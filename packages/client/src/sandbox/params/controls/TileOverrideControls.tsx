@@ -4,8 +4,8 @@ import { memo } from 'react';
 import { TEXT, MUTED, FIELD_BG, FIELD_BORDER, ParamSelect, ResetButton } from './base';
 import type {
   NoiseByType, ShieldAnchor,
-} from '@/core/geometry';
-import type { TileParamOverride } from '@/core/geometry/geometryParams';
+} from '@/geometry/index.ts';
+import type { TileParamOverride } from '@/geometry/config/geometryParams';
 import { NoiseByTypeControls } from './NoiseByTypeControls';
 
 // ============================================

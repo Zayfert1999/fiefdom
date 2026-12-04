@@ -14,35 +14,35 @@
 //     постановки тайлов)
 //
 // 🏰 Городские стены (walls): для каждого ЗАМКНУТОГО города строится один меш стен с башнями,
-//    воротами и зубцами (core/geometry/cityWalls.ts). Рост из земли управляется walls.growth.
+//    воротами и зубцами (geometry/city/walls/cityWalls.ts). Рост из земли управляется walls.growth.
 //
 // 🏘 Застройка (town): внутри каждого ЗАМКНУТОГО города — главная площадь, улицы и домики
-//    (core/geometry/cityTown.ts). Рост домов управляется town.progress.
+//    (geometry/city/town/cityTown.ts). Рост домов управляется town.progress.
 //
 // Мипплы, оверлеи регионов и превью тайла — следующие шаги.
 // ============================================
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
-import { BoardCanvas } from '@/renderer3d/BoardCanvas';
-import { PAINTERLY_PALETTE } from '@/renderer3d/renderPalette';
+import { BoardCanvas } from '@/renderer3d/board/BoardCanvas';
+import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
 import { Line, MapControls } from '@react-three/drei';
-import type { MeshGroup, MeshSurface, TileBundle } from '@/core/geometry/tileMesh';
+import type { MeshGroup, MeshSurface, TileBundle } from '@/geometry/tile/tileMesh';
 import {
   FieldRegionMeshCache,
   buildFieldRegionMeshes,
   locateFieldFeature,
   type FieldRegionTile,
-} from '@/core/geometry/fieldRegions';
-import { CityWallCache, buildCityWallModels } from '@/core/geometry/cityWalls';
-import { CityTownCache, buildCityTownModels } from '@/core/geometry/cityTown';
-import { geometryTileId } from '@/core/geometry/bundleToken';
-import { buildCityRegions, getCityRefs, type CityRegionTile } from '@/core/geometry/cityRegions';
-import type { WallParams } from '@/core/geometry/wallParams';
-import type { TownParams } from '@/core/geometry/townParams';
-import { CityWallMeshObject } from '@/components/CityWallMeshObject';
-import { CityTownMeshObject } from '@/components/CityTownMeshObject';
-import { tileTerrainFlatten } from '@/core/geometry/terrainFlatten';
-import { RegionMeshObject, TILE_SIZE, TileInstances, type RegionHit, type TilePlacement } from '@/components/TileMeshObjects';
+} from '@/geometry/terrain/fieldRegions';
+import { CityWallCache, buildCityWallModels } from '@/geometry/city/walls/cityWalls';
+import { CityTownCache, buildCityTownModels } from '@/geometry/city/town/cityTown';
+import { geometryTileId } from '@/geometry/cache/bundleToken';
+import { buildCityRegions, getCityRefs, type CityRegionTile } from '@/geometry/city/cityRegions';
+import type { WallParams } from '@/geometry/city/walls/wallParams';
+import type { TownParams } from '@/geometry/city/town/townParams';
+import { CityWallMeshObject } from '@/renderer3d/cities/walls/CityWallMeshObject';
+import { CityTownMeshObject } from '@/renderer3d/cities/town/CityTownMeshObject';
+import { tileTerrainFlatten } from '@/geometry/terrain/terrainFlatten';
+import { RegionMeshObject, TILE_SIZE, TileInstances, type RegionHit, type TilePlacement } from '@/renderer3d/tiles/TileMeshObjects';
 
 /** Тайл на доске: ссылка на бандл + позиция */
 export interface BoardPlacement extends TilePlacement {

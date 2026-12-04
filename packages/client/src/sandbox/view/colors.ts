@@ -1,6 +1,6 @@
-// packages/client/src/sandbox/view/colors.ts
-import { PAINTERLY_TILE_COLORS } from '@/renderer3d/renderPalette';
-import type { TileFeature } from '@fiefdom/shared/core/types';
+/** Цвета слоёв диагностики тайла на основе общей палитры Painterly. */
+import { PAINTERLY_TILE_COLORS } from '@/theme/renderPalette';
+import type { TileFeature } from '@fiefdom/shared/game/types';
 
 // ============================================
 // 🎨 ЦВЕТОВАЯ СХЕМА

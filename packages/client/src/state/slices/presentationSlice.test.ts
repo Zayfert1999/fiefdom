@@ -7,8 +7,8 @@
 // ============================================
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStore } from 'zustand/vanilla';
-import type { CompletedRegion } from '@fiefdom/shared/core/scoring';
-import { ANIMATION_TIMING } from '@fiefdom/shared/core/animationTiming';
+import type { CompletedRegion } from '@fiefdom/shared/game/scoring';
+import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { createPresentationSlice, type PresentationSlice } from './presentationSlice';
 
 // completionAnimations принадлежит gameSlice; слою показа достаточно, чтобы поле существовало

@@ -9,13 +9,13 @@
 //   • TileDiagnostics — метрики, споты, проблемы
 // ============================================
 import { memo, useMemo, useState } from 'react';
-import { generateFeatureGeometries, processTileGeometry } from '@/core/geometry';
-import { getTileModel } from '@/renderer3d/models/tileModelRegistry';
-import { auditGeometry } from '@/core/geometry/geometryAudit';
-import type { RoadDiagnostic } from '@/core/geometry/roadDeformation';
-import type { CityDiagnostic } from '@/core/geometry/cityDeformation';
-import { resolveTileParams, resolveTileSeed, type GeometryParams } from '@/core/geometry/geometryParams';
-import type { TileFeature } from '@fiefdom/shared/core/types';
+import { generateFeatureGeometries, processTileGeometry } from '@/geometry/index.ts';
+import { getTileModel } from '@/renderer3d/tiles/tileModelRegistry';
+import { auditGeometry } from '@/geometry/diagnostics/geometryAudit';
+import type { RoadDiagnostic } from '@/geometry/tile/roads/roadDeformation';
+import type { CityDiagnostic } from '@/geometry/tile/cities/cityDeformation';
+import { resolveTileParams, resolveTileSeed, type GeometryParams } from '@/geometry/config/geometryParams';
+import type { TileFeature } from '@fiefdom/shared/game/types';
 import type { SandboxTileInstance, TileLayers } from '../types';
 import { getFeatureLayer } from './colors';
 import { Tile3DView } from './Tile3DView';

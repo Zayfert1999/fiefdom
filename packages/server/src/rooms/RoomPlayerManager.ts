@@ -3,10 +3,10 @@
 // Отделён от Room для чёткого разделения ответственности.
 
 import type { GameSocket } from '../types';
-import type { Player } from '@fiefdom/shared/core/types';
+import type { Player } from '@fiefdom/shared/game/types';
 import type { RoomSettings, LobbyPlayer } from '@fiefdom/shared/protocol/events';
-import type { SerializedGameState } from '@fiefdom/shared/core/serialization';
-import { AVAILABLE_COLORS } from '@fiefdom/shared/core/constants';
+import type { SerializedGameState } from '@fiefdom/shared/serialization/serialization';
+import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import type { PlayerConnection } from '../state/PlayerConnection';
 import type { ServerGameState } from '../state/ServerGameState';
 import type { RoomBroadcaster } from './RoomBroadcaster';

@@ -19,8 +19,8 @@
 
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
-import type { CompletedRegion, RegionMeeple } from '@fiefdom/shared/core/scoring';
-import { ANIMATION_TIMING } from '@fiefdom/shared/core/animationTiming';
+import type { CompletedRegion, RegionMeeple } from '@fiefdom/shared/game/scoring';
+import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 
 export interface GhostMeeple extends RegionMeeple {
   id: string;

@@ -3,9 +3,9 @@
 // Используется в gameHandlers при получении game:started / game:state-update.
 
 import { useGameStore } from '@/state/useGameStore';
-import { RegionManager } from '@fiefdom/shared/core/regionManager';
-import type { PlacedTile, PlacedMeeple } from '@fiefdom/shared/core/types';
-import type { SerializedGameState } from '@fiefdom/shared/core/serialization';
+import { RegionManager } from '@fiefdom/shared/game/regionManager';
+import type { PlacedTile, PlacedMeeple } from '@fiefdom/shared/game/types';
+import type { SerializedGameState } from '@fiefdom/shared/serialization/serialization';
 import type { GamePhase } from '@/state/types';
 import { netLog } from '@/network/netLog';
 

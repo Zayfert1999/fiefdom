@@ -1,8 +1,8 @@
-// packages/client/src/sandbox/params/controls/TownControls.tsx
+/** Контролы застройки, улиц и домов в песочнице. */
 import { memo } from 'react';
 import { TEXT, FIELD_BG, FIELD_BORDER, ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
-import { TOWN_PARAM_LIMITS, type TownParams, type TownParamsInput } from '@/core/geometry/townParams';
+import { TOWN_PARAM_LIMITS, type TownParams, type TownParamsInput } from '@/geometry/city/town/townParams';
 
 // ============================================
 // 🏘 ЗАСТРОЙКА ГОРОДОВ

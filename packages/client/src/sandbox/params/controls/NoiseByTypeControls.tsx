@@ -1,6 +1,6 @@
 /** Профили городских контуров и дорожных лент в пресете и у выбранного тайла. */
 import { memo } from 'react';
-import { CITY_NOISE_PARAMS, ROAD_NOISE_PARAMS, type CityNoiseSettings, type RoadNoiseSettings, type NoiseByType } from '@/core/geometry';
+import { CITY_NOISE_PARAMS, ROAD_NOISE_PARAMS, type CityNoiseSettings, type RoadNoiseSettings, type NoiseByType } from '@/geometry/index.ts';
 import { ParamSlider, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
 

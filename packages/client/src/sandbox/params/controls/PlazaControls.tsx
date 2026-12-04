@@ -1,9 +1,9 @@
-// packages/client/src/sandbox/params/controls/PlazaControls.tsx
+/** Контролы формы дорожных площадей для пресета песочницы. */
 import { memo } from 'react';
 import { ParamSlider, ResetButton } from './base';
 import type {
   PlazaParams,
-} from '@/core/geometry';
+} from '@/geometry/index.ts';
 
 // ============================================
 // 🏛 ПЛОЩАДИ НА ПЕРЕКРЁСТКАХ

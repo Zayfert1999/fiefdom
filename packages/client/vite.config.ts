@@ -1,3 +1,4 @@
+/** Сборка клиента, прокси сервера и сохранение пресета геометрии в dev. */
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
@@ -17,7 +18,7 @@ import { fileURLToPath, URL } from 'node:url';
 // на клиенте при чтении файла.
 const GEOMETRY_PARAMS_ROUTE = '/__geometry-params';
 const GEOMETRY_PARAMS_FILE = fileURLToPath(
-  new URL('./src/core/geometry/geometryParams.json', import.meta.url)
+  new URL('./src/geometry/config/geometryParams.json', import.meta.url)
 );
 const GEOMETRY_PARAMS_MAX_BYTES = 256 * 1024;
 
@@ -84,7 +85,7 @@ function geometryParamsSavePlugin(): Plugin {
             fs.writeFileSync(temp, output, 'utf-8');
             fs.renameSync(temp, GEOMETRY_PARAMS_FILE);
 
-            reply(200, { ok: true, file: 'src/core/geometry/geometryParams.json', bytes: output.length });
+            reply(200, { ok: true, file: 'src/geometry/config/geometryParams.json', bytes: output.length });
           } catch (error) {
             reply(400, { error: error instanceof Error ? error.message : 'Не удалось сохранить' });
           }
@@ -108,7 +109,6 @@ export default defineConfig({
     alias: {
       // 🌟 Используем fileURLToPath вместо __dirname
       '@': fileURLToPath(new URL('./src', import.meta.url)),
-      '@fiefdom/shared': fileURLToPath(new URL('../shared/src', import.meta.url)),
     },
   },
   server: {

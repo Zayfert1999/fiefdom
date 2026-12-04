@@ -4,8 +4,8 @@ import { MUTED, ParamSlider, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
 import type {
   ShapeParams,
-} from '@/core/geometry';
-import { SHAPE_PARAM_LIMITS, roadCornerRadiusFloor } from '@/core/geometry';
+} from '@/geometry/index.ts';
+import { SHAPE_PARAM_LIMITS, roadCornerRadiusFloor } from '@/geometry/index.ts';
 
 // ============================================
 // 🏗 ФОРМЫ: ГОРОД, МОНАСТЫРЬ, ДОРОГА

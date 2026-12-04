@@ -1,0 +1,236 @@
+// packages/client/src/renderer3d/board/GameBoard3D.tsx
+// ============================================
+// 🎲 ИГРОВАЯ 3D-ДОСКА (замена SVG Board)
+// ============================================
+// Собирает слои на базе скелета sandbox/board/Board3D.tsx: свет с тенями,
+// MapControls, пикинг клетки лучом до плоскости земли. Контракт тот же, что
+// у renderer/Board: onGridClick(x, y) и validCells. Владеет временем жизни кэша геометрии партии.
+//
+// Слои (аналоги SVG-слоёв, снизу вверх):
+//   пол и сетка → тайлы → городские стены → щиты → клетки → подсветка регионов → завершение →
+//   последние тайлы → debug → превью → падение тайла → мипл-споты → мипли
+//
+// Клики: ЛКМ — клетка (перетаскивание камеры отличается по event.delta),
+//        Ctrl/Cmd+клик — debug-выбор тайла, как в SVG.
+// ============================================
+import { memo, useCallback, useEffect, useState } from 'react';
+import * as THREE from 'three';
+import type { CanvasProps, ThreeEvent } from '@react-three/fiber';
+import { MapControls, useCursor } from '@react-three/drei';
+import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
+import { useGameStore } from '@/state/useGameStore';
+import { CAMERA_MAX_DISTANCE, CAMERA_MIN_DISTANCE, CameraRig, DEFAULT_CAMERA_OFFSET } from '../camera/CameraRig';
+import { CAMERA_PRESET, controlsLimits } from '../camera/cameraPreset';
+import { FrameOutline } from '../primitives';
+import { useShieldResources } from '../props/shield/ShieldModel';
+import { worldToCell } from './boardMath';
+import { clearGameTileBundles } from '@/assets/tileGeometry';
+import { clearBoardCities } from '../cities/boardCities';
+import { CellsLayer3D } from './CellsLayer3D';
+import { CityWallsLayer3D } from '../cities/walls/CityWallsLayer3D';
+import { CityTownLayer3D } from '../cities/town/CityTownLayer3D';
+import { DebugLayer3D, LastPlacedLayer3D } from '../overlays/MarkerLayers3D';
+import { MeepleLayer3D } from '../props/meeple/MeepleLayer3D';
+import { MeepleSelectionLayer3D } from '../props/meeple/MeepleSelectionLayer3D';
+import { PlacedTileAnimation3D } from '../animations/PlacedTileAnimation3D';
+import { PreviewTileLayer3D } from '../tiles/PreviewTileLayer3D';
+import { CompletionOverlay3D, RegionOverlayLayer3D } from '../overlays/RegionOverlayLayer3D';
+import { ShieldsLayer3D } from '../props/shield/ShieldsLayer3D';
+import { TilesLayer3D } from '../tiles/TilesLayer3D';
+import { BoardCanvas } from './BoardCanvas';
+import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
+
+/** Длительность анимации установки (как таймер в SVG Board) */
+const PLACEMENT_ANIMATION_MS = 700;
+/** Сдвиг курсора между нажатием и отпусканием, после которого это перетаскивание камеры */
+const CLICK_DRAG_PX = 5;
+
+const WORLD_TILES_X = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX + 1;
+const WORLD_TILES_Z = WORLD_BOUNDS.maxY - WORLD_BOUNDS.minY + 1;
+const WORLD_WIDTH = WORLD_TILES_X * TILE_SIZE;
+const WORLD_DEPTH = WORLD_TILES_Z * TILE_SIZE;
+const WORLD_CENTER_X = ((WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2) * TILE_SIZE;
+const WORLD_CENTER_Z = ((WORLD_BOUNDS.minY + WORLD_BOUNDS.maxY) / 2) * TILE_SIZE;
+
+/** Ограничения MapControls из пресета камеры (жёсткие углы или свободное вращение) */
+const LIMITS = controlsLimits(CAMERA_PRESET);
+
+/** Без вращения ПКМ и второй палец тоже панорамируют/зумят — вращать всё равно нечего */
+const LOCKED_BUTTONS = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+const LOCKED_TOUCHES = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+
+type BoardProps = {
+  onGridClick: (x: number, y: number) => void;
+  validCells: Set<string>;
+};
+
+// ============================================
+// 🌍 ПОЛ, СЕТКА, ГРАНИЦА МИРА (аналог BoardBackground)
+// ============================================
+const BoardFloor = memo(() => {
+  return (
+    <group position={[WORLD_CENTER_X, 0, WORLD_CENTER_Z]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]} receiveShadow>
+        <planeGeometry args={[WORLD_WIDTH + TILE_SIZE * 4, WORLD_DEPTH + TILE_SIZE * 4]} />
+        <meshStandardMaterial color={PAINTERLY_PALETTE.boardFloor} roughness={1} metalness={0} />
+      </mesh>
+
+      {/* Линии сетки идут по границам тайлов (центры тайлов — в кратных TILE_SIZE) */}
+      <gridHelper
+        args={[WORLD_WIDTH, WORLD_TILES_X, PAINTERLY_PALETTE.grid, PAINTERLY_PALETTE.grid]}
+        position={[0, 0.2, 0]}
+        material-toneMapped={false}
+      />
+
+      {/* Осевые линии */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, -WORLD_CENTER_Z]}>
+        <planeGeometry args={[WORLD_WIDTH, 2]} />
+        <meshBasicMaterial color={PAINTERLY_PALETTE.axis} toneMapped={false} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, Math.PI / 2]} position={[-WORLD_CENTER_X, 0.04, 0]}>
+        <planeGeometry args={[WORLD_DEPTH, 2]} />
+        <meshBasicMaterial color={PAINTERLY_PALETTE.axis} toneMapped={false} />
+      </mesh>
+
+      {/* Граница мира */}
+      <FrameOutline size={WORLD_WIDTH} thickness={8} color={PAINTERLY_PALETTE.boardEdge} opacity={0.3} y={0.05} />
+    </group>
+  );
+});
+BoardFloor.displayName = 'BoardFloor';
+
+// ============================================
+// 🎬 СЦЕНА
+// ============================================
+const Scene = ({ onGridClick, validCells }: BoardProps) => {
+  const setDebugSelectedTile = useGameStore((s) => s.setDebugSelectedTile);
+  const shieldResources = useShieldResources();
+  const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(null);
+
+  const hoverValid = hoverCell !== null && validCells.has(`${hoverCell.x},${hoverCell.y}`);
+  useCursor(hoverValid);
+
+  /** Единый обработчик кликов по клетке (земля и тайлы) */
+  const handleCell = useCallback(
+    (x: number, y: number, event: ThreeEvent<MouseEvent>): void => {
+      if (event.delta > CLICK_DRAG_PX) return; // это было перетаскивание камеры
+      if (event.nativeEvent.ctrlKey || event.nativeEvent.metaKey) {
+        setDebugSelectedTile({ x, y });
+        return;
+      }
+      onGridClick(x, y);
+    },
+    [onGridClick, setDebugSelectedTile]
+  );
+
+  const handleGroundClick = useCallback(
+    (event: ThreeEvent<MouseEvent>): void => {
+      if (event.intersections.some(intersection => intersection.object.userData.meepleOverlayHit)) return;
+      event.stopPropagation();
+      const cell = worldToCell(event.point.x, event.point.z);
+      handleCell(cell.x, cell.y, event);
+    },
+    [handleCell]
+  );
+
+  const handleGroundMove = useCallback((event: ThreeEvent<PointerEvent>): void => {
+    const cell = worldToCell(event.point.x, event.point.z);
+    setHoverCell((prev) => (prev && prev.x === cell.x && prev.y === cell.y ? prev : cell));
+  }, []);
+
+  return (
+    <>
+      <BoardFloor />
+
+      <TilesLayer3D onTileClick={handleCell} />
+      <CityWallsLayer3D />
+      <CityTownLayer3D />
+      <ShieldsLayer3D resources={shieldResources} />
+      <CellsLayer3D validCells={validCells} hoverCell={hoverCell} />
+      <RegionOverlayLayer3D />
+      <CompletionOverlay3D />
+      <LastPlacedLayer3D />
+      <DebugLayer3D />
+      <PreviewTileLayer3D shields={shieldResources} />
+      <PlacedTileAnimation3D shields={shieldResources} />
+      <MeepleSelectionLayer3D />
+      <MeepleLayer3D />
+
+      {/* Невидимая плоскость для пикинга клеток, в том числе пустых */}
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[WORLD_CENTER_X, 0.01, WORLD_CENTER_Z]}
+        onClick={handleGroundClick}
+        onPointerMove={handleGroundMove}
+        onPointerOut={() => setHoverCell(null)}
+      >
+        <planeGeometry args={[WORLD_WIDTH + TILE_SIZE * 4, WORLD_DEPTH + TILE_SIZE * 4]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+
+      <MapControls
+        makeDefault
+        enableDamping
+        dampingFactor={0.08}
+        screenSpacePanning={false}
+        minDistance={CAMERA_MIN_DISTANCE}
+        maxDistance={CAMERA_MAX_DISTANCE}
+        enableRotate={LIMITS.enableRotate}
+        minPolarAngle={LIMITS.minPolarAngle}
+        maxPolarAngle={LIMITS.maxPolarAngle}
+        minAzimuthAngle={LIMITS.minAzimuthAngle}
+        maxAzimuthAngle={LIMITS.maxAzimuthAngle}
+        {...(LIMITS.enableRotate ? {} : { mouseButtons: LOCKED_BUTTONS, touches: LOCKED_TOUCHES })}
+      />
+      <CameraRig />
+    </>
+  );
+};
+
+// ============================================
+// 🎲 ДОСКА
+// ============================================
+export const GameBoard3D = ({
+  onGridClick, validCells, onCreated, frameloop,
+}: BoardProps & Pick<CanvasProps, 'onCreated' | 'frameloop'>) => {
+  const phase = useGameStore((s) => s.phase);
+  const placementAnimation = useGameStore((s) => s.placementAnimation);
+  const setPlacementAnimation = useGameStore((s) => s.setPlacementAnimation);
+
+  useEffect(() => () => {
+    clearBoardCities();
+    clearGameTileBundles();
+  }, []);
+
+  // Очистка анимации установки (как в SVG Board)
+  useEffect(() => {
+    if (!placementAnimation) return;
+    const timer = setTimeout(() => setPlacementAnimation(null), PLACEMENT_ANIMATION_MS);
+    return () => clearTimeout(timer);
+  }, [placementAnimation, setPlacementAnimation]);
+
+  const isBoardLocked = phase === 'endTurn';
+
+  return (
+    <div
+      className="board-3d"
+      style={{
+        pointerEvents: isBoardLocked ? 'none' : 'auto',
+        background: PAINTERLY_PALETTE.background,
+      }}
+    >
+      <BoardCanvas
+        onCreated={onCreated}
+        frameloop={frameloop}
+        camera={{
+          position: [DEFAULT_CAMERA_OFFSET.x, DEFAULT_CAMERA_OFFSET.y, DEFAULT_CAMERA_OFFSET.z],
+          fov: CAMERA_PRESET.fov,
+          near: 10,
+          far: 8000,
+        }}
+      >
+        <Scene onGridClick={onGridClick} validCells={validCells} />
+      </BoardCanvas>
+    </div>
+  );
+};

@@ -4,7 +4,7 @@
 
 import type { GameSocket, ServerEventName, ServerEventArgs } from '../types';
 import type { RoomSettings, RoomInfo, LobbyPlayer } from '@fiefdom/shared/protocol/events';
-import type { SerializedGameState } from '@fiefdom/shared/core/serialization';
+import type { SerializedGameState } from '@fiefdom/shared/serialization/serialization';
 import type { PlayerConnection } from '../state/PlayerConnection';
 import { ServerGameState } from '../state/ServerGameState';
 import { RoomPlayerManager } from './RoomPlayerManager';

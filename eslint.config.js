@@ -1,9 +1,15 @@
+/** Правила TypeScript, React и границы производственных подсистем Fiefdom. */
 import js from '@eslint/js'
 import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
+
+const sandboxImport = {
+  regex: '^(?:@/|\\./|(?:\\.\\./)+)sandbox(?:/|$)',
+  message: 'Подключайте песочницу только в dev-ветке app/App.tsx.',
+}
 
 export default defineConfig([
   globalIgnores(['dist']),
@@ -25,6 +31,60 @@ export default defineConfig([
       'react-hooks/refs': 'off',
       'react-hooks/set-state-in-effect': 'off',
       'react-refresh/only-export-components': 'off',
+    },
+  },
+  {
+    files: ['packages/client/src/**/*.{ts,tsx}'],
+    ignores: ['packages/client/src/sandbox/**'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [sandboxImport] }],
+    },
+  },
+  {
+    files: ['packages/client/src/**/*.{ts,tsx}'],
+    ignores: ['packages/client/src/sandbox/**', 'packages/client/src/app/App.tsx'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: 'ImportExpression[source.value=/^(?:@[/]|[.][/]|(?:[.][.][/])+)sandbox(?:[/]|$)/]',
+        message: sandboxImport.message,
+      }],
+    },
+  },
+  {
+    files: ['packages/client/src/geometry/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}', '**/*.fixture.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [sandboxImport, {
+        regex: '^(?:(?:@/|(?:\\.\\./)+)(?:app|renderer3d|ui|state|network|assets|theme)(?:/|$)|(?:react(?:-dom)?|three|@react-three/[^/]+)(?:/|$))',
+        message: 'Передавайте в геометрию данные через аргументы. Геометрия не импортирует представления и состояние.',
+      }] }],
+    },
+  },
+  {
+    files: ['packages/client/src/geometry/math/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [{
+        regex: '^(?:@/|\\.\\./|@fiefdom/shared(?:$|/(?!geometry/|prng/))|(?:react(?:-dom)?|three|@react-three/[^/]+)(?:/|$))',
+        message: 'Математические функции используют только общие геометрические типы и генератор случайных чисел.',
+      }] }],
+    },
+  },
+  {
+    files: ['packages/client/src/ui/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [sandboxImport, {
+        regex: '^(?:@/|(?:\\.\\./)+)renderer3d(?:/|$)',
+        message: 'Получайте общие бандлы тайлов из assets/tileGeometry.',
+      }] }],
+    },
+  },
+  {
+    files: ['packages/shared/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [{
+        regex: '^(?:@/|@fiefdom/(?:client|server)(?:/|$)|(?:\\.\\./)+(?:client|server)(?:/|$))',
+        message: 'Общий пакет не импортирует код клиента или сервера.',
+      }] }],
     },
   },
 ])

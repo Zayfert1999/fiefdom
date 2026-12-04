@@ -14,8 +14,8 @@ import {
   parseGeometryParams,
   serializeGeometryParams,
   type GeometryParams,
-} from '@/core/geometry/geometryParams';
-import { GEOMETRY_PARAMS_FILE } from '@/core/geometry/loadedGeometryParams';
+} from '@/geometry/config/geometryParams';
+import { GEOMETRY_PARAMS_FILE } from '@/geometry/config/loadedGeometryParams';
 
 interface Status {
   kind: 'ok' | 'error' | 'info';

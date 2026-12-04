@@ -2,7 +2,7 @@
 // ============================================
 // 🗺️ СЛОЙ ТАЙЛОВ (аналог SVG TilesLayer + TileItem)
 // ============================================
-// • один InstancedMesh на каждый тип тайла (меш из процедурной геометрии);
+// • один InstancedMesh на каждый общий бандл геометрии, с учётом зерна экземпляра;
 // • тайл, который сейчас падает (placementAnimation), в инстансы не входит —
 //   его рисует PlacedTileAnimation3D;
 // • поля с рельефом рисует FieldRegionsLayer3D (общие меши регионов), а не меши тайлов;
@@ -17,14 +17,11 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { TILE_SIZE } from '@fiefdom/shared/core/constants';
 import { useGameStore } from '@/state/useGameStore';
 import type { TileBundle } from '@/core/geometry/tileMesh';
+import { bundleToken } from '@/core/geometry/bundleToken';
 import { TileInstances, type TilePlacement } from '@/components/TileMeshObjects';
 import { BOARD_MESH_PARAMS, getBundle } from '../tileBundles';
 import { useSurfaceMaterial } from '../surfaceMaterials';
 import { FieldRegionsLayer3D } from './FieldRegionsLayer3D';
-
-interface BoardTilePlacement extends TilePlacement {
-  readonly tileId: string;
-}
 
 interface TilesLayer3DProps {
   /** Клик по поставленному тайлу (координаты клетки) */
@@ -85,38 +82,30 @@ export const TilesLayer3D = memo(({ onTileClick }: TilesLayer3DProps) => {
   });
 
   const { placements, groups } = useMemo(() => {
-    const all: BoardTilePlacement[] = [];
-    const byTile = new Map<string, BoardTilePlacement[]>();
-    const bundles = new Map<string, TileBundle>();
+    const all: TilePlacement[] = [];
+    const byBundle = new Map<TileBundle, TilePlacement[]>();
 
     for (const tile of board.values()) {
       if (`${tile.x},${tile.y}` === skipKey) continue;
 
-      let bundle = bundles.get(tile.templateId);
-      if (!bundle) {
-        const built = getBundle(tile.templateId);
-        if (!built) continue;
-        bundle = built;
-        bundles.set(tile.templateId, bundle);
-      }
+      const bundle = getBundle(tile.templateId, tile.geometrySeed);
+      if (!bundle) continue;
 
-      const placement: BoardTilePlacement = {
+      const placement: TilePlacement = {
         key: `${tile.x},${tile.y}`,
-        tileId: tile.templateId,
         col: tile.x,
         row: tile.y,
         rotation: tile.rotation,
       };
       all.push(placement);
-      const list = byTile.get(tile.templateId);
+      const list = byBundle.get(bundle);
       if (list) list.push(placement);
-      else byTile.set(tile.templateId, [placement]);
+      else byBundle.set(bundle, [placement]);
     }
 
     return {
       placements: all,
-      // Геометрия дороги и высота здания общие для всех клеток шаблона.
-      groups: [...byTile].map(([key, placements]) => ({ key, mesh: bundles.get(key)!.mesh, placements })),
+      groups: [...byBundle].map(([bundle, placements]) => ({ key: bundleToken(bundle), mesh: bundle.mesh, placements })),
     };
   }, [board, skipKey]);
 

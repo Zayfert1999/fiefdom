@@ -1,4 +1,5 @@
 // packages/client/src/renderer3d/layers/PreviewTileLayer3D.tsx
+// Предпросмотр поворачивает бандл экземпляра из руки в выбранной клетке.
 // ============================================
 // 👁️ ПРИМЕРКА ТАЙЛА
 // ============================================
@@ -110,7 +111,7 @@ export const PreviewTileLayer3D = memo(({ shields }: { shields: ShieldResources 
   const previewTile = useGameStore((s) => s.previewTile);
   const rotatePreview = useGameStore((s) => s.rotatePreview);
 
-  const bundle = previewTile ? getBundle(previewTile.tile.id) : null;
+  const bundle = previewTile ? getBundle(previewTile.tile.id, previewTile.tile.geometrySeed) : null;
   if (!previewTile || !bundle) return null;
 
   return (

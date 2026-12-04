@@ -3,7 +3,7 @@
 // 🖼 ГАЛЕРЕЯ ТАЙЛОВ И ДОСКА ШВОВ
 // ============================================
 // Три режима поверх текущих параметров песочницы:
-//   • gallery — все тайлы сеткой, с бейджами ошибок/предупреждений
+//   • gallery — экземпляры тайлов сеткой, с фильтром по типу и метриками аудита
 //   • seams   — случайная доска из совпадающих по портам тайлов;
 //               места, где тип поверхности на стыке не сходится,
 //               подсвечены красным
@@ -16,7 +16,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   auditSeams,
-  auditTiles,
+  auditTile,
+  auditTileKey,
   formatAuditReport,
   generateSeamBoard,
   summarizeAudits,
@@ -68,6 +69,8 @@ interface GeometryGalleryProps {
   tiles: readonly AuditTile[];
   /** Должен быть мемоизирован снаружи, иначе всё пересчитывается каждый рендер */
   pipeline: AuditPipelineOptions;
+  seedOverrides: Readonly<Record<string, string>>;
+  selectedTileId?: string;
   /** Параметры отстают от ползунков (useDeferredValue) */
   isPending?: boolean;
   /** Параметры меша для 3D (высоты, нормали, стены) */
@@ -83,13 +86,17 @@ export const GeometryGallery = ({
   mode,
   tiles,
   pipeline,
+  seedOverrides,
+  selectedTileId,
   isPending = false,
   meshParams,
   wallParams,
   townParams,
   onOpenTile,
 }: GeometryGalleryProps) => {
-  const audits = useMemo(() => auditTiles(tiles, pipeline), [tiles, pipeline]);
+  const audits = useMemo(() => tiles.map(tile => auditTile(tile, {
+    ...pipeline, seedOverride: seedOverrides[auditTileKey(tile.id, tile.instanceIndex)],
+  })), [tiles, pipeline, seedOverrides]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -101,6 +108,7 @@ export const GeometryGallery = ({
       {mode === 'gallery' ? (
         <GalleryGrid
           audits={audits}
+          selectedTileId={selectedTileId}
           spotRadius={pipeline.geometryParams?.spots.meepleRadius ?? DEFAULT_SPOT_PARAMS.meepleRadius}
           onOpenTile={onOpenTile}
         />
@@ -124,13 +132,15 @@ export const GeometryGallery = ({
 // ============================================
 interface GalleryGridProps {
   audits: readonly TileAudit[];
+  selectedTileId?: string;
   /** Радиус фигурки мипла для кружков спотов */
   spotRadius: number;
   onOpenTile: (tileId: string) => void;
 }
 
-const GalleryGrid = ({ audits, spotRadius, onOpenTile }: GalleryGridProps) => {
+const GalleryGrid = ({ audits, selectedTileId, spotRadius, onOpenTile }: GalleryGridProps) => {
   const [onlyProblems, setOnlyProblems] = useState(false);
+  const [onlySelectedType, setOnlySelectedType] = useState(false);
   const [cellSize, setCellSize] = useState(190);
   const [showVertices, setShowVertices] = useState(false);
   const [showSpots, setShowSpots] = useState(true);
@@ -138,10 +148,11 @@ const GalleryGrid = ({ audits, spotRadius, onOpenTile }: GalleryGridProps) => {
   const summary = useMemo(() => summarizeAudits(audits), [audits]);
 
   const visible = useMemo(() => {
-    const list = onlyProblems ? audits.filter((a) => a.issues.length > 0) : [...audits];
+    const list = audits.filter(audit => (!onlyProblems || audit.issues.length > 0)
+      && (!onlySelectedType || audit.tileId === selectedTileId));
     // Сначала самые проблемные
     return list.sort((a, b) => b.errorCount - a.errorCount || b.warnCount - a.warnCount);
-  }, [audits, onlyProblems]);
+  }, [audits, onlyProblems, onlySelectedType, selectedTileId]);
 
   return (
     <>
@@ -162,6 +173,12 @@ const GalleryGrid = ({ audits, spotRadius, onOpenTile }: GalleryGridProps) => {
           <input type="checkbox" checked={onlyProblems} onChange={(e) => setOnlyProblems(e.target.checked)} />
           Только проблемные
         </label>
+        {selectedTileId && (
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+            <input type="checkbox" checked={onlySelectedType} onChange={event => setOnlySelectedType(event.target.checked)} />
+            Только {selectedTileId}
+          </label>
+        )}
         <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
           <input type="checkbox" checked={showVertices} onChange={(e) => setShowVertices(e.target.checked)} />
           Вершины
@@ -183,7 +200,7 @@ const GalleryGrid = ({ audits, spotRadius, onOpenTile }: GalleryGridProps) => {
       </div>
 
       {visible.length === 0 && (
-        <div style={{ color: COLOR_OK, fontSize: 13, padding: 16 }}>✅ Проблем не найдено</div>
+        <div style={{ color: COLOR_OK, fontSize: 13, padding: 16 }}>Тайлов по выбранным фильтрам нет</div>
       )}
 
       <div
@@ -195,7 +212,7 @@ const GalleryGrid = ({ audits, spotRadius, onOpenTile }: GalleryGridProps) => {
       >
         {visible.map((audit) => (
           <GalleryCell
-            key={audit.tileId}
+            key={auditTileKey(audit.tileId, audit.instanceIndex)}
             audit={audit}
             showVertices={showVertices}
             showSpots={showSpots}
@@ -221,6 +238,7 @@ interface GalleryCellProps {
 
 const GalleryCell = memo(({ audit, showVertices, showSpots, spotRadius, onOpen }: GalleryCellProps) => {
   const color = statusColor(audit);
+  const tileKey = auditTileKey(audit.tileId, audit.instanceIndex);
   const tooltip = audit.issues.length
     ? audit.issues.map((i) => `${i.severity === 'error' ? '✖' : '⚠'} ${i.message}`).join('\n')
     : 'Проблем нет';
@@ -229,7 +247,7 @@ const GalleryCell = memo(({ audit, showVertices, showSpots, spotRadius, onOpen }
     <button
       type="button"
       title={tooltip}
-      onClick={() => onOpen(audit.tileId)}
+      onClick={() => onOpen(tileKey)}
       style={{
         display: 'flex', flexDirection: 'column', gap: 4, padding: 6, textAlign: 'left',
         background: 'rgba(255,255,255,0.03)', border: `1px solid ${color}`, borderRadius: 6,
@@ -242,7 +260,7 @@ const GalleryCell = memo(({ audit, showVertices, showSpots, spotRadius, onOpen }
       </svg>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 11 }}>
         <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {audit.tileId}
+          {tileKey}
         </span>
         <span style={{ color, flexShrink: 0 }}>
           {audit.errorCount === 0 && audit.warnCount === 0
@@ -302,14 +320,14 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
     [tiles, cols, rows, boardSeed, reroll]
   );
 
-  const auditById = useMemo(() => new Map(audits.map((a) => [a.tileId, a])), [audits]);
+  const auditById = useMemo(() => new Map(audits.map(a => [auditTileKey(a.tileId, a.instanceIndex), a])), [audits]);
 
   // Меши строятся только для 3D-режима. Один бандл на тайл, дальше работает инстансинг
   const bundles = useMemo<ReadonlyMap<string, TileBundle>>(() => {
     if (!view3d) return new Map();
     return new Map(
       audits.map((audit) => [
-        audit.tileId,
+        auditTileKey(audit.tileId, audit.instanceIndex),
         buildTileBundle(
           {
             tileId: audit.tileId,
@@ -327,7 +345,7 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
     () =>
       (board ?? []).map((placed) => ({
         key: `${placed.col},${placed.row}`,
-        tileId: placed.tile.id,
+        tileId: auditTileKey(placed.tile.id, placed.tile.instanceIndex),
         col: placed.col,
         row: placed.row,
         rotation: placed.rotation,
@@ -371,20 +389,21 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
    * с замкнутым городом (лучше — с воротами), и переключаемся на неё.
    */
   const findCityBoard = useCallback(() => {
-    const refsByTile = new Map(audits.map((audit) => [audit.tileId, getCityRefs(audit)]));
+    const refsByTile = new Map(audits.map(audit => [auditTileKey(audit.tileId, audit.instanceIndex), getCityRefs(audit)]));
     let fallback = -1;
     for (let k = 1; k <= CITY_SEARCH_LIMIT; k++) {
       const candidate = generateSeamBoard(tiles, cols, rows, `${boardSeed}#${reroll + k}`);
       if (!candidate) continue;
       const regionTiles: CityRegionTile[] = candidate.flatMap((placed) => {
-        const refs = refsByTile.get(placed.tile.id);
+        const tileKey = auditTileKey(placed.tile.id, placed.tile.instanceIndex);
+        const refs = refsByTile.get(tileKey);
         if (!refs || refs.cities.length === 0) return [];
         return [{
           key: `${placed.col},${placed.row}`,
           col: placed.col,
           row: placed.row,
           rotation: placed.rotation,
-          tileId: placed.tile.id,
+          tileId: tileKey,
           cities: refs.cities,
           roadEnds: refs.roadEnds,
         }];
@@ -594,14 +613,15 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
             style={{ display: 'block', maxHeight: '68vh', background: '#0b1020', borderRadius: 6 }}
           >
             {board.map((placed) => {
-              const audit = auditById.get(placed.tile.id);
+              const tileKey = auditTileKey(placed.tile.id, placed.tile.instanceIndex);
+              const audit = auditById.get(tileKey);
               if (!audit) return null;
               return (
                 <g
                   key={`${placed.col}-${placed.row}`}
                   transform={`translate(${placed.col * 100} ${placed.row * 100}) rotate(${placed.rotation})`}
                   style={{ cursor: 'pointer' }}
-                  onClick={() => onOpenTile(placed.tile.id)}
+                  onClick={() => onOpenTile(tileKey)}
                 >
                   <TileGeometryLayers audit={audit} showVertices={showVertices} />
                   {showBorders && (
@@ -635,7 +655,7 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
                 const b = board[pair.b];
                 return (
                   <div key={i} style={{ fontFamily: 'monospace', fontSize: 11.5 }}>
-                    {a.tile.id} ({a.col},{a.row}) ↔ {b.tile.id} ({b.col},{b.row}):{' '}
+                    {auditTileKey(a.tile.id, a.tile.instanceIndex)} ({a.col},{a.row}) ↔ {auditTileKey(b.tile.id, b.tile.instanceIndex)} ({b.col},{b.row}):{' '}
                     {(pair.mismatchFraction * 100).toFixed(1)}% · {pair.kinds.join(', ')}
                   </div>
                 );

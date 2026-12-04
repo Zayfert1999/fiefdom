@@ -1,3 +1,5 @@
+// Локальный цикл партии и восстановление состояния. Хранит зерно экземпляра
+// при переносе тайла из руки на доску и при сохранении снимка партии.
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
 import type { GamePhase, LastPlacedTile, CompletionAnimation, MoveSnapshot } from '../types';
@@ -147,6 +149,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         if (startingTile) {
             gameBoard.set('0,0', {
                 templateId: startingTile.id,
+                geometrySeed: startingTile.geometrySeed,
                 x: 0, y: 0, rotation: 0,
                 features: startingTile.features,
                 derivedPorts: getTilePorts(startingTile),
@@ -257,6 +260,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             const newBoard = new Map(state.board);
             newBoard.set(`${x},${y}`, {
                 templateId: state.previewTile.tile.id,
+                geometrySeed: state.previewTile.tile.geometrySeed,
                 x, y, rotation,
                 features: rotatedFeatures,
                 derivedPorts: getTilePorts({ ...state.previewTile.tile, features: rotatedFeatures }),
@@ -291,6 +295,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         const newBoard = new Map(state.board);
         newBoard.set(`${x},${y}`, {
             templateId: tile.id,
+            geometrySeed: tile.geometrySeed,
             x, y, rotation,
             features: rotatedFeatures,
             derivedPorts: getTilePorts({ ...tile, features: rotatedFeatures }),

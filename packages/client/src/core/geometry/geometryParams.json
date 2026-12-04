@@ -54,10 +54,11 @@
   },
   "noiseByType": {
     "road": {
-      "lineAmplitude": 22,
-      "lineFrequency": 0.01,
+      "lineAmplitude": 18,
+      "lineFrequency": 0.025,
       "widthVariation": 0.7,
-      "endpointLockLength": 4
+      "endpointLockLength": 4,
+      "fadeDistance": 25
     }
   },
   "plaza": {

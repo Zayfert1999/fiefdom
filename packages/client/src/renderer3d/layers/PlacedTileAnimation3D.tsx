@@ -1,4 +1,5 @@
 // packages/client/src/renderer3d/layers/PlacedTileAnimation3D.tsx
+// Анимация использует бандл того же экземпляра, который остаётся на доске.
 // ============================================
 // 🎬 АНИМАЦИЯ УСТАНОВКИ ТАЙЛА
 // ============================================
@@ -85,7 +86,7 @@ DroppingTile.displayName = 'DroppingTile';
 export const PlacedTileAnimation3D = memo(({ shields }: { shields: ShieldResources }) => {
   const animation = useGameStore((s) => s.placementAnimation);
   const tile = animation?.tile;
-  const bundle = tile ? getBundle(tile.templateId) : null;
+  const bundle = tile ? getBundle(tile.templateId, tile.geometrySeed) : null;
   if (!animation || !tile || !bundle) return null;
 
   return (

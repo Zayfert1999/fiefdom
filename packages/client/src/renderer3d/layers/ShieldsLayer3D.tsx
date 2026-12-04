@@ -1,4 +1,5 @@
 // packages/client/src/renderer3d/layers/ShieldsLayer3D.tsx
+// Использует споты щитов из геометрии размещённых экземпляров.
 // ============================================
 // 🛡️ ЩИТЫ (аналог SVG Shield в Tile.tsx)
 // ============================================
@@ -65,7 +66,7 @@ export const ShieldsLayer3D = memo(({ resources }: { resources: ShieldResources 
     <>
       {[...board.values()].map((tile) => {
         if (`${tile.x},${tile.y}` === skipKey) return null;
-        const bundle = getBundle(tile.templateId);
+        const bundle = getBundle(tile.templateId, tile.geometrySeed);
         if (!bundle) return null;
         return (
           <TileTransform key={`${tile.x},${tile.y}`} x={tile.x} y={tile.y} rotation={tile.rotation}>

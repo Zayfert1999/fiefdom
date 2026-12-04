@@ -1,4 +1,5 @@
 // packages/client/src/sandbox/params/controls/TileOverrideControls.tsx
+// Переопределяет зерно экземпляра для предпросмотра и сохраняет настройки шаблона.
 import { memo } from 'react';
 import { TEXT, MUTED, FIELD_BG, FIELD_BORDER, ParamSelect, ResetButton } from './base';
 import type {
@@ -23,13 +24,13 @@ const SHIELD_ANCHOR_OPTIONS: ReadonlyArray<{ value: ShieldAnchor | 'auto'; label
 ];
 
 interface TileOverrideControlsProps {
-  tileId: string;
   override?: TileParamOverride;
   /** У тайла есть город со щитом */
   hasShield: boolean;
   onShieldAnchor: (anchor: ShieldAnchor | undefined) => void;
-  /** Seed, который сейчас примеряется в поле «Seed шума» */
+  /** Явное зерно выбранного экземпляра. */
   previewSeed: string;
+  onPreviewSeedChange: (value: string) => void;
   /** Сколько тайлов в файле имеют свои настройки */
   overriddenCount: number;
   onRandomize: () => void;
@@ -39,11 +40,11 @@ interface TileOverrideControlsProps {
 
 /** Закрепление seed за тайлом: «этот тайл вышел некрасивым — берём другой seed» */
 export const TileOverrideControls = memo(({
-  tileId,
   override,
   hasShield,
   onShieldAnchor,
   previewSeed,
+  onPreviewSeedChange,
   overriddenCount,
   onRandomize,
   onPin,
@@ -51,15 +52,16 @@ export const TileOverrideControls = memo(({
 }: TileOverrideControlsProps) => (
   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
     <div style={{ fontSize: 11.5, color: TEXT, lineHeight: 1.4 }}>
-      Закреплённый seed:{' '}
-      <b style={{ color: override?.seed ? '#86efac' : MUTED }}>{override?.seed ?? `нет (используется ${tileId})`}</b>
+      Зерно шаблона:{' '}
+      <b style={{ color: override?.seed ? '#86efac' : MUTED }}>{override?.seed ?? 'по зерну экземпляра'}</b>
       <br />
       Тайлов с настройками в файле: {overriddenCount}
     </div>
-    <div style={{ fontSize: 10.5, color: MUTED, lineHeight: 1.3 }}>
-      Подберите вариант кнопкой «Подобрать» (или введите seed в поле «Seed шума» в блоке «Шум Перлина»), затем закрепите.
-      Закрепление действует на этот тайл и записывается в файл при сохранении.
-    </div>
+    <label style={{ display: 'flex', alignItems: 'center', gap: 8, color: TEXT, fontSize: 12 }}>
+      Зерно экземпляра
+      <input type="text" value={previewSeed} onChange={event => onPreviewSeedChange(event.target.value)}
+        style={{ flex: 1, minWidth: 0, background: FIELD_BG, color: TEXT, border: FIELD_BORDER, borderRadius: 4, padding: 4 }} />
+    </label>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
       <ResetButton onClick={onRandomize} label="🎲 Подобрать" />
       <button
@@ -72,7 +74,7 @@ export const TileOverrideControls = memo(({
           opacity: previewSeed.trim() === '' ? 0.45 : 1,
         }}
       >
-        📌 Закрепить{previewSeed.trim() ? ` «${previewSeed.trim()}»` : ''}
+        📌 Закрепить для шаблона
       </button>
       {override?.seed && <ResetButton onClick={onClear} label="✖ Снять seed" />}
     </div>

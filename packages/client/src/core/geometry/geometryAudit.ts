@@ -6,6 +6,7 @@
 //   • галерея и «доска швов» в песочнице (GeometryGallery.tsx)
 //   • панель проблем под одиночным тайлом
 //   • автотесты (geometryAudit.test.ts)
+// Зерно тайла разрешается по тем же правилам, что и при построении бандла игры.
 //
 // Что проверяется по каждому тайлу:
 //   • out-of-tile       — геометрия вышла за квадрат тайла
@@ -42,7 +43,7 @@ import type { PlazaParams } from './generators/plaza';
 import { HALF } from './generators/sides';
 import { measureOutOfTile, type NoiseByType, type NoiseSettings } from './geometryPostProcessor';
 import { roadRing, type RoadDiagnostic } from './roadDeformation';
-import { resolveTileParams, type GeometryParams } from './geometryParams';
+import { resolveTileParams, resolveTileSeed, type GeometryParams } from './geometryParams';
 import {
     computeTileSpots,
     resolveSpotParams,
@@ -66,6 +67,9 @@ import type { TessellationResult, TileGeometryResult } from './types';
 /** Минимальное описание тайла (структурно совместимо с Tile) */
 export interface AuditTile {
     readonly id: string;
+    readonly geometrySeed?: string;
+    /** Индекс в исходном наборе песочницы, закреплённый до сортировки и фильтрации. */
+    readonly instanceIndex?: number;
     readonly quantity?: number;
     readonly features: readonly TileFeature[];
 }
@@ -128,6 +132,7 @@ export const DEFAULT_AUDIT_THRESHOLDS: Readonly<AuditThresholds> = {
 
 export interface TileAudit {
     readonly tileId: string;
+    readonly instanceIndex?: number;
     readonly seed: string;
     readonly features: readonly TileFeature[];
     readonly geometry: TileGeometryResult;
@@ -162,6 +167,9 @@ export interface TileAudit {
     /** Время обработки пайплайна, мс (только для auditTile) */
     readonly elapsedMs: number;
 }
+
+export const auditTileKey = (id: string, instanceIndex?: number): string =>
+    instanceIndex === undefined ? id : `${id}#${instanceIndex}`;
 
 // ============================================
 // 🔇 ТИХИЙ РЕЖИМ ДЛЯ КОНСОЛИ
@@ -317,6 +325,7 @@ export function geometrySignature(tessellation: TessellationResult): string {
 
 export interface AuditGeometryInput {
     readonly tileId: string;
+    readonly instanceIndex?: number;
     readonly seed: string;
     readonly features: readonly TileFeature[];
     readonly result: TileGeometryResult;
@@ -618,6 +627,7 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
 
     return {
         tileId: input.tileId,
+        instanceIndex: input.instanceIndex,
         seed: input.seed,
         features,
         geometry: result,
@@ -659,7 +669,7 @@ export interface AuditPipelineOptions {
     readonly monasteryModel?: ModelMetadata;
     /** Включить шум (по умолчанию true) */
     readonly noiseEnabled?: boolean;
-    /** Общий seed вместо id тайла (для сравнения seed на всех тайлах) */
+    /** Явное зерно вместо настроек тайла и зерна экземпляра. */
     readonly seedOverride?: string;
     readonly noise?: Partial<NoiseSettings>;
     /** Настройки шума города и дороги */
@@ -682,7 +692,7 @@ export function auditTile(tile: AuditTile, options: AuditPipelineOptions = {}): 
         const params = options.geometryParams;
         const forTile = params ? resolveTileParams(params, tile.id) : undefined;
 
-        const seed = options.seedOverride?.trim() || forTile?.seed || tile.id;
+        const seed = resolveTileSeed(tile, params, options.seedOverride);
         const noise = { ...forTile?.noise, ...options.noise };
         const noiseByType: NoiseByType = {
             city: { ...forTile?.noiseByType.city, ...options.noise, ...options.noiseByType?.city },
@@ -721,6 +731,7 @@ export function auditTile(tile: AuditTile, options: AuditPipelineOptions = {}): 
 
         return auditGeometry({
             tileId: tile.id,
+            instanceIndex: tile.instanceIndex,
             seed,
             features,
             result,
@@ -972,8 +983,8 @@ export function auditSeams(
     const compare = (aIndex: number, bIndex: number, axis: 'horizontal' | 'vertical'): void => {
         const a = placed[aIndex];
         const b = placed[bIndex];
-        const auditA = audits.get(a.tile.id);
-        const auditB = audits.get(b.tile.id);
+        const auditA = audits.get(auditTileKey(a.tile.id, a.tile.instanceIndex));
+        const auditB = audits.get(auditTileKey(b.tile.id, b.tile.instanceIndex));
         if (!auditA || !auditB) return;
 
         const span = 100 - 2 * trim;
@@ -1064,7 +1075,7 @@ export function formatAuditReport(
 
     for (const audit of audits) {
         if (audit.issues.length === 0) continue;
-        lines.push(`\n${audit.tileId} (seed "${audit.seed}")`);
+        lines.push(`\n${auditTileKey(audit.tileId, audit.instanceIndex)} (seed "${audit.seed}")`);
         for (const issue of audit.issues) {
             lines.push(`  ${issue.severity === 'error' ? '✖' : '⚠'} [${issue.code}] ${issue.message}`);
         }

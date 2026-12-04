@@ -2,15 +2,11 @@
 // ============================================
 // 🗄 КЭШ БАНДЛОВ ТАЙЛОВ
 // ============================================
-// Геометрия тайла детерминирована: одинаковые тайл и параметры дают
-// один и тот же результат. Поэтому бандл (полигоны + меш) считается один раз
-// и переиспользуется всеми клетками с этим тайлом.
-//
-// Ключ: tile.id + хэш параметров, относящихся к этому тайлу
-// (правка seed ДРУГОГО тайла этот ключ не меняет).
+// Бандл (полигоны и данные меша) переиспользуется по шаблону, итоговому
+// зерну и параметрам. Поворот и клетка применяются к готовой геометрии.
 // ============================================
 import { auditTile, type AuditTile } from './geometryAudit';
-import { hashGeometryParams, type GeometryParams } from './geometryParams';
+import { hashGeometryParams, resolveTileSeed, type GeometryParams } from './geometryParams';
 import { buildTileBundle, type TileBundle } from './tileMesh';
 import type { ModelMetadata } from './types';
 
@@ -21,7 +17,7 @@ let hits = 0;
 let misses = 0;
 
 export function tileBundleCacheKey(tile: AuditTile, params: GeometryParams): string {
-    return `${tile.id}|${hashGeometryParams(params, tile.id)}`;
+    return JSON.stringify([tile.id, resolveTileSeed(tile, params), hashGeometryParams(params, tile.id)]);
 }
 
 /** Бандл тайла из кэша или построенный заново */

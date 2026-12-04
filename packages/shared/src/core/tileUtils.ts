@@ -3,7 +3,7 @@
 // 📐 УТИЛИТЫ ТАЙЛОВ (12-портовая система)
 // ============================================
 // Валидация размещения, поворот фич, применение
-// тайла к доске и RegionManager, мёртвые клетки.
+// экземпляра тайла к доске и RegionManager, мёртвые клетки.
 //
 // Портовая система:
 // - Валидация: только центральные порты (1, 4, 7, 10)
@@ -238,6 +238,7 @@ export function applyTileToBoardAndRM(
   const newBoard = new Map(board);
   newBoard.set(`${x},${y}`, {
     templateId: tile.id,
+    geometrySeed: tile.geometrySeed,
     x, y, rotation,
     features: rotatedFeatures,
     derivedPorts: getTilePorts({ ...tile, features: rotatedFeatures }),

@@ -1,4 +1,4 @@
-/** Браузерная проверка доски, дорожных стыков и настройки дорожной сетки в песочнице. */
+/** Браузерная проверка доски, экземпляров тайлов и параметров дорожной сетки в песочнице. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -282,7 +282,7 @@ try {
 
   assert.ok(await evaluate('document.body.textContent.includes("Палитра Painterly")'));
   assert.equal(await evaluate('document.querySelectorAll("input[type=color]").length'), 0);
-  const { shapes, tessellation } = JSON.parse(await readFile(join(client, 'src/core/geometry/geometryParams.json'), 'utf8'));
+  const { shapes, tessellation, noiseByType } = JSON.parse(await readFile(join(client, 'src/core/geometry/geometryParams.json'), 'utf8'));
   assert.ok(await evaluate(`(() => {
     const summary = [...document.querySelectorAll("summary")].find(item => item.textContent.trim() === "Монастырь");
     const panel = summary?.parentElement?.textContent ?? "";
@@ -297,12 +297,13 @@ try {
       field?.parentElement?.querySelector('input[type="range"]')?.value].map(Number);
   })()`);
   assert.deepEqual(await monasterySize(), [shapes.monastery.size, shapes.monastery.size]);
-  async function selectSandboxTile(id) {
+  async function selectSandboxTile(id, instance = 0) {
     await evaluate(`(() => {
-      const id = ${JSON.stringify(id)};
+      const prefix = ${JSON.stringify(id + '#')};
       const select = [...document.querySelectorAll("select")].find(element => [...element.options]
-        .some(option => option.value === id));
-      select.value = id;
+        .some(option => option.value.startsWith(prefix)));
+      const matches = [...select.options].filter(option => option.value.startsWith(prefix));
+      select.value = matches[${instance}].value;
       select.dispatchEvent(new Event("change", { bubbles: true }));
     })()`);
   }
@@ -323,6 +324,7 @@ try {
   const spacingField = `[...document.querySelectorAll("span")].find(item => item.textContent === "Шаг дорожной сетки").parentElement`;
   const roadSpacing = () => evaluate(`Number((${spacingField}).querySelector('input[type="number"]').value)`);
   const roadSamples = () => evaluate('document.querySelector("[data-road-diagnostic] polyline").points.numberOfItems');
+  const defaultSamples = await roadSamples();
   const setRoadSpacing = (value) => evaluate(`(() => {
     const slider = (${spacingField}).parentElement.querySelector('input[type="range"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(slider, ${JSON.stringify(String(value))});
@@ -336,9 +338,39 @@ try {
   await waitFor(async () => await roadSamples() > coarseSamples, 'denser road grid');
   assert.equal(await roadSpacing(), 1.5);
   await clickButton('Сбросить тесселяцию');
-  await waitFor(async () => await roadSpacing() === 3, 'reset road grid');
-  await setRoadSpacing(tessellation.roadSampleSpacing);
+  await waitFor(async () => await roadSpacing() === 5, 'reset road grid');
+  await waitFor(async () => await roadSamples() === defaultSamples, 'reset road geometry');
   await evaluate('[...document.querySelectorAll("summary")].find(item => item.textContent.includes("Тесселяция")).click()');
+
+  const roadAxis = () => evaluate('document.querySelector("[data-road-diagnostic] polyline:nth-child(2)")?.getAttribute("points")');
+  const firstAxis = await roadAxis();
+  assert.ok(firstAxis);
+  await selectSandboxTile('tile_RFRF', 1);
+  await waitFor(async () => Boolean(await roadAxis()) && await roadAxis() !== firstAxis, 'different road axis for the second instance');
+  await selectSandboxTile('tile_RFRF');
+  await waitFor(async () => await roadAxis() === firstAxis, 'same axis after switching back');
+
+  await evaluate(`[...document.querySelectorAll("summary")].find(item => item.textContent.includes("Шум Перлина")).click()`);
+  const seedInput = `[...document.querySelectorAll('label')].find(label => label.textContent.trim() === 'Общее зерно').querySelector('input')`;
+  const setSeed = (value) => evaluate(`(() => {
+    const input = ${seedInput};
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`);
+  const fade = `[...document.querySelectorAll('span')].find(item => item.textContent === 'Дистанция затухания').parentElement.querySelector('input[type="number"]')`;
+  assert.equal(await evaluate(`Number((${fade}).value)`), noiseByType.road.fadeDistance);
+  await setSeed('visual-roads');
+  await waitFor(async () => await roadAxis() !== firstAxis, 'geometry changes with the sandbox seed');
+  await setSeed('sandbox');
+  await waitFor(async () => await roadAxis() === firstAxis, 'sandbox seed reproduces the original geometry');
+
+  await clickButton('Галерея');
+  await setCheckbox('Только tile_RFRF', true);
+  const straightCards = await evaluate(`[...document.querySelectorAll('button')].filter(button => button.querySelector('svg[viewBox="-53 -53 106 106"]')).map(button => button.textContent)`);
+  assert.ok(straightCards.length > 1 && straightCards.every(label => label.includes('tile_RFRF#')));
+  await captureSandbox('sandbox-road-instances');
+  await clickButton('🔍 Тайл');
+
   await setCheckbox('Диагностика дорог', false);
   await selectSandboxTile('tile_CRRR');
   await captureSandbox('sandbox-road-junction-city');

@@ -2,7 +2,7 @@
 // ============================================
 // 🧪 ПЕСОЧНИЦА ГЕОМЕТРИИ ТАЙЛОВ (только dev)
 // ============================================
-// Оболочка: модальное окно, вкладки правой части и склейка панелей.
+// Оболочка песочницы. Разворачивает определения в экземпляры для всех режимов просмотра.
 // Логика живёт рядом:
 //   • state/useSandboxParams.ts — параметры (geometryParams.json), операции над ними
 //   • params/ParamsPanel.tsx    — левая панель: сворачиваемые блоки параметров
@@ -19,16 +19,16 @@
 //    (см. vite.config.ts). В прод-сборку песочница не попадает: App.tsx
 //    подключает её только при import.meta.env.DEV.
 // ============================================
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useDeferredValue } from 'react';
 import { useGameStore } from '@/state/useGameStore';
 import { useLiveTiles } from '@/hooks/useLiveTiles';
-import type { AuditPipelineOptions } from '@/core/geometry/geometryAudit';
+import { auditTileKey, type AuditPipelineOptions } from '@/core/geometry/geometryAudit';
 import { getTileModel } from '@/renderer3d/models/tileModelRegistry';
 import styles from '@/components/styles/modal.module.css';
 import { GeometryGallery } from './board/GeometryGallery';
 import { ParamsPanel } from './params/ParamsPanel';
 import { useSandboxParams } from './state/useSandboxParams';
-import { DEFAULT_TILE_LAYERS, type SandboxTile, type SandboxViewMode, type TileLayers } from './types';
+import { DEFAULT_TILE_LAYERS, type SandboxTileInstance, type SandboxViewMode, type TileLayers } from './types';
 import { SandboxTileView } from './view/SandboxTileView';
 import { TileToolbar } from './view/TileToolbar';
 import { getFeatureFill } from './view/colors';
@@ -42,21 +42,33 @@ const VIEW_TABS: ReadonlyArray<readonly [SandboxViewMode, string]> = [
 
 export const GeometrySandbox = () => {
   const setLobbyScreen = useGameStore((s) => s.setLobbyScreen);
-  const tiles: readonly SandboxTile[] = useLiveTiles();
+  const definitions = useLiveTiles();
 
   // ============================================
   // 🎯 ВЫБОР ТАЙЛА И ВКЛАДКА
   // ============================================
-  const [selectedTileId, setSelectedTileId] = useState<string>(tiles[0]?.id ?? '');
+  const [selectedTileKey, setSelectedTileKey] = useState('');
   const [viewMode, setViewMode] = useState<SandboxViewMode>('tile');
   const [layers, setLayers] = useState<TileLayers>(DEFAULT_TILE_LAYERS);
 
   // ============================================
   // 🧬 ГЕНЕРАТИВНАЯ ГЕОМЕТРИЯ
   // ============================================
-  /** Временный seed для примерки: действует на все тайлы, пока не закреплён за тайлом */
-  const [seedOverride, setSeedOverride] = useState('');
+  const [sandboxSeed, setSandboxSeed] = useState('sandbox');
+  const [seedOverrides, setSeedOverrides] = useState<Readonly<Record<string, string>>>({});
   const [noiseEnabled, setNoiseEnabled] = useState(true);
+  const deferredSeed = useDeferredValue(sandboxSeed);
+  const deferredOverrides = useDeferredValue(seedOverrides);
+
+  const tiles = useMemo<readonly SandboxTileInstance[]>(() => {
+    // Индекс берётся из полного списка экземпляров. Галерея, фильтры и
+    // построитель доски получают готовые экземпляры с теми же индексами.
+    const instances = definitions.flatMap(tile => Array.from({ length: tile.quantity }, () => tile));
+    const seed = deferredSeed.trim() || 'sandbox';
+    return instances.map((tile, instanceIndex) => ({
+      ...tile, instanceIndex, geometrySeed: `${seed}:${tile.id}:${instanceIndex}`,
+    }));
+  }, [definitions, deferredSeed]);
 
   // ============================================
   // 🎛 ПАРАМЕТРЫ ГЕОМЕТРИИ (geometryParams.json)
@@ -65,8 +77,8 @@ export const GeometrySandbox = () => {
 
   // Галерея и 2D доска считаются теми же настройками, что и одиночный тайл
   const pipeline = useMemo<AuditPipelineOptions>(
-    () => ({ geometryParams: tileParams, noiseEnabled, seedOverride, monasteryModel: getTileModel('monastery').metadata }),
-    [tileParams, noiseEnabled, seedOverride]
+    () => ({ geometryParams: tileParams, noiseEnabled, monasteryModel: getTileModel('monastery').metadata }),
+    [tileParams, noiseEnabled]
   );
 
   // ============================================
@@ -75,9 +87,13 @@ export const GeometrySandbox = () => {
   const [version, setVersion] = useState(0);
 
   const selectedTile = useMemo(
-    () => tiles.find((t) => t.id === selectedTileId) ?? null,
-    [selectedTileId, tiles]
+    () => tiles.find(tile => auditTileKey(tile.id, tile.instanceIndex) === selectedTileKey) ?? tiles[0] ?? null,
+    [selectedTileKey, tiles]
   );
+  const tileKey = selectedTile ? auditTileKey(selectedTile.id, selectedTile.instanceIndex) : '';
+  const setSeedOverride = useCallback((value: string) => {
+    setSeedOverrides(previous => ({ ...previous, [tileKey]: value }));
+  }, [tileKey]);
 
   // ============================================
   // 🧪 ЛОГИ И СИНХРОНИЗАЦИЯ
@@ -88,33 +104,19 @@ export const GeometrySandbox = () => {
   }, []);
 
   useEffect(() => {
-    console.log(
-      `⚙️ [Sandbox] Параметры: ` +
-      `noise=${noiseEnabled}, seedOverride="${seedOverride}"`
-    );
-  }, [noiseEnabled, seedOverride]);
-
-  useEffect(() => {
     setVersion((v) => v + 1);
-  }, [tiles]);
-
-  useEffect(() => {
-    if (tiles.length === 0) return;
-    if (!selectedTileId || !tiles.some((t) => t.id === selectedTileId)) {
-      setSelectedTileId(tiles[0].id);
-    }
-  }, [tiles, selectedTileId]);
+  }, [definitions]);
 
   // ============================================
   // 🖱️ ХЕНДЛЕРЫ
   // ============================================
   const handleTileClick = useCallback((id: string) => {
-    setSelectedTileId(id);
+    setSelectedTileKey(id);
     console.log(`🧪 [Sandbox] Выбран тайл: ${id}`);
   }, []);
 
   const handleOpenFromGallery = useCallback((id: string) => {
-    setSelectedTileId(id);
+    setSelectedTileKey(id);
     setViewMode('tile');
     console.log(`🧪 [Sandbox] Открыт из галереи: ${id}`);
   }, []);
@@ -155,11 +157,13 @@ export const GeometrySandbox = () => {
             savedParams={savedParams}
             dirty={dirty}
             actions={actions}
-            tiles={tiles}
+            tiles={definitions}
             selectedTile={selectedTile}
             noiseEnabled={noiseEnabled}
             onNoiseEnabledChange={setNoiseEnabled}
-            seedOverride={seedOverride}
+            sandboxSeed={sandboxSeed}
+            onSandboxSeedChange={setSandboxSeed}
+            seedOverride={seedOverrides[tileKey] ?? ''}
             onSeedOverrideChange={setSeedOverride}
           />
 
@@ -191,7 +195,7 @@ export const GeometrySandbox = () => {
             {viewMode === 'tile' && (
               <TileToolbar
                 tiles={tiles}
-                selectedTileId={selectedTileId}
+                selectedTileKey={tileKey}
                 onSelectTile={handleTileClick}
                 layers={layers}
                 onToggleLayer={handleToggleLayer}
@@ -203,7 +207,9 @@ export const GeometrySandbox = () => {
                 mode={viewMode}
                 tiles={tiles}
                 pipeline={pipeline}
-                isPending={isPending}
+                seedOverrides={deferredOverrides}
+                selectedTileId={selectedTile?.id}
+                isPending={isPending || sandboxSeed !== deferredSeed || seedOverrides !== deferredOverrides}
                 meshParams={tileParams.mesh}
                 wallParams={deferredParams.walls}
                 townParams={deferredParams.town}
@@ -216,14 +222,14 @@ export const GeometrySandbox = () => {
                     tile={selectedTile}
                     size={360}
                     layers={layers}
-                    seedOverride={seedOverride}
+                    seedOverride={deferredOverrides[tileKey]}
                     noiseEnabled={noiseEnabled}
                     params={tileParams}
                   />
                 </div>
                 <div style={{ marginTop: 12, fontSize: 12, color: '#aaa' }}>
                   <p style={{ margin: '4px 0', color: '#fff', fontWeight: 600 }}>
-                    {selectedTile.id} (×{selectedTile.quantity})
+                    {tileKey}
                   </p>
                   {selectedTile.features.map((feat) => {
                     return (

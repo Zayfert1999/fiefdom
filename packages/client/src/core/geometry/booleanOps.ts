@@ -3,7 +3,7 @@
 // 🔲 БУЛЕВЫ ОПЕРАЦИИ НАД ПОЛИГОНАМИ (clipper2-ts)
 // ============================================
 // Модуль живёт ТОЛЬКО на клиенте (рендеринг/песочница).
-// Для контактов дорог поддерживает пересечения с дробной точностью.
+// Дробные координаты дорог и полей вычитаются на общей мелкой сетке Clipper.
 //
 // Отличия от прежней реализации на polygon-clipping:
 //   • clipper2-ts принимает/возвращает ПЛОСКИЕ пути {x, y}:
@@ -13,7 +13,7 @@
 //     поэтому здесь конвертеры в обе стороны + нормализация
 //     ориентации колец (обязательна для FillRule.NonZero)
 // ============================================
-import { difference, union, intersect, intersectD, FillRule } from 'clipper2-ts';
+import { difference, differenceD, union, intersect, intersectD, unionD, FillRule } from 'clipper2-ts';
 import type { Point, Ring, Polygon, MultiPolygon } from '@fiefdom/shared/core/geometry.types';
 import { pointInRing } from './geometryPointInPolygon';
 
@@ -22,6 +22,7 @@ type ClipPoint = { x: number; y: number };
 type ClipPaths = ClipPoint[][];
 
 const FILL_RULE = FillRule.NonZero;
+const DIFFERENCE_PRECISION = 8;
 
 // ============================================
 // 📐 БАЗОВЫЙ КВАДРАТ ТАЙЛА
@@ -123,7 +124,9 @@ function cleanup(paths: ClipPaths): ClipPaths {
 
 /**
  * Вычитает массив полигонов из subject.
- * Вычитание идёт по одному полигону — семантика старого кода сохранена.
+ * Целочисленный Clipper округляет новые пересечения до целых юнитов.
+ * У подхода к городу это может перекинуть вершину через кромку дороги.
+ * Дробный API выполняет то же вычитание на сетке с шагом меньше 10⁻⁷ юнита.
  */
 export function subtractPolygons(
   subject: MultiPolygon,
@@ -136,11 +139,12 @@ export function subtractPolygons(
 
   let result = toClipPaths(subject);
   for (const clipPath of clipPaths) {
-    result = difference(result, [clipPath], FILL_RULE);
+    result = differenceD(result, [clipPath], FILL_RULE, DIFFERENCE_PRECISION);
     if (result.length === 0) break;
   }
 
-  return fromClipPaths(cleanup(result));
+  // После последовательного вычитания снимаем касания на той же сетке.
+  return fromClipPaths(result.length > 1 ? unionD(result, [], FILL_RULE, DIFFERENCE_PRECISION) : result);
 }
 
 /** Быстрая операция: вычитание одного полигона из subject */

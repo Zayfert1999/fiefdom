@@ -9,18 +9,24 @@
 //   • «булевы»   — поля получили полигоны, дороги не вырезаны целиком
 //
 // Мутационные тесты сдвигают торец готовой ленты и проверяют реакцию аудита.
-// Расширенный набор проверяет ленты, поля, швы, контакты и меши на разных seed и шагах дорожной сетки.
+// Расширенный набор проверяет ленты, поля, швы, контакты и меши на разных seed и шагах дорожной сетки,
+// а также воспроизводимость геометрии при размещении и восстановлении тайлов.
 // ============================================
 import { describe, it, expect } from 'vitest';
 import { monasteryModel } from './monasteryModel.fixture';
 import baseData from '@fiefdom/shared/data/base.json';
 import type { MultiPolygon, Point } from '@fiefdom/shared/core/geometry.types';
-import { rotateFeature } from '@fiefdom/shared/core/tileUtils';
+import { createDeck, drawPlayableTile, takeStartTile } from '@fiefdom/shared/core/deck';
+import { RegionManager } from '@fiefdom/shared/core/regionManager';
+import { applyTileToBoardAndRM, rotateFeature } from '@fiefdom/shared/core/tileUtils';
+import { deserializeGameState, serializeGameState } from '@/core/gameSaveManager';
 import type { TileFeature } from '@fiefdom/shared/core/types';
 import { GEOMETRY_PARAMS } from './loadedGeometryParams';
 import { countSelfIntersections } from './ringOverlap';
 import { getPortPoint, HALF } from './generators/sides';
-import { checkRoadRibbon, roadCurvature, roadRing, type RoadDiagnostic } from './roadDeformation';
+import { checkRoadRibbon, deformRoad, roadCurvature, roadLocks, roadRing, type RoadDiagnostic } from './roadDeformation';
+import { resolveNoiseSettings } from './geometryPostProcessor';
+import { buildLineRibbon, sampleRoad } from './tessellate';
 import { preservesRoadContacts, processTileGeometry } from './geometryProcessor';
 import { intersectPolygons } from './booleanOps';
 import { buildTileMesh } from './tileMesh';
@@ -199,13 +205,20 @@ describe('расширенный аудит дорожных лент', () => {
         const variants = new Map<string, Set<string>>();
         const fullAudit = process.env.FIEFDOM_FULL_ROAD_AUDIT === '1';
         const seedCount = rotation === 0 || fullAudit ? 32 : 4;
-        const stats = { scales: { 0: 0, 0.5: 0, 1: 0 }, invalidRoads: 0, vertices: 0, triangles: 0, generationMs: 0 };
+        const stats = { invalidRoads: 0, vertices: 0, triangles: 0, generationMs: 0 };
+        const byType = new Map<RoadDiagnostic['type'], {
+            scales: Record<number, number>; maxOffset: number; rejections: Partial<Record<NonNullable<RoadDiagnostic['reason']>, number>>;
+        }>();
         for (let i = 0; i < seedCount; i++) {
             const options = { ...GENERATED, seedOverride: seedOf(i) };
             const audits = auditTiles(rotated, fullAudit ? {
                 ...options,
                 onRoadDiagnostic: (_, road) => {
-                    if (road.scale === 0 || road.scale === 0.5 || road.scale === 1) stats.scales[road.scale]++;
+                    const entry = byType.get(road.type) ?? { scales: { 0: 0, 0.5: 0, 1: 0 }, maxOffset: 0, rejections: {} };
+                    entry.scales[road.scale]++;
+                    entry.maxOffset = Math.max(entry.maxOffset, road.maxOffset);
+                    if (road.reason) entry.rejections[road.reason] = (entry.rejections[road.reason] ?? 0) + 1;
+                    byType.set(road.type, entry);
                 },
             } : options);
             const base = auditTiles(rotated, {
@@ -218,7 +231,7 @@ describe('расширенный аудит дорожных лент', () => {
                 expect(audit.issues.filter(issue => issue.severity === 'error'), label).toEqual([]);
                 if (fullAudit) {
                     const mesh = buildTileMesh(result, audit.features, GEOMETRY_PARAMS.mesh);
-                    expect(mesh.stats.maxTopDeviation, label).toBeLessThan(1e-6);
+                    expect(mesh.stats.maxTopDeviation, `${label} / ${mesh.stats.worstTopPolygon}`).toBeLessThan(1e-6);
                     expect(mesh.positions.every(Number.isFinite), label).toBe(true);
                     stats.invalidRoads += result.invalidRoads?.length ?? 0;
                     stats.vertices += mesh.stats.vertices;
@@ -286,7 +299,7 @@ describe('расширенный аудит дорожных лент', () => {
             const monasteryVariants = [...variants].find(([key]) => key.startsWith('tile_FFRF-M/'));
             expect(monasteryVariants?.[1].size ?? 0).toBeGreaterThan(1);
         }
-        if (fullAudit) console.info(`Дорожный аудит ${rotation}°, ${seedCount * tiles.length} тайлов`, stats);
+        if (fullAudit) console.info(`Дорожный аудит ${rotation}°, ${seedCount * tiles.length} тайлов`, stats, Object.fromEntries(byType));
     }, 30_000);
 
     it('сквозная прямая заметно отклоняется на длинном участке оси', () => {
@@ -371,6 +384,79 @@ describe('расширенный аудит дорожных лент', () => {
         const short = line(7, 4);
         expect(short.result).toEqual(short.diagnostic.base);
         expect(short.diagnostic.scale).toBe(0);
+    });
+
+    it('фиксированные зоны подавляют смещение и вариацию ширины короткой дороги', () => {
+        const noise = resolveNoiseSettings({ lineAmplitude: 4, widthVariation: 0.7, fadeDistance: 25 });
+        const deform = (length: number) => {
+            const samples = sampleRoad({
+                kind: 'line', lineWidth: 10, start: [-50, 0], path: [{ type: 'line', to: [-50 + length, 0] }],
+            }, noise.endpointLockLength);
+            const base = buildLineRibbon(samples.center, 5);
+            const result = deformRoad(samples, base, roadLocks(samples), { line: () => 1, width: () => 1 }, noise, line => line);
+            expect(result.scale).toBe(1);
+            const maxOffset = Math.max(...result.line.center.map(([, y]) => Math.abs(y)));
+            const maxHalfWidth = Math.max(...result.line.left.map(([x, y], i) =>
+                Math.hypot(x - result.line.right[i][0], y - result.line.right[i][1]) / 2));
+            return { maxOffset, maxHalfWidth };
+        };
+        const long = deform(100);
+        const short = deform(25);
+        expect(long.maxOffset).toBe(noise.lineAmplitude);
+        expect(long.maxHalfWidth).toBeCloseTo(5 + noise.widthVariation);
+        expect(short.maxOffset).toBeGreaterThan(0);
+        expect(short.maxOffset).toBeLessThan(long.maxOffset / 4);
+        expect(short.maxHalfWidth).toBeLessThan(5 + noise.widthVariation / 4);
+    });
+
+    it('сохраняет простой контур поля вплотную к деформированной дороге у города', () => {
+        const tile = tiles.find(tile => tile.id === 'tile_CCRC-S')!;
+        const rotated = { ...tile, features: tile.features.map(feature => rotateFeature(feature, 270)) };
+        const audit = auditTile(rotated, { ...GENERATED, seedOverride: 'road-audit-17' });
+        for (const polygon of audit.geometry.fields.fieldPolygons) {
+            for (const ring of polygon) expect(countSelfIntersections(ring, true)).toBe(0);
+        }
+        expect(buildTileMesh(audit.geometry, audit.features, GEOMETRY_PARAMS.mesh).stats.maxTopDeviation).toBeLessThan(1e-6);
+    });
+});
+
+describe('геометрия экземпляров колоды', () => {
+    it('воспроизводит геометрию всей колоды по зерну и различает экземпляры одного типа', () => {
+        const signatures = (seed: string) => createDeck(seed).map(tile => auditTile(tile, GENERATED).signature);
+        const deck = createDeck('party-a');
+        expect(new Set(deck.map(tile => tile.geometrySeed)).size).toBe(deck.length);
+        expect(deck.map(tile => tile.geometrySeed)).toEqual(deck.map((tile, i) => `party-a:${tile.id}:${i}`));
+        const first = signatures('party-a');
+        expect(signatures('party-a')).toEqual(first);
+        expect(signatures('party-b')).not.toEqual(first);
+        const straights = deck.flatMap((tile, i) => tile.id === 'tile_RFRF' ? [first[i]] : []);
+        expect(new Set(straights).size).toBeGreaterThan(1);
+        const other = createDeck('party-b').find(tile => tile.id === 'tile_RFRF')!;
+        expect(auditTile(other, GENERATED).signature).not.toBe(straights[0]);
+    });
+
+    it('сохраняет зерно при выдаче, размещении с поворотом и чтении сохранения', () => {
+        const { startTile, deck } = takeStartTile(createDeck('party-save'));
+        const start = applyTileToBoardAndRM(new Map(), new RegionManager(), startTile, 0, 0, 0);
+        const { drawnTile, newDeck } = drawPlayableTile(deck, start.newBoard);
+        expect(drawnTile).not.toBeNull();
+        const drawn = drawnTile!;
+        expect(deck).toContain(drawn);
+        const placed = applyTileToBoardAndRM(start.newBoard, start.newRM, drawn, 1, 0, 90);
+        const snapshot = serializeGameState({
+            board: placed.newBoard, regionManager: placed.newRM, players: [], deck: newDeck, drawnTile: drawn,
+            phase: 'placeTile', totalTiles: deck.length + 1, currentTurn: 0, lastPlacedTiles: new Map(),
+            showRegions: true, showDeadCells: true, enabledDeckView: true, gameStartTime: null, lobbyPlayers: [],
+        });
+        const restored = deserializeGameState(JSON.parse(JSON.stringify(snapshot)));
+        const restoredTile = restored.board.get('1,0')!;
+        expect(restored.board.get('0,0')?.geometrySeed).toBe(startTile.geometrySeed);
+        expect(restoredTile.rotation).toBe(90);
+        expect(restoredTile.geometrySeed).toBe(drawn.geometrySeed);
+        expect(restored.drawnTile?.geometrySeed).toBe(drawn.geometrySeed);
+        expect(restored.deck.map(tile => tile.geometrySeed)).toEqual(newDeck.map(tile => tile.geometrySeed));
+        expect(auditTile({ ...drawn, geometrySeed: restoredTile.geometrySeed }, GENERATED).geometry)
+            .toEqual(auditTile(drawn, GENERATED).geometry);
     });
 });
 

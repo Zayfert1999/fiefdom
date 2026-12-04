@@ -1,4 +1,5 @@
 // packages/client/src/renderer3d/layers/MarkerLayers3D.tsx
+// Слой отметок доски использует геометрию отмеченного экземпляра.
 // ============================================
 // 🎯 МАРКЕРЫ ТАЙЛОВ
 // ============================================
@@ -59,7 +60,7 @@ export const LastPlacedLayer3D = memo(() => {
       {Array.from(lastPlacedTiles.entries()).map(([playerId, mark]) => {
         if (dropping?.x === mark.x && dropping.y === mark.y) return null;
         const tile = board.get(`${mark.x},${mark.y}`);
-        const bundle = tile && getBundle(tile.templateId);
+        const bundle = tile && getBundle(tile.templateId, tile.geometrySeed);
         if (!tile || !bundle) return null;
         return <LastTileMarker key={playerId} tile={tile} mesh={bundle.mesh} terrain={terrain} color={mark.color} />;
       })}

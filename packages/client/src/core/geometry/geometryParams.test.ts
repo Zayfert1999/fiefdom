@@ -6,7 +6,7 @@
 // не ломался) и то, что параметры «по типу фичи» и «по тайлу» реально доходят
 // до геометрии, включая ограничения дорожного шума и их вклад в ключ кеша.
 // Шаг дорожной сетки проверяется при чтении, записи и кешировании тайла.
-// Старые пресеты сохраняют сглаживание города и четыре параметра дорожного шума.
+// Старые пресеты сохраняют явно заданные настройки и дополняются дистанцией затухания.
 // ============================================
 import { describe, it, expect } from 'vitest';
 import baseData from '@fiefdom/shared/data/base.json';
@@ -19,12 +19,15 @@ import {
     parseGeometryParams,
     resolveGeometryParams,
     resolveTileParams,
+    resolveTileSeed,
     serializeGeometryParams,
     type GeometryParams,
 } from './geometryParams';
 import { auditTile, type AuditTile } from './geometryAudit';
 import { clearTileBundleCache, getTileBundle, tileBundleCacheStats } from './geometryBundleCache';
 import { buildTileMesh, collectFieldPolygons, sampleMeshHeight } from './tileMesh';
+import { createRoadSampler, resolveNoiseSettings, ROAD_NOISE_PARAMS } from './geometryPostProcessor';
+import { createNoise2D } from './generators/perlin';
 import { buildFieldRegionMeshes } from './fieldRegions';
 import { flattenTerrainHeight, tileTerrainFlatten } from './terrainFlatten';
 import { monasteryEntrance, monasteryRoadInset } from './monasteryPlacement';
@@ -132,7 +135,7 @@ describe('parseGeometryParams', () => {
         expect(warnings).toEqual([]);
         expect(params.mesh.terrain.amplitude).toBe(16);
         expect(params.walls.tower.height).toBe(26);
-        expect(params.tessellation.roadSampleSpacing).toBe(3);
+        expect(params.tessellation.roadSampleSpacing).toBe(5);
         const saved = serializeGeometryParams(params);
         expect(saved).not.toContain('"colors"');
         expect(saved).not.toContain('"heightTint"');
@@ -279,21 +282,22 @@ describe('resolveTileParams', () => {
         expect(noisy.geometry.tessellation.areas).not.toEqual(base.geometry.tessellation.areas);
     });
 
-    it('сохраняет четыре параметра дороги, проверяет их диапазоны и учитывает в кеше', () => {
+    it('сохраняет параметры дороги, проверяет их диапазоны и учитывает затухание в кеше', () => {
         const tuned = withChanges({ noiseByType: { road: {
-            lineAmplitude: 22, lineFrequency: 0.015, widthVariation: 0.4, endpointLockLength: 7,
+            lineAmplitude: 22, lineFrequency: 0.015, widthVariation: 0.4, endpointLockLength: 7, fadeDistance: 19,
         } } });
         const saved = parseGeometryParams(JSON.parse(serializeGeometryParams(tuned)));
         expect(saved.warnings).toEqual([]);
         expect(saved.params).toEqual(tuned);
-        expect(hashGeometryParams(saved.params, 'tile_RFRF')).not.toBe(hashGeometryParams(GEOMETRY_PARAMS, 'tile_RFRF'));
+        const onlyFade = withChanges({ noiseByType: { road: { ...GEOMETRY_PARAMS.noiseByType.road, fadeDistance: 19 } } });
+        expect(hashGeometryParams(onlyFade, 'tile_RFRF')).not.toBe(hashGeometryParams(GEOMETRY_PARAMS, 'tile_RFRF'));
         const clamped = parseGeometryParams({ version: 1, noiseByType: { road: {
-            lineAmplitude: -1, lineFrequency: 0, widthVariation: 51, endpointLockLength: -3,
+            lineAmplitude: -1, lineFrequency: 0, widthVariation: 51, endpointLockLength: -3, fadeDistance: 0,
         } } });
         expect(clamped.params.noiseByType.road).toEqual({
-            lineAmplitude: 0, lineFrequency: 0.0001, widthVariation: 50, endpointLockLength: 0,
+            lineAmplitude: 0, lineFrequency: 0.0001, widthVariation: 50, endpointLockLength: 0, fadeDistance: 1,
         });
-        expect(clamped.warnings).toHaveLength(4);
+        expect(clamped.warnings).toHaveLength(5);
     });
 
     it('загружает действующие значения из старого пресета и пропускает удалённые настройки дороги', () => {
@@ -308,6 +312,7 @@ describe('resolveTileParams', () => {
         expect(old.warnings).toEqual([]);
         expect(old.params.noise).toMatchObject({ lineAmplitude: 12, smoothIterations: 4 });
         expect(old.params.noiseByType.road).toEqual({ lineFrequency: 0.019 });
+        expect(old.params.noise.fadeDistance).toBe(25);
         expect(old.params.noise).not.toHaveProperty('alignNormals');
 
         const legacy = auditTile(tile, { geometryParams: old.params });
@@ -321,6 +326,21 @@ describe('resolveTileParams', () => {
 });
 
 describe('параметры доходят до геометрии', () => {
+    it('дорожный семплер учитывает частоту, ручное смещение и сдвиг по зерну', () => {
+        expect(GEOMETRY_PARAMS.noiseByType.road).toEqual(ROAD_NOISE_PARAMS);
+        const seed = 'road-offset';
+        const settings = resolveNoiseSettings({ useSeedOffset: false, offsetX: 2.3, offsetY: -1.7, lineFrequency: 0.04 });
+        const sampler = createRoadSampler(seed, settings);
+        const noise = createNoise2D(seed);
+        const x = 12 * settings.lineFrequency + settings.offsetX;
+        const y = -8 * settings.lineFrequency + settings.offsetY;
+        expect(sampler.line(12, -8)).toBe(noise(x, y));
+        expect(sampler.width(12, -8)).toBe(noise(x + 41.3, y + 17.9));
+        const shifted = createRoadSampler(seed, { ...settings, useSeedOffset: true });
+        expect(shifted.line(12, -8)).not.toBe(sampler.line(12, -8));
+        expect(shifted.line(12, -8)).toBe(createRoadSampler(seed, { ...settings, useSeedOffset: true }).line(12, -8));
+    });
+
     // CCFC — город с дугой (шум виден), FFFF-M — монастырь
     const CITY = 'tile_CCFC';
     const MONASTERY = 'tile_FFFF-M';
@@ -514,6 +534,20 @@ describe('параметры доходят до геометрии', () => {
 // 🗄 КЭШ БАНДЛОВ
 // ============================================
 describe('кэш бандлов', () => {
+    it('различает зерно экземпляра и переиспользует бандл с одинаковым итоговым зерном', () => {
+        clearTileBundleCache();
+        const tile = tileById('tile_RFRF');
+        const first = { ...tile, geometrySeed: 'sandbox:tile_RFRF:4' };
+        const second = { ...tile, geometrySeed: 'sandbox:tile_RFRF:7' };
+        const bundle = getTileBundle(first, GEOMETRY_PARAMS);
+        expect(getTileBundle({ ...first }, GEOMETRY_PARAMS)).toBe(bundle);
+        expect(getTileBundle(second, GEOMETRY_PARAMS)).not.toBe(bundle);
+        const params = withChanges({ tiles: { [tile.id]: { seed: 'pinned' } } });
+        expect(getTileBundle(first, params)).toBe(getTileBundle(second, params));
+        expect(resolveTileSeed(first, params, '  manual  ')).toBe('manual');
+        expect(resolveTileSeed(tile, GEOMETRY_PARAMS)).toBe(tile.id);
+    });
+
     it('повторный запрос возвращает тот же объект, правка параметров тайла — новый', () => {
         clearTileBundleCache();
         const tile = tileById('tile_CCFC');

@@ -1,4 +1,5 @@
 // packages/client/src/renderer3d/cityTown.ts
+// Собирает застройку по городским контурам экземпляров на доске.
 // ============================================
 // 🏘 ЗАСТРОЙКА ЗАВЕРШЁННЫХ ГОРОДОВ ИГРОВОЙ ДОСКИ
 // ============================================
@@ -43,7 +44,7 @@ function compute(board: ReadonlyMap<string, PlacedTile>, regionManager: RegionMa
   const complete = new Set<string>();
   const perTile: { tile: PlacedTile; refs: ReturnType<typeof getCityRefs> }[] = [];
   for (const tile of board.values()) {
-    const bundle = getBundle(tile.templateId);
+    const bundle = getBundle(tile.templateId, tile.geometrySeed);
     if (!bundle) continue;
     const refs = getCityRefs(bundle);
     if (refs.cities.length === 0) continue;

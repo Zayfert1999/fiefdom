@@ -4,7 +4,7 @@
 // ============================================
 // Собирает слои на базе скелета sandbox/board/Board3D.tsx: свет с тенями,
 // MapControls, пикинг клетки лучом до плоскости земли. Контракт тот же, что
-// у renderer/Board: onGridClick(x, y) и validCells.
+// у renderer/Board: onGridClick(x, y) и validCells. Владеет временем жизни кэша геометрии партии.
 //
 // Слои (аналоги SVG-слоёв, снизу вверх):
 //   пол и сетка → тайлы → городские стены → щиты → клетки → подсветка регионов → завершение →
@@ -24,7 +24,7 @@ import { CAMERA_PRESET, controlsLimits } from './cameraPreset';
 import { FrameOutline } from './primitives';
 import { useShieldResources } from './models/ShieldModel';
 import { worldToCell } from './boardMath';
-import { prewarmBundles } from './tileBundles';
+import { clearBoardBundles } from './tileBundles';
 import { CellsLayer3D } from './layers/CellsLayer3D';
 import { CityWallsLayer3D } from './layers/CityWallsLayer3D';
 import { CityTownLayer3D } from './layers/CityTownLayer3D';
@@ -108,9 +108,6 @@ const Scene = ({ onGridClick, validCells }: BoardProps) => {
 
   const hoverValid = hoverCell !== null && validCells.has(`${hoverCell.x},${hoverCell.y}`);
   useCursor(hoverValid);
-
-  // Прогрев геометрии тайлов в простое: первый тайл в руке не подвесит кадр
-  useEffect(() => prewarmBundles(), []);
 
   /** Единый обработчик кликов по клетке (земля и тайлы) */
   const handleCell = useCallback(
@@ -198,6 +195,8 @@ export const GameBoard3D = ({
   const phase = useGameStore((s) => s.phase);
   const placementAnimation = useGameStore((s) => s.placementAnimation);
   const setPlacementAnimation = useGameStore((s) => s.setPlacementAnimation);
+
+  useEffect(() => clearBoardBundles, []);
 
   // Очистка анимации установки (как в SVG Board)
   useEffect(() => {

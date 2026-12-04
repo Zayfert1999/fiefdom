@@ -1,10 +1,10 @@
 // packages/shared/src/core/deck.ts
-// 🌟 Логика создания и перемешивания колоды
-// Вынесена из gameSlice для переиспользования сервером
+// Создание и перемешивание колоды для клиента и сервера.
+// Готовый порядок определяет постоянное зерно геометрии каждого экземпляра.
 
 import type { Tile, PlacedTile } from './types';
 import { TILE_DEFINITIONS } from './tileData';
-import { createDeckRandom } from '../prng/seedRandom';
+import { createDeckRandom, generateGameSeed } from '../prng/seedRandom';
 import { hasValidPlacement } from './tileUtils';
 
 /**
@@ -17,10 +17,14 @@ export const START_TILE_ID = 'tile_CRFR';
  * Создаёт перемешанную колоду из всех тайлов.
  *
  * @param seed Строка-зерно для детерминированного перемешивания (sfc32, 128 бит).
- *             Если не передан — используется Math.random (для локальной игры).
+ *             Если не передан — создаётся новое зерно для локальной игры.
+ * @param deriveGeometrySeed Преобразование зерна экземпляра перед передачей клиентам.
  * @returns Перемешанный массив тайлов (включая тайл, который станет стартовым)
  */
-export function createDeck(seed?: string): Tile[] {
+export function createDeck(
+  seed = generateGameSeed(),
+  deriveGeometrySeed: (instanceSeed: string) => string = instanceSeed => instanceSeed,
+): Tile[] {
   const deck: Tile[] = [];
 
   for (const def of TILE_DEFINITIONS) {
@@ -29,7 +33,7 @@ export function createDeck(seed?: string): Tile[] {
     }
   }
 
-  const random = seed ? createDeckRandom(seed) : Math.random;
+  const random = createDeckRandom(seed);
 
   // Fisher-Yates
   for (let i = deck.length - 1; i > 0; i--) {
@@ -37,7 +41,12 @@ export function createDeck(seed?: string): Tile[] {
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
 
-  return deck;
+  // Индекс фиксируется после тасовки, до изъятия стартового тайла. Вычисление
+  // зерна геометрии не расходует значения генератора колоды.
+  return deck.map((tile, index) => ({
+    ...tile,
+    geometrySeed: deriveGeometrySeed(`${seed}:${tile.id}:${index}`),
+  }));
 }
 
 /**

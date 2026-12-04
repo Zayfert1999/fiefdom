@@ -1,3 +1,4 @@
+/** Детерминированная игровая доска с отдельным зерном у каждого экземпляра. */
 import { TILE_DEFINITIONS } from '@fiefdom/shared/core/tileData';
 import { RegionManager } from '@fiefdom/shared/core/regionManager';
 import { buildCompletedRegion, checkRegionCompleteness } from '@fiefdom/shared/core/scoring';
@@ -12,8 +13,9 @@ export function makeFixture(now: number) {
   let regions = new RegionManager();
   let seed = SEED;
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+  const instance = (tile: Tile, index: number): Tile => ({ ...tile, geometrySeed: `${SEED}:${tile.id}:${index}` });
   const put = (tile: Tile, x: number, y: number, rotation: PlacedTile['rotation']) => {
-    const result = applyTileToBoardAndRM(board, regions, tile, x, y, rotation);
+    const result = applyTileToBoardAndRM(board, regions, instance(tile, board.size), x, y, rotation);
     board = result.newBoard;
     regions = result.newRM;
   };
@@ -101,14 +103,14 @@ export function makeFixture(now: number) {
           const regionManager = regions.clone();
           regionManager.addOwner(connected, players[0].id);
           regionManager.addMeeple(connected, players[0].id);
-          return { tile, x, y, regionManager };
+          return { tile: instance(tile, board.size + 1), x, y, regionManager };
         }
       }
     }
     throw new Error('Missing rotatable preview with ownership in the visual fixture');
   }
   const state: Partial<GameStore> = {
-    board, drawnTile, players,
+    board, drawnTile: instance(drawnTile, board.size), players,
     regionManager: regions,
     phase: 'placeTile',
     totalTiles: TILE_DEFINITIONS.reduce((count, tile) => count + tile.quantity, 0),

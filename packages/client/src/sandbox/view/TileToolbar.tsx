@@ -1,4 +1,5 @@
 // packages/client/src/sandbox/view/TileToolbar.tsx
+// Выбор экземпляра тайла по постоянному индексу и переключение диагностических слоёв.
 // ============================================
 // 🔍 ИНСТРУМЕНТЫ ВКЛАДКИ «ТАЙЛ»
 // ============================================
@@ -6,7 +7,8 @@
 // поэтому живут в правой области, под переключателем вкладок.
 // ============================================
 import { memo } from 'react';
-import type { SandboxTile, TileLayers } from '../types';
+import { auditTileKey } from '@/core/geometry/geometryAudit';
+import type { SandboxTileInstance, TileLayers } from '../types';
 import { COLORS } from './colors';
 
 // ============================================
@@ -45,25 +47,26 @@ const LAYER_TOGGLES: ReadonlyArray<{ key: keyof TileLayers; label: string }> = [
 ];
 
 interface TileToolbarProps {
-  tiles: readonly SandboxTile[];
-  selectedTileId: string;
+  tiles: readonly SandboxTileInstance[];
+  selectedTileKey: string;
   onSelectTile: (id: string) => void;
   layers: TileLayers;
   onToggleLayer: (key: keyof TileLayers, value: boolean) => void;
 }
 
-export const TileToolbar = memo(({ tiles, selectedTileId, onSelectTile, layers, onToggleLayer }: TileToolbarProps) => (
+export const TileToolbar = memo(({ tiles, selectedTileKey, onSelectTile, layers, onToggleLayer }: TileToolbarProps) => (
   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '8px 10px', marginBottom: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6 }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <label style={{ color: '#fff', fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap' }}>🎛 Тайл</label>
       <select
-        value={selectedTileId}
+        value={selectedTileKey}
         onChange={(e) => onSelectTile(e.target.value)}
         style={{ flex: 1, minWidth: 0, background: '#111827', color: '#e5e7eb', border: '1px solid #374151', borderRadius: 6, padding: '6px 10px', fontSize: 13 }}
       >
-        {tiles.map((tile) => (
-          <option key={tile.id} value={tile.id}>{tile.id} (×{tile.quantity})</option>
-        ))}
+        {tiles.map((tile) => {
+          const key = auditTileKey(tile.id, tile.instanceIndex);
+          return <option key={key} value={key}>{key}</option>;
+        })}
       </select>
     </div>
 

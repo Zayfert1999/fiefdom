@@ -1,5 +1,5 @@
 // packages/client/src/core/geometry/geometryPostProcessor.ts
-/** Настройки Перлина, независимые выборки для дорожной оси и ширины, постобработка городских контуров. */
+/** Настройки Перлина, общее пространственное поле дорог и постобработка городских контуров. */
 import type { Point, Ring } from '@fiefdom/shared/core/geometry.types';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import type { TessellationResult } from './types';
@@ -73,13 +73,16 @@ export interface NoiseSettings {
     /** Вариация полуширины дороги по шуму (± юниты). 0 = ширина постоянна */
     widthVariation: number;
     endpointLockLength: number;
+    /** Дистанция плавного нарастания шума от закреплённого сечения, в юнитах тайла. */
+    fadeDistance: number;
 }
 
 export const ROAD_NOISE_PARAMS = {
     lineAmplitude: 18,
-    lineFrequency: 0.012,
+    lineFrequency: 0.025,
     widthVariation: 0.7,
     endpointLockLength: 4,
+    fadeDistance: 25,
 } as const;
 
 export const NOISE_PARAMS: Readonly<NoiseSettings> = {
@@ -152,6 +155,7 @@ export function resolveNoiseSettings(
         clampMargin: num(o.clampMargin, d.clampMargin, 0, HALF),
         widthVariation: num(o.widthVariation, d.widthVariation, 0, HALF),
         endpointLockLength: num(o.endpointLockLength, d.endpointLockLength, 0, HALF),
+        fadeDistance: num(o.fadeDistance, d.fadeDistance, 1, HALF * 2),
     };
 }
 
@@ -178,12 +182,12 @@ function shiftedNoise(seed: string, noise: Noise2D, s: NoiseSettings) {
         (x, y) => noise(x * freq + ox + shiftX, y * freq + oy + shiftY);
 }
 
-export function createRoadSampler(seed: string, { lineFrequency }: NoiseSettings): NoiseSampler {
-    const make = shiftedNoise(seed, createNoise2D(seed), NOISE_PARAMS);
+export function createRoadSampler(seed: string, settings: NoiseSettings): NoiseSampler {
+    const make = shiftedNoise(seed, createNoise2D(seed), settings);
     return {
-        line: make(lineFrequency),
+        line: make(settings.lineFrequency),
         // Ширина берётся из отдельного участка поля при той же частоте.
-        width: make(lineFrequency, 41.3, 17.9),
+        width: make(settings.lineFrequency, 41.3, 17.9),
     };
 }
 

@@ -1,4 +1,5 @@
 // packages/shared/src/core/types.ts
+// Типы тайлов и состояния, общие для правил игры, сохранений и сетевых снимков.
 import type { FeatureGeometry } from './geometry.types';
 /** Индекс порта на периметре тайла (0-11) */
 export type Port = number;
@@ -29,6 +30,8 @@ export interface TileFeature {
 
 export interface Tile {
   id: string;
+  /** Зерно экземпляра из колоды. Отсутствует у шаблонов и в старых сохранениях. */
+  readonly geometrySeed?: string;
   quantity: number;
   features: TileFeature[];
 }
@@ -66,6 +69,7 @@ export interface PlacedMeeple {
 
 export interface PlacedTile {
   templateId: string;
+  readonly geometrySeed?: string;
   x: number;
   y: number;
   rotation: 0 | 90 | 180 | 270;

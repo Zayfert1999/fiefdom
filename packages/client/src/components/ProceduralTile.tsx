@@ -2,7 +2,7 @@
 // ============================================
 // 🖼 ТАЙЛ В HUD: ПРОЦЕДУРНЫЙ SVG
 // ============================================
-// Рисует тот же тайл, что и 3D-доска: берёт готовый бандл (кэш geometryBundleCache,
+// Рисует экземпляр тайла из руки или шаблон из каталога, берёт готовый бандл (кэш geometryBundleCache,
 // поэтому геометрия повторно не строится) и раскладывает его по слоям, как 2D-вид
 // песочницы. Без сетки, портов, спотов, вершин и подсветки. Щит — SVG-компонент Shield
 // в вычисленном споте.
@@ -21,15 +21,16 @@ const SHIELD_SIZE = 16;
 interface ProceduralTileProps {
     /** id шаблона тайла из base.json (например, 'tile_CCFC-S') */
     id: string;
+    geometrySeed?: string;
     /** Сторона квадрата в пикселях */
     size?: number;
 }
 
-export const ProceduralTile = memo(({ id, size = 100 }: ProceduralTileProps) => {
+export const ProceduralTile = memo(({ id, geometrySeed, size = 100 }: ProceduralTileProps) => {
     const model = useMemo(() => {
-        const bundle = getBundle(id);
+        const bundle = getBundle(id, geometrySeed);
         return bundle ? buildTileSvgModel(bundle, getTileDefinition(id)) : null;
-    }, [id]);
+    }, [id, geometrySeed]);
 
     return (
         <svg

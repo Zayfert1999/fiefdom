@@ -1,4 +1,4 @@
-/** Игровая сцена для браузерной проверки рендеринга тайлов, моделей и миплов. */
+/** Игровая сцена для браузерной проверки рендеринга экземпляров, моделей и миплов. */
 import { createRoot } from 'react-dom/client';
 import { getTileModel, loadTileModels } from '@/renderer3d/models/tileModelRegistry';
 import type { RootState } from '@react-three/fiber';
@@ -220,7 +220,7 @@ Object.assign(window, {
     endMonasterySelection: () => useGameStore.setState(fixture.state),
     checkMonasteryPreviewAndPlacement: async () => {
       const { scene, clock, advance } = root!.get();
-      const tile = getTileDefinition(monasteryTile.templateId)!;
+      const tile = { ...getTileDefinition(monasteryTile.templateId)!, geometrySeed: monasteryTile.geometrySeed };
       const { x, y } = fixture.preview;
       const rotation = monasteryTile.rotation;
       const sharedGeometry = getTileModel('monastery').geometry;

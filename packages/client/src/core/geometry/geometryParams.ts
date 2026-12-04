@@ -15,7 +15,7 @@
 //   }
 //
 // Для города сохраняется порядок noise → tiles[tileId].noise → noiseByType.city.
-// Для дороги четыре параметра конкретного тайла имеют приоритет над noiseByType.road.
+// Для дороги параметры деформации конкретного тайла имеют приоритет над noiseByType.road.
 //
 // Модуль чистый: без React и без three. Умеет:
 //   • parseGeometryParams — толерантный разбор с понятными предупреждениями
@@ -532,6 +532,15 @@ export interface ResolvedTileParams {
     readonly noise: NoiseSettings;
     /** Переопределения по типу фичи (применяются поверх noise) */
     readonly noiseByType: NoiseByType;
+}
+
+/** Явное зерно отладки, переопределение шаблона, экземпляр и резерв для старых тайлов. */
+export function resolveTileSeed(
+    tile: { readonly id: string; readonly geometrySeed?: string },
+    params?: GeometryParams,
+    override?: string,
+): string {
+    return override?.trim() || params?.tiles[tile.id]?.seed || tile.geometrySeed || tile.id;
 }
 
 export function resolveTileParams(params: GeometryParams, tileId: string): ResolvedTileParams {

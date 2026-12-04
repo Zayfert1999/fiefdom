@@ -4,15 +4,16 @@
 // ============================================
 // Сворачиваемые блоки (ParamGroup) в три категории: «Геометрия тайла»,
 // «Шум», «3D». Панель только отображает параметры и зовёт `actions`
-// из useSandboxParams; своего состояния параметров у неё нет.
+// из useSandboxParams. Передаёт общее зерно и зерно выбранного экземпляра.
 // ============================================
 import { useCallback, useMemo } from 'react';
+import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
 import { PAINTERLY_PALETTE } from '@/renderer3d/renderPalette';
 import type { ShieldAnchor } from '@/core/geometry';
 import type { GeometryParams } from '@/core/geometry/geometryParams';
 import { GEOMETRY_PARAMS_WARNINGS } from '@/core/geometry/loadedGeometryParams';
 import type { SandboxParamsActions } from '../state/useSandboxParams';
-import type { SandboxTile } from '../types';
+import type { SandboxTile, SandboxTileInstance } from '../types';
 import { ParamCategory, ParamGroup, collapseAllParamGroups, paramsDiffer } from './ParamGroup';
 import { SandboxParamsBar } from './SandboxParamsBar';
 import {
@@ -38,10 +39,12 @@ interface ParamsPanelProps {
   dirty: boolean;
   actions: SandboxParamsActions;
   tiles: readonly SandboxTile[];
-  selectedTile: SandboxTile | null;
+  selectedTile: SandboxTileInstance | null;
   noiseEnabled: boolean;
   onNoiseEnabledChange: (value: boolean) => void;
-  /** Временный seed для примерки: действует на все тайлы, пока не закреплён за тайлом */
+  sandboxSeed: string;
+  onSandboxSeedChange: (value: string) => void;
+  /** Временное переопределение выбранного экземпляра. */
   seedOverride: string;
   onSeedOverrideChange: (value: string) => void;
 }
@@ -55,6 +58,8 @@ export const ParamsPanel = ({
   selectedTile,
   noiseEnabled,
   onNoiseEnabledChange: setNoiseEnabled,
+  sandboxSeed,
+  onSandboxSeedChange,
   seedOverride,
   onSeedOverrideChange: setSeedOverride,
 }: ParamsPanelProps) => {
@@ -102,7 +107,7 @@ export const ParamsPanel = ({
   const selectedTileId = selectedTile ? selectedTile.id : null;
 
   const handleRandomSeed = useCallback(() => {
-    setSeedOverride(`s${Math.random().toString(36).slice(2, 8)}`);
+    setSeedOverride(generateGameSeed().slice(0, 8));
   }, [setSeedOverride]);
 
   /** Закрепляет примеряемый seed за выбранным тайлом */
@@ -220,10 +225,10 @@ export const ParamsPanel = ({
           />
 
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#ccc', fontSize: 13, opacity: noiseEnabled ? 1 : 0.4 }}>
-            <span style={{ minWidth: 90 }}>🔑 Seed шума</span>
+            <span style={{ minWidth: 90 }}>Общее зерно</span>
             <input
-              type="text" value={seedOverride} onChange={(e) => setSeedOverride(e.target.value)}
-              placeholder="по умолчанию id тайла" disabled={!noiseEnabled}
+              type="text" value={sandboxSeed} onChange={(e) => onSandboxSeedChange(e.target.value)}
+              placeholder="sandbox" disabled={!noiseEnabled}
               style={{ flex: 1, minWidth: 0, background: '#111827', color: '#e5e7eb', border: '1px solid #374151', borderRadius: 4, padding: '4px 6px' }}
             />
           </label>
@@ -246,16 +251,16 @@ export const ParamsPanel = ({
         {selectedTileId && (
           <ParamGroup
             id="tile-override"
-            title={`📌 Тайл ${selectedTileId}`}
+            title={`📌 Тайл ${selectedTileId}#${selectedTile?.instanceIndex}`}
             meta={params.tiles[selectedTileId]?.seed ? 'seed закреплён' : undefined}
             changed={changed.tiles}
           >
             <TileOverrideControls
-              tileId={selectedTileId}
               override={params.tiles[selectedTileId]}
               hasShield={selectedHasShield}
               onShieldAnchor={handleShieldAnchor}
               previewSeed={seedOverride}
+              onPreviewSeedChange={setSeedOverride}
               overriddenCount={Object.keys(params.tiles).length}
               onRandomize={handleRandomSeed}
               onPin={handlePinSeed}

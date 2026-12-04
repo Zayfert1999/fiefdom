@@ -2,7 +2,7 @@
 // ============================================
 // 👁️ ВЬЮ ОДНОГО ТАЙЛА В ПЕСОЧНИЦЕ
 // ============================================
-// Генерирует геометрию тайла по текущим параметрам (фичи → тесселяция + шум →
+// Генерирует геометрию экземпляра по текущим параметрам (фичи → тесселяция + шум →
 // аудит), собирает диагностику дороги по запросу и передаёт результат в представления:
 //   • TileSvgView     — 2D схема
 //   • Tile3DView      — 3D меш и его каркас
@@ -13,16 +13,16 @@ import { generateFeatureGeometries, processTileGeometry } from '@/core/geometry'
 import { getTileModel } from '@/renderer3d/models/tileModelRegistry';
 import { auditGeometry } from '@/core/geometry/geometryAudit';
 import type { RoadDiagnostic } from '@/core/geometry/roadDeformation';
-import { resolveTileParams, type GeometryParams } from '@/core/geometry/geometryParams';
+import { resolveTileParams, resolveTileSeed, type GeometryParams } from '@/core/geometry/geometryParams';
 import type { TileFeature } from '@fiefdom/shared/core/types';
-import type { SandboxTile, TileLayers } from '../types';
+import type { SandboxTileInstance, TileLayers } from '../types';
 import { getFeatureLayer } from './colors';
 import { Tile3DView } from './Tile3DView';
 import { TileDiagnostics } from './TileDiagnostics';
 import { TileSvgView } from './TileSvgView';
 
 interface SandboxTileViewProps {
-  tile: SandboxTile;
+  tile: SandboxTileInstance;
   size: number;
   layers: TileLayers;
   // Генеративная геометрия
@@ -44,15 +44,12 @@ export const SandboxTileView = memo(({
   // ============================================
   // 🔑 SEED (для шума, не для генераторов)
   // ============================================
-  // Параметры именно этого тайла: общие + закреплённый seed + шум по id тайла
+  // Настройки шаблона применяются и к его экземплярам.
   const tileParams = useMemo(
     () => resolveTileParams(params, tile.id),
     [params, tile.id]
   );
-  const seed = useMemo(
-    () => seedOverride?.trim() || tileParams.seed || tile.id,
-    [seedOverride, tileParams.seed, tile.id]
-  );
+  const seed = resolveTileSeed(tile, params, seedOverride);
   const { shapes } = params;
 
   // ============================================
@@ -114,14 +111,16 @@ export const SandboxTileView = memo(({
     () =>
       auditGeometry({
         tileId: tile.id,
+        instanceIndex: tile.instanceIndex,
         seed,
         features: generation.features,
         result,
         tessellation: params.tessellation,
         spots: params.spots,
+        shieldAnchor: tileParams.shieldAnchor,
         warnings: generation.warnings,
       }),
-    [tile.id, seed, generation.features, generation.warnings, result, params.tessellation, params.spots]
+    [tile.id, tile.instanceIndex, seed, generation.features, generation.warnings, result, params.tessellation, params.spots, tileParams.shieldAnchor]
   );
 
   return (

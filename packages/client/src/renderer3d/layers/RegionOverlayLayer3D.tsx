@@ -1,4 +1,5 @@
 // packages/client/src/renderer3d/layers/RegionOverlayLayer3D.tsx
+// Контуры подсветки берутся из бандлов экземпляров, входящих в регион.
 // ============================================
 // 🎨 ПОДСВЕТКА РЕГИОНОВ (аналог SVG RegionOverlay + CompletionOverlay)
 // ============================================
@@ -56,7 +57,7 @@ export const RegionOverlayLayer3D = memo(() => {
 
       {[...byTile.entries()].map(([tileKey, highlights]) => {
         const tile = board.get(tileKey);
-        const bundle = tile ? getBundle(tile.templateId) : null;
+        const bundle = tile ? getBundle(tile.templateId, tile.geometrySeed) : null;
         if (!tile || !bundle) return null;
 
         return (
@@ -129,7 +130,7 @@ export const CompletionOverlay3D = memo(() => {
             />
           ))}
           {features.map(({ key: featureKey, tile, featureId }) => {
-            const bundle = getBundle(tile.templateId);
+            const bundle = getBundle(tile.templateId, tile.geometrySeed);
             if (!bundle) return null;
             return (
               <TileTransform key={featureKey} x={tile.x} y={tile.y} rotation={tile.rotation}>

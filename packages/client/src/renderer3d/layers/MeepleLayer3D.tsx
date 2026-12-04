@@ -1,6 +1,7 @@
 // packages/client/src/renderer3d/layers/MeepleLayer3D.tsx
 // ============================================
 // 🧍 МИППЛЫ НА ДОСКЕ (аналог SVG MeepleLayer)
+// Споты рассчитываются из бандла конкретного экземпляра тайла.
 // ============================================
 // Два источника, как в SVG-слое после патча анимаций:
 //   • миплы с доски (board) — живые;
@@ -58,6 +59,7 @@ interface MeepleItem {
   tileY: number;
   rotation: number;
   templateId: string;
+  geometrySeed?: string;
   featureId: string;
   featureType: FeatureType | undefined;
   /** Координаты мипла в системе стора [0, 100] — запасной вариант, если у фичи нет вычисленного спота */
@@ -91,7 +93,7 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
 
   // Позиция: спот из геометрии → поворот тайла → мир; высота — поверхность фичи
   const placement = useMemo(() => {
-    const bundle = getBundle(item.templateId);
+    const bundle = getBundle(item.templateId, item.geometrySeed);
     const local = resolveMeepleSpot(bundle, item.featureId, fromStorePoint(item.stored));
     if (!local) return null;
 
@@ -101,7 +103,7 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
     // Поле с рельефом — не плоскость: ставим на холм под мипл
     const hill = type === 'field' && terrain.tiles ? fieldSurfaceY(terrain, world.x, world.z) : null;
     return { x: world.x, y: hill ?? flat, z: world.z };
-  }, [item.templateId, item.featureId, item.featureType, item.stored, item.tileX, item.tileY, item.rotation, terrain]);
+  }, [item.templateId, item.geometrySeed, item.featureId, item.featureType, item.stored, item.tileX, item.tileY, item.rotation, terrain]);
 
   const overlay = item.featureType === 'monastery';
   const material = useMeepleMaterial(item.color, { transparent: true });
@@ -251,6 +253,7 @@ export const MeepleLayer3D = memo(() => {
         tileY: tile.y,
         rotation: tile.rotation,
         templateId: tile.templateId,
+        geometrySeed: tile.geometrySeed,
         featureId: meeple.featureId,
         featureType: tile.features.find((f) => f.id === meeple.featureId)?.type,
         stored: { x: meeple.x, y: meeple.y },
@@ -269,6 +272,7 @@ export const MeepleLayer3D = memo(() => {
         tileY: tile.y,
         rotation: ghost.rotation,
         templateId: tile.templateId,
+        geometrySeed: tile.geometrySeed,
         featureId: ghost.featureId,
         featureType: ghost.featureType,
         stored: { x: ghost.x, y: ghost.y },

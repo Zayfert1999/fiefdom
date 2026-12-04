@@ -1,7 +1,7 @@
 // packages/client/src/core/geometry/tessellate.ts
 // ============================================
 // 📐 АДАПТИВНАЯ ТЕССЕЛЯЦИЯ КРИВЫХ В ПОЛИЛИНИИ
-// Рабочий шаг оси задаёт дорожную сетку, сечения учитывают неравные хорды.
+// Рабочий шаг оси задаёт дорожную сетку для ленты и выборки пространственного шума.
 // ============================================
 // 🌟 ЧТО ИЗМЕНИЛОСЬ В ЭТОЙ ВЕРСИИ:
 //   • Все параметры вынесены в `TessellationParams` и могут
@@ -59,7 +59,7 @@ export const DEFAULT_TESSELLATION_PARAMS: Readonly<TessellationParams> = {
     minCurveSegments: 4,
     maxCurveSegments: 32,
     lineDensity: 0.3,
-    roadSampleSpacing: 3,
+    roadSampleSpacing: 5,
     lineSubdivideThreshold: 4,
     subdivideBoundaryEdges: true,
     minRingPoints: 12,

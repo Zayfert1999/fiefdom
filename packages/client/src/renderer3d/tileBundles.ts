@@ -2,21 +2,19 @@
 // ============================================
 // 🗄 БАНДЛЫ ТАЙЛОВ ДЛЯ ИГРОВОЙ ДОСКИ
 // ============================================
-// Игра хранит тайлы как PlacedTile (templateId + поворот). Меш строится из
+// Игра хранит зерно экземпляра в PlacedTile. Меш строится из
 // процедурной геометрии НЕповёрнутого тайла, поворот — в матрице инстанса.
 // Бандл (полигоны + меш + споты) детерминирован и кэшируется в
 // geometryBundleCache, поэтому на всех клиентах тайл выглядит одинаково.
 //
-// Три вещи сверх кэша:
-//   • getBundle       — бандл по id шаблона (с защитой от ошибок геометрии);
+//   • getBundle       — бандл по id шаблона и зерну экземпляра;
 //   • getSolidMesh    — «сплошной» меш с боковыми стенами для одиночных
 //                       тайлов (превью, анимация падения);
-//   • prewarmBundles  — прогрев кэша в простое, чтобы первый тайл в руке
-//                       не подвешивал кадр построением геометрии.
 // ============================================
 import { TILE_DEFINITIONS } from '@fiefdom/shared/core/tileData';
 import type { Tile } from '@fiefdom/shared/core/types';
-import { getTileBundle } from '@/core/geometry/geometryBundleCache';
+import { clearTileBundleCache, getTileBundle } from '@/core/geometry/geometryBundleCache';
+import { resolveTileSeed } from '@/core/geometry/geometryParams';
 import { GEOMETRY_PARAMS } from '@/core/geometry/loadedGeometryParams';
 import { getTileModel } from './models/tileModelRegistry';
 import {
@@ -49,17 +47,20 @@ const failed = new Set<string>();
 export const getTileDefinition = (templateId: string): Tile | undefined => definitions.get(templateId);
 
 /** Бандл тайла; null, если шаблона нет или геометрия не построилась */
-export function getBundle(templateId: string): TileBundle | null {
+export function getBundle(templateId: string, geometrySeed?: string): TileBundle | null {
   const def = definitions.get(templateId);
-  if (!def || failed.has(templateId)) return null;
+  if (!def) return null;
+  const tile = geometrySeed === undefined ? def : { ...def, geometrySeed };
+  const key = JSON.stringify([templateId, resolveTileSeed(tile, GEOMETRY_PARAMS)]);
+  if (failed.has(key)) return null;
 
   try {
     const monasteryModel = def.features.some(feature => feature.type === 'monastery')
       ? getTileModel('monastery').metadata : undefined;
-    return getTileBundle(def, GEOMETRY_PARAMS, monasteryModel);
+    return getTileBundle(tile, GEOMETRY_PARAMS, monasteryModel);
   } catch (error) {
     // Один сломанный тайл не должен ронять всю доску
-    failed.add(templateId);
+    failed.add(key);
     console.error(`❌ [tileBundles] Не удалось построить геометрию тайла ${templateId}:`, error);
     return null;
   }
@@ -89,44 +90,8 @@ export function getSolidMesh(bundle: TileBundle): TileMeshData {
   return mesh;
 }
 
-// ============================================
-// 🔥 ПРОГРЕВ
-// ============================================
-type IdleHandle = number;
-
-const requestIdle = (callback: () => void): IdleHandle => {
-  if (typeof window.requestIdleCallback === 'function') {
-    return window.requestIdleCallback(callback, { timeout: 500 });
-  }
-  return window.setTimeout(callback, 16);
-};
-
-const cancelIdle = (handle: IdleHandle): void => {
-  if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(handle);
-  else window.clearTimeout(handle);
-};
-
-/**
- * Строит бандлы всех тайлов набора по одному за «простой» браузера.
- * Возвращает функцию отмены.
- */
-export function prewarmBundles(templateIds?: readonly string[]): () => void {
-  const queue = [...(templateIds ?? TILE_DEFINITIONS.map((def) => def.id))];
-  let handle: IdleHandle | null = null;
-  let cancelled = false;
-
-  const step = (): void => {
-    handle = null;
-    if (cancelled) return;
-    const next = queue.shift();
-    if (next === undefined) return;
-    getBundle(next);
-    if (queue.length > 0) handle = requestIdle(step);
-  };
-
-  handle = requestIdle(step);
-  return () => {
-    cancelled = true;
-    if (handle !== null) cancelIdle(handle);
-  };
+/** Данные партии освобождаются при уходе с доски, GPU-буферы принадлежат слоям сцены. */
+export function clearBoardBundles(): void {
+  failed.clear();
+  clearTileBundleCache();
 }

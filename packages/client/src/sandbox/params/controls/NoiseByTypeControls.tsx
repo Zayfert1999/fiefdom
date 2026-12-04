@@ -1,4 +1,4 @@
-/** Настройки шума по типу фичи. Дорожная секция управляет осью и шириной ленты. */
+/** Настройки шума по типу фичи. Дорожная секция управляет осью, шириной и затуханием у закреплений. */
 import { memo } from 'react';
 import { ParamSlider, ParamCheckbox } from './base';
 import { ParamSection } from '../ParamGroup';
@@ -38,6 +38,7 @@ const TYPE_SECTIONS: ReadonlyArray<{ type: NoiseFeatureType; title: string; fiel
       { key: 'lineFrequency', label: 'Частота', min: 0.001, max: 0.1, step: 0.001 },
       { key: 'widthVariation', label: 'Вариация полуширины', min: 0, max: 15, step: 0.1 },
       { key: 'endpointLockLength', label: 'Закреплённый участок', min: 0, max: 50, step: 0.5 },
+      { key: 'fadeDistance', label: 'Дистанция затухания', min: 1, max: 100, step: 0.5 },
     ],
   },
 ];

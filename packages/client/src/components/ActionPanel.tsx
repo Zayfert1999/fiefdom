@@ -1,5 +1,5 @@
 // packages/client/src/components/ActionPanel.tsx
-// 🎯 Панель действий: превью тайла + кнопки подтверждения/отмены.
+// 🎯 Панель действий: превью экземпляра тайла в руке и кнопки подтверждения/отмены.
 // Колода и подсказки убраны — они теперь в GameHUD.
 
 import { useGameStore } from '@/state/useGameStore';
@@ -40,7 +40,7 @@ export const ActionPanel: React.FC = () => {
           ============================================ */}
       {phase === 'placeTile' && drawnTile && !previewTile && (
         <div className={styles.tilePreview}>
-          <ProceduralTile id={drawnTile.id} size={TILE_SIZE} />
+          <ProceduralTile id={drawnTile.id} geometrySeed={drawnTile.geometrySeed} size={TILE_SIZE} />
         </div>
       )}
 

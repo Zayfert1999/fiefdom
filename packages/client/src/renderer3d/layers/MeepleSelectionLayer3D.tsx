@@ -1,4 +1,5 @@
 // packages/client/src/renderer3d/layers/MeepleSelectionLayer3D.tsx
+// Предлагает споты из геометрии размещённого экземпляра тайла.
 // ============================================
 // 🔶 СПОТЫ ДЛЯ ВЫБОРА МИПЛА (аналог SVG MeepleSelectionLayer)
 // ============================================
@@ -114,7 +115,7 @@ export const MeepleSelectionLayer3D = memo(() => {
     });
     if (available.length === 0) return null;
 
-    const bundle = getBundle(lastTile.templateId);
+    const bundle = getBundle(lastTile.templateId, lastTile.geometrySeed);
     const spots = available.flatMap((feature) => {
       const local: LocalPoint | null = resolveMeepleSpot(bundle, feature.id, feature.meepleSpot);
       if (!local) return [];

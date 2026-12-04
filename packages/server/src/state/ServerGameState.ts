@@ -1,8 +1,9 @@
 // packages/server/src/state/ServerGameState.ts
 // 🌟 Авторитарное состояние игры на сервере.
 // Переиспользует чистую логику из @fiefdom/shared.
-// ВАЖНО: drawnTile отправляется ТОЛЬКО текущему игроку.
+// Тайл в руке видит только текущий игрок, зерно колоды остаётся на сервере.
 
+import { createHmac } from 'node:crypto';
 import type { Player, PlacedTile, Tile } from '@fiefdom/shared/core/types';
 import type { FeatureKey } from '@fiefdom/shared/core/regionManager';
 import { RegionManager } from '@fiefdom/shared/core/regionManager';
@@ -67,7 +68,11 @@ export class ServerGameState {
       pointsByCategory: { road: 0, city: 0, field: 0, monastery: 0 },
     }));
     // 🌟 Стартовый тайл фиксирован (город + дорога), остальная колода — перемешана по seed
-    const { startTile: startingTile, deck } = takeStartTile(createDeck(seed));
+    // Зерно экземпляра передаётся по сети. HMAC сохраняет воспроизводимость
+    // геометрии, не раскрывая зерно перемешивания и порядок колоды.
+    const { startTile: startingTile, deck } = takeStartTile(createDeck(seed, instanceSeed =>
+      createHmac('sha256', seed).update(instanceSeed).digest('hex'),
+    ));
     this.deck = deck;
     this.totalTiles = deck.length + 1; // колода + стартовый тайл
     this.board = new Map();
@@ -83,6 +88,7 @@ export class ServerGameState {
     if (startingTile) {
       this.board.set('0,0', {
         templateId: startingTile.id,
+        geometrySeed: startingTile.geometrySeed,
         x: 0, y: 0, rotation: 0,
         features: startingTile.features,
         derivedPorts: getTilePorts(startingTile),

@@ -1,4 +1,5 @@
 // packages/client/src/renderer3d/fieldTerrain.ts
+// Собирает рельеф полей по фактическим контурам экземпляров на доске.
 // ============================================
 // ⛰️ ПОЛЯ ДОСКИ: ОБЩИЕ МЕШИ РЕГИОНОВ С РЕЛЬЕФОМ
 // ============================================
@@ -49,7 +50,7 @@ function compute(board: ReadonlyMap<string, PlacedTile>, skipTileKey: string | n
     const key = `${tile.x},${tile.y}`;
     if (key === skipTileKey) continue;
 
-    const bundle = getBundle(tile.templateId);
+    const bundle = getBundle(tile.templateId, tile.geometrySeed);
     if (!bundle) continue;
     // Поля региональными мешами — только если ВСЕ бандлы без полей (иначе поля задвоились бы)
     if (!bundle.fieldsOmitted) return FLAT;

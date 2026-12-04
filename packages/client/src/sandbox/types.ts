@@ -1,5 +1,5 @@
 // packages/client/src/sandbox/types.ts
-// Общие типы тайлов и диагностических слоёв песочницы геометрии.
+// Данные шаблонов, экземпляров и диагностических слоёв песочницы геометрии.
 import type { TileFeature } from '@fiefdom/shared/core/types';
 
 /**
@@ -10,6 +10,11 @@ export interface SandboxTile {
   id: string;
   quantity: number;
   features: readonly TileFeature[];
+}
+
+export interface SandboxTileInstance extends SandboxTile {
+  readonly instanceIndex: number;
+  readonly geometrySeed: string;
 }
 
 /** Вкладки правой части: тайл, галерея, 2D доска (режим `seams`), 3D доска */

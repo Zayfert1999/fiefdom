@@ -1,4 +1,4 @@
-/** Браузерная проверка доски, экземпляров тайлов, профилей шума и городской застройки. */
+/** Браузерная проверка доски, застройки, ветра на флагах и профилей шума. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -173,12 +173,20 @@ try {
     await waitFor(() => evaluate('window.visualCheck.inspect().monasteryReady'), 'monastery GLB with structure shader');
     for (const view of views) {
       const frame = await capture(`${viewport.name}-${view}`, view);
+      assert.ok(frame.flags > 0);
       assert.equal(frame.exposure, 1.15);
       assert.equal(frame.dpr, viewport.dpr);
       assert.equal(frame.shadowSize, viewport.shadowSize);
       assert.ok(frame.structures > 0 && Math.abs(frame.depthOffset - 0.025) < 1e-8);
       assert.deepEqual(frame.tileColors, ['#718d50']);
       assert.ok(frame.paintedMeshes > 0);
+      if (view === 'city') {
+        const clip = await evaluate('window.visualCheck.flagWindFrame(1)');
+        const first = await call('Page.captureScreenshot', { format: 'png', clip });
+        await evaluate('window.visualCheck.flagWindFrame(1.55)');
+        const next = await call('Page.captureScreenshot', { format: 'png', clip });
+        assert.notEqual(first.data, next.data, 'Полотно должно менять форму между двумя фазами ветра');
+      }
     }
 
     if (viewport.name === 'desktop') {

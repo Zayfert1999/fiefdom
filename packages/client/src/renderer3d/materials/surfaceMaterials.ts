@@ -13,7 +13,7 @@ function createSurfaceMaterial(kind: SurfaceMaterial, wireframe: boolean) {
     roughness: 1,
     wireframe,
   });
-  if (!slab) applySurfaceVariation(material, kind !== 'structure');
+  if (!slab) applySurfaceVariation(material, kind === 'terrain');
   return material;
 }
 

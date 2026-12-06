@@ -1,4 +1,4 @@
-/** Освещение доски и настройка границ карты теней. */
+/** Освещение доски, границы карты теней и частота обновления теней миплов и флагов. */
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -51,7 +51,7 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
     maxBoardX: 0,
     maxBoardZ: 0,
   }), []);
-  const casters = useRef({ previous: null as GameStore | null, hasMeeples: false, lastUpdate: -Infinity });
+  const casters = useRef({ previous: null as GameStore | null, hasMeeples: false, hasFlags: false, lastUpdate: -Infinity });
 
   // R179 allocates the shadow target lazily, so release it when changing resolution.
   useLayoutEffect(() => {
@@ -66,7 +66,7 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
     };
   }, [shadowSize, dynamicShadows]);
 
-  useFrame(({ camera, clock }) => {
+  useFrame(({ camera, clock, scene }) => {
     const light = sun.current;
     if (!light || !(camera instanceof THREE.PerspectiveCamera)) return;
     const { shadow } = light;
@@ -90,7 +90,12 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
         || state.previewTile !== previous?.previewTile || state.phase !== previous?.phase
         || state.placementAnimation !== previous?.placementAnimation
         || state.completionAnimations !== previous?.completionAnimations || state.queuedRegionKeys !== previous?.queuedRegionKeys;
-      if (movingCasters || casterChange || (tracked.hasMeeples && clock.elapsedTime - tracked.lastUpdate >= IDLE_FIGURE_INTERVAL)) {
+      // Состав башен меняется при обновлении доски и владельцев. Между
+      // ходами анимированным флагам достаточно той же частоты теней, что и миплам.
+      if (boardChanged || state.regionManager !== previous?.regionManager || state.players !== previous?.players) {
+        tracked.hasFlags = scene.getObjectByName('city-flag-cloths') !== undefined;
+      }
+      if (movingCasters || casterChange || ((tracked.hasMeeples || tracked.hasFlags) && clock.elapsedTime - tracked.lastUpdate >= IDLE_FIGURE_INTERVAL)) {
         shadow.needsUpdate = true;
         tracked.lastUpdate = clock.elapsedTime;
       }

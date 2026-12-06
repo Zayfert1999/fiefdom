@@ -11,6 +11,7 @@ const stone = paint(PAINTERLY_PALETTE.stone, 0.95, 0.04);
 const houseWall = paint(PAINTERLY_PALETTE.houseWall, 0.95, 0.04);
 const roofs = [PAINTERLY_PALETTE.roof, '#995038', '#b16845', '#91513c'].map((hex) => paint(hex, 0.9, 0.06));
 export const structureFinishes = {
+  cloth: paint('#ffffff', 1, 0),
   stone, houseWall, roof: roofs[0], recess: paint(PAINTERLY_PALETTE.recess, 1, 0),
 };
 

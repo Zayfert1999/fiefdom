@@ -32,11 +32,36 @@ interface PreparedTileModel {
 }
 
 const prepared = new Map<TileModelKind, PreparedTileModel>();
+const flagModel = {
+  url: `${import.meta.env.BASE_URL}models/city_flag.glb`,
+  slots: { FlagPole: 'recess', PlayerColor: 'cloth' },
+} satisfies TileModel;
+
+let flagParts: { pole: THREE.BufferGeometry; cloth: THREE.BufferGeometry } | undefined;
+
+export function getCityFlagModel() {
+  if (!flagParts) throw new Error('Модель городского флага ещё не загружена');
+  return flagParts;
+}
+
+async function loadCityFlagModel() {
+  const { scene } = await new GLTFLoader().loadAsync(flagModel.url);
+  scene.updateMatrixWorld(true);
+  // Обе детали отсчитываются от основания древка. Отдельная геометрия
+  // полотна позволяет менять только её цвет для каждого экземпляра.
+  const part = (name: string) => {
+    const node = scene.getObjectByName(name);
+    if (!(node instanceof THREE.Mesh)) throw new Error(`В модели флага отсутствует ${name}`);
+    return prepareTileModel(node, flagModel).geometry;
+  };
+  flagParts = { pole: part('Flag_Pole'), cloth: part('Flag_Cloth') };
+}
+
 let loading: Promise<void> | undefined;
 
 /** До запуска приложения ждём и геометрию, и метаданные одного и того же GLB. */
 export function loadTileModels(): Promise<void> {
-  return loading ??= Promise.all((Object.keys(tileModels) as TileModelKind[]).map(async (kind) => {
+  return loading ??= Promise.all([loadCityFlagModel(), ...(Object.keys(tileModels) as TileModelKind[]).map(async (kind) => {
     const model = tileModels[kind];
     const { scene } = await new GLTFLoader().loadAsync(model.url);
     const result = prepareTileModel(scene, model);
@@ -47,7 +72,7 @@ export function loadTileModels(): Promise<void> {
       setMonasteryModelMetadata(result.metadata);
     }
     prepared.set(kind, result);
-  })).then(() => undefined);
+  })]).then(() => undefined);
 }
 
 export function getTileModel(kind: TileModelKind): PreparedTileModel {
@@ -57,7 +82,7 @@ export function getTileModel(kind: TileModelKind): PreparedTileModel {
 }
 
 /** Узлы и геометрию переводим в общую систему координат сцены GLB. */
-export function prepareTileModel(scene: THREE.Group, model: TileModel): PreparedTileModel {
+export function prepareTileModel(scene: THREE.Object3D, model: TileModel): PreparedTileModel {
   scene.updateMatrixWorld(true);
   const anchors: Record<string, readonly [number, number, number]> = {};
   const parts: THREE.BufferGeometry[] = [];

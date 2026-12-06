@@ -7,6 +7,7 @@
 // ============================================
 import { describe, expect, it } from 'vitest';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
+import { getRegionWinners } from '@fiefdom/shared/game/scoring';
 import { TILE_DEFINITIONS } from '@fiefdom/shared/content/tileData';
 import type { PlacedTile, Tile } from '@fiefdom/shared/game/types';
 import { getBoardCityWalls } from './cityWalls';
@@ -82,6 +83,21 @@ describe('getBoardCityWalls', () => {
     expect(walls[0].rootKey).toBe(rm.find(cityKeys[0]));
     expect(walls[0].model.stats.gates).toBe(1);
     expect(walls[0].model.featureKeys).toEqual([...cityKeys].sort());
+  });
+
+  it('после загрузки сохраняет башни и обоих победителей при ничьей', () => {
+    const { board, cityKeys } = crossBoard();
+    const rm = regionOf(cityKeys, false);
+    const key = cityKeys[0];
+    for (const id of ['p1', 'p2', 'p3', 'p1', 'p2']) {
+      rm.addOwner(key, id);
+      rm.addMeeple(key, id);
+    }
+    rm.markComplete(key, 20);
+    const restored = RegionManager.deserialize(rm.serialize());
+    const [wall] = getBoardCityWalls(board, restored);
+    expect(wall.model.towers.length).toBeGreaterThan(1);
+    expect(getRegionWinners(restored.getMetadata(wall.rootKey)!.meepleCounts)).toEqual(['p1', 'p2']);
   });
 
   it('город, не помеченный завершённым, стены не получает', () => {

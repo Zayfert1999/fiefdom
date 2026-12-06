@@ -9,7 +9,7 @@
 // ============================================
 import type { CityRegion } from '../cityRegions';
 import type { TileMeshData } from '../../tile/tileMesh';
-import { layoutCityWalls } from './wallLayout';
+import { layoutCityWalls, type TowerSpec } from './wallLayout';
 import { buildWallMesh } from './wallMesh';
 import { wallParamsKey, type WallParams } from './wallParams';
 
@@ -21,6 +21,8 @@ export interface CityWallModel {
     readonly signature: string;
     /** Один меш, группы wall/tower/gate/merlon; y отсчитывается от поверхности города */
     readonly mesh: TileMeshData;
+    /** Центры башен и высоты крыш для флагов победителей. */
+    readonly towers: readonly TowerSpec[];
     readonly stats: {
         readonly towers: number;
         readonly gates: number;
@@ -91,6 +93,7 @@ export function buildCityWallModels(
                     featureKeys: region.featureKeys,
                     signature: region.geometrySignature,
                     mesh,
+                    towers: layout.towers,
                     stats: {
                         towers: layout.towers.length,
                         gates: layout.gates.length,

@@ -1,9 +1,9 @@
-/** Игровая сцена для браузерной проверки рендеринга экземпляров, моделей и миплов. */
+/** Игровая сцена для браузерной проверки моделей и анимаций при управляемом времени. */
 import { createRoot } from 'react-dom/client';
 import { getTileModel, loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import type { RootState } from '@react-three/fiber';
 import {
-  Quaternion, Vector3, type BufferGeometry, type Camera, type InstancedMesh, type Mesh,
+  Matrix4, Quaternion, Vector3, type BufferGeometry, type Camera, type InstancedMesh, type Mesh,
   type MeshBasicMaterial, type MeshStandardMaterial, type Scene, type ShaderMaterial,
 } from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
@@ -113,6 +113,7 @@ function inspect() {
     seed: SEED,
     tiles: useGameStore.getState().board.size,
     camera: camera.position.toArray(),
+    flags: (scene.getObjectByName('city-flag-cloths') as import('three').InstancedMesh | undefined)?.count ?? 0,
     monasteryReady: (scene.getObjectByName('monastery') as Mesh<BufferGeometry, MeshStandardMaterial> | undefined)
       ?.material.customProgramCacheKey() === 'surface-structure',
     paintedMeshes,
@@ -180,6 +181,28 @@ async function frame(view: View, scoreMs: number | null = null) {
 Object.assign(window, {
   visualCheck: {
     frame, inspect, ready: () => Boolean(root?.get().controls),
+    flagWindFrame: async (time: number) => {
+      if (!root) throw new Error('Сцена ещё не готова');
+      const { scene, camera, gl, advance } = root.get();
+      advance(time);
+      await settle();
+      // Берём полотно ближе всего к центру экрана, вне панелей HUD.
+      // Вторая фаза снимается при той же камере и тех же матрицах башен.
+      const flags = scene.getObjectByName('city-flag-cloths') as InstancedMesh;
+      const center = flags.geometry.boundingBox!.getCenter(new Vector3());
+      const instance = new Matrix4();
+      const points = Array.from({ length: flags.count }, (_, i) => {
+        flags.getMatrixAt(i, instance);
+        return center.clone().applyMatrix4(instance).applyMatrix4(flags.matrixWorld).project(camera);
+      });
+      const point = points.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0];
+      const rect = gl.domElement.getBoundingClientRect();
+      return {
+        x: Math.round(rect.left + (1 + point.x) * rect.width / 2) - 18,
+        y: Math.round(rect.top + (1 - point.y) * rect.height / 2) - 16,
+        width: 36, height: 32, scale: 1,
+      };
+    },
     startMonasterySelection: async () => {
       const tile = monasteryTile;
       const feature = tile.features.find(f => f.type === 'monastery')!;

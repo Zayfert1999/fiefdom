@@ -281,6 +281,14 @@ export interface CompletedRegion {
   meeples: RegionMeeple[]; // Миплы региона на момент завершения (для анимации)
 }
 
+/** После возврата миплов регион сохраняет их численность для восстановления результата. */
+export function getRegionWinners(counts: ReadonlyMap<string, number>): string[] {
+  const maximum = Math.max(0, ...counts.values());
+  return maximum > 0
+    ? [...counts].filter(([, count]) => count === maximum).map(([id]) => id)
+    : [];
+}
+
 /**
  * 🌟 Формирует CompletedRegion из rootKey.
  * Единый источник истины для формирования данных региона.
@@ -300,17 +308,7 @@ export function buildCompletedRegion(
   // Очки считаются универсальной функцией
   const points = calculateRegionPoints(board, rm, rootKey, isEndGame);
 
-  // Находим победителей (доминантов)
-  const counts = Array.from(meta.meepleCounts.values());
-  const maxCount = counts.length > 0 ? Math.max(...counts) : 0;
-
-  // Если нет миплов — регион всё равно может быть завершён (для анимации)
-  const winners = maxCount > 0
-    ? Array.from(meta.meepleCounts.entries())
-      .filter(([_, count]) => count === maxCount)
-      .map(([ownerId]) => ownerId)
-    : [];
-
+  const winners = getRegionWinners(meta.meepleCounts);
   const allMeepleOwners = Array.from(meta.meepleCounts.keys());
 
   // Миплы региона — собираем ДО того, как они будут сняты с доски
@@ -521,4 +519,3 @@ function calculateMonasteryPointsForRegion(
 
   return calculateMonasteryPoints(board, x, y).points;
 }
-

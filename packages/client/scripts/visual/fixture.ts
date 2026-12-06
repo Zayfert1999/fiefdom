@@ -79,10 +79,10 @@ export function makeFixture(now: number) {
   scoringBoard.set('0,0', {
     ...center, meeple: { playerId: players[0].id, featureId: city.id, color: players[0].color, x: 50, y: 50 },
   });
-  const scoringRegions = regions.clone();
-  scoringRegions.addOwner(cityKey, players[0].id);
-  scoringRegions.addMeeple(cityKey, players[0].id);
-  const completedRegion = buildCompletedRegion(scoringBoard, scoringRegions, cityKey);
+  // После возврата мипла эти данные остаются у завершённого города.
+  regions.addOwner(cityKey, players[0].id);
+  regions.addMeeple(cityKey, players[0].id);
+  const completedRegion = buildCompletedRegion(scoringBoard, regions, cityKey);
   if (!completedRegion?.points || !completedRegion.meeples.length) throw new Error('Missing scoring fixture winner');
 
   const drawnTile = TILE_DEFINITIONS.find((tile) => getValidPlacementCells(tile, board).size > 0);

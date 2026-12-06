@@ -7,7 +7,7 @@
 //   • seams   — случайная доска из совпадающих по портам тайлов;
 //               места, где тип поверхности на стыке не сходится,
 //               подсвечены красным
-//   • board3d — та же доска в 3D (Board3D): инстансинг, тени, пикинг клеток;
+//   • board3d — та же доска в 3D (Board3D): тени, пикинг клеток и предпросмотр флагов;
 //               здесь же городские стены: рост из земли, поиск доски с замкнутым городом
 //
 // Любое движение ползунка в левой панели пересчитывает всё сразу —
@@ -31,6 +31,7 @@ import { DEFAULT_SPOT_PARAMS } from '@/geometry/tile/spots';
 import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { buildCityRegions, getCityRefs, type CityRegionTile } from '@/geometry/city/cityRegions';
 import { wallGrowthAt, type WallParams } from '@/geometry/city/walls/wallParams';
+import type { FlagParams } from '@/renderer3d/config/renderParams';
 import { townProgressAt, type TownParams } from '@/geometry/city/town/townParams';
 import { Board3D, type Board3DHover, type BoardPlacement, type BoardTownInfo, type BoardWallsInfo } from './Board3D';
 import { TileGeometryLayers } from './TileGeometryLayers';
@@ -65,6 +66,8 @@ const copyText = (text: string): void => {
 // 🧩 ГЛАВНЫЙ КОМПОНЕНТ
 // ============================================
 interface GeometryGalleryProps {
+  flagParams: FlagParams;
+  flagColor: string;
   mode: 'gallery' | 'seams' | 'board3d';
   tiles: readonly AuditTile[];
   /** Должен быть мемоизирован снаружи, иначе всё пересчитывается каждый рендер */
@@ -91,6 +94,8 @@ export const GeometryGallery = ({
   isPending = false,
   meshParams,
   wallParams,
+  flagParams,
+  flagColor,
   townParams,
   onOpenTile,
 }: GeometryGalleryProps) => {
@@ -119,6 +124,8 @@ export const GeometryGallery = ({
           view3d={mode === 'board3d'}
           meshParams={meshParams}
           wallParams={wallParams}
+          flagParams={flagParams}
+          flagColor={flagColor}
           townParams={townParams}
           onOpenTile={onOpenTile}
         />
@@ -280,6 +287,8 @@ GalleryCell.displayName = 'GalleryCell';
 // 🧵 ДОСКА ШВОВ
 // ============================================
 interface SeamBoardProps {
+  flagParams: FlagParams;
+  flagColor: string;
   tiles: readonly AuditTile[];
   audits: readonly TileAudit[];
   /** Рисовать доску в 3D вместо SVG */
@@ -293,7 +302,7 @@ interface SeamBoardProps {
 /** Сколько доск перебирается в поисках замкнутого города */
 const CITY_SEARCH_LIMIT = 400;
 
-const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, onOpenTile }: SeamBoardProps) => {
+const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, onOpenTile, flagParams, flagColor }: SeamBoardProps) => {
   const [cols, setCols] = useState(6);
   const [rows, setRows] = useState(4);
   const [boardSeed, setBoardSeed] = useState('seam-board');
@@ -572,6 +581,8 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
                 wireframe={wireframe}
                 onHover={setHover}
                 walls={wallsProp}
+                flagParams={flagParams}
+                flagColor={flagColor}
                 onWallsBuilt={setWallsInfo}
                 town={townProp}
                 onTownBuilt={setTownInfo}

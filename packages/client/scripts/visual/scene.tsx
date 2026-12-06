@@ -1,6 +1,8 @@
-/** Игровая сцена для браузерной проверки моделей и анимаций при управляемом времени. */
+/** Игровая сцена для браузерной проверки моделей и анимации флагов при управляемом времени. */
 import { createRoot } from 'react-dom/client';
 import { getTileModel, loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
+import { loadCityFlagModel } from '@/renderer3d/models/propModelRegistry';
+import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
 import type { RootState } from '@react-three/fiber';
 import {
   Matrix4, Quaternion, Vector3, type BufferGeometry, type Camera, type InstancedMesh, type Mesh,
@@ -302,7 +304,7 @@ Object.assign(window, {
 });
 
 // Тестовая сцена также должна получить метаданные GLB до первого бандла.
-await loadTileModels();
+await Promise.all([loadTileModels(), RENDER_PARAMS.flags.enabled && loadCityFlagModel()]);
 createRoot(document.getElementById('root')!).render(
   <>
     <GameHUD />

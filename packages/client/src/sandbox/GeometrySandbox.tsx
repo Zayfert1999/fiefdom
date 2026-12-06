@@ -15,11 +15,13 @@
 //   • «2D доска» — случайная доска, подсветка несовпадений на стыках
 //   • «3D доска» — та же доска в 3D (инстансинг, тени, пикинг клеток)
 //
-// 💾 Параметры сохраняются в geometryParams.json через dev-сервер Vite
+// 💾 Геометрия и настройки рендера сохраняются в отдельных JSON через dev-сервер Vite
 //    (см. vite.config.ts). В прод-сборку песочница не попадает: App.tsx
 //    подключает её только при import.meta.env.DEV.
 // ============================================
 import { useState, useMemo, useCallback, useEffect, useDeferredValue } from 'react';
+import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
+import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
 import { useGameStore } from '@/state/useGameStore';
 import { useLiveTiles } from '@/sandbox/state/useLiveTiles';
 import { auditTileKey, type AuditPipelineOptions } from '@/geometry/diagnostics/geometryAudit';
@@ -27,6 +29,7 @@ import { getTileModel } from '@/renderer3d/tiles/tileModelRegistry';
 import styles from '@/ui/common/modal.module.css';
 import { GeometryGallery } from './board/GeometryGallery';
 import { ParamsPanel } from './params/ParamsPanel';
+import { FlagControls } from './params/controls/FlagControls';
 import { useSandboxParams } from './state/useSandboxParams';
 import { DEFAULT_TILE_LAYERS, type SandboxTileInstance, type SandboxViewMode, type TileLayers } from './types';
 import { SandboxTileView } from './view/SandboxTileView';
@@ -50,6 +53,8 @@ export const GeometrySandbox = () => {
   const [selectedTileKey, setSelectedTileKey] = useState('');
   const [viewMode, setViewMode] = useState<SandboxViewMode>('tile');
   const [layers, setLayers] = useState<TileLayers>(DEFAULT_TILE_LAYERS);
+  const [renderParams, setRenderParams] = useState(RENDER_PARAMS);
+  const [flagColor, setFlagColor] = useState<string>(AVAILABLE_COLORS[0]);
 
   // ============================================
   // 🧬 ГЕНЕРАТИВНАЯ ГЕОМЕТРИЯ
@@ -153,6 +158,8 @@ export const GeometrySandbox = () => {
         <div style={{ display: 'flex', gap: 16, flex: 1, minHeight: 0 }}>
           {/* 🎛 ЛЕВАЯ ПАНЕЛЬ */}
           <ParamsPanel
+            flagControls={<FlagControls params={renderParams} onChange={setRenderParams}
+              color={flagColor} onColorChange={setFlagColor} />}
             params={params}
             savedParams={savedParams}
             dirty={dirty}
@@ -212,6 +219,8 @@ export const GeometrySandbox = () => {
                 isPending={isPending || sandboxSeed !== deferredSeed || seedOverrides !== deferredOverrides}
                 meshParams={tileParams.mesh}
                 wallParams={deferredParams.walls}
+                flagParams={renderParams.flags}
+                flagColor={flagColor}
                 townParams={deferredParams.town}
                 onOpenTile={handleOpenFromGallery}
               />

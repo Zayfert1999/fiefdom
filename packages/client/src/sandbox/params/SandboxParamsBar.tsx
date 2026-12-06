@@ -2,36 +2,34 @@
 // ============================================
 // 💾 ПАНЕЛЬ ФАЙЛА ПАРАМЕТРОВ
 // ============================================
-// Показывает, совпадают ли параметры песочницы с geometryParams.json,
+// Показывает, совпадают ли настройки с выбранным файлом параметров,
 // и умеет (рамку и заголовок рисует ParamGroup в GeometrySandbox):
 //   • сохранить в файл на диске (dev-сервер Vite, эндпоинт /__geometry-params)
 //   • скачать / скопировать JSON (если запись на диск недоступна)
 //   • загрузить JSON из файла (с проверкой и списком замечаний)
 //   • откатить к сохранённому и сбросить к значениям по умолчанию из кода
 // ============================================
-import { memo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
-import {
-  parseGeometryParams,
-  serializeGeometryParams,
-  type GeometryParams,
-} from '@/geometry/config/geometryParams';
-import { GEOMETRY_PARAMS_FILE } from '@/geometry/config/loadedGeometryParams';
+import { useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
 
 interface Status {
   kind: 'ok' | 'error' | 'info';
   text: string;
 }
 
-interface SandboxParamsBarProps {
-  params: GeometryParams;
+interface SandboxParamsBarProps<T> {
+  params: T;
+  filePath: string;
+  route: string;
+  serialize: (params: T) => string;
+  parse: (value: unknown) => { params: T; warnings: readonly string[] };
   /** Параметры отличаются от сохранённых */
   dirty: boolean;
   /** Замечания к файлу, найденные при его чтении при старте */
   fileWarnings: readonly string[];
   /** Запись на диск удалась: эти параметры теперь «сохранённые» */
-  onSaved: (params: GeometryParams) => void;
+  onSaved: (params: T) => void;
   /** Параметры загружены из выбранного файла */
-  onLoad: (params: GeometryParams) => void;
+  onLoad: (params: T) => void;
   /** Вернуть сохранённые параметры */
   onRevert: () => void;
   /** Вернуть значения по умолчанию из кода */
@@ -54,15 +52,19 @@ const STATUS_COLORS: Record<Status['kind'], string> = {
   info: '#93c5fd',
 };
 
-export const SandboxParamsBar = memo(({
+export function SandboxParamsBar<T>({
   params,
+  filePath,
+  route,
+  serialize,
+  parse,
   dirty,
   fileWarnings,
   onSaved,
   onLoad,
   onRevert,
   onResetDefaults,
-}: SandboxParamsBarProps) => {
+}: SandboxParamsBarProps<T>) {
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -70,27 +72,27 @@ export const SandboxParamsBar = memo(({
   const handleSave = async (): Promise<void> => {
     setBusy(true);
     try {
-      const response = await fetch(`${import.meta.env.BASE_URL}__geometry-params`, {
+      const response = await fetch(`${import.meta.env.BASE_URL}${route}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: serializeGeometryParams(params),
+        body: serialize(params),
       });
       const body = (await response.json().catch(() => null)) as
         { ok?: boolean; file?: string; error?: string } | null;
 
       if (response.ok && body?.ok) {
         onSaved(params);
-        setStatus({ kind: 'ok', text: `Сохранено: ${body.file ?? GEOMETRY_PARAMS_FILE}` });
+        setStatus({ kind: 'ok', text: `Сохранено: ${body.file ?? filePath}` });
       } else {
         setStatus({
           kind: 'error',
-          text: `${body?.error ?? `Ответ сервера ${response.status}`}. Скачайте файл и положите в ${GEOMETRY_PARAMS_FILE}`,
+          text: `${body?.error ?? `Ответ сервера ${response.status}`}. Скачайте файл и положите в ${filePath}`,
         });
       }
     } catch {
       setStatus({
         kind: 'error',
-        text: `Запись на диск недоступна (нужен dev-сервер Vite). Скачайте файл и положите в ${GEOMETRY_PARAMS_FILE}`,
+        text: `Запись на диск недоступна (нужен dev-сервер Vite). Скачайте файл и положите в ${filePath}`,
       });
     } finally {
       setBusy(false);
@@ -98,19 +100,19 @@ export const SandboxParamsBar = memo(({
   };
 
   const handleDownload = (): void => {
-    const blob = new Blob([serializeGeometryParams(params)], { type: 'application/json' });
+    const blob = new Blob([serialize(params)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'geometryParams.json';
+    link.download = filePath.slice(filePath.lastIndexOf('/') + 1);
     link.click();
     URL.revokeObjectURL(url);
-    setStatus({ kind: 'info', text: `Файл скачан. Положите его в ${GEOMETRY_PARAMS_FILE}` });
+    setStatus({ kind: 'info', text: `Файл скачан. Положите его в ${filePath}` });
   };
 
   const handleCopy = (): void => {
-    const text = serializeGeometryParams(params);
-    console.log('📋 [Sandbox] geometryParams.json:\n' + text);
+    const text = serialize(params);
+    console.log(`📋 [Sandbox] ${filePath}\n` + text);
     void navigator.clipboard?.writeText(text);
     setStatus({ kind: 'info', text: 'JSON скопирован в буфер обмена' });
   };
@@ -121,7 +123,7 @@ export const SandboxParamsBar = memo(({
     if (!file) return;
 
     try {
-      const parsed = parseGeometryParams(JSON.parse(await file.text()));
+      const parsed = parse(JSON.parse(await file.text()));
       onLoad(parsed.params);
       setStatus(
         parsed.warnings.length === 0
@@ -145,7 +147,7 @@ export const SandboxParamsBar = memo(({
         {dirty ? '● есть несохранённые изменения' : '✓ совпадает с файлом'}
       </div>
 
-      <div style={{ fontSize: 10.5, color: '#9ca3af', wordBreak: 'break-all' }}>{GEOMETRY_PARAMS_FILE}</div>
+      <div style={{ fontSize: 10.5, color: '#9ca3af', wordBreak: 'break-all' }}>{filePath}</div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
         <button
@@ -190,5 +192,4 @@ export const SandboxParamsBar = memo(({
       )}
     </div>
   );
-});
-SandboxParamsBar.displayName = 'SandboxParamsBar';
+}

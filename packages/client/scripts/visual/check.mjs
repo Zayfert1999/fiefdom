@@ -1,4 +1,4 @@
-/** Браузерная проверка доски, застройки, ветра на флагах и профилей шума. */
+/** Браузерная проверка доски, застройки, ветра и импорта настроек песочницы. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -406,6 +406,30 @@ try {
   await waitFor(() => evaluate('/стены: городов [1-9]/.test(document.body.textContent)'), 'sandbox closed city');
   await waitFor(() => evaluate('/застройка: городов [1-9]/.test(document.body.textContent)'), 'sandbox city buildings');
   await captureSandbox('sandbox-board');
+  const flagPanel = `[...document.querySelectorAll('summary')].find(item =>
+    item.firstElementChild?.textContent === 'Флаги').parentElement`;
+  const cityStats = () => evaluate(`Array.from(document.querySelectorAll('span'), span => span.textContent.trim())
+    .filter(label => /^(стены|застройка): городов/.test(label))`);
+  const originalStats = await cityStats();
+  await evaluate(`(() => {
+    const panel = ${flagPanel};
+    panel.querySelector('summary').click();
+    const data = new DataTransfer();
+    data.items.add(new File([JSON.stringify({ flags: {
+      enabled: true, scale: 1.6, wind: { enabled: false, directionDegrees: 450 },
+    } })], 'wind.json', { type: 'application/json' }));
+    const input = panel.querySelector('input[type=file]');
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await waitFor(() => evaluate('document.body.textContent.includes("Загружено: wind.json")'), 'sandbox render preset');
+  assert.deepEqual(await evaluate(`Array.from((${flagPanel}).querySelectorAll('input[type=number]'))
+    .slice(0, 3).map(input => Number(input.value))`), [1.6, 0.6667, 90]);
+  assert.equal(await evaluate(`(${flagPanel}).querySelector('label input[type=checkbox]:checked')?.closest('label')?.textContent`), 'Показывать флаги');
+  assert.deepEqual(await cityStats(), originalStats);
+  await captureSandbox('sandbox-flags-turned');
+  await evaluate(`[...(${flagPanel}).querySelectorAll('button')].find(button => button.textContent.includes('Откатить')).click()`);
+  await evaluate(`(${flagPanel}).querySelector('summary').click()`);
   if (process.argv.includes('--city-matrix')) {
     // У всех вариантов одинаковые экземпляры и зерно. После одного
     // эксперимента восстанавливаем параметр до следующего сравнения.

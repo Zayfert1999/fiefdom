@@ -1,10 +1,11 @@
-/** Освещение доски, границы карты теней и частота обновления теней миплов и флагов. */
+/** Освещение доски и обновление теней для миплов и включённого ветра. */
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
 import { useGameStore, type GameStore } from '@/state/useGameStore';
 import { BOARD_LIGHT } from '../board/boardRenderSettings';
+import { RENDER_PARAMS } from '../config/renderParams';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const TOWARD_SUN = new THREE.Vector3(...BOARD_LIGHT.sunDirection).normalize();
@@ -93,7 +94,7 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
       // Состав башен меняется при обновлении доски и владельцев. Между
       // ходами анимированным флагам достаточно той же частоты теней, что и миплам.
       if (boardChanged || state.regionManager !== previous?.regionManager || state.players !== previous?.players) {
-        tracked.hasFlags = scene.getObjectByName('city-flag-cloths') !== undefined;
+        tracked.hasFlags = RENDER_PARAMS.flags.wind.enabled && scene.getObjectByName('city-flag-cloths') !== undefined;
       }
       if (movingCasters || casterChange || ((tracked.hasMeeples || tracked.hasFlags) && clock.elapsedTime - tracked.lastUpdate >= IDLE_FIGURE_INTERVAL)) {
         shadow.needsUpdate = true;

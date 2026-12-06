@@ -1,4 +1,4 @@
-/** Сборка клиента, прокси сервера и сохранение пресета геометрии в dev. */
+/** Сборка клиента, прокси сервера и сохранение отдельных пресетов геометрии и рендера в dev. */
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
@@ -6,28 +6,26 @@ import fs from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 
 // ============================================
-// 💾 DEV-ЭНДПОИНТ: ЗАПИСЬ ПАРАМЕТРОВ ГЕОМЕТРИИ
+// 💾 DEV-ЭНДПОИНТЫ: ЗАПИСЬ ПАРАМЕТРОВ ПЕСОЧНИЦЫ
 // ============================================
-// Песочница (GeometrySandbox) шлёт POST /__geometry-params с текстом
-// geometryParams.json, плагин кладёт его на место. Только dev-сервер:
-// в сборке и на preview эндпоинта нет, песочница тогда предлагает скачать файл.
+// Каждый маршрут сохраняет свой файл. На preview песочница предлагает скачать JSON.
 //
-// Защита: путь зашит (писать можно только в один файл), тело ограничено,
+// Защита: пути заданы в конфиге, тело ограничено,
 // запросы с чужого Origin отклоняются, содержимое должно быть валидным JSON
-// ожидаемой формы. Глубокую проверку значений делает parseGeometryParams
-// на клиенте при чтении файла.
-const GEOMETRY_PARAMS_ROUTE = '/__geometry-params';
-const GEOMETRY_PARAMS_FILE = fileURLToPath(
-  new URL('./src/geometry/config/geometryParams.json', import.meta.url)
-);
-const GEOMETRY_PARAMS_MAX_BYTES = 256 * 1024;
+// ожидаемой формы. Значения нормализует клиент при чтении и экспорте.
+const PARAMS_MAX_BYTES = 256 * 1024;
 
-function geometryParamsSavePlugin(): Plugin {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function paramsSavePlugin(route: string, file: string, validate: (data: unknown) => boolean): Plugin {
+  const filePath = fileURLToPath(new URL(`./${file}`, import.meta.url));
   return {
-    name: 'fiefdom-geometry-params-save',
+    name: `fiefdom-save-${route.slice(3)}`,
     apply: 'serve',
     configureServer(server) {
-      server.middlewares.use(GEOMETRY_PARAMS_ROUTE, (req, res) => {
+      server.middlewares.use(route, (req, res) => {
         const reply = (status: number, body: Record<string, unknown>) => {
           res.statusCode = status;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -48,7 +46,7 @@ function geometryParamsSavePlugin(): Plugin {
 
         req.on('data', (chunk: Buffer) => {
           size += chunk.length;
-          if (size > GEOMETRY_PARAMS_MAX_BYTES) {
+          if (size > PARAMS_MAX_BYTES) {
             rejected = true;
             reply(413, { error: 'Слишком большой файл' });
             req.destroy();
@@ -63,29 +61,21 @@ function geometryParamsSavePlugin(): Plugin {
             const text = Buffer.concat(chunks).toString('utf-8');
             const data: unknown = JSON.parse(text);
 
-            const record = data as Record<string, unknown>;
-            const isShapeOk =
-              typeof data === 'object' &&
-              data !== null &&
-              record.version === 1 &&
-              [record.shapes ? 'shapes' : 'generation', 'tessellation', 'noise', 'plaza', 'mesh'].every(
-                (key) => typeof record[key] === 'object' && record[key] !== null && !Array.isArray(record[key])
-              );
-            if (!isShapeOk) return reply(400, { error: 'Неожиданная структура JSON' });
+            if (!validate(data)) return reply(400, { error: 'Неожиданная структура JSON' });
 
             // Сохраняем перевод строк, который уже используется в файле (в репозитории CRLF)
-            const existing = fs.existsSync(GEOMETRY_PARAMS_FILE)
-              ? fs.readFileSync(GEOMETRY_PARAMS_FILE, 'utf-8')
+            const existing = fs.existsSync(filePath)
+              ? fs.readFileSync(filePath, 'utf-8')
               : '';
             const eol = existing.includes('\r\n') ? '\r\n' : '\n';
             const output = text.replace(/\r?\n/g, eol);
 
             // Запись через временный файл, чтобы не оставить обрубок при сбое
-            const temp = `${GEOMETRY_PARAMS_FILE}.tmp`;
+            const temp = `${filePath}.tmp`;
             fs.writeFileSync(temp, output, 'utf-8');
-            fs.renameSync(temp, GEOMETRY_PARAMS_FILE);
+            fs.renameSync(temp, filePath);
 
-            reply(200, { ok: true, file: 'src/geometry/config/geometryParams.json', bytes: output.length });
+            reply(200, { ok: true, file, bytes: output.length });
           } catch (error) {
             reply(400, { error: error instanceof Error ? error.message : 'Не удалось сохранить' });
           }
@@ -104,7 +94,17 @@ const base = process.env.GITHUB_ACTIONS
 
 export default defineConfig({
   base,
-  plugins: [react(), svgr(), geometryParamsSavePlugin()],
+  plugins: [
+    react(),
+    svgr(),
+    paramsSavePlugin('/__geometry-params', 'src/geometry/config/geometryParams.json', data =>
+      isRecord(data) && data.version === 1 &&
+      [data.shapes ? 'shapes' : 'generation', 'tessellation', 'noise', 'plaza', 'mesh'].every(key => isRecord(data[key]))
+    ),
+    paramsSavePlugin('/__render-params', 'src/renderer3d/config/renderParams.json', data =>
+      isRecord(data) && isRecord(data.flags)
+    ),
+  ],
   resolve: {
     alias: {
       // 🌟 Используем fileURLToPath вместо __dirname

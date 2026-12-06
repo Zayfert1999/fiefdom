@@ -1,4 +1,4 @@
-/** Атрибуты окраски поверхностей тайлов и моделей Painterly. */
+/** Роли материалов и атрибуты окраски тайлов и моделей Painterly. */
 import * as THREE from 'three';
 import type { MeshSurface, TileMeshData } from '@/geometry/tile/tileMesh';
 import { PAINTERLY_PALETTE, PAINTERLY_TILE_COLORS } from '../../theme/renderPalette';
@@ -12,6 +12,7 @@ const houseWall = paint(PAINTERLY_PALETTE.houseWall, 0.95, 0.04);
 const roofs = [PAINTERLY_PALETTE.roof, '#995038', '#b16845', '#91513c'].map((hex) => paint(hex, 0.9, 0.06));
 export const structureFinishes = {
   cloth: paint('#ffffff', 1, 0),
+  wood: paint(PAINTERLY_PALETTE.wood, 0.95, 0),
   stone, houseWall, roof: roofs[0], recess: paint(PAINTERLY_PALETTE.recess, 1, 0),
 };
 

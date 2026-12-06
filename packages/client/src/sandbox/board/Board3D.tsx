@@ -14,7 +14,7 @@
 //     постановки тайлов)
 //
 // 🏰 Городские стены (walls): для каждого ЗАМКНУТОГО города строится один меш стен с башнями,
-//    воротами и зубцами (geometry/city/walls/cityWalls.ts). Рост из земли управляется walls.growth.
+//    воротами и зубцами. Флаги используют тот же прогресс роста walls.growth и тот же рендер, что в игре.
 //
 // 🏘 Застройка (town): внутри каждого ЗАМКНУТОГО города — главная площадь, улицы и домики
 //    (geometry/city/town/cityTown.ts). Рост домов управляется town.progress.
@@ -40,6 +40,8 @@ import { buildCityRegions, getCityRefs, type CityRegionTile } from '@/geometry/c
 import type { WallParams } from '@/geometry/city/walls/wallParams';
 import type { TownParams } from '@/geometry/city/town/townParams';
 import { CityWallMeshObject } from '@/renderer3d/cities/walls/CityWallMeshObject';
+import { CityFlags, CityFlagScene } from '@/renderer3d/cities/walls/CityFlags';
+import type { FlagParams } from '@/renderer3d/config/renderParams';
 import { CityTownMeshObject } from '@/renderer3d/cities/town/CityTownMeshObject';
 import { tileTerrainFlatten } from '@/geometry/terrain/terrainFlatten';
 import { RegionMeshObject, TILE_SIZE, TileInstances, type RegionHit, type TilePlacement } from '@/renderer3d/tiles/TileMeshObjects';
@@ -81,6 +83,8 @@ export interface BoardTownInfo {
 }
 
 interface Board3DProps {
+  flagParams: FlagParams;
+  flagColor: string;
   placements: readonly BoardPlacement[];
   bundles: ReadonlyMap<string, TileBundle>;
   cols: number;
@@ -133,6 +137,8 @@ CellHighlight.displayName = 'CellHighlight';
 // 🌍 СЦЕНА
 // ============================================
 export const Board3D = memo(({
+  flagParams,
+  flagColor,
   placements,
   bundles,
   cols,
@@ -220,6 +226,7 @@ export const Board3D = memo(({
 
   // Стены замкнутых городов: меши кэшируются по составу города и параметрам стен
   const wallParams = walls?.params;
+  const flagColors = useMemo(() => [flagColor], [flagColor]);
   const wallModels = useMemo(() => {
     if (!wallParams) return [];
     return buildCityWallModels(cityRegions, wallParams, wallCache.current);
@@ -371,6 +378,14 @@ export const Board3D = memo(({
               wireframe={wireframe}
             />
           ))}
+          {wallModels.length > 0 && (
+            <CityFlagScene params={flagParams}>
+              {wallModels.map(model => (
+                <CityFlags key={model.signature} towers={model.towers} colors={flagColors}
+                  baseY={wallBaseY} growth={walls?.growth ?? 1} />
+              ))}
+            </CityFlagScene>
+          )}
 
           {/* Застройка замкнутых городов (мировые координаты доски, в рейкасте не участвуют) */}
           {townModels.map((model) => (

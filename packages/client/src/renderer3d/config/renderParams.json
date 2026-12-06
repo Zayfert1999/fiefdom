@@ -1,0 +1,17 @@
+{
+  "flags": {
+    "enabled": true,
+    "scale": 0.7,
+    "appearFrom": 0.6667,
+    "wind": {
+      "enabled": true,
+      "directionDegrees": 45,
+      "amplitude": 0.13,
+      "frequency": 6.7,
+      "speed": 3.8,
+      "secondaryAmplitude": 0.045,
+      "secondaryFrequency": 10.3,
+      "secondarySpeed": 6.1
+    }
+  }
+}

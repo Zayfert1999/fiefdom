@@ -1,10 +1,20 @@
-/** Материалы сцены Painterly, их шейдеры и управление ресурсами. */
+/** Общие материалы Painterly и отдельная основа для деформируемого полотна. */
 import { createContext, useContext, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
 import { applySurfaceVariation } from './surfaceVariation';
 
 type SurfaceMaterial = 'terrain' | 'structure' | 'slab';
+
+export function createClothMaterial() {
+  // Плоские нормали учитывают форму уже деформированных граней.
+  const material = new THREE.MeshStandardMaterial({
+    roughness: 1, metalness: 0, flatShading: true, side: THREE.DoubleSide,
+  });
+  applySurfaceVariation(material, false);
+  material.shadowSide = THREE.DoubleSide;
+  return material;
+}
 
 function createSurfaceMaterial(kind: SurfaceMaterial, wireframe: boolean) {
   const slab = kind === 'slab';

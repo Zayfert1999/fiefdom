@@ -4,14 +4,14 @@
 // ============================================
 // Сворачиваемые блоки (ParamGroup) в три категории: «Геометрия тайла»,
 // «Шум», «3D». Панель только отображает параметры и зовёт `actions`
-// из useSandboxParams. Передаёт общее зерно, зерно экземпляра и его профиль шума.
+// из useSandboxParams. Отдельный блок рендера не меняет параметры геометрии.
 // ============================================
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, type ReactNode } from 'react';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
 import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
 import type { ShieldAnchor } from '@/geometry/index.ts';
-import type { GeometryParams } from '@/geometry/config/geometryParams';
-import { GEOMETRY_PARAMS_WARNINGS } from '@/geometry/config/loadedGeometryParams';
+import { parseGeometryParams, serializeGeometryParams, type GeometryParams } from '@/geometry/config/geometryParams';
+import { GEOMETRY_PARAMS_FILE, GEOMETRY_PARAMS_WARNINGS } from '@/geometry/config/loadedGeometryParams';
 import type { SandboxParamsActions } from '../state/useSandboxParams';
 import type { SandboxTile, SandboxTileInstance } from '../types';
 import { ParamCategory, ParamGroup, collapseAllParamGroups, paramsDiffer } from './ParamGroup';
@@ -33,6 +33,7 @@ import {
 } from './controls';
 
 interface ParamsPanelProps {
+  flagControls: ReactNode;
   params: GeometryParams;
   /** Что лежит в файле сейчас (для жёлтых точек «изменено») */
   savedParams: GeometryParams;
@@ -50,6 +51,7 @@ interface ParamsPanelProps {
 }
 
 export const ParamsPanel = ({
+  flagControls,
   params,
   savedParams,
   dirty,
@@ -173,6 +175,10 @@ export const ParamsPanel = ({
         changed={dirty}
       >
         <SandboxParamsBar
+          filePath={GEOMETRY_PARAMS_FILE}
+          route="__geometry-params"
+          parse={parseGeometryParams}
+          serialize={serializeGeometryParams}
           params={params}
           dirty={dirty}
           fileWarnings={GEOMETRY_PARAMS_WARNINGS}
@@ -182,6 +188,7 @@ export const ParamsPanel = ({
           onResetDefaults={handleResetDefaults}
         />
       </ParamGroup>
+      {flagControls}
 
       {/* ======================================== */}
       {/* ГЕОМЕТРИЯ ТАЙЛА: до шума */}

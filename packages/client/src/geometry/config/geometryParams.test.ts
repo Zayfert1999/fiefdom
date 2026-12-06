@@ -6,7 +6,7 @@
 // не ломался) и то, что параметры «по типу фичи» и «по тайлу» реально доходят
 // до геометрии, включая ограничения дорожного шума и их вклад в ключ кеша.
 // Шаг дорожной сетки проверяется при чтении, записи и кешировании тайла.
-// Старые пресеты сохраняют явно заданные настройки и дополняются дистанцией затухания.
+// Старые пресеты дополняются значениями по умолчанию. Якорь монастыря проверяется через загрузчик Painterly.
 // ============================================
 import { describe, it, expect } from 'vitest';
 import baseData from '@fiefdom/shared/content/expansions/base.json';
@@ -34,7 +34,8 @@ import { monasteryEntrance, monasteryRoadInset } from '../tile/monastery/monaste
 import { monasteryModel, monasteryScene } from '../monasteryModel.fixture';
 import { tileToWorld } from '../regions/regionStitch';
 import { rotatePoint } from '../tile/generators/sides';
-import { prepareTileModel, tileModels } from '@/renderer3d/tiles/tileModelRegistry';
+import { prepareModel } from '@/renderer3d/models/modelLoader';
+import { tileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import { signedDistanceToPolygon } from '../tile/spots';
 import { mergeWallParams } from '../city/walls/wallParams';
 
@@ -498,7 +499,7 @@ describe('параметры доходят до геометрии', () => {
         const anchor = scene.getObjectByName('Anchor_Entrance')!;
         anchor.position.x += 0.08;
         anchor.position.y += 2;
-        const replacement = prepareTileModel(scene, tileModels.monastery).metadata;
+        const replacement = prepareModel(scene, tileModels.monastery).metadata;
         expect(replacement.bounds).toEqual(monasteryModel.bounds);
         const build = (model: typeof replacement) => getTileBundle(tileById('tile_FFRF-M'), GEOMETRY_PARAMS, model);
         const old = build(monasteryModel);

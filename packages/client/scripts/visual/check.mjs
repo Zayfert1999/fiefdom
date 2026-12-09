@@ -1,4 +1,4 @@
-/** Браузерная проверка доски, дорожной волны в игре и песочнице, перекрёстков, застройки и ветра. */
+/** Браузерная проверка доски, автоматического показа дорожной кладки, застройки и ветра. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -449,25 +449,51 @@ try {
   await captureSandbox('sandbox-tile');
   await clickButton('3D доска');
   await waitFor(() => evaluate('document.querySelector("canvas")?.width > 300'), 'sandbox board renderer');
-  await evaluate(`(() => {
-    const source = [...document.querySelectorAll('label')].find(label => label.textContent.trim().startsWith('Источник волны'));
-    const select = source.querySelector('select');
-    select.selectedIndex = 1;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  })()`);
+  assert.ok(await evaluate(`![...document.querySelectorAll('label')]
+    .some(label => /Источник волны|Предпросмотр завершённой дороги/.test(label.textContent))`));
   assert.equal(await evaluate(`[...document.querySelectorAll('button')]
     .filter(button => /Проиграть появление|Повторить.*волну/.test(button.textContent)).length`), 1);
   await setCheckbox('🏰 Стены', false);
   await setCheckbox('🏘 Застройка', false);
-  await clickButton('Проиграть появление');
-  const boardWhileRising = await sandboxCanvasFrame();
-  await delay(1600);
-  assert.ok(await sandboxCanvasFrame() !== boardWhileRising, 'Общая кнопка должна проигрывать дорожную волну на доске');
+  await captureSandbox('sandbox-board-completed-roads');
+  const finishedRoads = await sandboxCanvasFrame();
+  const playRoads = (value) => evaluate(`(() => {
+    const play = [...document.querySelectorAll('button')].find(button => button.textContent.includes('Проиграть появление'));
+    const random = Math.random;
+    let picks = 0;
+    try {
+      Math.random = () => { picks++; return ${value}; };
+      play.click();
+    } finally {
+      Math.random = random;
+    }
+    return picks;
+  })()`);
+  assert.equal(await playRoads(0), 4, 'Четыре замкнутые дороги должны получить собственные источники');
+  await waitFor(async () => await sandboxCanvasFrame() !== finishedRoads, 'simultaneous sandbox road waves');
+  await waitFor(async () => await sandboxCanvasFrame() === finishedRoads, 'completed sandbox road waves');
   await captureSandbox('sandbox-board-road-wave');
-  await setCheckbox('Предпросмотр завершённой дороги', false);
+  assert.equal(await playRoads(0.99), 4, 'Повтор выбирает источники заново');
+  await clickButton('Новая доска');
+  assert.equal(await playRoads(0.5), 1, 'Новая доска выбирает источники из текущих замкнутых дорог');
   await setCheckbox('Показывать цвет игрока', true);
   await setCheckbox('🏰 Стены', true);
   await setCheckbox('🏘 Застройка', true);
+  const setBoardSeed = (value) => evaluate(`(() => {
+    const label = [...document.querySelectorAll('label')].find(item => item.textContent.trim() === 'Seed доски');
+    const input = label.querySelector('input');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  // Эта раскладка содержит замкнутые города, но ни одной замкнутой дороги.
+  await setBoardSeed('roads-audit-3');
+  await waitFor(() => evaluate('/стены: городов [1-9]/.test(document.body.textContent)'), 'sandbox city without completed roads');
+  assert.equal(await playRoads(0.5), 0);
+  const wallAnimating = () => evaluate(`[...document.querySelectorAll('label')]
+    .find(label => /^Рост\\s*\\d+%$/.test(label.textContent.trim()))?.querySelector('input').valueAsNumber < 1`);
+  await waitFor(wallAnimating, 'city animation without any road sources');
+  await waitFor(async () => !(await wallAnimating()), 'city animation finishes');
+  await setBoardSeed('seam-board');
   await clickButton('Найти доску с городом');
   await waitFor(() => evaluate('/стены: городов [1-9]/.test(document.body.textContent)'), 'sandbox closed city');
   await waitFor(() => evaluate('/застройка: городов [1-9]/.test(document.body.textContent)'), 'sandbox city buildings');

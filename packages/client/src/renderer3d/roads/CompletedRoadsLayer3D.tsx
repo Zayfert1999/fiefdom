@@ -1,4 +1,4 @@
-/** Поднимает волной кладку завершённых дорог и установленные в камни столбики. */
+/** Поднимает волной кладку завершённых дорог и квадратные столбики, установленные в камни. */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -161,7 +161,7 @@ function RoadBollards({ model, sites, wave, wireframe }: {
       const growth = t * t * (3 - 2 * t);
       dummy.position.set(x, y - depth * (1 - growth), z);
       dummy.rotation.set(0, yaw, 0);
-      // Основание входит внутрь блока с запасом под фаску и изгиб кладки.
+      // Основание входит внутрь блока с запасом на изгиб кладки.
       const side = Math.min(block.length, block.width) * 0.8;
       dummy.scale.set(side / model.size.x, height / model.size.y, side / model.size.z);
       dummy.updateMatrix();

@@ -8,7 +8,7 @@
 //               места, где тип поверхности на стыке не сходится,
 //               подсвечены красным
 //   • board3d — та же доска в 3D (Board3D): тени, пикинг клеток и предпросмотр флагов;
-//               одна кнопка запускает рост стен, застройки и волну дорожной кладки
+//               одна кнопка запускает рост стен, застройки и волну каждого замкнутого дорожного региона
 //
 // Любое движение ползунка в левой панели пересчитывает всё сразу —
 // видно, как параметр влияет на ВСЕ тайлы, а не на один.
@@ -38,7 +38,8 @@ import { TileGeometryLayers } from './TileGeometryLayers';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { applyTileToBoardAndRM } from '@fiefdom/shared/game/tileUtils';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
-import { collectRoadRegions } from '@/renderer3d/roads/boardRoads';
+import { collectRoadRegions, type BoardRoad } from '@/renderer3d/roads/boardRoads';
+import { pickRoadWaveSources } from './roadAnimation';
 import type { RoadPreview } from '../params/controls/RoadControls';
 import type { GeometryParams } from '@/geometry/config/geometryParams';
 
@@ -74,8 +75,7 @@ const copyText = (text: string): void => {
 interface GeometryGalleryProps {
   flagParams: FlagParams;
   flagColor: string;
-  roadPreview: RoadPreview;
-  onRoadCompleted: (value: boolean) => void;
+  roadPreview: Omit<RoadPreview, 'completed'>;
   mode: 'gallery' | 'seams' | 'board3d';
   tiles: readonly AuditTile[];
   /** Должен быть мемоизирован снаружи, иначе всё пересчитывается каждый рендер */
@@ -105,7 +105,6 @@ export const GeometryGallery = ({
   flagParams,
   flagColor,
   roadPreview,
-  onRoadCompleted,
   townParams,
   onOpenTile,
 }: GeometryGalleryProps) => {
@@ -137,7 +136,6 @@ export const GeometryGallery = ({
           flagParams={flagParams}
           flagColor={flagColor}
           roadPreview={roadPreview}
-          onRoadCompleted={onRoadCompleted}
           roadCurbs={pipeline.geometryParams?.roadCurbs}
           roadWidth={pipeline.geometryParams?.shapes.road.width}
           townParams={townParams}
@@ -303,8 +301,7 @@ GalleryCell.displayName = 'GalleryCell';
 interface SeamBoardProps {
   flagParams: FlagParams;
   flagColor: string;
-  roadPreview: RoadPreview;
-  onRoadCompleted: (value: boolean) => void;
+  roadPreview: Omit<RoadPreview, 'completed'>;
   roadCurbs?: GeometryParams['roadCurbs'];
   roadWidth?: number;
   tiles: readonly AuditTile[];
@@ -322,7 +319,7 @@ const CITY_SEARCH_LIMIT = 400;
 
 const SeamBoard = ({
   tiles, audits, view3d, meshParams, wallParams, townParams, onOpenTile, flagParams, flagColor,
-  roadPreview, onRoadCompleted, roadCurbs, roadWidth,
+  roadPreview, roadCurbs, roadWidth,
 }: SeamBoardProps) => {
   const [cols, setCols] = useState(6);
   const [rows, setRows] = useState(4);
@@ -340,8 +337,9 @@ const SeamBoard = ({
   const [townProgress, setTownProgress] = useState(1);
   const [townInfo, setTownInfo] = useState<BoardTownInfo | null>(null);
   const [searchNote, setSearchNote] = useState('');
-  const [roadSource, setRoadSource] = useState('');
-  const [roadAnimation, setRoadAnimation] = useState<{ source: string; replay: number }>();
+  const [roadPlayback, setRoadPlayback] = useState<{
+    regions: readonly BoardRoad[]; replay: number; sources: ReadonlyMap<string, string>;
+  }>();
   const growthFrame = useRef(0);
 
   // Остановка анимации роста при уходе со вкладки
@@ -398,10 +396,11 @@ const SeamBoard = ({
     }
     return collectRoadRegions(placed, manager, tile => bundles.get(tile.templateId), { preview: true });
   }, [board, bundles, view3d]);
-  const roadCells = useMemo(() => [...new Set(roadRegions.flatMap(road => road.segments
-    .filter(({ segment }) => segment.blocks.length > 0).map(segment => segment.tileKey)))], [roadRegions]);
-  const source = roadCells.includes(roadSource) ? roadSource : roadCells[0];
-  const playRoads = Boolean(source && roadPreview.render.enabled && roadPreview.render.wave);
+  const roadAnimation = roadPlayback?.regions === roadRegions ? roadPlayback : undefined;
+  // Новый набор бандлов или раскладка доски инвалидируют источники старого показа.
+  if (roadPlayback && roadPlayback.regions !== roadRegions) setRoadPlayback(undefined);
+  const playRoads = roadPreview.render.enabled && roadPreview.render.wave &&
+    roadRegions.some(({ segments }) => segments.some(({ segment }) => segment.blocks.length > 0));
 
   // Скрытие слоя стен сохраняет профиль проходов и препятствий застройки.
   const effectiveWalls = useMemo(
@@ -419,11 +418,11 @@ const SeamBoard = ({
     [showTown, townParams, townProgress]
   );
 
-  /** Запускает общий показ. Источник дороги фиксируется на момент запуска. */
+  /** Запускает общий показ и фиксирует новый набор источников дорожной волны. */
   const playGrowth = useCallback(() => {
-    if (source && playRoads) {
-      onRoadCompleted(true);
-      setRoadAnimation(previous => ({ source, replay: (previous?.replay ?? 0) + 1 }));
+    if (playRoads) {
+      const sources = pickRoadWaveSources(roadRegions, Math.random);
+      setRoadPlayback(previous => ({ regions: roadRegions, sources, replay: (previous?.replay ?? 0) + 1 }));
     }
     cancelAnimationFrame(growthFrame.current);
     if (!showWalls && !showTown) return;
@@ -441,7 +440,7 @@ const SeamBoard = ({
     setWallGrowth(0);
     setTownProgress(0);
     growthFrame.current = requestAnimationFrame(tick);
-  }, [source, playRoads, onRoadCompleted, showWalls, showTown,
+  }, [roadRegions, playRoads, showWalls, showTown,
     wallParams?.riseFraction, townParams?.animation.startDelay, townParams?.animation.riseFraction]);
 
   /**
@@ -536,12 +535,6 @@ const SeamBoard = ({
         <button type="button" style={buttonStyle} onClick={() => setReroll((n) => n + 1)}>🎲 Новая доска</button>
         {view3d ? (
           <>
-            <label>
-              Источник волны <select value={source ?? ''} style={fieldStyle} disabled={!playRoads}
-                onChange={event => setRoadSource(event.target.value)}>
-                {roadCells.map(key => <option key={key} value={key}>{key}</option>)}
-              </select>
-            </label>
             <button type="button" style={buttonStyle} disabled={!playRoads && !showWalls && !showTown}
               onClick={playGrowth}>▶ Проиграть появление</button>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>

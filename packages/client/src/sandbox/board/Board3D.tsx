@@ -19,7 +19,7 @@
 // 🏘 Застройка (town): внутри каждого ЗАМКНУТОГО города — главная площадь, улицы и домики
 //    (geometry/city/town/cityTown.ts). Рост домов управляется town.progress.
 //
-// Дорожный слой получает источник общей анимации и запускает волну на связанных с ним дорогах.
+// Замкнутые дороги видны сразу. При общем показе каждая получает свой источник волны.
 // ============================================
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -88,9 +88,9 @@ export interface BoardTownInfo {
 interface Board3DProps {
   flagParams: FlagParams;
   flagColor: string;
-  roadPreview: RoadPreview;
+  roadPreview: Omit<RoadPreview, 'completed'>;
   roadRegions: readonly BoardRoad[];
-  roadAnimation?: { readonly source: string; readonly replay: number };
+  roadAnimation?: { readonly sources: ReadonlyMap<string, string>; readonly replay: number };
   placements: readonly BoardPlacement[];
   bundles: ReadonlyMap<string, TileBundle>;
   cols: number;
@@ -167,7 +167,10 @@ export const Board3D = memo(({
   const regionCache = useRef(new FieldRegionMeshCache());
   const wallCache = useRef(new CityWallCache());
   const townCache = useRef(new CityTownCache());
-  const roadModel = useRoadBollard(roadPreview.completed && roadPreview.render.bollards && roadPreview.bollards.enabled && roadPreview.colors.length > 0);
+  const roadModel = useRoadBollard(roadRegions.length > 0 && roadPreview.render.enabled &&
+    roadPreview.render.bollards && roadPreview.bollards.enabled && roadPreview.colors.length > 0);
+  const roadPlaybacks = useMemo(() => roadAnimation && new Map([...roadAnimation.sources].map(([key, source]) =>
+    [key, { source, replay: roadAnimation.replay }])), [roadAnimation]);
 
   // Центр доски: сдвигаем всю сцену, чтобы он оказался в мировом (0, 0, 0)
   const centerX = ((cols - 1) * TILE_SIZE) / 2;
@@ -370,11 +373,10 @@ export const Board3D = memo(({
           })}
 
           {/* Поля: общий меш на регион (мировые координаты доски) */}
-          {roadPreview.completed && roadRegions.map(({ rootKey, segments }) =>
+          {roadPreview.render.enabled && roadRegions.map(({ rootKey, segments }) =>
             <RoadRegion3D key={rootKey} segments={segments} colors={roadPreview.colors} bollards={roadPreview.bollards}
-              params={roadPreview.render} model={roadModel} wireframe={wireframe} animation={
-                roadAnimation && segments.some(segment => segment.tileKey === roadAnimation.source) ? roadAnimation : undefined
-              } />)}
+              params={roadPreview.render} model={roadModel} wireframe={wireframe}
+              animation={roadPlaybacks?.get(rootKey)} />)}
           {regions.map((region) => (
             <RegionMeshObject
               key={region.signature}

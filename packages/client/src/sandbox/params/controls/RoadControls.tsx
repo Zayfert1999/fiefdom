@@ -1,4 +1,4 @@
-/** Настройки дорожной кладки, предпросмотра и времени волны в песочнице. */
+/** Настройки дорожной кладки, времени волны и ручного предпросмотра одного тайла. */
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import {
   DEFAULT_ROAD_BOLLARDS, DEFAULT_ROAD_CURBS, ROAD_BOLLARD_LIMITS, ROAD_CURB_LIMITS,
@@ -17,7 +17,7 @@ export interface RoadPreview {
 
 const curbLabels = {
   blockLengthRatio: 'Длина блока', widthRatio: 'Ширина блока', heightRatio: 'Высота блока',
-  gapRatio: 'Зазор', bevelRatio: 'Фаска', lengthVariation: 'Разброс длины', heightVariation: 'Разброс высоты',
+  gapRatio: 'Зазор', lengthVariation: 'Разброс длины', heightVariation: 'Разброс высоты',
 } satisfies Record<keyof typeof ROAD_CURB_LIMITS, string>;
 const colors = AVAILABLE_COLORS.map((value, i) => ({ value, label: `Игрок ${i + 1} · ${value}` }));
 const noWinner = { value: '', label: 'Без победителя' };
@@ -56,7 +56,7 @@ const waveSliders = [
 
 export function RoadWaveControls({ preview, onRender, onCompleted, onColors }: {
   preview: RoadPreview; onRender: (patch: Partial<RoadRenderParams>) => void;
-  onCompleted: (value: boolean) => void; onColors: (colors: readonly string[]) => void;
+  onCompleted?: (value: boolean) => void; onColors: (colors: readonly string[]) => void;
 }) {
   const { render } = preview;
   const first = preview.colors[0] ?? '';
@@ -69,7 +69,7 @@ export function RoadWaveControls({ preview, onRender, onCompleted, onColors }: {
       <ParamSlider key={key} label={label} value={render[key]} min={ROAD_RENDER_LIMITS[key][0]}
         max={ROAD_RENDER_LIMITS[key][1]} step={step} onChange={value => onRender({ [key]: value })} />
     ))}
-    <ParamCheckbox label="Предпросмотр завершённой дороги" checked={preview.completed} onChange={onCompleted} />
+    {onCompleted && <ParamCheckbox label="Предпросмотр завершённой дороги" checked={preview.completed} onChange={onCompleted} />}
     <ParamSelect label="Победитель" value={first} options={[noWinner, ...colors]}
       onChange={value => onColors(value ? [value, ...(second && second !== value ? [second] : [])] : [])} />
     {first && <ParamSelect label="Второй победитель" value={second} options={[noWinner, ...colors.filter(color => color.value !== first)]}

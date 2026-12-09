@@ -6,7 +6,7 @@
 // не ломался) и то, что параметры «по типу фичи» и «по тайлу» реально доходят
 // до геометрии, включая ограничения дорожного шума и их вклад в ключ кеша.
 // Пресеты и ключи кеша учитывают размеры декораций перекрёстков из файла.
-// Шаг дорожной сетки проверяется при чтении, записи и кешировании тайла.
+// Шаг дорожной сетки проверяется при чтении, записи и кешировании тайла. Старые фаски бордюров отбрасываются.
 // Старые пресеты дополняются значениями по умолчанию. Якорь монастыря проверяется через загрузчик Painterly.
 // ============================================
 import { describe, it, expect } from 'vitest';
@@ -100,6 +100,15 @@ describe('geometryParams.json', () => {
 // 🔍 РАЗБОР
 // ============================================
 describe('parseGeometryParams', () => {
+    it('игнорирует фаску бордюра из старого пресета и сохраняет действующие размеры', () => {
+        const { params, warnings } = parseGeometryParams({
+            version: 1, roadCurbs: { bevelRatio: 0.08, widthRatio: 0.18 },
+        });
+        expect(warnings).toEqual([]);
+        expect(params.roadCurbs.widthRatio).toBe(0.18);
+        expect(serializeGeometryParams(params)).not.toContain('bevelRatio');
+    });
+
     it('пустой объект даёт значения по умолчанию', () => {
         expect(parseGeometryParams({ version: 1 }).params).toEqual(DEFAULT_GEOMETRY_PARAMS);
     });

@@ -8,7 +8,7 @@
 //   {
 //     version, shapes, tessellation, noise,
 //     noiseByType: { city?, road? },   ← свои настройки шума для типа фичи
-//     plaza, junctionProps, roadCurbs, roadBollards, spots, mesh,
+//     plaza, junctionProps, roadCurbs (без фасок), roadBollards, spots, mesh,
 //     walls,                                        ← городские стены (не влияют на геометрию тайлов)
 //     town,                                         ← застройка городов: площадь, улицы, дома (тоже не влияет)
 //     tiles: { "<tileId>": { seed?, noise? } }      ← настройки конкретного тайла
@@ -232,6 +232,7 @@ export interface ParseGeometryParamsResult {
 
 const LEGACY_RENDER_PARAMS = new Set([
     'mesh.colors', 'mesh.terrain.heightTint', 'mesh.terrain.foundationFade', 'walls.colors', 'town.colors',
+    'roadCurbs.bevelRatio',
     'mesh.heights.monastery', 'shapes.monastery.halfExtent', 'shapes.monastery.cornerRadius',
     'shapes.monastery.footprintPaddingX', 'shapes.monastery.footprintPaddingZ',
 ]);

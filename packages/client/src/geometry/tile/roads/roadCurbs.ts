@@ -1,4 +1,4 @@
-/** Строит каменные блоки по окончательным краям покрытия и сохраняет места для столбиков. */
+/** Строит каменные блоки с прямоугольным сечением по окончательным краям покрытия. */
 import type { MultiPolygon, Point } from '@fiefdom/shared/geometry/types';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import { roadSectionRange } from '../geometryProcessor';
@@ -25,7 +25,6 @@ export interface CurbBlock {
   readonly clearance: number;
   readonly width: number;
   readonly height: number;
-  readonly bevel: number;
   readonly base: number;
   readonly top: number;
   readonly floor: number;
@@ -101,7 +100,7 @@ function curbBlocks(
     const top = Math.max(surface, field) + rise;
     return {
       sections, seed: stoneSeed, side, axis: mid.axis, length: size, clearance,
-      width: across, height: rise, bevel: Math.min(across, size, rise) * params.bevelRatio,
+      width: across, height: rise,
       center: [mid.point[0], mid.point[1]], yaw: Math.atan2(a.point[1] - b.point[1], b.point[0] - a.point[0]),
       base, top, floor: Math.min(surface, field),
     };
@@ -249,7 +248,7 @@ export function buildTileRoadCurbs(
 }
 
 /** Индексирует грани по секциям камня. У общего ребра смежных граней разные
- * нормали, поэтому вершины переиспользуются внутри граней, но не поперёк фасок. */
+ * нормали, поэтому каждая плоская грань переиспользует собственные вершины. */
 export function buildCurbMesh<T extends { block: CurbBlock }>(
   blocks: readonly T[], toWorld: (site: T, point: Point) => Point,
 ) {
@@ -277,10 +276,9 @@ export function buildCurbMesh<T extends { block: CurbBlock }>(
     const { block } = site;
     const firstVertex = positions.length / 3;
     const half = block.width / 2;
-    const profile: readonly [number, number][] = block.bevel > EPS ? [
-      [-half, block.base], [half, block.base], [half, block.top - block.bevel],
-      [half - block.bevel, block.top], [-half + block.bevel, block.top], [-half, block.top - block.bevel],
-    ] : [[-half, block.base], [half, block.base], [half, block.top], [-half, block.top]];
+    const profile: readonly [number, number][] = [
+      [-half, block.base], [half, block.base], [half, block.top], [-half, block.top],
+    ];
     const sections = block.sections.map(({ point, outward }) => profile.map(([offset, y]): Vec3 => {
       const [x, z] = toWorld(site, [point[0] + offset * outward[0], point[1] + offset * outward[1]]);
       return [x, y, z];

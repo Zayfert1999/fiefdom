@@ -1,4 +1,4 @@
-/** Проверяет игровые GLB флага и квадратного дорожного столбика, а также атрибуты Painterly. */
+/** Проверяет игровые GLB флага и столбика с плоскими гранями, а также атрибуты Painterly. */
 /// <reference types="node" />
 import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
@@ -36,20 +36,30 @@ it('готовит древко из дерева и полотно с закр�
   }
 });
 
-it('сохраняет общий origin деталей дорожного столбика и красит только полосу', async () => {
+it('проверяет прямоугольную форму, общий origin и положение цветной полосы столбика', async () => {
   const file = await readFile(new URL('../../../public/models/road_bollard.glb', import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(file).buffer, '');
   const { stone, band, size } = prepareRoadBollardModel(scene);
   try {
-    expect(size.x).toBeCloseTo(size.z, 6);
+    expect(size.x).toBeCloseTo(0.032, 6);
+    expect(size.z).toBeCloseTo(size.x, 6);
+    expect(size.y).toBeCloseTo(0.108, 6);
     expect(stone.boundingBox?.min.y).toBeCloseTo(0);
     expect(stone.boundingBox?.min.x).toBeCloseTo(-size.x / 2);
     expect(stone.boundingBox?.min.z).toBeCloseTo(-size.z / 2);
-    expect(band.boundingBox?.min.y).toBeGreaterThan(size.y / 2);
-    expect(band.boundingBox?.max.y).toBeLessThan(size.y);
+    expect(band.boundingBox?.min.y).toBeCloseTo(0.074, 6);
+    expect(band.boundingBox?.max.y).toBeCloseTo(0.096, 6);
     const color = band.getAttribute('aPaintColor');
     expect([color.getX(0), color.getY(0), color.getZ(0)]).toEqual([1, 1, 1]);
-    expect((stone.getAttribute('position').count + band.getAttribute('position').count) / 3).toBe(76);
+    expect((stone.getAttribute('position').count + band.getAttribute('position').count) / 3).toBe(28);
+    for (const part of [stone, band]) {
+      const normal = part.getAttribute('normal');
+      for (let i = 0; i < normal.count; i++) {
+        const axes = [normal.getX(i), normal.getY(i), normal.getZ(i)].map(value => Math.abs(value));
+        expect(axes.filter(value => value > 1e-6)).toHaveLength(1);
+        expect(Math.max(...axes)).toBeCloseTo(1, 6);
+      }
+    }
   } finally {
     stone.dispose();
     band.dispose();

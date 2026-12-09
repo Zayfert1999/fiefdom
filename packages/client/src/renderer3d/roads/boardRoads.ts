@@ -1,4 +1,4 @@
-/** Собирает кладку завершённых дорог и устанавливает столбики в выбранные камни. */
+/** Собирает физически замкнутые дорожные регионы для кладки в игре и песочнице. */
 import { getBundle } from '@/assets/tileGeometry';
 import { tileToWorld } from '@/geometry/regions/regionStitch';
 import { buildCurbMesh, type CurbBlock } from '@/geometry/tile/roads/roadCurbs';
@@ -56,8 +56,9 @@ export function collectRoadRegions(
       roads.push(old);
       continue;
     }
-    // Финальное начисление очков тоже помечает регион, даже если его край открыт.
-    if (!preview && !checkRegionCompleteness(board, manager, rootKey, 'road')) continue;
+    // В песочнице обходится метка подсчёта очков, но замыкание проверяется
+    // по тем же портам, что и в игре, в том числе при финальном подсчёте.
+    if (!checkRegionCompleteness(board, manager, rootKey, 'road')) continue;
     const featureKeys = [...meta.featureKeys].sort();
     const segments = featureKeys.flatMap(key => {
       const [tileKey, featureId] = key.split(':');

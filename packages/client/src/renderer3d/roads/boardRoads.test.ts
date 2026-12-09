@@ -1,4 +1,4 @@
-/** Проверяет отбор дорожных регионов, посадку столбиков в кладку и восстановление цветов. */
+/** Проверяет замыкание в игре и песочнице, посадку столбиков и восстановление цветов. */
 import { describe, expect, it } from 'vitest';
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
@@ -7,7 +7,11 @@ import { settleRegions } from '@fiefdom/shared/game/applyRegions';
 import { applyTileToBoardAndRM } from '@fiefdom/shared/game/tileUtils';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
-import { getBoardRoads, buildRoadRegionVisuals } from './boardRoads';
+import { getBundle } from '@/assets/tileGeometry';
+import { getBoardRoads, buildRoadRegionVisuals, collectRoadRegions } from './boardRoads';
+
+const preview = (board: Map<string, PlacedTile>, manager: RegionManager) =>
+  collectRoadRegions(board, manager, tile => getBundle(tile.templateId, tile.geometrySeed), { preview: true });
 
 function roadBoard() {
   const junction = getTileDefinition('tile_FRRR')!;
@@ -21,6 +25,38 @@ function roadBoard() {
 }
 
 describe('слой завершённых дорог', () => {
+  it('сохраняет бордюры площади и исключает все открытые подходы даже в песочнице', () => {
+    const junction = getTileDefinition('tile_FRRR')!;
+    const { newBoard, newRM } = applyTileToBoardAndRM(new Map(), new RegionManager(), junction, 0, 0, 0);
+    expect(preview(newBoard, newRM)).toEqual([]);
+    expect(getBundle(junction.id)?.mesh.plazaCurbs?.stats.triangles).toBeGreaterThan(0);
+  });
+
+  it('в песочнице показывает замкнутый подход без подсчёта очков отдельно от открытых дорог тайла', () => {
+    const { board, manager, key } = roadBoard();
+    expect(manager.getMetadata(key)?.isComplete).toBe(false);
+    const roads = preview(board, manager);
+    expect(roads).toHaveLength(1);
+    expect(roads[0].rootKey).toBe(manager.find(key));
+    expect(roads[0].featureKeys.filter(feature => feature.startsWith('0,-1:'))).toHaveLength(1);
+    expect(roads[0].featureKeys).toHaveLength(3);
+  });
+
+  it('считает кольцевую дорогу замкнутой в песочнице', () => {
+    const bend = getTileDefinition('tile_FRRF')!;
+    let board = new Map<string, PlacedTile>();
+    let manager = new RegionManager();
+    for (const [x, y, rotation] of [[0, 0, 0], [1, 0, 90], [1, 1, 180], [0, 1, 270]] as const) {
+      const { newBoard, newRM } = applyTileToBoardAndRM(board, manager, bend, x, y, rotation);
+      board = newBoard;
+      manager = newRM;
+    }
+    const roads = preview(board, manager);
+    expect(roads).toHaveLength(1);
+    expect(roads[0].segments).toHaveLength(4);
+    expect(manager.getMetadata(roads[0].rootKey)?.isComplete).toBe(false);
+  });
+
   it('показывает только замкнутые подходы, даже когда открытому региону начислили очки', () => {
     const { board, manager, source } = roadBoard();
     expect(getBoardRoads(board, manager)).toEqual([]);

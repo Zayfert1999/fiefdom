@@ -5,7 +5,7 @@
 // Оболочка песочницы. Разворачивает определения в экземпляры для всех режимов просмотра.
 // Логика живёт рядом:
 //   • state/useSandboxParams.ts — параметры (geometryParams.json), операции над ними
-//   • Предпросмотр дорог использует игровой слой, а показ на доске запускается вместе с городами
+//   • На доске дороги проверяются автоматически, принудительное завершение доступно при просмотре тайла
 //   • params/ParamsPanel.tsx    — левая панель: сворачиваемые блоки параметров
 //   • view/                     — вкладка «Тайл»: 2D схема, 3D, диагностика, слои
 //   • board/                    — вкладки «Галерея», «2D доска», «3D доска»
@@ -170,7 +170,7 @@ export const GeometrySandbox = () => {
               color={flagColor} onColorChange={setFlagColor} />}
             roadControls={<RoadWaveControls preview={roadPreview}
               onRender={patch => setRenderParams(current => resolveRenderParams({ ...current, roads: { ...current.roads, ...patch } }))}
-              onCompleted={setRoadCompleted} onColors={setRoadColors} />}
+              onCompleted={viewMode === 'tile' ? setRoadCompleted : undefined} onColors={setRoadColors} />}
             params={params}
             savedParams={savedParams}
             dirty={dirty}
@@ -233,7 +233,6 @@ export const GeometrySandbox = () => {
                 flagParams={renderParams.flags}
                 flagColor={flagColor}
                 roadPreview={roadPreview}
-                onRoadCompleted={setRoadCompleted}
                 townParams={deferredParams.town}
                 onOpenTile={handleOpenFromGallery}
               />

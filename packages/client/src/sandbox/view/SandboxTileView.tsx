@@ -3,7 +3,7 @@
 // 👁️ ВЬЮ ОДНОГО ТАЙЛА В ПЕСОЧНИЦЕ
 // ============================================
 // Генерирует геометрию экземпляра по текущим параметрам (фичи → тесселяция + шум →
-// аудит), собирает диагностику дороги по запросу и передаёт результат в представления:
+// аудит), передаёт зерно моделям независимо от шума, собирает диагностику дороги по запросу и передаёт результат в представления:
 //   • TileSvgView     — 2D схема
 //   • Tile3DView      — 3D меш и его каркас
 //   • TileDiagnostics — метрики, споты, проблемы
@@ -86,6 +86,8 @@ export const SandboxTileView = memo(({
     const roadDiagnostics = new Map<string, RoadDiagnostic>();
     let cityDiagnostic: CityDiagnostic | undefined;
     const result = processTileGeometry(generation.features, {
+      instanceSeed: seed,
+      junctionProps: params.junctionProps,
       noiseSeed: noiseEnabled ? seed : undefined,
       noise: { ...tileParams.noise, byType: tileParams.noiseByType },
       tessellation: params.tessellation,
@@ -97,7 +99,7 @@ export const SandboxTileView = memo(({
       onCityDiagnostic: info => { cityDiagnostic = info; },
     });
     return { result, roadDiagnostics, cityDiagnostic };
-  }, [generation.features, tile.id, seed, noiseEnabled, tileParams, params.tessellation, params.plaza, shapes, layers.roadDiagnostics]);
+  }, [generation.features, tile.id, seed, noiseEnabled, tileParams, params.tessellation, params.plaza, params.junctionProps, shapes, layers.roadDiagnostics]);
 
   // ============================================
   // 🧱 ПОРЯДОК ОТРИСОВКИ

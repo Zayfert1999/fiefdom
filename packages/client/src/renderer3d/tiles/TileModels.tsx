@@ -1,5 +1,5 @@
 /**
- * Инстансы архитектурных моделей. Каждый шаблон тайла задаёт локальное
+ * Инстансы монастырей и неинтерактивных моделей дорожных перекрёстков. Каждый шаблон тайла задаёт локальное
  * положение модели, а матрицы экземпляров добавляют поворот и клетку доски.
  */
 import { useLayoutEffect, useRef } from 'react';
@@ -11,6 +11,7 @@ import type { TilePlacement, InstanceHit } from '@/renderer3d/tiles/TileMeshObje
 import { useSurfaceMaterial } from '../materials/surfaceMaterials';
 import { getTileModel } from './tileModelRegistry';
 
+const skipRaycast = () => {};
 const origin: readonly TilePlacement[] = [{ key: 'origin', col: 0, row: 0, rotation: 0 }];
 
 interface ModelProps {
@@ -30,7 +31,14 @@ function ModelBatch({ site, wireframe, placements = origin, onHover, onClick }: 
     const batch = ref.current;
     if (!batch) return;
     const tile = new THREE.Object3D();
-    const local = new THREE.Matrix4().makeScale(site.size, site.size, site.size);
+    // Для всех колодцев эталоном служит диаметр открытого основания:
+    // свес крыши не должен менять масштаб каменной части.
+    let scale = site.size;
+    if (site.kind !== 'monastery') {
+      const { bounds } = getTileModel(site.kind === 'signpost' ? 'signpost' : 'well_open').metadata;
+      scale /= bounds.max[0] - bounds.min[0];
+    }
+    const local = new THREE.Matrix4().makeScale(scale, scale, scale);
     local.premultiply(new THREE.Matrix4().makeRotationY(tileYaw(site.rotation)));
     local.setPosition(site.x, site.y, site.z);
     for (const [i, p] of placements.entries()) {
@@ -43,20 +51,21 @@ function ModelBatch({ site, wireframe, placements = origin, onHover, onClick }: 
     batch.computeBoundingSphere();
   }, [placements, site, geometry]);
   return <instancedMesh ref={ref} name={site.kind} args={[geometry, material, placements.length]} castShadow receiveShadow
-    onPointerMove={onHover && ((event) => {
+    raycast={site.kind === 'monastery' ? THREE.InstancedMesh.prototype.raycast : skipRaycast}
+    onPointerMove={site.kind === 'monastery' && onHover ? (event) => {
       if (event.instanceId == null) return;
       event.stopPropagation();
       onHover({ placement: placements[event.instanceId], group: site.group });
-    })}
-    onPointerOut={onHover && (() => onHover(null))}
-    onClick={onClick && ((event) => {
+    } : undefined}
+    onPointerOut={site.kind === 'monastery' && onHover ? () => onHover(null) : undefined}
+    onClick={site.kind === 'monastery' && onClick ? (event) => {
       if (event.instanceId != null) onClick({ placement: placements[event.instanceId], group: site.group }, event);
-    })}
+    } : undefined}
   />;
 }
 
 export function TileModels({ mesh, ...props }: ModelProps & { mesh: TileMeshData }) {
   return <>{mesh.modelSites?.map(site =>
-    <ModelBatch key={site.group.featureId} site={site} {...props} />
+    <ModelBatch key={site.id} site={site} {...props} />
   )}</>;
 }

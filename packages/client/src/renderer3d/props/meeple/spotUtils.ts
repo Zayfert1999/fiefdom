@@ -1,6 +1,6 @@
 // packages/client/src/renderer3d/props/meeple/spotUtils.ts
 // ============================================
-// 📍 СПОТЫ МИПЛОВ
+// 📍 СПОТЫ МИПЛОВ НА ИГРОВЫХ ФИЧАХ И МОНАСТЫРЕ
 // ============================================
 // Позиция мипла берётся из ПРОЦЕДУРНОЙ геометрии (bundle.spots: «полюс
 // недоступности» города/поля, середина видимого участка дороги), поэтому
@@ -31,7 +31,7 @@ export function meepleSurfaceY(
   const flat = surfaceTopY(BOARD_MESH_PARAMS, featureSurface(type));
   if (type === 'monastery') {
     // Мипл привязан к той же фиксированной высоте, что и модель.
-    return bundle?.mesh.modelSites?.find(site => site.group.featureId === featureId)?.y ?? flat;
+    return bundle?.mesh.modelSites?.find(site => site.kind === 'monastery' && site.group.featureId === featureId)?.y ?? flat;
   }
   return flat;
 }

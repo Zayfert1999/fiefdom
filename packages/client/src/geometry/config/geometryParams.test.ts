@@ -5,6 +5,7 @@
 // Проверяют сам файл geometryParams.json (чтобы после правок из песочницы он
 // не ломался) и то, что параметры «по типу фичи» и «по тайлу» реально доходят
 // до геометрии, включая ограничения дорожного шума и их вклад в ключ кеша.
+// Пресеты и ключи кеша учитывают размеры декораций перекрёстков из файла.
 // Шаг дорожной сетки проверяется при чтении, записи и кешировании тайла.
 // Старые пресеты дополняются значениями по умолчанию. Якорь монастыря проверяется через загрузчик Painterly.
 // ============================================
@@ -42,6 +43,16 @@ import { mergeWallParams } from '../city/walls/wallParams';
 const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
 const tileById = (id: string): AuditTile => tiles.find((t) => t.id === id)!;
 
+it('дополняет старый пресет и включает размеры декораций в ключ кеша тайла', () => {
+    const old = parseGeometryParams({ version: 1 });
+    expect(old.params.junctionProps).toEqual({ enabled: true, wellSizeRatio: 0.65, signpostSizeRatio: 0.9 });
+    const changed = resolveGeometryParams({ ...old.params, junctionProps: { enabled: false, wellSizeRatio: 1.2 } });
+    expect(hashGeometryParams(changed, 'tile_RRRR')).not.toBe(hashGeometryParams(old.params, 'tile_RRRR'));
+    const restored = parseGeometryParams(JSON.parse(serializeGeometryParams(changed)));
+    expect(restored.warnings).toEqual([]);
+    expect(restored.params.junctionProps).toEqual(changed.junctionProps);
+});
+
 const signature = (id: string, params: GeometryParams): string =>
     auditTile(tileById(id), { geometryParams: params }).signature;
 
@@ -56,6 +67,7 @@ const withChanges = (changes: Parameters<typeof resolveGeometryParams>[0] = {}):
         tessellation: { ...GEOMETRY_PARAMS.tessellation, ...changes.tessellation },
         noise: { ...GEOMETRY_PARAMS.noise, ...changes.noise },
         plaza: { ...GEOMETRY_PARAMS.plaza, ...changes.plaza },
+        junctionProps: { ...GEOMETRY_PARAMS.junctionProps, ...changes.junctionProps },
         spots: { ...GEOMETRY_PARAMS.spots, ...changes.spots },
         mesh: {
             ...GEOMETRY_PARAMS.mesh,

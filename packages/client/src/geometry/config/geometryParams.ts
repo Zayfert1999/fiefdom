@@ -8,7 +8,7 @@
 //   {
 //     version, shapes, tessellation, noise,
 //     noiseByType: { city?, road? },   ← свои настройки шума для типа фичи
-//     plaza, spots, mesh,
+//     plaza, junctionProps, spots, mesh,
 //     walls,                                        ← городские стены (не влияют на геометрию тайлов)
 //     town,                                         ← застройка городов: площадь, улицы, дома (тоже не влияет)
 //     tiles: { "<tileId>": { seed?, noise? } }      ← настройки конкретного тайла
@@ -34,6 +34,7 @@ import {
     type ShapeParams,
     type ShapeParamsInput,
 } from '../tile/generators/shapeParams';
+import { DEFAULT_JUNCTION_PROPS, type JunctionProps } from '../tile/roads/junctionPlacement';
 import { DEFAULT_PLAZA_PARAMS, resolvePlazaParams, type PlazaParams } from '../tile/roads/plaza';
 import {
     DEFAULT_SPOT_PARAMS,
@@ -102,6 +103,7 @@ export interface GeometryParams {
     noise: CommonNoiseSettings;
     noiseByType: NoiseByType;
     plaza: PlazaParams;
+    junctionProps: JunctionProps;
     spots: SpotParams;
     mesh: MeshParams;
     /** Городские стены: башни, ворота, зубцы. В хэш бандлов тайлов не входят */
@@ -119,6 +121,7 @@ export interface GeometryParamsInput {
     noise?: Partial<CommonNoiseSettings>;
     noiseByType?: NoiseByType;
     plaza?: Partial<PlazaParams>;
+    junctionProps?: Partial<JunctionProps>;
     spots?: Partial<SpotParams>;
     mesh?: MeshParamsInput;
     walls?: WallParamsInput;
@@ -160,6 +163,8 @@ function normalizeNoiseByType(input?: NoiseByType): NoiseByType {
 
 /** Достраивает любой ввод до полного набора параметров */
 export function resolveGeometryParams(input: GeometryParamsInput = {}): GeometryParams {
+    const ratio = (value: number | undefined, fallback: number) =>
+        typeof value === 'number' && Number.isFinite(value) ? Math.min(2, Math.max(0.1, value)) : fallback;
     const noise = resolveCommonNoise(input.noise);
     const noiseByType = normalizeNoiseByType(input.noiseByType);
 
@@ -188,6 +193,11 @@ export function resolveGeometryParams(input: GeometryParamsInput = {}): Geometry
         noise,
         noiseByType,
         plaza: resolvePlazaParams(input.plaza),
+        junctionProps: {
+            enabled: input.junctionProps?.enabled ?? DEFAULT_JUNCTION_PROPS.enabled,
+            wellSizeRatio: ratio(input.junctionProps?.wellSizeRatio, DEFAULT_JUNCTION_PROPS.wellSizeRatio),
+            signpostSizeRatio: ratio(input.junctionProps?.signpostSizeRatio, DEFAULT_JUNCTION_PROPS.signpostSizeRatio),
+        },
         spots: resolveSpotParams(input.spots),
         mesh: resolveMeshParams(input.mesh),
         walls: resolveWallParams(input.walls),
@@ -330,7 +340,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     }
 
     const topLevel = new Set([
-        'version', 'shapes', 'generation', 'tessellation', 'noise', 'noiseByType', 'plaza', 'spots', 'mesh', 'walls', 'town', 'tiles',
+        'version', 'shapes', 'generation', 'tessellation', 'noise', 'noiseByType', 'plaza', 'junctionProps', 'spots', 'mesh', 'walls', 'town', 'tiles',
     ]);
     for (const key of Object.keys(raw)) {
         if (!topLevel.has(key)) warnings.push(`${key}: неизвестная секция, проигнорирована`);
@@ -341,6 +351,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
         tessellation: sanitizeSection('tessellation', raw.tessellation, DEFAULT_TESSELLATION_PARAMS, warnings) as
             GeometryParamsInput['tessellation'],
         ...readNoise('', raw.noise, raw.noiseByType, warnings),
+        junctionProps: sanitizeSection('junctionProps', raw.junctionProps, DEFAULT_JUNCTION_PROPS, warnings),
         plaza: sanitizeSection('plaza', raw.plaza, DEFAULT_PLAZA_PARAMS, warnings) as GeometryParamsInput['plaza'],
         spots: sanitizeSection('spots', raw.spots, DEFAULT_SPOT_PARAMS, warnings) as GeometryParamsInput['spots'],
         mesh: sanitizeSection('mesh', raw.mesh, DEFAULT_MESH_PARAMS, warnings) as GeometryParamsInput['mesh'],
@@ -425,6 +436,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     reportClamped('shapes', input.shapes, params.shapes, warnings);
     reportClamped('tessellation', input.tessellation, params.tessellation, warnings);
     reportClamped('noise', input.noise, params.noise, warnings);
+    reportClamped('junctionProps', input.junctionProps, params.junctionProps, warnings);
     reportClamped('plaza', input.plaza, params.plaza, warnings);
     reportClamped('spots', input.spots, params.spots, warnings);
     reportClamped('mesh', input.mesh, params.mesh, warnings);
@@ -468,6 +480,7 @@ function canonicalObject(
         noise: params.noise,
         noiseByType: params.noiseByType,
         plaza: params.plaza,
+        junctionProps: params.junctionProps,
         spots: params.spots,
         mesh: params.mesh,
         // Стены и застройка не влияют на геометрию тайлов: в хэш одного тайла они не попадают,

@@ -1,4 +1,4 @@
-/** Браузерная проверка доски, застройки, ветра и импорта настроек песочницы. */
+/** Браузерная проверка доски, перекрёстков, застройки, ветра и импорта настроек песочницы. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -12,7 +12,7 @@ import { createServer } from 'vite';
 const client = fileURLToPath(new URL('../../', import.meta.url));
 const software = process.argv.includes('--software');
 const output = join(client, software ? 'visual-software-results.turbo' : 'visual-results.turbo');
-const views = ['city', 'monastery', 'board', 'wide'];
+const views = ['city', 'monastery', 'signpost', 'well', 'board', 'wide'];
 const viewports = [
   { name: 'desktop', width: 1280, height: 800, dpr: 1.5, shadowSize: 2048 },
   { name: 'mobile', width: 390, height: 844, dpr: 1.25, shadowSize: 1024 },

@@ -4,7 +4,7 @@
 // ============================================
 // Сворачиваемые блоки (ParamGroup) в три категории: «Геометрия тайла»,
 // «Шум», «3D». Панель только отображает параметры и зовёт `actions`
-// из useSandboxParams. Отдельный блок рендера не меняет параметры геометрии.
+// из useSandboxParams, включая настройки указателей и колодцев. Отдельный блок рендера не меняет параметры геометрии.
 // ============================================
 import { useCallback, useMemo, type ReactNode } from 'react';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
@@ -22,6 +22,7 @@ import {
   NoiseByTypeControls,
   NoiseControls,
   ParamCheckbox,
+  ParamSlider,
   PlazaControls,
   ShapeControls,
   SpotControls,
@@ -89,7 +90,7 @@ export const ParamsPanel = ({
       shapes: paramsDiffer(generalShapes(params.shapes), generalShapes(savedParams.shapes)),
       monastery: paramsDiffer(monasterySettings(params), monasterySettings(savedParams)),
       tessellation: paramsDiffer(params.tessellation, savedParams.tessellation),
-      plaza: paramsDiffer(params.plaza, savedParams.plaza),
+      plaza: paramsDiffer(params.plaza, savedParams.plaza) || paramsDiffer(params.junctionProps, savedParams.junctionProps),
       spots: paramsDiffer(params.spots, savedParams.spots),
       noise: paramsDiffer(
         [params.noise, params.noiseByType.city, params.noiseByType.road],
@@ -207,6 +208,12 @@ export const ParamsPanel = ({
         </ParamGroup>
 
         <ParamGroup id="plaza" title="🏛 Площади" changed={changed.plaza}>
+          <ParamCheckbox label="Модели перекрёстков" checked={params.junctionProps.enabled}
+            onChange={enabled => actions.patchJunctionProps({ enabled })} />
+          <ParamSlider label="Диаметр колодца / ширина дороги" value={params.junctionProps.wellSizeRatio}
+            min={0.1} max={2} step={0.05} onChange={wellSizeRatio => actions.patchJunctionProps({ wellSizeRatio })} />
+          <ParamSlider label="Размах указателя / ширина дороги" value={params.junctionProps.signpostSizeRatio}
+            min={0.1} max={2} step={0.05} onChange={signpostSizeRatio => actions.patchJunctionProps({ signpostSizeRatio })} />
           <PlazaControls params={plazaParams} onChange={patchPlaza} onReset={resetPlaza} />
         </ParamGroup>
 

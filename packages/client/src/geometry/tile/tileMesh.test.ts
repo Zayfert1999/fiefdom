@@ -2,7 +2,7 @@
 // ============================================
 // 🧪 ТЕСТЫ МЕША ТАЙЛА
 // ============================================
-// Проверяют, что буферы, отданные в three, корректны на ВСЕХ тайлах:
+// Проверяют размещение моделей в превью и на доске, а также что буферы, отданные в three, корректны на ВСЕХ тайлах:
 //   • триангуляция покрывает площадь полигонов с учётом дырок
 //   • дорожная крышка на Т-перекрёстке состоит из сечений и стыкуется с площадью
 //   • нормали согласованы с ориентацией граней (нет вывернутых треугольников)
@@ -20,6 +20,8 @@ import { rotatePoint } from '@fiefdom/shared/game/tileUtils';
 import { GEOMETRY_PARAMS } from '../config/loadedGeometryParams';
 import { auditTile, type AuditTile, type TileAudit } from '../diagnostics/geometryAudit';
 import { monasteryModel } from '../monasteryModel.fixture';
+import { getTileBundle } from '../cache/geometryBundleCache';
+import { getSolidMesh } from '@/renderer3d/tiles/solidTileMesh';
 import { intersectPolygons } from '../math/booleanOps';
 import {
     buildTileMesh,
@@ -37,6 +39,42 @@ const meshOf = (id: string, params?: Parameters<typeof buildTileMesh>[2]): TileM
     const audit = audits.get(id)!;
     return buildTileMesh(audit.geometry, audit.features, params ?? MESH);
 };
+
+describe('Модели на принятых площадях базовой колоды', () => {
+    it('ставит одну модель только в узлах отдельных дорог', () => {
+        for (const tile of tiles) {
+            const props = meshOf(tile.id).modelSites?.filter(site => site.kind !== 'monastery') ?? [];
+            if (tile.id === 'tile_RRRR') {
+                expect(props).toHaveLength(1);
+                expect(props[0].kind).toMatch(/^well_/);
+            } else if (['tile_CRRR', 'tile_FRRR'].includes(tile.id)) {
+                expect(props).toHaveLength(1);
+                expect(props[0].kind).toBe('signpost');
+            } else expect(props, tile.id).toHaveLength(0);
+        }
+    });
+    it('использует одну и ту же модель в превью и на установленном тайле', () => {
+        for (const id of ['tile_FRRR', 'tile_RRRR']) {
+            const bundle = getTileBundle({ ...tiles.find(tile => tile.id === id)!, geometrySeed: 'preview' }, GEOMETRY_PARAMS);
+            expect(bundle.mesh.modelSites).toHaveLength(1);
+            expect(getSolidMesh(bundle).modelSites).toEqual(bundle.mesh.modelSites);
+        }
+    });
+    it('сохраняет выбор при отключении шума и ставит основание на высоту площади', () => {
+        const tile = tiles.find(t => t.id === 'tile_RRRR')!;
+        const withNoise = auditTile(tile, GENERATED);
+        const flat = auditTile(tile, { ...GENERATED, noiseEnabled: false });
+        expect(flat.geometry.junctionProps).toEqual(withNoise.geometry.junctionProps);
+        const raised = buildTileMesh(flat.geometry, flat.features, { baseHeight: 6, heights: { plaza: 3 } });
+        expect(raised.modelSites?.[0].y).toBe(9);
+        const off = auditTile(tile, { geometryParams: { ...GEOMETRY_PARAMS,
+            junctionProps: { ...GEOMETRY_PARAMS.junctionProps, enabled: false } } });
+        const plain = buildTileMesh(off.geometry, off.features, MESH);
+        expect(plain.modelSites).toBeUndefined();
+        expect(plain.positions).toEqual(meshOf(tile.id).positions);
+        expect(plain.indices).toEqual(meshOf(tile.id).indices);
+    });
+});
 
 const ids = tiles.map((t) => t.id);
 const MAX_Y = MESH.baseHeight + Math.max(...Object.values(MESH.heights));

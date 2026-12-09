@@ -59,6 +59,11 @@
     "cornerRoundness": 1,
     "clusterTolerance": 3
   },
+  "junctionProps": {
+    "enabled": true,
+    "wellSizeRatio": 1,
+    "signpostSizeRatio": 0.9
+  },
   "spots": {
     "meepleRadius": 8,
     "shieldRadius": 5,

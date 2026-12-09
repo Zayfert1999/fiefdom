@@ -4,8 +4,10 @@
 // ============================================
 // Хранит GeometryParams (то, что лежит в geometryParams.json), копию «как в файле»
 // для индикации несохранённых изменений, общие и индивидуальные профили шума.
+// Раздел площадей управляет и размерами дорожных декораций.
 // Вьюхи и панели получают значения и `actions`, сами состояние не держат.
 // ============================================
+import { DEFAULT_JUNCTION_PROPS } from '@/geometry/tile/roads/junctionPlacement';
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import {
   NOISE_PARAMS,
@@ -73,6 +75,10 @@ export const useSandboxParams = () => {
     (patch: Partial<PlazaParams>) => setParams((prev) => ({ ...prev, plaza: { ...prev.plaza, ...patch } })),
     []
   );
+  const patchJunctionProps = useCallback(
+    (patch: Partial<GeometryParams['junctionProps']>) =>
+      setParams(prev => ({ ...prev, junctionProps: { ...prev.junctionProps, ...patch } })), []
+  );
   const patchSpots = useCallback(
     (patch: Partial<SpotParams>) => setParams((prev) => ({ ...prev, spots: { ...prev.spots, ...patch } })),
     []
@@ -100,7 +106,7 @@ export const useSandboxParams = () => {
     []
   );
   const resetPlaza = useCallback(
-    () => setParams((prev) => ({ ...prev, plaza: { ...DEFAULT_PLAZA_PARAMS } })),
+    () => setParams((prev) => ({ ...prev, plaza: { ...DEFAULT_PLAZA_PARAMS }, junctionProps: { ...DEFAULT_JUNCTION_PROPS } })),
     []
   );
   const resetShapes = useCallback((group: 'general' | 'monastery') => {
@@ -212,7 +218,7 @@ export const useSandboxParams = () => {
       patchShapes,
       patchNoise,
       patchTess,
-      patchPlaza,
+      patchJunctionProps, patchPlaza,
       patchSpots,
       patchMesh,
       setNoiseByType,
@@ -239,7 +245,7 @@ export const useSandboxParams = () => {
       patchShapes,
       patchNoise,
       patchTess,
-      patchPlaza,
+      patchJunctionProps, patchPlaza,
       patchSpots,
       patchMesh,
       setNoiseByType,

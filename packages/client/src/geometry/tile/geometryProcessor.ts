@@ -2,7 +2,7 @@
 // ============================================
 // 🏭 ГЕОМЕТРИЧЕСКИЙ ПРОЦЕССОР ТАЙЛОВ
 // ============================================
-// Тесселирует города и дороги, проверяет деформации и привязывает поля к фичам тайла.
+// Тесселирует города и дороги, проверяет деформации и привязывает поля и декорации к окончательной геометрии тайла.
 // ============================================
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/geometry/types';
@@ -17,6 +17,7 @@ import {
 } from './tessellate';
 import { intersectPolygons, subtractPolygons } from '../math/booleanOps';
 import { ringBounds, boundsOverlap, ringsSeparatedByEdge } from '../math/ringOverlap';
+import { junctionPlacement, DEFAULT_JUNCTION_PROPS, type JunctionProps } from './roads/junctionPlacement';
 import { generateJunctions, type PlazaParams } from './roads/plaza';
 import { computeFieldPolygons, assignFieldFeaturesDetailed } from './generators/field';
 import { modelFootprint, modelRadius, monasteryRoad, monasteryRoadInset, monasteryTurn } from './monastery/monasteryPlacement';
@@ -64,6 +65,8 @@ export type {
 export interface ProcessOptions {
     /** Seed для шума Перлина. Если не указан — шум не применяется */
     readonly noiseSeed?: string;
+    readonly instanceSeed?: string;
+    readonly junctionProps?: JunctionProps;
     readonly noise?: NoiseOptions;
     /** Параметры тесселяции (плотность, min/max точек...) */
     readonly tessellation?: Partial<TessellationParams>;
@@ -289,6 +292,17 @@ export function processTileGeometry(
         const type = diagnostic.type === 'тупик' && result.decorations.plazaCuts.has(id) ? 'перекрёсток' : diagnostic.type;
         options?.onRoadDiagnostic?.(id, { ...diagnostic, type, maxOffset });
     }
+    // Срезы и центры берём после возможного отката шума. Площадь у входа
+    // в город или монастырь не обозначает самостоятельный дорожный узел.
+    const props = options?.junctionProps ?? DEFAULT_JUNCTION_PROPS;
+    if (props.enabled && result.decorations.junctions.length && !monastery) {
+        const placements = result.decorations.junctions.flatMap((junction, i) => {
+            if ([...city.areas.values()].some(area => areaContacts(result.decorations.plazas[i], area).length)) return [];
+            return junctionPlacement(junction, features, options?.instanceSeed ?? options?.noiseSeed ?? '',
+                shapes.road.width, props) ?? [];
+        });
+        if (placements.length) result = { ...result, junctionProps: placements };
+    }
     return city.diagnostic.reason === 'базовая геометрия' ? { ...result, invalidCityBase: true } : result;
 }
 
@@ -488,7 +502,7 @@ function generateDecorations(
     });
 
     console.log(`🏛️ [Decorations] Сгенерировано ${plazas.length} площадей`);
-    return { plazaGeometries, plazas, plazaCuts };
+    return { junctions, plazaGeometries, plazas, plazaCuts };
 }
 
 // ============================================

@@ -1,4 +1,4 @@
-/** Общая палитра Painterly для 3D-доски, пропсов, SVG-карточек и песочницы. */
+/** Общая палитра Painterly для доски, пропсов, карточек и песочницы. Задаёт оба оттенка дерева моделей. */
 import type { MeshSurface } from '@/geometry/tile/tileMesh';
 
 export const PAINTERLY_PALETTE = {
@@ -10,6 +10,7 @@ export const PAINTERLY_PALETTE = {
   houseWall: '#c6b99a',
   recess: '#493729',
   wood: '#76583C',
+  lightWood: '#B38450',
   background: '#30352f',
   boardFloor: '#3b473e',
   grid: '#434b41',

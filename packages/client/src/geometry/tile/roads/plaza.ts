@@ -29,6 +29,7 @@
 // АРХИТЕКТУРА:
 //   Принимает УЖЕ ТЕССЕЛИРОВАННЫЕ (и зашумлённые) дороги из пайплайна.
 //   Возвращает AreaGeometry (линии + квадратичные кривые), поэтому
+//   Центр размещения декорации вычисляется по принятым окончаниям осей;
 //   плотность скруглений управляется параметрами тесселяции.
 // ============================================
 import type { Point, AreaGeometry, OutlineSegment } from '@fiefdom/shared/geometry/types';
@@ -418,6 +419,7 @@ export interface PlazaCut {
 
 /** Площадь вместе со срезами дорог, которые в неё входят */
 export interface Junction {
+    readonly center: Point;
     readonly geometry: AreaGeometry;
     readonly cuts: readonly PlazaCut[];
 }
@@ -568,11 +570,14 @@ export function generateJunctions(
 
         const arms: Arm[] = [];
         const cuts: PlazaCut[] = [];
+        let x = 0, y = 0;
         entries.forEach((end, i) => {
             if (!probes[i]) return;
             const arm = buildArm(roads[end.road], end.atStart, p.depth, needS[i]);
             if (!arm) return;
             arms.push(arm);
+            x += end.point[0];
+            y += end.point[1];
             // Рёбра луча идут от перекрёстка наружу; у конца оси порядок вершин дороги обратный
             const last = roads[end.road].center.length - 1;
             cuts.push({
@@ -594,7 +599,7 @@ export function generateJunctions(
             console.warn('🏛️ [PlazaGenerator] Контур площади самопересекается даже без скругления — площадь пропущена');
             continue;
         }
-        junctions.push({ geometry: plaza, cuts });
+        junctions.push({ geometry: plaza, cuts, center: [x / arms.length, y / arms.length] });
 
         console.log(
             `🏛️ [PlazaGenerator] Площадь: ${arms.length} дорог, ` +

@@ -1,8 +1,18 @@
-/** Реестр моделей тайлов. Передаёт геометрии габариты и якоря монастыря до построения тайлов. */
+/** Сопоставляет материалы моделей тайлов с палитрой и передаёт геометрии габариты и якоря монастыря. */
 import { setMonasteryModelMetadata } from '@/assets/tileGeometry';
 import { loadModelScene, prepareModel, type ModelDefinition } from '../models/modelLoader';
 
 export const tileModels = {
+  well_open: { url: `${import.meta.env.BASE_URL}models/well_open.glb`, slots: { Stone: 'stone', Recess: 'recess' } },
+  well_bucket: {
+    url: `${import.meta.env.BASE_URL}models/well_bucket.glb`,
+    slots: { Stone: 'stone', Recess: 'recess', Wood: 'wood', 'Wood Light': 'lightWood' },
+  },
+  well_roof: { url: `${import.meta.env.BASE_URL}models/well_roof.glb`, slots: { Stone: 'stone', Recess: 'recess', Wood: 'wood', Roof: 'roof' } },
+  signpost: {
+    url: `${import.meta.env.BASE_URL}models/signpost.glb`,
+    slots: { Wood: 'wood', 'Wood Light': 'lightWood' },
+  },
   monastery: {
     url: `${import.meta.env.BASE_URL}models/monastery.glb`,
     slots: {

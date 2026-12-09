@@ -1,4 +1,4 @@
-/** Игровая сцена для браузерной проверки моделей и анимации флагов при управляемом времени. */
+/** Игровая сцена для браузерной проверки перекрёстков, моделей и анимации флагов при управляемом времени. */
 import { createRoot } from 'react-dom/client';
 import { getTileModel, loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import { loadCityFlagModel } from '@/renderer3d/models/propModelRegistry';
@@ -22,7 +22,7 @@ import '@/theme/base.css';
 import '@/app/App.css';
 import { makeFixture, SEED } from './fixture';
 
-const VIEW_DISTANCE = { city: 300, monastery: 210, board: 760, wide: 2600 } as const;
+const VIEW_DISTANCE = { city: 300, monastery: 210, signpost: 180, well: 180, board: 760, wide: 2600 } as const;
 const EPOCH = 1_700_000_000_000;
 const TILE_SVG = 'svg[role="img"][viewBox="-50 -50 100 100"]';
 const fixture = makeFixture(EPOCH);
@@ -138,9 +138,19 @@ async function frame(view: View, scoreMs: number | null = null) {
   if (!controls) throw new Error('Camera controls did not initialize');
   const showScore = scoreMs !== null;
   const previewTile = useGameStore.getState().previewTile;
+  let junctionFocus;
+  if (view === 'well' || view === 'signpost') {
+    const { scene } = root.get();
+    const names = view === 'well' ? ['well_open', 'well_bucket', 'well_roof'] : ['signpost'];
+    const batch = names.map(name => scene.getObjectByName(name)).find(Boolean) as InstancedMesh | undefined;
+    if (!batch?.count) throw new Error('В тестовой сцене отсутствует модель ' + view);
+    const instance = new Matrix4();
+    batch.getMatrixAt(0, instance);
+    junctionFocus = new Vector3().setFromMatrixPosition(instance.premultiply(batch.matrixWorld));
+  }
   const focus = showScore ? scoringFocus : previewTile
     ? { x: previewTile.x * TILE_SIZE, z: previewTile.y * TILE_SIZE }
-    : view === 'monastery' ? monasteryFocus : { x: 0, z: 0 };
+    : view === 'monastery' ? monasteryFocus : junctionFocus ?? { x: 0, z: 0 };
   now = EPOCH + (scoreMs ?? 0);
   controls.enableDamping = false;
   if (previewTile) controls.dispatchEvent({ type: 'start' });

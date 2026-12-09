@@ -1,4 +1,4 @@
-/** Готовит геометрию экземпляра тайла для производственного кэша и аудита. */
+/** Готовит геометрию экземпляра тайла и передаёт зерно перекрёсткам для производственного кэша и аудита. */
 import type { Tile, TileFeature } from '@fiefdom/shared/game/types';
 import { resolveTileParams, resolveTileSeed, type GeometryParams } from '../config/geometryParams';
 import { generateFeatureGeometries } from './generators';
@@ -84,6 +84,8 @@ export function generateTileGeometry(tile: TileGeometryInput, options: TileGener
         });
 
         const result = processTileGeometry(features, {
+            instanceSeed: seed,
+            junctionProps: params?.junctionProps,
             noiseSeed: (options.noiseEnabled ?? true) ? seed : undefined,
             noise: { ...noise, byType: noiseByType },
             tessellation,

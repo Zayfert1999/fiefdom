@@ -3,9 +3,11 @@
 // 📦 ОБЩИЕ ТИПЫ ГЕОМЕТРИЧЕСКОГО ПАЙПЛАЙНА
 // ============================================
 // Передают стадии обработки поверхностей, ошибки базовых контуров и лент
-// и параметры размещения моделей аудиту и рендереру.
+// и параметры размещения монастыря и дорожных декораций аудиту и рендереру.
 // ============================================
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/geometry/types';
+import type { JunctionPlacement } from './roads/junctionPlacement';
+import type { Junction } from './roads/plaza';
 import type { Side } from './generators/sides';
 import type { TessellatedLine } from './tessellate';
 
@@ -33,6 +35,7 @@ export interface PlazaRoadCut {
 
 /** Результат генерации декораций (площади) */
 export interface DecorationResult {
+    readonly junctions: readonly Junction[];
     readonly plazaGeometries: readonly import('@fiefdom/shared/geometry/types').AreaGeometry[];
     readonly plazas: readonly Ring[];
     /** id дороги → срезы площадями (дороги без перекрёстков здесь нет) */
@@ -71,6 +74,7 @@ export interface MonasteryPlacement {
 
 /** Финальный результат процессора геометрии тайла. */
 export interface TileGeometryResult {
+    readonly junctionProps?: readonly JunctionPlacement[];
     /** Ошибка эталонного контура обнаружена до применения шума. */
     readonly invalidCityBase?: boolean;
     readonly invalidRoads?: readonly string[];

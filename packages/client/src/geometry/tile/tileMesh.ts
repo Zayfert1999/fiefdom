@@ -3,7 +3,7 @@
 // 🧱 МЕШ ТАЙЛА: ДОРОЖНЫЕ ЛЕНТЫ И ПОЛИГОНАЛЬНЫЕ ПОВЕРХНОСТИ
 // ============================================
 // Превращает результат процессора (полигоны фич) в готовые буферы
-// для three: positions / normals / indices + группы по фичам.
+// для three: positions / normals / indices, группы фич и позиции моделей на поверхности.
 //
 // Модуль чистый: без three и React, поэтому его можно тестировать
 // в node и кэшировать как данные.
@@ -40,6 +40,7 @@
 // 📦 ЗАВИСИМОСТЬ: пакет `earcut` (+ `@types/earcut`)
 // ============================================
 import earcut from 'earcut';
+import type { JunctionKind } from './roads/junctionPlacement';
 import type { Point, Polygon, Ring } from '@fiefdom/shared/geometry/types';
 import type { FeatureType, TileFeature } from '@fiefdom/shared/game/types';
 import { flattenTerrainHeight, terrainGroundY, tileTerrainFlatten, type TerrainFlatten } from '../terrain/terrainFlatten';
@@ -151,16 +152,19 @@ export interface TileMeshStats {
     readonly terrainFallbacks?: number;
 }
 
-export interface TileModelSite {
-    readonly kind: 'monastery';
-    readonly group: MeshGroup;
+interface TileModelSiteBase {
+    readonly id: string;
     readonly x: number;
     readonly y: number;
     readonly z: number;
-    /** Размер единицы модели в координатах доски с учётом размеров основания. */
+    /** Масштаб исходника монастыря либо целевая ширина декорации в координатах доски. */
     readonly size: number;
     readonly rotation: number;
 }
+
+export type TileModelSite = TileModelSiteBase & (
+    { readonly kind: 'monastery'; readonly group: MeshGroup } | { readonly kind: JunctionKind }
+);
 
 export interface TileMeshData {
     readonly modelSites?: readonly TileModelSite[];
@@ -737,14 +741,17 @@ export function buildTileMesh(
 
     const mesh = builder.finish();
     const monastery = geometry.monastery;
-    if (!monastery) return mesh;
-    const { featureId, size, turn } = monastery;
-    return { ...mesh, modelSites: [{
-        kind: 'monastery',
-        group: { featureId, surface: 'monastery', start: 0, count: 0 },
-        x: 0, y: terrainGroundY(p, monastery.groundLevel), z: 0,
-        size, rotation: turn * 90,
-    }] };
+    const modelSites: TileModelSite[] = (geometry.junctionProps ?? []).map(site => ({ ...site, y: top('plaza') }));
+    if (monastery) {
+        const { featureId, size, turn } = monastery;
+        modelSites.push({
+            kind: 'monastery', id: featureId,
+            group: { featureId, surface: 'monastery', start: 0, count: 0 },
+            x: 0, y: terrainGroundY(p, monastery.groundLevel), z: 0,
+            size, rotation: turn * 90,
+        });
+    }
+    return modelSites.length ? { ...mesh, modelSites } : mesh;
 }
 
 // ============================================

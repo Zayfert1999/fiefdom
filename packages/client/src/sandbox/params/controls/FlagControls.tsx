@@ -1,4 +1,4 @@
-/** Редактирует настройки рендера флагов и отдельно хранит выбор цвета предпросмотра. */
+/** Редактирует флаги и сохраняет общий файл настроек рендера, включая строительство дорог. */
 import { useState } from 'react';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import {
@@ -31,7 +31,7 @@ export function FlagControls({ params, onChange, color, onColorChange }: FlagCon
   const { flags } = params;
   const dirty = serializeRenderParams(saved) !== serializeRenderParams(params);
   const changeFlags = (patch: Partial<RenderParams['flags']>) =>
-    onChange(resolveRenderParams({ flags: { ...flags, ...patch } }));
+    onChange(resolveRenderParams({ ...params, flags: { ...flags, ...patch } }));
   const changeWind = (patch: Partial<FlagWindParams>) =>
     changeFlags({ wind: { ...flags.wind, ...patch } });
 

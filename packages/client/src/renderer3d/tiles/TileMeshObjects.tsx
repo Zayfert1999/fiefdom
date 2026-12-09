@@ -8,6 +8,7 @@
 //                     (поворот и позиция — в матрице инстанса;
 //                     onHover/onClick получают клетку и фичу под курсором)
 // • RegionMeshObject — общий меш региона полей (мировые координаты доски, без инстансинга)
+// • PlazaCurbs — статическая кладка площадей в тех же координатах, без пикинга
 //
 // Геометрия строится в geometry/tile/tileMesh.ts, здесь только обвязка.
 // ============================================
@@ -19,6 +20,7 @@ import type { FieldRegionMesh } from '@/geometry/terrain/fieldRegions';
 import { getSurfaceAttributes } from '@/renderer3d/materials/surfaceAttributes';
 import { TileModels } from '@/renderer3d/tiles/TileModels';
 import { useSurfaceMaterial } from '@/renderer3d/materials/surfaceMaterials';
+import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
 
 /** Сторона тайла в мировых единицах */
 export const TILE_SIZE = 100;
@@ -69,14 +71,35 @@ interface TileMeshObjectProps {
   name?: string;
   mesh: TileMeshData;
   wireframe?: boolean;
+  showRoadDetails?: boolean;
 }
 
-export const TileMeshObject = memo(({ mesh, wireframe = false, name }: TileMeshObjectProps) => {
+const noRaycast: THREE.Object3D['raycast'] = () => undefined;
+
+function PlazaCurbs({ mesh, wireframe, placements }: {
+  mesh: TileMeshData; wireframe: boolean; placements?: readonly TilePlacement[];
+}) {
+  const geometry = useMeshGeometry(mesh);
+  const material = useSurfaceMaterial('structure', wireframe);
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const object = ref.current;
+    if (!object || !placements) return;
+    updateTileMatrices(object, placements);
+  }, [placements, geometry]);
+  return placements
+    ? <instancedMesh name="plaza-curbs" ref={ref} args={[geometry, undefined, placements.length]} material={material}
+        castShadow receiveShadow raycast={noRaycast} />
+    : <mesh name="plaza-curbs" geometry={geometry} material={material} castShadow receiveShadow raycast={noRaycast} />;
+}
+
+export const TileMeshObject = memo(({ mesh, wireframe = false, name, showRoadDetails = RENDER_PARAMS.roads.enabled }: TileMeshObjectProps) => {
   const geometry = useMeshGeometry(mesh);
   const material = useSurfaceMaterial('terrain', wireframe);
   return <>
     <mesh name={name} geometry={geometry} material={material} castShadow receiveShadow />
     <TileModels mesh={mesh} wireframe={wireframe} />
+    {showRoadDetails && mesh.plazaCurbs && <PlazaCurbs mesh={mesh.plazaCurbs} wireframe={wireframe} />}
   </>;
 });
 TileMeshObject.displayName = 'TileMeshObject';
@@ -88,12 +111,25 @@ interface TileInstancesProps {
   mesh: TileMeshData;
   placements: readonly TilePlacement[];
   wireframe?: boolean;
+  showRoadDetails?: boolean;
   onHover?: (hit: InstanceHit | null) => void;
   /** Клик по тайлу. Обработчик сам решает, останавливать ли всплытие (event.stopPropagation()) */
   onClick?: (hit: InstanceHit, event: ThreeEvent<MouseEvent>) => void;
 }
 
-export const TileInstances = memo(({ mesh, placements, wireframe = false, onHover, onClick }: TileInstancesProps) => {
+function updateTileMatrices(instanced: THREE.InstancedMesh, placements: readonly TilePlacement[]): void {
+  const dummy = new THREE.Object3D();
+  placements.forEach((placement, index) => {
+    dummy.position.set(placement.col * TILE_SIZE, 0, placement.row * TILE_SIZE);
+    dummy.rotation.set(0, tileYaw(placement.rotation), 0);
+    dummy.updateMatrix();
+    instanced.setMatrixAt(index, dummy.matrix);
+  });
+  instanced.instanceMatrix.needsUpdate = true;
+  instanced.computeBoundingSphere();
+}
+
+export const TileInstances = memo(({ mesh, placements, wireframe = false, onHover, onClick, showRoadDetails = RENDER_PARAMS.roads.enabled }: TileInstancesProps) => {
   const geometry = useMeshGeometry(mesh);
   const material = useSurfaceMaterial('terrain', wireframe);
   const ref = useRef<THREE.InstancedMesh>(null);
@@ -102,17 +138,7 @@ export const TileInstances = memo(({ mesh, placements, wireframe = false, onHove
     const instanced = ref.current;
     if (!instanced) return;
 
-    const dummy = new THREE.Object3D();
-    placements.forEach((placement, index) => {
-      dummy.position.set(placement.col * TILE_SIZE, 0, placement.row * TILE_SIZE);
-      // Поворот на θ° по часовой стрелке сверху = rotation.y = −θ (см. tileYaw)
-      dummy.rotation.set(0, tileYaw(placement.rotation), 0);
-      dummy.updateMatrix();
-      instanced.setMatrixAt(index, dummy.matrix);
-    });
-    instanced.instanceMatrix.needsUpdate = true;
-    // Без пересчёта рейкаст использует устаревшую сферу
-    instanced.computeBoundingSphere();
+    updateTileMatrices(instanced, placements);
   }, [placements, geometry]);
 
   const handleMove = (event: ThreeEvent<PointerEvent>): void => {
@@ -157,6 +183,7 @@ export const TileInstances = memo(({ mesh, placements, wireframe = false, onHove
         onClick={onClick ? handleClick : undefined}
       />
       <TileModels mesh={mesh} placements={placements} wireframe={wireframe} onHover={onHover} onClick={onClick} />
+      {showRoadDetails && mesh.plazaCurbs && <PlazaCurbs mesh={mesh.plazaCurbs} placements={placements} wireframe={wireframe} />}
     </>
   );
 });

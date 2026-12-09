@@ -3,7 +3,8 @@
 // 🗄 КЭШ БАНДЛОВ ТАЙЛОВ
 // ============================================
 // Бандл (полигоны, эффективное зерно и данные меша) переиспользуется по шаблону, итоговому
-// зерну и параметрам. Поворот и клетка применяются к готовой геометрии.
+// зерну и параметрам. Вместе с мешем кэшируется дорожная кладка. Поворот и клетка
+// применяются к готовой геометрии.
 // ============================================
 import { generateTileGeometry, type TileGeometryInput } from '../tile/generateTileGeometry';
 import { hashGeometryParams, resolveTileSeed, type GeometryParams } from '../config/geometryParams';
@@ -47,7 +48,8 @@ export function getTileBundle(tile: TileGeometryInput, params: GeometryParams, m
             geometry: result,
             spots: computeTileSpots(features, result, resolveSpotParams(spots), { shieldAnchor }),
         },
-        params.mesh
+        params.mesh,
+        { width: params.shapes.road.width, curbs: params.roadCurbs },
     );
 
     // Простое вытеснение самых старых записей

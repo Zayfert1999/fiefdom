@@ -5,7 +5,7 @@
 // Генерирует геометрию экземпляра по текущим параметрам (фичи → тесселяция + шум →
 // аудит), передаёт зерно моделям независимо от шума, собирает диагностику дороги по запросу и передаёт результат в представления:
 //   • TileSvgView     — 2D схема
-//   • Tile3DView      — 3D меш и его каркас
+//   • Tile3DView      — 3D меш, каркас и предпросмотр дорожной кладки
 //   • TileDiagnostics — метрики, споты, проблемы
 // ============================================
 import { memo, useMemo, useState } from 'react';
@@ -21,6 +21,7 @@ import { getFeatureLayer } from './colors';
 import { Tile3DView } from './Tile3DView';
 import { TileDiagnostics } from './TileDiagnostics';
 import { TileSvgView } from './TileSvgView';
+import type { RoadPreview } from '../params/controls/RoadControls';
 
 interface SandboxTileViewProps {
   tile: SandboxTileInstance;
@@ -31,6 +32,7 @@ interface SandboxTileViewProps {
   noiseEnabled: boolean;
   /** Все параметры геометрии (тесселяция, шум, площади, меш, настройки тайлов) */
   params: GeometryParams;
+  roadPreview: RoadPreview;
 }
 
 export const SandboxTileView = memo(({
@@ -40,6 +42,7 @@ export const SandboxTileView = memo(({
   seedOverride,
   noiseEnabled,
   params,
+  roadPreview,
 }: SandboxTileViewProps) => {
   const [wireframe, setWireframe] = useState(false);
   // ============================================
@@ -169,7 +172,8 @@ export const SandboxTileView = memo(({
             <input type="checkbox" checked={wireframe} onChange={(event) => setWireframe(event.target.checked)} />
             Каркас
           </label>
-          <Tile3DView result={result} size={size} features={generation.features} meshParams={params.mesh} wireframe={wireframe} />
+          <Tile3DView result={result} size={size} features={generation.features} meshParams={params.mesh} wireframe={wireframe}
+            seed={seed} roadWidth={shapes.road.width} roadCurbs={params.roadCurbs} roadPreview={roadPreview} />
         </div>
       </div>
 

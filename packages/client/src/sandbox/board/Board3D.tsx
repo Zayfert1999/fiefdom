@@ -19,7 +19,7 @@
 // 🏘 Застройка (town): внутри каждого ЗАМКНУТОГО города — главная площадь, улицы и домики
 //    (geometry/city/town/cityTown.ts). Рост домов управляется town.progress.
 //
-// Мипплы, оверлеи регионов и превью тайла — следующие шаги.
+// Дорожный слой получает источник общей анимации и запускает волну на связанных с ним дорогах.
 // ============================================
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -45,6 +45,9 @@ import type { FlagParams } from '@/renderer3d/config/renderParams';
 import { CityTownMeshObject } from '@/renderer3d/cities/town/CityTownMeshObject';
 import { tileTerrainFlatten } from '@/geometry/terrain/terrainFlatten';
 import { RegionMeshObject, TILE_SIZE, TileInstances, type RegionHit, type TilePlacement } from '@/renderer3d/tiles/TileMeshObjects';
+import { RoadRegion3D, useRoadBollard } from '@/renderer3d/roads/CompletedRoadsLayer3D';
+import type { BoardRoad } from '@/renderer3d/roads/boardRoads';
+import type { RoadPreview } from '../params/controls/RoadControls';
 
 /** Тайл на доске: ссылка на бандл + позиция */
 export interface BoardPlacement extends TilePlacement {
@@ -85,6 +88,9 @@ export interface BoardTownInfo {
 interface Board3DProps {
   flagParams: FlagParams;
   flagColor: string;
+  roadPreview: RoadPreview;
+  roadRegions: readonly BoardRoad[];
+  roadAnimation?: { readonly source: string; readonly replay: number };
   placements: readonly BoardPlacement[];
   bundles: ReadonlyMap<string, TileBundle>;
   cols: number;
@@ -139,6 +145,9 @@ CellHighlight.displayName = 'CellHighlight';
 export const Board3D = memo(({
   flagParams,
   flagColor,
+  roadPreview,
+  roadRegions,
+  roadAnimation,
   placements,
   bundles,
   cols,
@@ -158,6 +167,7 @@ export const Board3D = memo(({
   const regionCache = useRef(new FieldRegionMeshCache());
   const wallCache = useRef(new CityWallCache());
   const townCache = useRef(new CityTownCache());
+  const roadModel = useRoadBollard(roadPreview.completed && roadPreview.render.bollards && roadPreview.bollards.enabled && roadPreview.colors.length > 0);
 
   // Центр доски: сдвигаем всю сцену, чтобы он оказался в мировом (0, 0, 0)
   const centerX = ((cols - 1) * TILE_SIZE) / 2;
@@ -355,10 +365,16 @@ export const Board3D = memo(({
           {groups.map(([tileId, list]) => {
             const bundle = bundles.get(tileId);
             if (!bundle) return null;
-            return <TileInstances key={tileId} mesh={bundle.mesh} placements={list} wireframe={wireframe} onHover={handleInstanceHover} />;
+            return <TileInstances key={tileId} mesh={bundle.mesh} placements={list} wireframe={wireframe} onHover={handleInstanceHover}
+              showRoadDetails={roadPreview.render.enabled} />;
           })}
 
           {/* Поля: общий меш на регион (мировые координаты доски) */}
+          {roadPreview.completed && roadRegions.map(({ rootKey, segments }) =>
+            <RoadRegion3D key={rootKey} segments={segments} colors={roadPreview.colors} bollards={roadPreview.bollards}
+              params={roadPreview.render} model={roadModel} wireframe={wireframe} animation={
+                roadAnimation && segments.some(segment => segment.tileKey === roadAnimation.source) ? roadAnimation : undefined
+              } />)}
           {regions.map((region) => (
             <RegionMeshObject
               key={region.signature}

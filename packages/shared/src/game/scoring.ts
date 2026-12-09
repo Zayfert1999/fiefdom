@@ -1,4 +1,5 @@
 /** Проверка завершения регионов и начисление очков по общим правилам. */
+/** Проверяет замыкание регионов и формирует результат подсчёта очков для показа на клиентах. */
 import { RegionManager, type FeatureKey } from './regionManager';
 import type { PlacedTile, FeatureType, Port } from './types';
 import {
@@ -279,6 +280,8 @@ export interface CompletedRegion {
   allMeepleOwners: string[]; // ID всех игроков с миплами в регионе
   featureKeys: string[]; // Все featureKey в регионе
   meeples: RegionMeeple[]; // Миплы региона на момент завершения (для анимации)
+  /** Клетка, на которой замкнулась дорога. У старых событий и финального подсчёта поля нет. */
+  closingTileKey?: string;
 }
 
 /** После возврата миплов регион сохраняет их численность для восстановления результата. */
@@ -368,20 +371,14 @@ export function findCompletedRegionsOnTile(
     const meta = rm.getMetadata(rootKey);
     if (!meta || meta.isComplete) continue;
 
-    let isComplete = false;
-    if (feature.type === 'monastery') {
-      // ✅ Используем одну функцию — она сама определяет завершённость
-      const { isComplete: monasteryComplete } = calculateMonasteryPoints(board, tile.x, tile.y);
-      isComplete = monasteryComplete;
-    } else {
-      isComplete = checkRegionCompleteness(board, rm, rootKey, feature.type);
-    }
-
+    const isComplete = feature.type === 'monastery'
+      ? calculateMonasteryPoints(board, tile.x, tile.y).isComplete
+      : checkRegionCompleteness(board, rm, rootKey, feature.type);
     if (!isComplete) continue;
 
     // 🌟 Используем общую функцию
     const region = buildCompletedRegion(board, rm, rootKey, false);
-    if (region) completed.push(region);
+    if (region) completed.push(feature.type === 'road' ? { ...region, closingTileKey: `${tile.x},${tile.y}` } : region);
 
     console.log(`✅ [Scoring] Регион ${feature.type} с корнем ${rootKey} завершён`);
   }

@@ -4,7 +4,7 @@
 // ============================================
 // Сворачиваемые блоки (ParamGroup) в три категории: «Геометрия тайла»,
 // «Шум», «3D». Панель только отображает параметры и зовёт `actions`
-// из useSandboxParams, включая настройки указателей и колодцев. Отдельный блок рендера не меняет параметры геометрии.
+// из useSandboxParams, включая настройки перекрёстков и дорожной кладки.
 // ============================================
 import { useCallback, useMemo, type ReactNode } from 'react';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
@@ -16,6 +16,7 @@ import type { SandboxParamsActions } from '../state/useSandboxParams';
 import type { SandboxTile, SandboxTileInstance } from '../types';
 import { ParamCategory, ParamGroup, collapseAllParamGroups, paramsDiffer } from './ParamGroup';
 import { SandboxParamsBar } from './SandboxParamsBar';
+import { CurbControls } from './controls/RoadControls';
 import {
   MeshControls,
   MonasteryControls,
@@ -35,6 +36,7 @@ import {
 
 interface ParamsPanelProps {
   flagControls: ReactNode;
+  roadControls: ReactNode;
   params: GeometryParams;
   /** Что лежит в файле сейчас (для жёлтых точек «изменено») */
   savedParams: GeometryParams;
@@ -53,6 +55,7 @@ interface ParamsPanelProps {
 
 export const ParamsPanel = ({
   flagControls,
+  roadControls,
   params,
   savedParams,
   dirty,
@@ -190,6 +193,9 @@ export const ParamsPanel = ({
         />
       </ParamGroup>
       {flagControls}
+      <CurbControls curbs={params.roadCurbs} bollards={params.roadBollards} saved={savedParams}
+        onCurbs={actions.patchRoadCurbs} onBollards={actions.patchRoadBollards} />
+      {roadControls}
 
       {/* ======================================== */}
       {/* ГЕОМЕТРИЯ ТАЙЛА: до шума */}

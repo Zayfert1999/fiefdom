@@ -1,4 +1,4 @@
-/** Точка входа клиента. Запускает React после подготовки обязательных моделей сцены. */
+/** Точка входа клиента. До запуска React подготавливает модели тайлов и декор регионов. */
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './theme/base.css'
@@ -6,8 +6,9 @@ import App from './app/App.tsx'
 import {syncCssVariables} from '@/theme/cssVariables'
 import { ErrorBoundary } from '@/ui/common/ErrorBoundary';
 import { loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
-import { loadCityFlagModel } from '@/renderer3d/models/propModelRegistry';
+import { loadCityFlagModel, loadRoadBollardModel } from '@/renderer3d/models/propModelRegistry';
 import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
+import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import './app/App.css';
 
 syncCssVariables();
@@ -15,7 +16,12 @@ syncCssVariables();
 const root = document.getElementById('root')!;
 // Дороги, 2D-карточки и бандлы доски используют один набор метаданных.
 // Монтируем приложение после загрузки GLB, чтобы первый бандл уже знал якоря.
-void Promise.all([loadTileModels(), RENDER_PARAMS.flags.enabled && loadCityFlagModel()]).then(() => {
+const loadBollards = RENDER_PARAMS.roads.enabled && RENDER_PARAMS.roads.bollards &&
+  GEOMETRY_PARAMS.roadCurbs.enabled && GEOMETRY_PARAMS.roadBollards.enabled;
+void Promise.all([
+  loadTileModels(), RENDER_PARAMS.flags.enabled && loadCityFlagModel(),
+  loadBollards && loadRoadBollardModel().catch(error => console.error('Ошибка подготовки дорожного столбика', error)),
+]).then(() => {
   createRoot(root).render(
     <StrictMode>
       <ErrorBoundary name="App (root)">

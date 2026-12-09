@@ -1,11 +1,11 @@
-/** Игровая сцена для браузерной проверки перекрёстков, моделей и анимации флагов при управляемом времени. */
+/** Игровая сцена для браузерной проверки моделей, флагов и дорожной волны при управляемом времени. */
 import { createRoot } from 'react-dom/client';
 import { getTileModel, loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
-import { loadCityFlagModel } from '@/renderer3d/models/propModelRegistry';
+import { loadCityFlagModel, loadRoadBollardModel } from '@/renderer3d/models/propModelRegistry';
 import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
 import type { RootState } from '@react-three/fiber';
 import {
-  Matrix4, Quaternion, Vector3, type BufferGeometry, type Camera, type InstancedMesh, type Mesh,
+  Color, Matrix4, Quaternion, Vector3, type BufferGeometry, type Camera, type InstancedMesh, type Mesh,
   type MeshBasicMaterial, type MeshStandardMaterial, type Scene, type ShaderMaterial,
 } from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
@@ -42,6 +42,11 @@ const cityParts = fixture.completedRegion.featureKeys.map(parseFeatureKey).filte
 const scoringFocus = {
   x: cityParts.reduce((sum, part) => sum + part.x, 0) / cityParts.length * TILE_SIZE,
   z: cityParts.reduce((sum, part) => sum + part.y, 0) / cityParts.length * TILE_SIZE,
+};
+const roadParts = fixture.road.featureKeys.map(parseFeatureKey).filter(part => part !== null);
+const roadFocus = {
+  x: roadParts.reduce((sum, part) => sum + part.x, 0) / roadParts.length * TILE_SIZE,
+  z: roadParts.reduce((sum, part) => sum + part.y, 0) / roadParts.length * TILE_SIZE,
 };
 
 const monasteryTile = [...useGameStore.getState().board.values()].find(tile => tile.features.some(f => f.type === 'monastery'));
@@ -190,9 +195,74 @@ async function frame(view: View, scoreMs: number | null = null) {
   return inspect();
 }
 
+async function roadFrame(status: 'open' | 'queued' | 'active' | 'done', ms: number, overview = false) {
+  const { scene, controls: mapControls, camera, advance, clock, gl } = root!.get();
+  const controls = mapControls as unknown as Controls;
+  const { road } = fixture;
+  now = EPOCH + ms;
+  useGameStore.setState({
+    regionManager: status === 'open' ? fixture.state.regionManager : fixture.roadManager,
+    queuedRegionKeys: status === 'queued' ? [road.rootKey] : [],
+    completionAnimations: status === 'active' ? [{ region: road, startTime: EPOCH }] : [],
+    showRegions: status === 'open' ? fixture.state.showRegions : false,
+  });
+  await settle();
+  controls.dispatchEvent({ type: 'start' });
+  controls.enableDamping = false;
+  const focus = overview ? { x: 0, z: 0 } : roadFocus;
+  controls.target.set(focus.x, 0, focus.z);
+  camera.position.set(DEFAULT_OFFSET.x, DEFAULT_OFFSET.y, DEFAULT_OFFSET.z).setLength(overview ? 760 : 310).add(controls.target);
+  controls.update();
+  const redrawShadows = () => scene.traverse(object => {
+    if ('isDirectionalLight' in object && object.castShadow) (object as import('three').DirectionalLight).shadow.needsUpdate = true;
+  });
+  redrawShadows();
+  clock.elapsedTime = 0;
+  advance(Math.min(ms, ANIMATION_TIMING.regionMs) / 1000);
+  await settle();
+  const counts = { plazas: 0, roads: 0, waves: 0, shades: 0 };
+  const stripes = new Set<string>();
+  const heights: number[] = [];
+  const details: import('three').Object3D[] = [];
+  scene.traverse(object => {
+    if (object.name === 'plaza-curbs') counts.plazas++;
+    if (object.name === 'road-curbs') {
+      counts.roads++;
+      const { customDepthMaterial, geometry } = object as Mesh<BufferGeometry>;
+      if (customDepthMaterial && geometry.hasAttribute('aRoadWave')) counts.waves++;
+    }
+    if (object.name === 'road-bollard-band') {
+      const stripe = object as InstancedMesh;
+      const color = new Color();
+      const matrix = new Matrix4();
+      for (let i = 0; i < stripe.count; i++) {
+        stripe.getMatrixAt(i, matrix);
+        stripe.getColorAt(i, color);
+        stripes.add(color.getHexString());
+        heights.push(matrix.elements[13]);
+      }
+    }
+    if (['plaza-curbs', 'road-curbs', 'road-bollard-stone', 'road-bollard-band'].includes(object.name)) details.push(object);
+  });
+  counts.shades = stripes.size;
+  const metrics = () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles });
+  const withDetails = metrics();
+  let baseline = withDetails;
+  if (overview) {
+    details.forEach(object => { object.visible = false; });
+    redrawShadows();
+    advance(0.1);
+    baseline = metrics();
+    details.forEach(object => { object.visible = true; });
+    redrawShadows();
+    advance(0.2);
+  }
+  return { counts, heights, withDetails, baseline };
+}
+
 Object.assign(window, {
   visualCheck: {
-    frame, inspect, ready: () => Boolean(root?.get().controls),
+    frame, inspect, roadFrame, ready: () => Boolean(root?.get().controls),
     flagWindFrame: async (time: number) => {
       if (!root) throw new Error('Сцена ещё не готова');
       const { scene, camera, gl, advance } = root.get();
@@ -314,7 +384,7 @@ Object.assign(window, {
 });
 
 // Тестовая сцена также должна получить метаданные GLB до первого бандла.
-await Promise.all([loadTileModels(), RENDER_PARAMS.flags.enabled && loadCityFlagModel()]);
+await Promise.all([loadTileModels(), RENDER_PARAMS.flags.enabled && loadCityFlagModel(), loadRoadBollardModel()]);
 createRoot(document.getElementById('root')!).render(
   <>
     <GameHUD />

@@ -1,4 +1,4 @@
-/** Настройки визуализации флагов, общие для игровой сцены и песочницы. */
+/** Общие для игры и песочницы параметры флагов и строительства дорожных бордюров. */
 import rawParams from './renderParams.json';
 
 export interface FlagWindParams {
@@ -21,7 +21,22 @@ export interface FlagParams {
 
 export interface RenderParams {
   flags: FlagParams;
+  roads: RoadRenderParams;
 }
+
+export interface RoadRenderParams {
+  enabled: boolean;
+  bollards: boolean;
+  wave: boolean;
+  buildFraction: number;
+  minSpreadMs: number;
+  maxSpreadMs: number;
+  riseMs: number;
+}
+
+export const ROAD_RENDER_LIMITS = {
+  buildFraction: [0.2, 1], minSpreadMs: [0, 1400], maxSpreadMs: [0, 2500], riseMs: [80, 650],
+} as const;
 
 export const FLAG_LIMITS = {
   scale: [0.25, 2],
@@ -38,6 +53,7 @@ export const RENDER_PARAMS_FILE = 'src/renderer3d/config/renderParams.json';
 export const RENDER_PARAMS_ROUTE = '__render-params';
 
 export const DEFAULT_RENDER_PARAMS: RenderParams = {
+  roads: { enabled: true, bollards: true, wave: true, buildFraction: 0.7, minSpreadMs: 180, maxSpreadMs: 1700, riseMs: 320 },
   flags: {
     enabled: true, scale: 1, appearFrom: 0.6667,
     wind: {
@@ -63,11 +79,22 @@ function clamp(input: unknown, fallback: number, [min, max]: readonly [number, n
 }
 
 export function resolveRenderParams(input: unknown): RenderParams {
+  const roads = record(record(input).roads);
+  const roadDefaults = DEFAULT_RENDER_PARAMS.roads;
   const flags = record(record(input).flags);
   const wind = record(flags.wind);
   const defaults = DEFAULT_RENDER_PARAMS.flags;
   const direction = finite(wind.directionDegrees, defaults.wind.directionDegrees) % 360;
   return {
+    roads: {
+      enabled: typeof roads.enabled === 'boolean' ? roads.enabled : roadDefaults.enabled,
+      bollards: typeof roads.bollards === 'boolean' ? roads.bollards : roadDefaults.bollards,
+      wave: typeof roads.wave === 'boolean' ? roads.wave : roadDefaults.wave,
+      buildFraction: clamp(roads.buildFraction, roadDefaults.buildFraction, ROAD_RENDER_LIMITS.buildFraction),
+      minSpreadMs: clamp(roads.minSpreadMs, roadDefaults.minSpreadMs, ROAD_RENDER_LIMITS.minSpreadMs),
+      maxSpreadMs: clamp(roads.maxSpreadMs, roadDefaults.maxSpreadMs, ROAD_RENDER_LIMITS.maxSpreadMs),
+      riseMs: clamp(roads.riseMs, roadDefaults.riseMs, ROAD_RENDER_LIMITS.riseMs),
+    },
     flags: {
       enabled: typeof flags.enabled === 'boolean' ? flags.enabled : defaults.enabled,
       scale: clamp(flags.scale, defaults.scale, FLAG_LIMITS.scale),

@@ -1,4 +1,4 @@
-/** Детерминированная игровая доска с отдельным зерном у каждого экземпляра. */
+/** Детерминированная игровая доска с отдельными зернами и состояниями завершения дорог. */
 import { TILE_DEFINITIONS } from '@fiefdom/shared/content/tileData';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { buildCompletedRegion, checkRegionCompleteness } from '@fiefdom/shared/game/scoring';
@@ -129,5 +129,28 @@ export function makeFixture(now: number) {
     score: completedRegion.points,
     pointsByCategory: { ...player.pointsByCategory, [completedRegion.type]: completedRegion.points },
   } : player);
-  return { state, players, scoredPlayers, completedRegion, preview: findPreview(), validCells: getValidPlacementCells(drawnTile, board) };
+  const completedRoads = new Set<string>();
+  for (const [cell, tile] of board) for (const feature of tile.features) {
+    if (feature.type !== 'road') continue;
+    const root = regions.find(`${cell}:${feature.id}`);
+    if (root && !completedRoads.has(root) && checkRegionCompleteness(board, regions, root, 'road')) completedRoads.add(root);
+  }
+  const roadRoot = [...completedRoads].filter(root => !regions.getMetadata(root)?.meepleCounts.size).sort((a, b) =>
+    (regions.getMetadata(b)?.featureKeys.size ?? 0) - (regions.getMetadata(a)?.featureKeys.size ?? 0))[0];
+  if (!roadRoot) throw new Error('В визуальной доске ожидалась замкнутая дорога');
+  const roadManager = regions.clone();
+  for (const root of completedRoads) {
+    if (!regions.getMetadata(root)?.meepleCounts.size) roadManager.markComplete(root, 0);
+  }
+  for (const player of players) {
+    roadManager.addOwner(roadRoot, player.id);
+    roadManager.addMeeple(roadRoot, player.id);
+  }
+  const road = buildCompletedRegion(board, roadManager, roadRoot);
+  if (!road) throw new Error('В визуальной доске отсутствует событие завершения дороги');
+  road.closingTileKey = road.featureKeys.map(key => key.split(':')[0]).sort((a, b) => distance(a) - distance(b))[0];
+  return {
+    state, players, scoredPlayers, completedRegion, preview: findPreview(), validCells: getValidPlacementCells(drawnTile, board),
+    road, roadManager,
+  };
 }

@@ -1,11 +1,11 @@
-/** Проверяет контракт игрового GLB флага и атрибуты для рендера Painterly. */
+/** Проверяет игровые GLB флага и квадратного дорожного столбика, а также атрибуты Painterly. */
 /// <reference types="node" />
 import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 import { Color } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
-import { prepareCityFlagModel } from './propModelRegistry';
+import { prepareCityFlagModel, prepareRoadBollardModel } from './propModelRegistry';
 
 it('готовит древко из дерева и полотно с закреплённой кромкой и белой основой', async () => {
   const file = await readFile(new URL('../../../public/models/city_flag.glb', import.meta.url));
@@ -33,5 +33,25 @@ it('готовит древко из дерева и полотно с закр�
   } finally {
     pole.dispose();
     cloth.dispose();
+  }
+});
+
+it('сохраняет общий origin деталей дорожного столбика и красит только полосу', async () => {
+  const file = await readFile(new URL('../../../public/models/road_bollard.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(file).buffer, '');
+  const { stone, band, size } = prepareRoadBollardModel(scene);
+  try {
+    expect(size.x).toBeCloseTo(size.z, 6);
+    expect(stone.boundingBox?.min.y).toBeCloseTo(0);
+    expect(stone.boundingBox?.min.x).toBeCloseTo(-size.x / 2);
+    expect(stone.boundingBox?.min.z).toBeCloseTo(-size.z / 2);
+    expect(band.boundingBox?.min.y).toBeGreaterThan(size.y / 2);
+    expect(band.boundingBox?.max.y).toBeLessThan(size.y);
+    const color = band.getAttribute('aPaintColor');
+    expect([color.getX(0), color.getY(0), color.getZ(0)]).toEqual([1, 1, 1]);
+    expect((stone.getAttribute('position').count + band.getAttribute('position').count) / 3).toBe(76);
+  } finally {
+    stone.dispose();
+    band.dispose();
   }
 });

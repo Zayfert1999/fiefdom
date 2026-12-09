@@ -2,7 +2,7 @@
 // ============================================
 // 🎛 СОСТОЯНИЕ ПАРАМЕТРОВ ПЕСОЧНИЦЫ
 // ============================================
-// Хранит GeometryParams (то, что лежит в geometryParams.json), копию «как в файле»
+// Хранит GeometryParams (включая дорожную кладку), копию «как в файле»
 // для индикации несохранённых изменений, общие и индивидуальные профили шума.
 // Раздел площадей управляет и размерами дорожных декораций.
 // Вьюхи и панели получают значения и `actions`, сами состояние не держат.
@@ -78,6 +78,14 @@ export const useSandboxParams = () => {
   const patchJunctionProps = useCallback(
     (patch: Partial<GeometryParams['junctionProps']>) =>
       setParams(prev => ({ ...prev, junctionProps: { ...prev.junctionProps, ...patch } })), []
+  );
+  const patchRoadCurbs = useCallback(
+    (patch: Partial<GeometryParams['roadCurbs']>) =>
+      setParams(prev => ({ ...prev, roadCurbs: { ...prev.roadCurbs, ...patch } })), []
+  );
+  const patchRoadBollards = useCallback(
+    (patch: Partial<GeometryParams['roadBollards']>) =>
+      setParams(prev => ({ ...prev, roadBollards: { ...prev.roadBollards, ...patch } })), []
   );
   const patchSpots = useCallback(
     (patch: Partial<SpotParams>) => setParams((prev) => ({ ...prev, spots: { ...prev.spots, ...patch } })),
@@ -218,7 +226,7 @@ export const useSandboxParams = () => {
       patchShapes,
       patchNoise,
       patchTess,
-      patchJunctionProps, patchPlaza,
+      patchJunctionProps, patchPlaza, patchRoadCurbs, patchRoadBollards,
       patchSpots,
       patchMesh,
       setNoiseByType,
@@ -245,7 +253,7 @@ export const useSandboxParams = () => {
       patchShapes,
       patchNoise,
       patchTess,
-      patchJunctionProps, patchPlaza,
+      patchJunctionProps, patchPlaza, patchRoadCurbs, patchRoadBollards,
       patchSpots,
       patchMesh,
       setNoiseByType,

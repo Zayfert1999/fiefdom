@@ -8,7 +8,7 @@
 //   {
 //     version, shapes, tessellation, noise,
 //     noiseByType: { city?, road? },   ← свои настройки шума для типа фичи
-//     plaza, junctionProps, spots, mesh,
+//     plaza, junctionProps, roadCurbs, roadBollards, spots, mesh,
 //     walls,                                        ← городские стены (не влияют на геометрию тайлов)
 //     town,                                         ← застройка городов: площадь, улицы, дома (тоже не влияет)
 //     tiles: { "<tileId>": { seed?, noise? } }      ← настройки конкретного тайла
@@ -77,6 +77,10 @@ import {
     type TownParams,
     type TownParamsInput,
 } from '../city/town/townParams';
+import {
+    DEFAULT_ROAD_CURBS, DEFAULT_ROAD_BOLLARDS, ROAD_CURB_LIMITS, ROAD_BOLLARD_LIMITS,
+    resolveRoadDetails, type RoadCurbParams, type RoadBollardParams,
+} from '../tile/roads/curbParams';
 
 export const GEOMETRY_PARAMS_VERSION = 1;
 
@@ -104,6 +108,8 @@ export interface GeometryParams {
     noiseByType: NoiseByType;
     plaza: PlazaParams;
     junctionProps: JunctionProps;
+    roadCurbs: RoadCurbParams;
+    roadBollards: RoadBollardParams;
     spots: SpotParams;
     mesh: MeshParams;
     /** Городские стены: башни, ворота, зубцы. В хэш бандлов тайлов не входят */
@@ -122,6 +128,8 @@ export interface GeometryParamsInput {
     noiseByType?: NoiseByType;
     plaza?: Partial<PlazaParams>;
     junctionProps?: Partial<JunctionProps>;
+    roadCurbs?: Partial<RoadCurbParams>;
+    roadBollards?: Partial<RoadBollardParams>;
     spots?: Partial<SpotParams>;
     mesh?: MeshParamsInput;
     walls?: WallParamsInput;
@@ -198,6 +206,8 @@ export function resolveGeometryParams(input: GeometryParamsInput = {}): Geometry
             wellSizeRatio: ratio(input.junctionProps?.wellSizeRatio, DEFAULT_JUNCTION_PROPS.wellSizeRatio),
             signpostSizeRatio: ratio(input.junctionProps?.signpostSizeRatio, DEFAULT_JUNCTION_PROPS.signpostSizeRatio),
         },
+        roadCurbs: resolveRoadDetails(DEFAULT_ROAD_CURBS, ROAD_CURB_LIMITS, input.roadCurbs),
+        roadBollards: resolveRoadDetails(DEFAULT_ROAD_BOLLARDS, ROAD_BOLLARD_LIMITS, input.roadBollards),
         spots: resolveSpotParams(input.spots),
         mesh: resolveMeshParams(input.mesh),
         walls: resolveWallParams(input.walls),
@@ -340,7 +350,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     }
 
     const topLevel = new Set([
-        'version', 'shapes', 'generation', 'tessellation', 'noise', 'noiseByType', 'plaza', 'junctionProps', 'spots', 'mesh', 'walls', 'town', 'tiles',
+        'version', 'shapes', 'generation', 'tessellation', 'noise', 'noiseByType', 'plaza', 'junctionProps', 'roadCurbs', 'roadBollards', 'spots', 'mesh', 'walls', 'town', 'tiles',
     ]);
     for (const key of Object.keys(raw)) {
         if (!topLevel.has(key)) warnings.push(`${key}: неизвестная секция, проигнорирована`);
@@ -352,6 +362,8 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
             GeometryParamsInput['tessellation'],
         ...readNoise('', raw.noise, raw.noiseByType, warnings),
         junctionProps: sanitizeSection('junctionProps', raw.junctionProps, DEFAULT_JUNCTION_PROPS, warnings),
+        roadCurbs: sanitizeSection('roadCurbs', raw.roadCurbs, DEFAULT_ROAD_CURBS, warnings),
+        roadBollards: sanitizeSection('roadBollards', raw.roadBollards, DEFAULT_ROAD_BOLLARDS, warnings),
         plaza: sanitizeSection('plaza', raw.plaza, DEFAULT_PLAZA_PARAMS, warnings) as GeometryParamsInput['plaza'],
         spots: sanitizeSection('spots', raw.spots, DEFAULT_SPOT_PARAMS, warnings) as GeometryParamsInput['spots'],
         mesh: sanitizeSection('mesh', raw.mesh, DEFAULT_MESH_PARAMS, warnings) as GeometryParamsInput['mesh'],
@@ -437,6 +449,8 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     reportClamped('tessellation', input.tessellation, params.tessellation, warnings);
     reportClamped('noise', input.noise, params.noise, warnings);
     reportClamped('junctionProps', input.junctionProps, params.junctionProps, warnings);
+    reportClamped('roadCurbs', input.roadCurbs, params.roadCurbs, warnings);
+    reportClamped('roadBollards', input.roadBollards, params.roadBollards, warnings);
     reportClamped('plaza', input.plaza, params.plaza, warnings);
     reportClamped('spots', input.spots, params.spots, warnings);
     reportClamped('mesh', input.mesh, params.mesh, warnings);
@@ -481,10 +495,12 @@ function canonicalObject(
         noiseByType: params.noiseByType,
         plaza: params.plaza,
         junctionProps: params.junctionProps,
+        roadCurbs: params.roadCurbs,
+        ...(includeWalls ? { roadBollards: params.roadBollards } : {}),
         spots: params.spots,
         mesh: params.mesh,
-        // Стены и застройка не влияют на геометрию тайлов: в хэш одного тайла они не попадают,
-        // иначе ползунок стены или дома сбрасывал бы кэш бандлов
+        // Стены, застройка и столбики строятся поверх бандла. Их параметры
+        // входят в пресет, но не должны инвалидировать меш тайла.
         ...(includeWalls ? { walls: params.walls, town: params.town } : {}),
         tiles,
     };

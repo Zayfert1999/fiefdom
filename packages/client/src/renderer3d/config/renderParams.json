@@ -1,4 +1,13 @@
 {
+  "roads": {
+    "enabled": true,
+    "bollards": true,
+    "wave": true,
+    "buildFraction": 0.7,
+    "minSpreadMs": 180,
+    "maxSpreadMs": 1700,
+    "riseMs": 320
+  },
   "flags": {
     "enabled": true,
     "scale": 0.7,

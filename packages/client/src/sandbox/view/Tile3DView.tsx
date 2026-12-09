@@ -9,6 +9,7 @@
 //   • Исправлено зеркало: раньше rotateX(-π/2) отправлял y формы в −z,
 //     и тайл был перевёрнут по оси север-юг относительно 2D.
 //     Теперь (x, y) → (x, высота, y): юг = низ экрана, как в SVG.
+//   • Включение завершённой дороги запускает волну игрового слоя на этом тайле.
 //   • Рельеф полей (mesh.terrain): поля тайла строятся тем же путём, что и на доске —
 //     общим мешем региона (здесь регион из одного тайла в клетке 0,0). Шум мировой,
 //     поэтому одиночный тайл выглядит как кусок той же местности, что и на доске.
@@ -19,34 +20,38 @@ import { BoardCanvas } from '@/renderer3d/board/BoardCanvas';
 import { OrbitControls } from '@react-three/drei';
 import type { TileGeometryResult } from '@/geometry/index.ts';
 import {
-  buildTileMesh,
+  buildTileBundle,
   collectFieldPolygons,
   resolveMeshParams,
-  type MeshFeature,
   type MeshParamsInput,
 } from '@/geometry/tile/tileMesh';
 import { tileTerrainFlatten } from '@/geometry/terrain/terrainFlatten';
 import { buildFieldRegionMeshes } from '@/geometry/terrain/fieldRegions';
 import { TileMeshObject } from '@/renderer3d/tiles/TileMeshObjects';
+import type { TileFeature } from '@fiefdom/shared/game/types';
+import type { RoadCurbParams } from '@/geometry/tile/roads/curbParams';
+import { RoadRegion3D, useRoadBollard } from '@/renderer3d/roads/CompletedRoadsLayer3D';
+import type { RoadPreview } from '../params/controls/RoadControls';
+
+const ROAD_PREVIEW_ANIMATION = { source: '0,0', replay: 0 };
 
 interface Tile3DViewProps {
   result: TileGeometryResult;
   size: number;
   /** Фичи тайла, которым принадлежат поверхности. */
-  features?: readonly MeshFeature[];
+  features: readonly TileFeature[];
   meshParams?: MeshParamsInput;
   wireframe?: boolean;
+  seed: string;
+  roadWidth: number;
+  roadCurbs: RoadCurbParams;
+  roadPreview: RoadPreview;
 }
 
-export const Tile3DView = memo(({ result, size, features, meshParams, wireframe = false }: Tile3DViewProps) => {
-  const { mesh, regions } = useMemo(() => {
-    // У результата без списка фич все тесселированные области принадлежат городам.
-    const meshFeatures: readonly MeshFeature[] =
-      features ??
-      Array.from(result.tessellation.areas.keys()).map((id) => ({
-        id,
-        type: 'city' as const,
-      }));
+export const Tile3DView = memo(({
+  result, size, features, meshParams, wireframe = false, seed, roadWidth, roadCurbs, roadPreview,
+}: Tile3DViewProps) => {
+  const { mesh, regions, roads } = useMemo(() => {
     // Одиночный тайл показываем сплошным блоком: стены по периметру нужны,
     // иначе при взгляде сбоку видно «пустоту» под поверхностями
     const params: MeshParamsInput = { ...meshParams, boundaryWalls: true };
@@ -54,9 +59,14 @@ export const Tile3DView = memo(({ result, size, features, meshParams, wireframe 
     const terrainOn = resolved.terrain.enabled && resolved.terrain.amplitude > 0;
 
     const location = { col: 0, row: 0, rotation: 0 };
-    const mesh = buildTileMesh(result, meshFeatures, params, { fields: terrainOn ? 'none' : 'flat' });
+    const bundle = buildTileBundle({ tileId: 'sandbox', geometrySeed: seed, geometry: result, features }, params,
+      { width: roadWidth, curbs: roadCurbs });
+    const roads = features.flatMap(({ id, ports }) => {
+      const segment = bundle.roadCurbs?.get(id);
+      return segment ? [{ id, segments: [{ tileKey: '0,0', ...location, ports, segment }] }] : [];
+    });
     return {
-      mesh,
+      mesh: bundle.mesh, roads,
       regions: terrainOn
         ? buildFieldRegionMeshes(
             [{
@@ -67,7 +77,8 @@ export const Tile3DView = memo(({ result, size, features, meshParams, wireframe 
           )
         : [],
     };
-  }, [result, features, meshParams]);
+  }, [result, features, meshParams, seed, roadWidth, roadCurbs]);
+  const model = useRoadBollard(roadPreview.completed && roadPreview.render.bollards && roadPreview.bollards.enabled && roadPreview.colors.length > 0);
 
   return (
     <div
@@ -87,7 +98,11 @@ export const Tile3DView = memo(({ result, size, features, meshParams, wireframe 
         }}
         shadowBounds={{ width: TILE_SIZE, depth: TILE_SIZE }}
       >
-        <TileMeshObject mesh={mesh} wireframe={wireframe} />
+        <TileMeshObject mesh={mesh} wireframe={wireframe} showRoadDetails={roadPreview.render.enabled} />
+        {roadPreview.completed && roads.map(({ id, segments }) =>
+          <RoadRegion3D key={id} segments={segments} colors={roadPreview.colors} bollards={roadPreview.bollards}
+            params={roadPreview.render} model={model} wireframe={wireframe}
+            animation={ROAD_PREVIEW_ANIMATION} />)}
         {regions.map((region) => (
           <TileMeshObject key={region.signature} mesh={region.mesh} wireframe={wireframe} />
         ))}

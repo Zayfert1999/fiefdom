@@ -1,4 +1,4 @@
-/** Сплошной меш для одиночных тайлов, превью и анимации падения. */
+/** Сплошной меш для превью и анимации падения с исходным декором перекрёстков. */
 import { buildTileMesh, type TileBundle, type TileMeshData } from '@/geometry/tile/tileMesh';
 
 const solidMeshes = new WeakMap<TileBundle, TileMeshData>();
@@ -14,10 +14,11 @@ export function getSolidMesh(bundle: TileBundle): TileMeshData {
   const cached = solidMeshes.get(bundle);
   if (cached) return cached;
 
-  const mesh = buildTileMesh(bundle.geometry, bundle.features, {
+  const solid = buildTileMesh(bundle.geometry, bundle.features, {
     ...bundle.meshParams,
     boundaryWalls: true,
   }, { fields: bundle.geometry.monastery && bundle.fieldsOmitted ? 'terrain' : 'flat' });
+  const mesh = bundle.mesh.plazaCurbs ? { ...solid, plazaCurbs: bundle.mesh.plazaCurbs } : solid;
   solidMeshes.set(bundle, mesh);
   return mesh;
 }

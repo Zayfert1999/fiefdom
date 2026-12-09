@@ -5,6 +5,7 @@
 // Оболочка песочницы. Разворачивает определения в экземпляры для всех режимов просмотра.
 // Логика живёт рядом:
 //   • state/useSandboxParams.ts — параметры (geometryParams.json), операции над ними
+//   • Предпросмотр дорог использует игровой слой, а показ на доске запускается вместе с городами
 //   • params/ParamsPanel.tsx    — левая панель: сворачиваемые блоки параметров
 //   • view/                     — вкладка «Тайл»: 2D схема, 3D, диагностика, слои
 //   • board/                    — вкладки «Галерея», «2D доска», «3D доска»
@@ -21,7 +22,8 @@
 // ============================================
 import { useState, useMemo, useCallback, useEffect, useDeferredValue } from 'react';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
-import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
+import { RENDER_PARAMS, resolveRenderParams } from '@/renderer3d/config/renderParams';
+import { RoadWaveControls, type RoadPreview } from './params/controls/RoadControls';
 import { useGameStore } from '@/state/useGameStore';
 import { useLiveTiles } from '@/sandbox/state/useLiveTiles';
 import { auditTileKey, type AuditPipelineOptions } from '@/geometry/diagnostics/geometryAudit';
@@ -55,6 +57,8 @@ export const GeometrySandbox = () => {
   const [layers, setLayers] = useState<TileLayers>(DEFAULT_TILE_LAYERS);
   const [renderParams, setRenderParams] = useState(RENDER_PARAMS);
   const [flagColor, setFlagColor] = useState<string>(AVAILABLE_COLORS[0]);
+  const [roadCompleted, setRoadCompleted] = useState(false);
+  const [roadColors, setRoadColors] = useState<readonly string[]>([AVAILABLE_COLORS[0]]);
 
   // ============================================
   // 🧬 ГЕНЕРАТИВНАЯ ГЕОМЕТРИЯ
@@ -79,6 +83,10 @@ export const GeometrySandbox = () => {
   // 🎛 ПАРАМЕТРЫ ГЕОМЕТРИИ (geometryParams.json)
   // ============================================
   const { params, savedParams, deferredParams, tileParams, isPending, dirty, actions } = useSandboxParams();
+  const roadPreview = useMemo<RoadPreview>(() => ({
+    completed: roadCompleted, colors: roadColors,
+    render: renderParams.roads, bollards: deferredParams.roadBollards,
+  }), [roadCompleted, roadColors, renderParams.roads, deferredParams.roadBollards]);
 
   // Галерея и 2D доска считаются теми же настройками, что и одиночный тайл
   const pipeline = useMemo<AuditPipelineOptions>(
@@ -160,6 +168,9 @@ export const GeometrySandbox = () => {
           <ParamsPanel
             flagControls={<FlagControls params={renderParams} onChange={setRenderParams}
               color={flagColor} onColorChange={setFlagColor} />}
+            roadControls={<RoadWaveControls preview={roadPreview}
+              onRender={patch => setRenderParams(current => resolveRenderParams({ ...current, roads: { ...current.roads, ...patch } }))}
+              onCompleted={setRoadCompleted} onColors={setRoadColors} />}
             params={params}
             savedParams={savedParams}
             dirty={dirty}
@@ -221,6 +232,8 @@ export const GeometrySandbox = () => {
                 wallParams={deferredParams.walls}
                 flagParams={renderParams.flags}
                 flagColor={flagColor}
+                roadPreview={roadPreview}
+                onRoadCompleted={setRoadCompleted}
                 townParams={deferredParams.town}
                 onOpenTile={handleOpenFromGallery}
               />
@@ -234,6 +247,7 @@ export const GeometrySandbox = () => {
                     seedOverride={deferredOverrides[tileKey]}
                     noiseEnabled={noiseEnabled}
                     params={tileParams}
+                    roadPreview={roadPreview}
                   />
                 </div>
                 <div style={{ marginTop: 12, fontSize: 12, color: '#aaa' }}>

@@ -64,6 +64,21 @@
     "wellSizeRatio": 1,
     "signpostSizeRatio": 0.9
   },
+  "roadCurbs": {
+    "enabled": true,
+    "blockLengthRatio": 0.4,
+    "widthRatio": 0.15,
+    "heightRatio": 0.1,
+    "gapRatio": 0.03,
+    "bevelRatio": 0.08,
+    "lengthVariation": 0.1,
+    "heightVariation": 0.08
+  },
+  "roadBollards": {
+    "enabled": true,
+    "heightRatio": 0.5,
+    "endClearanceRatio": 0.5
+  },
   "spots": {
     "meepleRadius": 8,
     "shieldRadius": 5,

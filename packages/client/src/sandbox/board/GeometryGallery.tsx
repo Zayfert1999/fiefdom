@@ -8,7 +8,7 @@
 //               места, где тип поверхности на стыке не сходится,
 //               подсвечены красным
 //   • board3d — та же доска в 3D (Board3D): тени, пикинг клеток и предпросмотр флагов;
-//               здесь же городские стены: рост из земли, поиск доски с замкнутым городом
+//               одна кнопка запускает рост стен, застройки и волну дорожной кладки
 //
 // Любое движение ползунка в левой панели пересчитывает всё сразу —
 // видно, как параметр влияет на ВСЕ тайлы, а не на один.
@@ -35,6 +35,12 @@ import type { FlagParams } from '@/renderer3d/config/renderParams';
 import { townProgressAt, type TownParams } from '@/geometry/city/town/townParams';
 import { Board3D, type Board3DHover, type BoardPlacement, type BoardTownInfo, type BoardWallsInfo } from './Board3D';
 import { TileGeometryLayers } from './TileGeometryLayers';
+import { RegionManager } from '@fiefdom/shared/game/regionManager';
+import { applyTileToBoardAndRM } from '@fiefdom/shared/game/tileUtils';
+import type { PlacedTile } from '@fiefdom/shared/game/types';
+import { collectRoadRegions } from '@/renderer3d/roads/boardRoads';
+import type { RoadPreview } from '../params/controls/RoadControls';
+import type { GeometryParams } from '@/geometry/config/geometryParams';
 
 // ============================================
 // 🎨 СТИЛИ
@@ -68,6 +74,8 @@ const copyText = (text: string): void => {
 interface GeometryGalleryProps {
   flagParams: FlagParams;
   flagColor: string;
+  roadPreview: RoadPreview;
+  onRoadCompleted: (value: boolean) => void;
   mode: 'gallery' | 'seams' | 'board3d';
   tiles: readonly AuditTile[];
   /** Должен быть мемоизирован снаружи, иначе всё пересчитывается каждый рендер */
@@ -96,6 +104,8 @@ export const GeometryGallery = ({
   wallParams,
   flagParams,
   flagColor,
+  roadPreview,
+  onRoadCompleted,
   townParams,
   onOpenTile,
 }: GeometryGalleryProps) => {
@@ -126,6 +136,10 @@ export const GeometryGallery = ({
           wallParams={wallParams}
           flagParams={flagParams}
           flagColor={flagColor}
+          roadPreview={roadPreview}
+          onRoadCompleted={onRoadCompleted}
+          roadCurbs={pipeline.geometryParams?.roadCurbs}
+          roadWidth={pipeline.geometryParams?.shapes.road.width}
           townParams={townParams}
           onOpenTile={onOpenTile}
         />
@@ -289,6 +303,10 @@ GalleryCell.displayName = 'GalleryCell';
 interface SeamBoardProps {
   flagParams: FlagParams;
   flagColor: string;
+  roadPreview: RoadPreview;
+  onRoadCompleted: (value: boolean) => void;
+  roadCurbs?: GeometryParams['roadCurbs'];
+  roadWidth?: number;
   tiles: readonly AuditTile[];
   audits: readonly TileAudit[];
   /** Рисовать доску в 3D вместо SVG */
@@ -302,7 +320,10 @@ interface SeamBoardProps {
 /** Сколько доск перебирается в поисках замкнутого города */
 const CITY_SEARCH_LIMIT = 400;
 
-const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, onOpenTile, flagParams, flagColor }: SeamBoardProps) => {
+const SeamBoard = ({
+  tiles, audits, view3d, meshParams, wallParams, townParams, onOpenTile, flagParams, flagColor,
+  roadPreview, onRoadCompleted, roadCurbs, roadWidth,
+}: SeamBoardProps) => {
   const [cols, setCols] = useState(6);
   const [rows, setRows] = useState(4);
   const [boardSeed, setBoardSeed] = useState('seam-board');
@@ -319,6 +340,8 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
   const [townProgress, setTownProgress] = useState(1);
   const [townInfo, setTownInfo] = useState<BoardTownInfo | null>(null);
   const [searchNote, setSearchNote] = useState('');
+  const [roadSource, setRoadSource] = useState('');
+  const [roadAnimation, setRoadAnimation] = useState<{ source: string; replay: number }>();
   const growthFrame = useRef(0);
 
   // Остановка анимации роста при уходе со вкладки
@@ -345,11 +368,12 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
             geometry: audit.geometry,
             spots: audit.spots,
           },
-          meshParams
+          meshParams,
+          roadCurbs && roadWidth !== undefined ? { width: roadWidth, curbs: roadCurbs } : undefined,
         ),
       ])
     );
-  }, [view3d, audits, meshParams]);
+  }, [view3d, audits, meshParams, roadCurbs, roadWidth]);
 
   const placements = useMemo<BoardPlacement[]>(
     () =>
@@ -362,6 +386,22 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
       })),
     [board]
   );
+  const roadRegions = useMemo(() => {
+    if (!view3d || !board) return [];
+    let placed = new Map<string, PlacedTile>();
+    let manager = new RegionManager();
+    for (const { tile, col, row, rotation } of board) {
+      const template = { ...tile, id: auditTileKey(tile.id, tile.instanceIndex), quantity: tile.quantity ?? 1, features: [...tile.features] };
+      const { newBoard, newRM } = applyTileToBoardAndRM(placed, manager, template, col, row, rotation);
+      placed = newBoard;
+      manager = newRM;
+    }
+    return collectRoadRegions(placed, manager, tile => bundles.get(tile.templateId), { preview: true });
+  }, [board, bundles, view3d]);
+  const roadCells = useMemo(() => [...new Set(roadRegions.flatMap(road => road.segments
+    .filter(({ segment }) => segment.blocks.length > 0).map(segment => segment.tileKey)))], [roadRegions]);
+  const source = roadCells.includes(roadSource) ? roadSource : roadCells[0];
+  const playRoads = Boolean(source && roadPreview.render.enabled && roadPreview.render.wave);
 
   // Скрытие слоя стен сохраняет профиль проходов и препятствий застройки.
   const effectiveWalls = useMemo(
@@ -379,9 +419,14 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
     [showTown, townParams, townProgress]
   );
 
-  /** Проигрывает рост стен и застройки из земли ровно так, как он идёт в игре: дома стартуют после задержки */
+  /** Запускает общий показ. Источник дороги фиксируется на момент запуска. */
   const playGrowth = useCallback(() => {
+    if (source && playRoads) {
+      onRoadCompleted(true);
+      setRoadAnimation(previous => ({ source, replay: (previous?.replay ?? 0) + 1 }));
+    }
     cancelAnimationFrame(growthFrame.current);
+    if (!showWalls && !showTown) return;
     const wallMs = ANIMATION_TIMING.regionMs * (wallParams?.riseFraction ?? 0.7);
     const townDelay = ANIMATION_TIMING.regionMs * (townParams?.animation.startDelay ?? 0.15);
     const townMs = ANIMATION_TIMING.regionMs * (townParams?.animation.riseFraction ?? 0.7);
@@ -396,7 +441,8 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
     setWallGrowth(0);
     setTownProgress(0);
     growthFrame.current = requestAnimationFrame(tick);
-  }, [wallParams?.riseFraction, townParams?.animation.startDelay, townParams?.animation.riseFraction]);
+  }, [source, playRoads, onRoadCompleted, showWalls, showTown,
+    wallParams?.riseFraction, townParams?.animation.startDelay, townParams?.animation.riseFraction]);
 
   /**
    * Случайная доска почти никогда не замыкает город. Перебираем seed'ы, пока не найдём доску
@@ -490,6 +536,14 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
         <button type="button" style={buttonStyle} onClick={() => setReroll((n) => n + 1)}>🎲 Новая доска</button>
         {view3d ? (
           <>
+            <label>
+              Источник волны <select value={source ?? ''} style={fieldStyle} disabled={!playRoads}
+                onChange={event => setRoadSource(event.target.value)}>
+                {roadCells.map(key => <option key={key} value={key}>{key}</option>)}
+              </select>
+            </label>
+            <button type="button" style={buttonStyle} disabled={!playRoads && !showWalls && !showTown}
+              onClick={playGrowth}>▶ Проиграть появление</button>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
               <input type="checkbox" checked={shadows} onChange={(e) => setShadows(e.target.checked)} />
               Тени
@@ -512,7 +566,6 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
                   />
                   <span style={{ width: 34, fontFamily: 'monospace' }}>{Math.round(wallGrowth * 100)}%</span>
                 </label>
-                <button type="button" style={buttonStyle} onClick={playGrowth}>▶ Проиграть появление</button>
                 <button type="button" style={buttonStyle} onClick={findCityBoard}>🏰 Найти доску с городом</button>
               </>
             )}
@@ -583,6 +636,9 @@ const SeamBoard = ({ tiles, audits, view3d, meshParams, wallParams, townParams, 
                 walls={wallsProp}
                 flagParams={flagParams}
                 flagColor={flagColor}
+                roadPreview={roadPreview}
+                roadRegions={roadRegions}
+                roadAnimation={roadAnimation}
                 onWallsBuilt={setWallsInfo}
                 town={townProp}
                 onTownBuilt={setTownInfo}

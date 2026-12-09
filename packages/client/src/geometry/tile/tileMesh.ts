@@ -35,7 +35,8 @@
 //   Дороги, площади и города остаются плоскими и остаются в мешах тайлов.
 //
 //   Бандл тайла при включённом рельефе строится БЕЗ полей (fieldsOmitted) и несёт их полигоны
-//   (fieldPolygons) для сборки регионов. buildTileMesh напрямую по умолчанию строит плоские поля.
+//   (fieldPolygons) для сборки регионов. В бандле также хранятся слоты дорожной
+//   кладки и статический меш бордюров перекрёстков.
 //
 // 📦 ЗАВИСИМОСТЬ: пакет `earcut` (+ `@types/earcut`)
 // ============================================
@@ -59,6 +60,8 @@ import { SegmentGrid, edgeChain, refineTriangles } from '../terrain/terrainSurfa
 import { roadSectionRange } from './geometryProcessor';
 import type { TessellatedLine } from './tessellate';
 import type { TileGeometryResult } from './types';
+import { buildCurbMesh, buildTileRoadCurbs, type RoadCurbSegment } from './roads/roadCurbs';
+import type { RoadCurbParams } from './roads/curbParams';
 
 // ============================================
 // ⚙️ ПАРАМЕТРЫ МЕША
@@ -167,6 +170,7 @@ export type TileModelSite = TileModelSiteBase & (
 );
 
 export interface TileMeshData {
+    readonly plazaCurbs?: TileMeshData;
     readonly modelSites?: readonly TileModelSite[];
     readonly positions: Float32Array;
     readonly normals: Float32Array;
@@ -871,6 +875,7 @@ export interface TileBundle {
     readonly fieldsOmitted: boolean;
     /** Параметры меша, с которыми построен бандл (для сборки мешей регионов) */
     readonly meshParams: MeshParams;
+    readonly roadCurbs?: ReadonlyMap<string, RoadCurbSegment>;
 }
 
 export function buildTileBundle(
@@ -881,18 +886,26 @@ export function buildTileBundle(
         readonly geometry: TileGeometryResult;
         readonly spots?: ReadonlyMap<string, FeatureSpot>;
     },
-    params?: MeshParamsInput
+    params?: MeshParamsInput,
+    roadDetails?: { readonly width: number; readonly curbs: RoadCurbParams },
 ): TileBundle {
     const meshParams = resolveMeshParams(params);
     // Рельеф включён — поля строятся общими мешами регионов, в тайле их быть не должно
     const fieldsOmitted = meshParams.terrain.enabled && meshParams.terrain.amplitude > 0;
 
+    const details = roadDetails && buildTileRoadCurbs(source.geometry, meshParams, roadDetails.width,
+        roadDetails.curbs, source.geometrySeed ?? source.tileId);
+    const mesh = buildTileMesh(source.geometry, source.features, params, { fields: fieldsOmitted ? 'none' : 'flat' });
+    const plazaCurbs = details?.plazaBlocks.length
+        ? buildCurbMesh(details.plazaBlocks.map(block => ({ block })), (_, point) => point).mesh
+        : undefined;
     return {
         tileId: source.tileId,
         geometrySeed: source.geometrySeed,
         features: source.features,
         geometry: source.geometry,
-        mesh: buildTileMesh(source.geometry, source.features, params, { fields: fieldsOmitted ? 'none' : 'flat' }),
+        mesh: plazaCurbs ? { ...mesh, plazaCurbs } : mesh,
+        roadCurbs: details?.roads,
         spots: source.spots ?? new Map(),
         fieldPolygons: collectFieldPolygons(source.geometry),
         fieldsOmitted,

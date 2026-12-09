@@ -7,7 +7,7 @@
 // у renderer/Board: onGridClick(x, y) и validCells. Владеет временем жизни кэша геометрии партии.
 //
 // Слои (аналоги SVG-слоёв, снизу вверх):
-//   пол и сетка → тайлы → городские стены → щиты → клетки → подсветка регионов → завершение →
+//   пол и сетка → тайлы → завершённые дороги и городские стены → щиты → клетки → подсветка регионов → завершение →
 //   последние тайлы → debug → превью → падение тайла → мипл-споты → мипли
 //
 // Клики: ЛКМ — клетка (перетаскивание камеры отличается по event.delta),
@@ -38,6 +38,8 @@ import { CompletionOverlay3D, RegionOverlayLayer3D } from '../overlays/RegionOve
 import { ShieldsLayer3D } from '../props/shield/ShieldsLayer3D';
 import { TilesLayer3D } from '../tiles/TilesLayer3D';
 import { BoardCanvas } from './BoardCanvas';
+import { CompletedRoadsLayer3D } from '../roads/CompletedRoadsLayer3D';
+import { clearBoardRoads } from '../roads/boardRoads';
 import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
 
 /** Длительность анимации установки (как таймер в SVG Board) */
@@ -143,6 +145,7 @@ const Scene = ({ onGridClick, validCells }: BoardProps) => {
       <BoardFloor />
 
       <TilesLayer3D onTileClick={handleCell} />
+      <CompletedRoadsLayer3D />
       <CityWallsLayer3D />
       <CityTownLayer3D />
       <ShieldsLayer3D resources={shieldResources} />
@@ -199,6 +202,7 @@ export const GameBoard3D = ({
 
   useEffect(() => () => {
     clearBoardCities();
+    clearBoardRoads();
     clearGameTileBundles();
   }, []);
 

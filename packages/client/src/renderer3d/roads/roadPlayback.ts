@@ -1,15 +1,19 @@
-/** Общая фаза строительства для покрытия, камней и столбиков одного дорожного региона. */
+/** Общий фронт подсветки, покрытия, камней и столбиков одного дорожного региона. */
 import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { roadWaveDistances, type RoadWaveSegment } from '@/geometry/tile/roads/roadWave';
-import type { RoadRenderParams } from '../config/renderParams';
+import { RENDER_PARAMS, type CompletionRenderParams, type RoadRenderParams } from '../config/renderParams';
+import { createCompletionClock } from '../overlays/completionTiming';
 
 export type RoadRenderSegment = RoadWaveSegment & { readonly featureId: string };
 export type RoadAnimation = { readonly source: string } & (
   { readonly start: number; readonly replay?: never } | { readonly replay: number; readonly start?: never }
 );
 
-export function getWave(segments: readonly RoadWaveSegment[], animation: RoadAnimation, params: RoadRenderParams) {
+export function getWave(
+  segments: readonly RoadWaveSegment[], animation: RoadAnimation, params: RoadRenderParams,
+  completion: CompletionRenderParams = RENDER_PARAMS.completion,
+) {
   const distanceOf = roadWaveDistances(segments, animation.source);
   const distances = segments.map(({ segment, tileKey }, index) => {
     const length = segment.length;
@@ -26,28 +30,25 @@ export function getWave(segments: readonly RoadWaveSegment[], animation: RoadAni
   const farthest = distances.reduce((max, distance) => Math.max(max, distance.max), 0);
   const budget = ANIMATION_TIMING.regionMs * params.buildFraction;
   const rise = Math.min(params.riseMs, budget);
-  const spreadLimit = Math.min(params.maxSpreadMs, budget - rise);
+  const lead = completion.road.leadMs;
+  const pulseMs = completion.pulseMs;
+  const tail = Math.max(pulseMs, lead + rise);
+  const spreadLimit = Math.min(params.maxSpreadMs, budget - rise, ANIMATION_TIMING.regionMs - tail);
   const spread = farthest > 0
     ? Math.min(spreadLimit, Math.max(params.minSpreadMs, farthest / (4 * TILE_SIZE) * budget))
     : 0;
   const scale = farthest > 0 ? spread / farthest : 0;
   const end = spread + rise;
-  const start = animation.start;
-  const initialElapsed = () => start === undefined ? 0 : Math.max(0, Math.min(end, Date.now() - start));
-  let elapsed = initialElapsed();
-  let previousFrame: number | undefined;
+  const clock = createCompletionClock(animation.start, spread + tail);
+  const buildElapsed = (elapsed: number) => Math.max(0, Math.min(end, elapsed - lead));
   return {
     stoneTimes: segments.flatMap(({ segment }, index) => segment.blocks.map(block => distanceOf(index, block.axis) * scale)),
     surface: distances.map(({ first, last, travel, source }): readonly [number, number, number] =>
       [first * scale / rise, last * scale / rise, travel * scale / rise * (source ? -1 : 1)]),
-    rise, end, initialElapsed,
+    rise, end, pulseMs, pulseEnd: spread + pulseMs, clock,
+    initialElapsed: () => buildElapsed(clock.initialElapsed()),
     elapsedAt(frame: number, delta: number) {
-      if (frame === previousFrame) return elapsed;
-      if (start !== undefined) elapsed = initialElapsed();
-      // Первый кадр предпросмотра остаётся начальным даже при компиляции шейдера.
-      else if (previousFrame !== undefined) elapsed = Math.min(end, elapsed + Math.min(delta, 0.1) * 1000);
-      previousFrame = frame;
-      return elapsed;
+      return buildElapsed(clock.elapsedAt(frame, delta));
     },
   };
 }

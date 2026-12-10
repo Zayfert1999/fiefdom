@@ -1,4 +1,4 @@
-/** Собирает локальную раскладку города из общей границы, площади, улиц и домов. */
+/** Собирает раскладку города и сохраняет центр и масштаб волны застройки. */
 import type { Point, Polygon } from '@fiefdom/shared/geometry/types';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import type { CityRegion } from '../cityRegions';
@@ -48,6 +48,7 @@ export interface TownLayout {
     readonly squares: readonly TownSquare[];
     readonly streets: readonly TownStreet[];
     readonly houses: readonly TownHouse[];
+    readonly wave?: { readonly center: Point; readonly distance: number };
     /** Что не удалось разложить (для консоли и песочницы) */
     readonly warnings: readonly string[];
 }
@@ -85,6 +86,8 @@ export function layoutCityTown(region: CityRegion, params: TownParams, walls: Wa
     const squares: TownSquare[] = [];
     const streets: TownStreet[] = [];
     const houses: TownHouse[] = [];
+    let wave: TownLayout['wave'];
+    let wavePriority = -Infinity;
     const boundary = getCityBoundary(region, walls);
     const warnings = [...boundary.warnings];
 
@@ -98,7 +101,17 @@ export function layoutCityTown(region: CityRegion, params: TownParams, walls: Wa
         const area = polygon.reduce((sum, ring, i) => sum + (i ? -1 : 1) * Math.abs(signedArea(ring)), 0);
         const inset = Math.max(params.edgeInset, walls.wall.width / 2);
         const pole = poleOfInaccessibility(polygon, 0.5, 0);
+        const rememberSource = (radius: number, distance: number) => {
+            if (!pole) return;
+            // Главной считаем крупнейшую фактически размещённую площадь.
+            // У тесного города остаётся уже найденный центр застройки (Polylabel).
+            const priority = radius || -1 / (1 + pole.distance);
+            if (priority <= wavePriority) return;
+            wavePriority = priority;
+            wave = { center: global(pole.point), distance };
+        };
         if (!pole || pole.distance < inset + 2) {
+            rememberSource(0, 0);
             warnings.push('город слишком тесный для застройки');
             return;
         }
@@ -128,11 +141,21 @@ export function layoutCityTown(region: CityRegion, params: TownParams, walls: Wa
             clear: (a, b, width) => insideStrip(polygon, edges, a, b, walls.wall.width / 2 + width / 2) &&
                 towers.every(tower => pointGap(a, b, [tower.x, tower.z]) > tower.radius + width / 2 + 0.25),
         });
-        const localHouses = placeHouses({ polygon, bounds: edges, towers, gates, inset, center, radius, streets: localStreets, params, rnd });
+        const growth = placeHouses({ polygon, bounds: edges, towers, gates, inset, center, radius, streets: localStreets, params, rnd });
+        rememberSource(radius, growth.houses.length ? growth.distance : 0);
         if (radius) squares.push({ x: center[0] + origin[0], z: center[1] + origin[1], radius });
         streets.push(...localStreets.map(street => ({ ...street, points: street.points.map(global) })));
-        houses.push(...localHouses.map(house => ({ ...house, x: house.x + origin[0], z: house.z + origin[1] })));
+        houses.push(...growth.houses.map(house => ({ ...house, x: house.x + origin[0], z: house.z + origin[1] })));
     });
 
-    return { squares, streets, houses, warnings };
+    if (wave && wave.distance === 0) {
+        const [x, z] = wave.center;
+        // Без домов нормируем фронт по фактическому краю города.
+        let distance = 1;
+        for (const polygon of region.polygons) {
+            for (const [px, pz] of polygon[0]) distance = Math.max(distance, Math.hypot(px - x, pz - z));
+        }
+        wave = { center: wave.center, distance };
+    }
+    return { squares, streets, houses, warnings, wave };
 }

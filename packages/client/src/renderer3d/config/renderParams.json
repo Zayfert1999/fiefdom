@@ -1,4 +1,12 @@
 {
+  "completion": {
+    "color": "#edc487",
+    "opacity": 0.48,
+    "pulseMs": 360,
+    "road": { "leadMs": 120 },
+    "city": { "leadMs": 120 },
+    "monastery": { "waveDelayMs": 280, "tileDurationMs": 750 }
+  },
   "roads": {
     "enabled": true,
     "bollards": true,

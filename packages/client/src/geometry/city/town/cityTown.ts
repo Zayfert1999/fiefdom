@@ -5,10 +5,10 @@
 // Чистый модуль. Связывает cityRegions (контур, замкнутость, ворота),
 // townGeometry (площадь, улицы, дома) и townMesh (буферы). Устроен так же, как cityWalls.ts.
 //
-// Застройка получает общие регионы и параметры препятствий независимо от видимости стен.
+// Застройка и подсветка используют одну раскладку, в том числе в городе без домов.
 // ============================================
 import type { CityRegion } from '../cityRegions';
-import { layoutCityTown } from './townGeometry';
+import { layoutCityTown, type TownLayout } from './townGeometry';
 import { buildTownMeshes, type TownMeshes } from './townMesh';
 import { townParamsKey, type TownParams } from './townParams';
 import { cityBoundaryKey } from '../walls/wallLayout';
@@ -22,6 +22,7 @@ export interface CityTownModel {
     readonly signature: string;
     /** Площадь и улицы одним мешем, дома — частями роста; y отсчитывается от поверхности города */
     readonly meshes: TownMeshes;
+    readonly wave: TownLayout['wave'];
     readonly stats: {
         readonly squares: number;
         readonly streets: number;
@@ -86,12 +87,13 @@ export function buildCityTownModels(
         if (model === undefined) {
             const layout = layoutCityTown(region, params, walls);
             const meshes = buildTownMeshes(layout, params);
-            model = meshes
+            model = meshes || layout.wave
                 ? {
                     id: region.id,
                     featureKeys: region.featureKeys,
                     signature: region.geometrySignature,
-                    meshes,
+                    meshes: meshes ?? { roads: null, buckets: [] },
+                    wave: layout.wave,
                     stats: {
                         squares: layout.squares.length,
                         streets: layout.streets.length,

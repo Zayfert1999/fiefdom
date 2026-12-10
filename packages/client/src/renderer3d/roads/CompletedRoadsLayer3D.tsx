@@ -1,4 +1,4 @@
-/** Связывает игровое завершение дорог с общей фазой покрытия, кладки и столбиков. */
+/** Связывает завершение дорог с общим фронтом подсветки, покрытия, кладки и столбиков. */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -199,15 +199,21 @@ export function useGameRoadPlayback() {
   const active = useGameStore(s => s.completionAnimations);
   const params = RENDER_PARAMS.roads;
   return useMemo(() => {
-    const roads = params.enabled ? getBoardRoads(board, manager).flatMap(road => {
-      const running = active.find(({ region }) => region.rootKey === road.rootKey);
-      if (!running && queued.includes(road.rootKey)) return [];
-      const source = running?.region.closingTileKey;
-      const wave = params.wave && running && source
-        ? getWave(road.segments, { source, start: running.startTime }, params) : undefined;
-      return [{ road, segments: road.segments, wave }];
-    }) : [];
-    return { roads, surfaces: roadSurfaceStates(roads) };
+    const playback = params.enabled || active.some(({ region }) => region.type === 'road')
+      ? getBoardRoads(board, manager).flatMap(road => {
+        const running = active.find(({ region }) => region.rootKey === road.rootKey);
+        if (!running && queued.includes(road.rootKey)) return [];
+        const source = running?.region.closingTileKey;
+        const wave = running && source
+          ? getWave(road.segments, { source, start: running.startTime }, params) : undefined;
+        return [{ road, segments: road.segments, wave }];
+      }) : [];
+    const roads = params.enabled ? playback.map(road => params.wave ? road : { ...road, wave: undefined }) : [];
+    return {
+      roads,
+      surfaces: roadSurfaceStates(roads),
+      completions: roadSurfaceStates(playback.filter(({ wave }) => wave)),
+    };
   }, [board, manager, queued, active, params]);
 }
 

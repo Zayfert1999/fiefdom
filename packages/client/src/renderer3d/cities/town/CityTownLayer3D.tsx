@@ -10,21 +10,19 @@
 //     поднимаются) дома растут «из земли» за riseFraction анимации, волной от площади;
 //   • иначе (давно завершён, загрузка, реконнект, пропуск анимаций) → полная застройка.
 //
+// Подсветка использует ту же временную шкалу от площади, что и рост домов.
 // Прогресс считается по часам каждый кадр (CityTownMeshObject), без перерисовки React.
 // В рейкасте застройка не участвует: клики по клеткам и пикинг фич идут как раньше.
 // ============================================
 import { memo, useCallback } from 'react';
-import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { townProgressAt } from '@/geometry/city/town/townParams';
 import { CityTownMeshObject } from '@/renderer3d/cities/town/CityTownMeshObject';
 import { useGameStore } from '@/state/useGameStore';
 import { TOWN_BASE_Y, TOWN_PARAMS, type BoardCityTown } from './cityTown';
 import { useCityTown } from './useCityTown';
+import { townCompletionTiming } from '../../overlays/completionTiming';
 
-/** Через сколько после начала анимации региона начинают расти дома (мс) */
-const DELAY_MS = ANIMATION_TIMING.regionMs * TOWN_PARAMS.animation.startDelay;
-/** Сколько длится рост домов (мс) */
-const RISE_MS = ANIMATION_TIMING.regionMs * TOWN_PARAMS.animation.riseFraction;
+const { delay, rise } = townCompletionTiming(TOWN_PARAMS.animation);
 
 type TownStatus = 'queued' | 'active' | 'done';
 
@@ -38,10 +36,11 @@ interface AnimatedTownProps {
 const AnimatedTown = memo(({ town, status, startTime }: AnimatedTownProps) => {
   const progress = useCallback((): number => {
     if (status === 'queued') return 0;
-    if (status === 'active') return townProgressAt(Date.now() - startTime - DELAY_MS, RISE_MS);
+    if (status === 'active') return townProgressAt(Date.now() - startTime - delay, rise);
     return 1;
   }, [status, startTime]);
 
+  if (!TOWN_PARAMS.enabled) return null;
   return (
     <CityTownMeshObject
       model={town.model}

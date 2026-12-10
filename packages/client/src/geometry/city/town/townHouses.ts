@@ -1,4 +1,4 @@
-/** Расставляет дома вдоль непрерывных полилиний улиц и вокруг площади. */
+/** Расставляет дома вдоль улиц и площади и задаёт масштаб их радиальной волны. */
 import type { Point, Polygon } from '@fiefdom/shared/geometry/types';
 import { pointInPolygon } from '../../math/pointInPolygon';
 import { clamp, dist, lerp, segmentsNear, type Segment } from './townSpatial';
@@ -87,7 +87,7 @@ interface HouseInput {
     readonly rnd: () => number;
 }
 
-export function placeHouses(input: HouseInput): TownHouse[] {
+export function placeHouses(input: HouseInput) {
     const { polygon, bounds, towers, gates, inset, center: c, radius: R, params, rnd } = input;
     const streets = input.streets.map(makeStreet);
     const H = params.houses;
@@ -148,10 +148,13 @@ export function placeHouses(input: HouseInput): TownHouse[] {
     };
 
     /** Порядок роста «волной»: расстояние от центра, нормированное в 0–1 */
-    const finish = (): TownHouse[] => {
+    const finish = () => {
         let far = 1;
         for (const p of placed) far = Math.max(far, Math.hypot(p.house.x - c[0], p.house.z - c[1]));
-        return placed.map((p) => ({ ...p.house, delay: Math.hypot(p.house.x - c[0], p.house.z - c[1]) / far }));
+        return {
+            distance: far,
+            houses: placed.map((p) => ({ ...p.house, delay: Math.hypot(p.house.x - c[0], p.house.z - c[1]) / far })),
+        };
     };
 
     // Сначала главные улицы, потом кольцо у площади, затем остальные

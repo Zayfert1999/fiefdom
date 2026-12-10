@@ -4,6 +4,7 @@
 // ============================================
 // queuedRegionKeys нужен городским стенам: регион завершён уже в состоянии, а показ идёт по
 // очереди — пока регион ждёт своей очереди, его стены не растут.
+// Монастыри, завершённые одним ходом, используют ту же очередь.
 // ============================================
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStore } from 'zustand/vanilla';
@@ -20,9 +21,9 @@ const makeStore = () =>
     ...createPresentationSlice(set as never, get as never, api as never),
   }));
 
-const region = (rootKey: string): CompletedRegion => ({
+const region = (rootKey: string, type: CompletedRegion['type'] = 'city'): CompletedRegion => ({
   rootKey,
-  type: 'city',
+  type,
   points: 4,
   winners: [],
   allMeepleOwners: [],
@@ -63,6 +64,20 @@ describe('queuedRegionKeys', () => {
 
     await vi.advanceTimersByTimeAsync(ANIMATION_TIMING.regionMs * 2);
     expect(store.getState().queuedRegionKeys).toEqual([]);
+    expect(store.getState().completionAnimations).toEqual([]);
+  });
+
+  it('проигрывает два монастыря одного хода последовательно с отдельным началом', async () => {
+    const store = makeStore();
+    const first = region('0,0:monastery', 'monastery');
+    const second = region('2,0:monastery', 'monastery');
+    const startTime = Date.now();
+    store.getState().enqueueScoreAnimations([first, second]);
+    expect(store.getState().completionAnimations).toEqual([{ region: first, startTime }]);
+    expect(store.getState().queuedRegionKeys).toEqual([second.rootKey]);
+    await vi.advanceTimersByTimeAsync(ANIMATION_TIMING.regionMs);
+    expect(store.getState().completionAnimations).toEqual([{ region: second, startTime: startTime + ANIMATION_TIMING.regionMs }]);
+    await vi.advanceTimersByTimeAsync(ANIMATION_TIMING.regionMs);
     expect(store.getState().completionAnimations).toEqual([]);
   });
 

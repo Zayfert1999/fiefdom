@@ -7,7 +7,7 @@
 // у renderer/Board: onGridClick(x, y) и validCells. Владеет временем жизни кэша геометрии партии.
 //
 // Слои (аналоги SVG-слоёв, снизу вверх):
-//   пол и сетка → тайлы с покрытием дорог → кладка и городские стены → щиты → клетки → подсветка регионов →
+//   пол и сетка → тайлы с покрытием дорог → кладка и городские стены → щиты → клетки → подсветка регионов и завершений →
 //   последние тайлы → debug → превью → падение тайла → мипл-споты → мипли
 //
 // Клики: ЛКМ — клетка (перетаскивание камеры отличается по event.delta),
@@ -34,7 +34,8 @@ import { MeepleLayer3D } from '../props/meeple/MeepleLayer3D';
 import { MeepleSelectionLayer3D } from '../props/meeple/MeepleSelectionLayer3D';
 import { PlacedTileAnimation3D } from '../animations/PlacedTileAnimation3D';
 import { PreviewTileLayer3D } from '../tiles/PreviewTileLayer3D';
-import { CompletionOverlay3D, RegionOverlayLayer3D } from '../overlays/RegionOverlayLayer3D';
+import { RegionOverlayLayer3D } from '../overlays/RegionOverlayLayer3D';
+import { CompletionOverlay3D } from '../overlays/CompletionOverlay3D';
 import { ShieldsLayer3D } from '../props/shield/ShieldsLayer3D';
 import { TilesLayer3D } from '../tiles/TilesLayer3D';
 import { BoardCanvas } from './BoardCanvas';
@@ -152,7 +153,7 @@ const Scene = ({ onGridClick, validCells }: BoardProps) => {
       <ShieldsLayer3D resources={shieldResources} />
       <CellsLayer3D validCells={validCells} hoverCell={hoverCell} />
       <RegionOverlayLayer3D />
-      <CompletionOverlay3D />
+      <CompletionOverlay3D roads={roadPlayback.completions} />
       <LastPlacedLayer3D />
       <DebugLayer3D />
       <PreviewTileLayer3D shields={shieldResources} />

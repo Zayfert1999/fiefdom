@@ -1,4 +1,4 @@
-/** Игровая сцена для проверки дорожного покрытия, кладки и моделей при управляемом времени. */
+/** Игровая сцена для проверки строительства и волн завершения при управляемом времени. */
 import { createRoot } from 'react-dom/client';
 import { getTileModel, loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import { loadCityFlagModel, loadRoadBollardModel } from '@/renderer3d/models/propModelRegistry';
@@ -81,7 +81,10 @@ function inspect() {
   const { gl, scene, camera } = root.get();
   let paintedMeshes = 0;
   const completions: number[] = [];
-  const sweepPositions: number[] = [];
+  const cityOrigins: number[][] = [];
+  const roadTimes: number[] = [];
+  const monasteryCells = new Set<string>();
+  const fieldMaskCells = new Set<string>();
   let markers = 0;
   let groundedMarkers = 0;
   let shields = 0;
@@ -105,7 +108,19 @@ function inspect() {
       if (material.customProgramCacheKey?.() === 'surface-structure' && object.visible) structures++;
       if (object.name === 'completion-overlay' && object.visible) {
         completions.push(Number(material.uniforms.uOpacity.value));
-        sweepPositions.push(Number(material.uniforms.uSweepPosition.value));
+        if (material.defines.CITY_COMPLETION) {
+          const center = material.uniforms.uCenter.value;
+          const origin = object.localToWorld(new Vector3(center.x, 0, center.y));
+          cityOrigins.push([origin.x, origin.z]);
+        }
+        if (material.defines.ROAD_COMPLETION) roadTimes.push(material.uniforms.uRoadTime.value.x);
+        if (material.uniforms.uTilePhase.value > 0 && object.parent) {
+          const { x, z } = object.parent.position;
+          monasteryCells.add(`${x / TILE_SIZE},${z / TILE_SIZE}`);
+        }
+        if (material.defines.MASKED_FIELD) {
+          for (const cell of material.uniforms.uCells.value) if (cell.z > 0) fieldMaskCells.add(`${cell.x},${cell.y}`);
+        }
       }
     }
     if ('isDirectionalLight' in object && object.castShadow) {
@@ -129,7 +144,8 @@ function inspect() {
     dpr: gl.getPixelRatio(),
     exposure: gl.toneMappingExposure,
     preview: inspectPreview(scene, camera, gl.domElement),
-    shadowSize, shadowTexel, depthOffset, shields, markers, groundedMarkers, structures, completions, sweepPositions,
+    shadowSize, shadowTexel, depthOffset, shields, markers, groundedMarkers, structures, completions, cityOrigins, roadTimes,
+    monasteryCells: [...monasteryCells], fieldMaskCells: [...fieldMaskCells],
     badge: badge?.textContent?.trim() ?? null,
     badgeOpacity: badge ? Number(getComputedStyle(badge).opacity) : 0,
     tileColors: [...document.querySelectorAll(`${TILE_SVG} > rect`)].map((rect) => rect.getAttribute('fill')),
@@ -278,12 +294,41 @@ async function roadFrame(status: 'open' | 'queued' | 'active' | 'done', ms: numb
     redrawShadows();
     advance(0.2);
   }
-  return { counts, heights, withDetails, baseline, materials: materials.size, terrainPrograms: [...terrainPrograms] };
+  return { counts, heights, withDetails, baseline, materials: materials.size, terrainPrograms: [...terrainPrograms],
+    roadTimes: inspect().roadTimes };
+}
+
+const monasteryCases = new Map<boolean, ReturnType<typeof fixture.monasteryCompletion>>();
+async function monasteryFrame(withRoad: boolean, ms: number) {
+  const { controls: mapControls, camera, advance, clock } = root!.get();
+  const controls = mapControls as unknown as Controls;
+  const test = monasteryCases.get(withRoad) ?? fixture.monasteryCompletion(withRoad);
+  monasteryCases.set(withRoad, test);
+  now = EPOCH + ms;
+  useGameStore.setState({
+    board: test.board,
+    regionManager: test.manager,
+    completionAnimations: [{ region: test.region, startTime: EPOCH }],
+    showRegions: false,
+  });
+  await settle();
+  controls.enableDamping = false;
+  controls.target.set(test.tile.x * TILE_SIZE, 0, test.tile.y * TILE_SIZE);
+  camera.position.copy(DEFAULT_OFFSET).setLength(400).add(controls.target);
+  controls.update();
+  clock.elapsedTime = 0;
+  advance(ms / 1000);
+  await settle();
+  return { ...inspect(), center: `${test.tile.x},${test.tile.y}` };
+}
+
+function resetMonasteryFrame() {
+  useGameStore.setState({ ...fixture.state, completionAnimations: [] });
 }
 
 Object.assign(window, {
   visualCheck: {
-    frame, inspect, roadFrame, ready: () => Boolean(root?.get().controls),
+    frame, inspect, roadFrame, monasteryFrame, resetMonasteryFrame, ready: () => Boolean(root?.get().controls),
     flagWindFrame: async (time: number) => {
       if (!root) throw new Error('Сцена ещё не готова');
       const { scene, camera, gl, advance } = root.get();

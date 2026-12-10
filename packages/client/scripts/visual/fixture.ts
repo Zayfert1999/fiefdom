@@ -1,4 +1,4 @@
-/** Детерминированная игровая доска с отдельными зернами и состояниями завершения дорог. */
+/** Детерминированная доска для проверки игровых поверхностей и волн завершения. */
 import { TILE_DEFINITIONS } from '@fiefdom/shared/content/tileData';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { buildCompletedRegion, checkRegionCompleteness } from '@fiefdom/shared/game/scoring';
@@ -82,7 +82,7 @@ export function makeFixture(now: number) {
   // После возврата мипла эти данные остаются у завершённого города.
   regions.addOwner(cityKey, players[0].id);
   regions.addMeeple(cityKey, players[0].id);
-  const completedRegion = buildCompletedRegion(scoringBoard, regions, cityKey);
+  const completedRegion = buildCompletedRegion(scoringBoard, regions, regions.find(cityKey) ?? cityKey);
   if (!completedRegion?.points || !completedRegion.meeples.length) throw new Error('Missing scoring fixture winner');
 
   const drawnTile = TILE_DEFINITIONS.find((tile) => getValidPlacementCells(tile, board).size > 0);
@@ -149,8 +149,34 @@ export function makeFixture(now: number) {
   const road = buildCompletedRegion(board, roadManager, roadRoot);
   if (!road) throw new Error('В визуальной доске отсутствует событие завершения дороги');
   road.closingTileKey = road.featureKeys.map(key => key.split(':')[0]).sort((a, b) => distance(a) - distance(b))[0];
+
+  function monasteryCompletion(withRoad: boolean) {
+    const tile = [...board.values()].find(member => member.features.some(feature => feature.type === 'monastery')
+      && member.features.some(feature => feature.type === 'road') === withRoad);
+    if (!tile) throw new Error('В визуальной доске отсутствует нужный тип монастыря');
+    let completedBoard = board;
+    let manager = regions;
+    // Используем существующую доску, дополняя только два–три нужных тайла.
+    // Поля по краю квадрата по-прежнему продолжаются на соседние клетки.
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const x = tile.x + dx, y = tile.y + dy;
+      if (completedBoard.has(`${x},${y}`)) continue;
+      const candidate = TILE_DEFINITIONS.find(next => !next.features.some(feature => feature.type === 'monastery')
+        && getValidRotations(next, completedBoard, x, y).length > 0);
+      if (!candidate) throw new Error('Не удалось замкнуть область монастыря в тестовой доске');
+      const rotation = getValidRotations(candidate, completedBoard, x, y)[0];
+      const next = applyTileToBoardAndRM(completedBoard, manager, instance(candidate, completedBoard.size), x, y, rotation);
+      completedBoard = next.newBoard;
+      manager = next.newRM;
+    }
+    const feature = tile.features.find(feature => feature.type === 'monastery')!;
+    const region = buildCompletedRegion(completedBoard, manager, `${tile.x},${tile.y}:${feature.id}`);
+    if (region?.points !== 9) throw new Error('Ожидался завершённый монастырь');
+    return { board: completedBoard, manager, region, tile };
+  }
+
   return {
     state, players, scoredPlayers, completedRegion, preview: findPreview(), validCells: getValidPlacementCells(drawnTile, board),
-    road, roadManager,
+    road, roadManager, monasteryCompletion,
   };
 }

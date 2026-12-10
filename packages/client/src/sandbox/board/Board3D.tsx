@@ -19,10 +19,10 @@
 // 🏘 Застройка (town): внутри каждого ЗАМКНУТОГО города — главная площадь, улицы и домики
 //    (geometry/city/town/cityTown.ts). Рост домов управляется town.progress.
 //
-// Покрытие замкнутых дорог и кладка используют один источник волны на регион.
+// Кладка и золотистая подсветка используют тот же фронт, что и в игре.
 // ============================================
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ThreeEvent } from '@react-three/fiber';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { BoardCanvas } from '@/renderer3d/board/BoardCanvas';
 import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
 import { Line, MapControls } from '@react-three/drei';
@@ -37,11 +37,17 @@ import { CityWallCache, buildCityWallModels } from '@/geometry/city/walls/cityWa
 import { CityTownCache, buildCityTownModels } from '@/geometry/city/town/cityTown';
 import { geometryTileId } from '@/geometry/cache/bundleToken';
 import { buildCityRegions, getCityRefs, type CityRegionTile } from '@/geometry/city/cityRegions';
-import type { WallParams } from '@/geometry/city/walls/wallParams';
-import type { TownParams } from '@/geometry/city/town/townParams';
+import { wallGrowthAt, type WallParams } from '@/geometry/city/walls/wallParams';
+import { townProgressAt, type TownParams } from '@/geometry/city/town/townParams';
 import { CityWallMeshObject } from '@/renderer3d/cities/walls/CityWallMeshObject';
 import { CityFlags, CityFlagScene } from '@/renderer3d/cities/walls/CityFlags';
-import type { FlagParams } from '@/renderer3d/config/renderParams';
+import type { CompletionRenderParams, FlagParams } from '@/renderer3d/config/renderParams';
+import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
+import { BoardCompletionOverlay } from '@/renderer3d/overlays/CompletionOverlay3D';
+import {
+  cityPulseTiming, createCompletionClock, monasteryCompletionArea, townCompletionTiming, type CompletionClock,
+} from '@/renderer3d/overlays/completionTiming';
+import type { CitySurfacePulse } from '@/renderer3d/overlays/CompletionSurface';
 import { CityTownMeshObject } from '@/renderer3d/cities/town/CityTownMeshObject';
 import { tileTerrainFlatten } from '@/geometry/terrain/terrainFlatten';
 import { RegionMeshObject, TILE_SIZE, TileInstances, type RegionHit, type TilePlacement } from '@/renderer3d/tiles/TileMeshObjects';
@@ -88,10 +94,13 @@ export interface BoardTownInfo {
 
 interface Board3DProps {
   flagParams: FlagParams;
+  completionParams: CompletionRenderParams;
   flagColor: string;
   roadPreview: Omit<RoadPreview, 'completed'>;
   roadRegions: readonly BoardRoad[];
   roadAnimation?: { readonly sources: ReadonlyMap<string, string>; readonly replay: number };
+  onReplayProgress?: (wall: number, town: number) => void;
+  onReplayFinished?: () => void;
   placements: readonly BoardPlacement[];
   bundles: ReadonlyMap<string, TileBundle>;
   cols: number;
@@ -107,9 +116,21 @@ interface Board3DProps {
   /** Сводка по построенным стенам (null — стен нет) */
   onWallsBuilt?: (info: BoardWallsInfo | null) => void;
   /** Застройка городов: параметры и линейный прогресс роста (0 — нет, 1 — готово). Без параметров застройки нет */
-  town?: { readonly params: TownParams; readonly progress?: number };
+  town?: { readonly params: TownParams; readonly progress?: number; readonly visible?: boolean };
   /** Сводка по построенной застройке (null — застройки нет) */
   onTownBuilt?: (info: BoardTownInfo | null) => void;
+}
+
+function CompletionReplayFrame({ replay, end, report, onFinished }: {
+  replay: CompletionClock; end: number; report: () => void; onFinished?: () => void;
+}) {
+  useFrame(({ clock }, delta) => {
+    const previous = replay.readElapsed();
+    const elapsed = replay.elapsedAt(clock.elapsedTime, delta);
+    if (elapsed !== previous || elapsed === 0) report();
+    if (previous < end && elapsed === end) onFinished?.();
+  }, -1);
+  return null;
 }
 
 // ============================================
@@ -145,10 +166,13 @@ CellHighlight.displayName = 'CellHighlight';
 // ============================================
 export const Board3D = memo(({
   flagParams,
+  completionParams,
   flagColor,
   roadPreview,
   roadRegions,
   roadAnimation,
+  onReplayProgress,
+  onReplayFinished,
   placements,
   bundles,
   cols,
@@ -171,13 +195,38 @@ export const Board3D = memo(({
   const roadModel = useRoadBollard(roadRegions.length > 0 && roadPreview.render.enabled &&
     roadPreview.render.bollards && roadPreview.bollards.enabled && roadPreview.colors.length > 0);
   const roadRender = roadPreview.render;
-  const roadPlaybacks = useMemo(() => roadRender.enabled ? roadRegions.map(({ rootKey, segments }) => {
+  const roadPlaybacks = useMemo(() => roadRegions.map(({ rootKey, segments }) => {
     const source = roadAnimation?.sources.get(rootKey);
-    const wave = roadRender.wave && roadAnimation && source
-      ? getWave(segments, { source, replay: roadAnimation.replay }, roadRender) : undefined;
+    const wave = roadAnimation && source
+      ? getWave(segments, { source, replay: roadAnimation.replay }, roadRender, completionParams) : undefined;
     return { rootKey, segments, wave };
-  }) : [], [roadRegions, roadAnimation, roadRender]);
-  const roadStates = useMemo(() => roadSurfaceStates(roadPlaybacks), [roadPlaybacks]);
+  }), [roadRegions, roadAnimation, roadRender, completionParams]);
+  const roadStates = useMemo(() => roadSurfaceStates(roadRender.enabled
+    ? roadPlaybacks.map(road => roadRender.wave ? road : { ...road, wave: undefined })
+    : []), [roadPlaybacks, roadRender]);
+  const roadPulses = useMemo(() => roadSurfaceStates(roadPlaybacks.filter(({ wave }) => wave).slice(0, 1)), [roadPlaybacks]);
+
+  const townParams = town?.params;
+  const townTiming = useMemo(() => townParams && townCompletionTiming(townParams.animation), [townParams]);
+  const replayEnd = Math.max(ANIMATION_TIMING.regionMs, townTiming ? townTiming.delay + townTiming.rise : 0);
+  const replay = useMemo(() => roadAnimation && createCompletionClock(undefined, replayEnd), [roadAnimation, replayEnd]);
+  const placementsByKey = useMemo(() => new Map(placements.map(placement => [placement.key, placement])), [placements]);
+  const tileAt = useCallback((key: string) => {
+    const placement = placementsByKey.get(key);
+    const bundle = placement && bundles.get(placement.tileId);
+    if (placement && bundle) return { ...placement, bundle };
+  }, [placementsByKey, bundles]);
+  const monasteryPulses = useMemo(() => {
+    if (!replay) return [];
+    let best: ReturnType<typeof monasteryCompletionArea> = [];
+    for (const { key, col, row } of placements) {
+      if (!tileAt(key)?.bundle.features.some(feature => feature.type === 'monastery')) continue;
+      const area = monasteryCompletionArea(placementsByKey, col, row);
+      if (area.length > best.length) best = area;
+      if (best.length === 9) break;
+    }
+    return best.length ? [{ area: best, clock: replay }] : [];
+  }, [replay, placements, placementsByKey, tileAt]);
 
   // Центр доски: сдвигаем всю сцену, чтобы он оказался в мировом (0, 0, 0)
   const centerX = ((cols - 1) * TILE_SIZE) / 2;
@@ -253,11 +302,27 @@ export const Board3D = memo(({
   }, [cityRegions, wallParams]);
 
   // Застройка замкнутых городов: площадь, улицы, дома (так же кэшируется)
-  const townParams = town?.params;
   const townModels = useMemo(() => {
     if (!townParams) return [];
-    return buildCityTownModels(cityRegions, townParams, townCache.current, wallParams);
+    return buildCityTownModels(cityRegions, townParams.enabled ? townParams : { ...townParams, enabled: true }, townCache.current, wallParams);
   }, [cityRegions, townParams, wallParams]);
+
+  const cityPulses = useMemo(() => {
+    const cities = new Map<string, CitySurfacePulse>();
+    const city = townModels.find(model => model.wave);
+    if (replay && city?.wave && townParams) {
+      const wave = { ...city.wave, ...cityPulseTiming(townParams.animation, completionParams), clock: replay };
+      for (const key of city.featureKeys) cities.set(key, wave);
+    }
+    return cities;
+  }, [replay, townModels, townParams, completionParams]);
+
+  const growth = () => wallGrowthAt(replay?.readElapsed() ?? 0, ANIMATION_TIMING.regionMs * (wallParams?.riseFraction ?? 1));
+  const readTownProgress = () => {
+    if (!townTiming) return 1;
+    return townProgressAt((replay?.readElapsed() ?? 0) - townTiming.delay, townTiming.rise);
+  };
+  const reportProgress = () => onReplayProgress?.(growth(), readTownProgress());
 
   // Поверхность города берём у первого бандла (параметры меша у всех одинаковые)
   const wallBaseY = useMemo(() => {
@@ -366,6 +431,7 @@ export const Board3D = memo(({
         shadowBounds={{ width, depth }}
         camera={{ position: [0, extent * 1.05 + 100, extent * 0.8 + 80], fov: 40, near: 1, far: 10000 }}
       >
+        {replay && <CompletionReplayFrame replay={replay} end={replayEnd} report={reportProgress} onFinished={onReplayFinished} />}
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]} receiveShadow>
           <planeGeometry args={[extent * 8, extent * 8]} />
           <meshStandardMaterial color={PAINTERLY_PALETTE.boardFloor} roughness={1} />
@@ -381,10 +447,10 @@ export const Board3D = memo(({
           })}
 
           {/* Поля: общий меш на регион (мировые координаты доски) */}
-          {roadPlaybacks.map(({ rootKey, segments, wave }) =>
+          {roadRender.enabled && roadPlaybacks.map(({ rootKey, segments, wave }) =>
             <RoadRegion3D key={rootKey} segments={segments} colors={roadPreview.colors} bollards={roadPreview.bollards}
               params={roadPreview.render} model={roadModel} wireframe={wireframe}
-              wave={wave} />)}
+              wave={roadRender.wave ? wave : undefined} />)}
           {regions.map((region) => (
             <RegionMeshObject
               key={region.signature}
@@ -400,7 +466,7 @@ export const Board3D = memo(({
               key={model.signature}
               model={model}
               baseY={wallBaseY}
-              growth={walls?.growth ?? 1}
+              growth={replay ? growth : walls?.growth ?? 1}
               wireframe={wireframe}
             />
           ))}
@@ -408,22 +474,25 @@ export const Board3D = memo(({
             <CityFlagScene params={flagParams}>
               {wallModels.map(model => (
                 <CityFlags key={model.signature} towers={model.towers} colors={flagColors}
-                  baseY={wallBaseY} growth={walls?.growth ?? 1} />
+                  baseY={wallBaseY} growth={replay ? growth : walls?.growth ?? 1} />
               ))}
             </CityFlagScene>
           )}
 
           {/* Застройка замкнутых городов (мировые координаты доски, в рейкасте не участвуют) */}
-          {townModels.map((model) => (
+          {town?.visible !== false && townParams?.enabled && townModels.map((model) => (
             <CityTownMeshObject
               key={model.signature}
               model={model}
               baseY={wallBaseY}
-              progress={town?.progress ?? 1}
+              progress={replay ? readTownProgress : town?.progress ?? 1}
               stagger={townParams?.animation.stagger ?? 0}
               wireframe={wireframe}
             />
           ))}
+
+          {replay && <BoardCompletionOverlay tileAt={tileAt} fields={regions} roads={roadPulses}
+            cities={cityPulses} monasteries={monasteryPulses} params={completionParams} />}
 
           {/* Невидимая плоскость для пикинга клеток, в том числе пустых */}
           <mesh

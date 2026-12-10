@@ -1,4 +1,4 @@
-/** Браузерная проверка покрытия и кладки дорог, перекрёстков и городских слоёв. */
+/** Браузерная проверка игровых поверхностей, строительства и трёх волн завершения. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -201,6 +201,11 @@ try {
     const buried = await evaluate('window.visualCheck.roadFrame("active", 0)');
     assert.equal(buried.counts.waves, 1);
     assert.ok(buried.counts.paving > 0);
+    const leading = await evaluate('window.visualCheck.roadFrame("active", 100)');
+    assert.deepEqual(leading.heights, buried.heights);
+    assert.ok(leading.roadTimes.length > 1 && leading.roadTimes.every(value => value === 100));
+    const { data: leadImage } = await call('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(output, `${viewport.name}-roads-highlight.png`), Buffer.from(leadImage, 'base64'));
     const rising = await evaluate('window.visualCheck.roadFrame("active", 480)');
     const { data: waveRoadImage } = await call('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(output, `${viewport.name}-roads-rising.png`), Buffer.from(waveRoadImage, 'base64'));
@@ -209,6 +214,7 @@ try {
     assert.ok(rising.heights.some((height, index) => height > buried.heights[index]));
     assert.equal(finished.counts.shades, 2);
     assert.equal(finished.counts.paving, 0);
+    assert.deepEqual(finished.roadTimes, []);
     assert.ok(finished.counts.paved > queuedRoads.counts.paved);
     const settled = await evaluate('window.visualCheck.roadFrame("done", 2500)');
     assert.deepEqual(settled.heights, finished.heights);
@@ -222,6 +228,23 @@ try {
     console.log(`${viewport.name} roads, without/with: ${roadMetrics.baseline.calls}/${roadMetrics.withDetails.calls} draw calls, ${roadMetrics.baseline.triangles}/${roadMetrics.withDetails.triangles} triangles, ${roadMetrics.materials} materials, ${roadMetrics.terrainPrograms.length} terrain variants`);
     await capture(`${viewport.name}-roads-wide`, 'wide');
     await evaluate('window.visualCheck.roadFrame("open", 0)');
+
+    for (const withRoad of [true, false]) {
+      const litCells = state => [...new Set([...state.monasteryCells, ...state.fieldMaskCells])];
+      const center = await evaluate(`window.visualCheck.monasteryFrame(${withRoad}, 150)`);
+      assert.deepEqual(litCells(center), [center.center]);
+      if (withRoad) assert.deepEqual(center.monasteryCells, [center.center]);
+      assert.deepEqual(center.fieldMaskCells, [center.center]);
+      const orthogonal = await evaluate(`window.visualCheck.monasteryFrame(${withRoad}, 330)`);
+      assert.equal(litCells(orthogonal).length, 5);
+      const diagonal = await evaluate(`window.visualCheck.monasteryFrame(${withRoad}, 450)`);
+      assert.equal(litCells(diagonal).length, 9);
+      const { data } = await call('Page.captureScreenshot', { format: 'png' });
+      await writeFile(join(output, `${viewport.name}-monastery-highlight-${withRoad ? 'road' : 'field'}.png`), Buffer.from(data, 'base64'));
+      const afterMonastery = await evaluate(`window.visualCheck.monasteryFrame(${withRoad}, 1150)`);
+      assert.deepEqual(afterMonastery.completions, []);
+      await evaluate('window.visualCheck.resetMonasteryFrame()');
+    }
 
     if (viewport.name === 'desktop') {
       const monk = await evaluate('window.visualCheck.startMonasterySelection()');
@@ -250,10 +273,9 @@ try {
     assert.ok(scoring.badgeOpacity > 0.9);
     assert.ok(scoring.completions.length > 1);
     assert.ok(scoring.completions.every((opacity) => opacity > 0.1 && opacity <= 0.48));
-    assert.equal(new Set(scoring.sweepPositions).size, 1);
-    const sweep = await evaluate('window.visualCheck.frame("city", 1450)');
-    assert.equal(sweep.sweepPositions.length, scoring.sweepPositions.length);
-    assert.ok(sweep.sweepPositions[0] > scoring.sweepPositions[0]);
+    assert.equal(scoring.cityOrigins.length, scoring.completions.length);
+    assert.ok(scoring.cityOrigins.every(([x, z]) =>
+      Math.hypot(x - scoring.cityOrigins[0][0], z - scoring.cityOrigins[0][1]) < 0.001));
     const after = await evaluate('window.visualCheck.frame("city", 3000)');
     assert.deepEqual(after.completions, []);
     assert.equal(after.badgeOpacity, 0);

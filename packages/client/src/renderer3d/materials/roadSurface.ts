@@ -1,10 +1,20 @@
-/** Неизменяемые координаты дорожных вершин и формат данных одного инстанса. */
+/** Координаты дорожных вершин и общий расчёт момента прихода фронта для покрытия и подсветки. */
 import { TILE_DEFINITIONS } from '@fiefdom/shared/content/tileData';
 import type { TileMeshData } from '@/geometry/tile/tileMesh';
 import type { RoadCurbSegment } from '@/geometry/tile/roads/roadCurbs';
 import type { RoadSurfaceState } from '../roads/roadPlayback';
 
 export const ROAD_SLOTS = Math.max(...TILE_DEFINITIONS.map(tile => tile.features.filter(feature => feature.type === 'road').length));
+export const ROAD_DELAY_GLSL = /* glsl */ `
+  float roadDelay(vec3 state, float axis) {
+    // Интерполируется координата оси: место встречи двух фронтов
+    // и середина исходного сегмента могут лежать внутри треугольника.
+    float travel = abs(state.z);
+    float delay = min(state.x + travel * axis, state.y + travel * (1.0 - axis));
+    if (state.z < 0.0) delay = min(delay, travel * abs(axis - 0.5));
+    return delay;
+  }
+`;
 const cache = new WeakMap<TileMeshData, ReturnType<typeof buildRoadVertexData>>();
 
 function buildRoadVertexData(mesh: TileMeshData, roads: ReadonlyMap<string, RoadCurbSegment>) {

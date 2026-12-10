@@ -1,6 +1,6 @@
 // packages/client/src/geometry/city/town/townGeometry.test.ts
 // ============================================
-// 🧪 ТЕСТЫ ЗАСТРОЙКИ ГОРОДОВ: ПАРАМЕТРЫ, РАСКЛАДКА, МЕШ, КЭШ
+// Тесты застройки, городской волны, мешей и кэширования
 // ============================================
 // Города — те же синтетические тайлы, что и в тестах стен (wallTestFixtures.ts): проверяем саму
 // застройку, геометрию полос и свесов и совместимость со стенами.
@@ -733,6 +733,25 @@ describe('buildTownMeshes', () => {
 });
 
 describe('buildCityTownModels', () => {
+    it('берёт источник с главной площади и использует тот же масштаб, что и дома', () => {
+        const layout = layoutCityTown(plainRegion('completion-square'), params);
+        const square = layout.squares[0];
+        const wave = layout.wave!;
+        expect(wave.center).toEqual([square.x, square.z]);
+        expect(layout.houses.length).toBeGreaterThan(0);
+        for (const house of layout.houses) {
+            expect(Math.hypot(house.x - square.x, house.z - square.z) / wave.distance).toBeCloseTo(house.delay);
+        }
+    });
+
+    it('сохраняет центр волны у тесного города без площади, улиц и домов', () => {
+        const region = plainRegion('completion-small', [[[[0, 0], [8, 0], [8, 8], [0, 8]]]]);
+        const [model] = buildCityTownModels([region], params);
+        expect(model.meshes).toEqual({ roads: null, buckets: [] });
+        expect(model.wave?.center).toEqual([4, 4]);
+        expect(model.wave?.distance).toBeCloseTo(Math.hypot(4, 4));
+    });
+
     it('строит модель для замкнутого города; повторный вызов берёт её из кэша, смена параметров — перестраивает', () => {
         const cache = new CityTownCache();
         const tiles = lensTiles();

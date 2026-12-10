@@ -1,4 +1,4 @@
-/** Общие для игры и песочницы параметры флагов и строительства дорожных бордюров. */
+/** Общие для игры и песочницы параметры флагов, строительства и подсветки завершения. */
 import rawParams from './renderParams.json';
 
 export interface FlagWindParams {
@@ -22,6 +22,16 @@ export interface FlagParams {
 export interface RenderParams {
   flags: FlagParams;
   roads: RoadRenderParams;
+  completion: CompletionRenderParams;
+}
+
+export interface CompletionRenderParams {
+  color: string;
+  opacity: number;
+  pulseMs: number;
+  road: { leadMs: number };
+  city: { leadMs: number };
+  monastery: { waveDelayMs: number; tileDurationMs: number };
 }
 
 export interface RoadRenderParams {
@@ -53,6 +63,7 @@ export const RENDER_PARAMS_FILE = 'src/renderer3d/config/renderParams.json';
 export const RENDER_PARAMS_ROUTE = '__render-params';
 
 export const DEFAULT_RENDER_PARAMS: RenderParams = {
+  completion: rawParams.completion,
   roads: { enabled: true, bollards: true, wave: true, buildFraction: 0.7, minSpreadMs: 180, maxSpreadMs: 1700, riseMs: 320 },
   flags: {
     enabled: true, scale: 1, appearFrom: 0.6667,
@@ -79,13 +90,29 @@ function clamp(input: unknown, fallback: number, [min, max]: readonly [number, n
 }
 
 export function resolveRenderParams(input: unknown): RenderParams {
-  const roads = record(record(input).roads);
+  const data = record(input);
+  const completion = record(data.completion);
+  const monastery = record(completion.monastery);
+  const completionDefaults = DEFAULT_RENDER_PARAMS.completion;
+  const roads = record(data.roads);
   const roadDefaults = DEFAULT_RENDER_PARAMS.roads;
-  const flags = record(record(input).flags);
+  const flags = record(data.flags);
   const wind = record(flags.wind);
   const defaults = DEFAULT_RENDER_PARAMS.flags;
   const direction = finite(wind.directionDegrees, defaults.wind.directionDegrees) % 360;
   return {
+    completion: {
+      color: typeof completion.color === 'string' && /^#[\da-f]{6}$/i.test(completion.color)
+        ? completion.color : completionDefaults.color,
+      opacity: clamp(completion.opacity, completionDefaults.opacity, [0, 1]),
+      pulseMs: clamp(completion.pulseMs, completionDefaults.pulseMs, [80, 1000]),
+      road: { leadMs: clamp(record(completion.road).leadMs, completionDefaults.road.leadMs, [0, 400]) },
+      city: { leadMs: clamp(record(completion.city).leadMs, completionDefaults.city.leadMs, [0, 400]) },
+      monastery: {
+        waveDelayMs: clamp(monastery.waveDelayMs, completionDefaults.monastery.waveDelayMs, [0, 3000]),
+        tileDurationMs: clamp(monastery.tileDurationMs, completionDefaults.monastery.tileDurationMs, [80, 3000]),
+      },
+    },
     roads: {
       enabled: typeof roads.enabled === 'boolean' ? roads.enabled : roadDefaults.enabled,
       bollards: typeof roads.bollards === 'boolean' ? roads.bollards : roadDefaults.bollards,

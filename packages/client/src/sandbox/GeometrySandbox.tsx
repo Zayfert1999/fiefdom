@@ -1,4 +1,5 @@
 // packages/client/src/sandbox/GeometrySandbox.tsx
+// Подключает к предпросмотру общую конфигурацию рендера и волн завершения.
 // ============================================
 // 🧪 ПЕСОЧНИЦА ГЕОМЕТРИИ ТАЙЛОВ (только dev)
 // ============================================
@@ -231,6 +232,7 @@ export const GeometrySandbox = () => {
                 meshParams={tileParams.mesh}
                 wallParams={deferredParams.walls}
                 flagParams={renderParams.flags}
+                completionParams={renderParams.completion}
                 flagColor={flagColor}
                 roadPreview={roadPreview}
                 townParams={deferredParams.town}

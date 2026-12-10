@@ -1,9 +1,9 @@
-/** Детерминированная вариативность Painterly и смена базового цвета дорожной ленты. */
+/** Вариативность Painterly и смена базового цвета дороги по общему фронту строительства. */
 import { Color, FrontSide, type MeshStandardMaterial } from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { RECEIVER_PLANE_SHADOW_CHUNK } from '../lighting/shadowSampling';
 import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
-import { ROAD_SLOTS } from './roadSurface';
+import { ROAD_DELAY_GLSL, ROAD_SLOTS } from './roadSurface';
 
 const PATCH_SIZE = 1.25 * TILE_SIZE;
 
@@ -91,14 +91,10 @@ export function applySurfaceVariation(material: MeshStandardMaterial, terrain: b
           uniform vec3 uRoadCompletedColor;
           varying vec4 vRoadState;
           varying float vRoadAxis;
+          ${ROAD_DELAY_GLSL}
         `)
         .replace('diffuseColor.rgb *= vPaint.rgb;', `
-          // Интерполируется координата оси, а не задержка. Источник и
-          // встреча фронтов поэтому могут лежать внутри треугольника.
-          float travel = abs(vRoadState.z);
-          float delay = min(vRoadState.x + travel * vRoadAxis,
-                            vRoadState.y + travel * (1.0 - vRoadAxis));
-          if (vRoadState.z < 0.0) delay = min(delay, travel * abs(vRoadAxis - 0.5));
+          float delay = roadDelay(vRoadState.xyz, vRoadAxis);
           float completion = vRoadState.w < 0.0 ? step(vRoadState.w, -1.5)
             : smoothstep(0.0, 1.0, vRoadState.w - delay);
           diffuseColor.rgb *= mix(vPaint.rgb, uRoadCompletedColor, completion);

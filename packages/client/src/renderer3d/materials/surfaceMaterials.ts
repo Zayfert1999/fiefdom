@@ -1,10 +1,10 @@
-/** Общие материалы Painterly и отдельная основа для деформируемого полотна. */
+/** Общие материалы Painterly, включая покрытие с состояниями дорог и деформируемое полотно. */
 import { createContext, useContext, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
 import { applySurfaceVariation } from './surfaceVariation';
 
-type SurfaceMaterial = 'terrain' | 'structure' | 'slab';
+type SurfaceMaterial = 'terrain' | 'roadTerrain' | 'structure' | 'slab';
 
 export function createClothMaterial() {
   // Плоские нормали учитывают форму уже деформированных граней.
@@ -23,7 +23,7 @@ function createSurfaceMaterial(kind: SurfaceMaterial, wireframe: boolean) {
     roughness: 1,
     wireframe,
   });
-  if (!slab) applySurfaceVariation(material, kind === 'terrain');
+  if (!slab) applySurfaceVariation(material, kind !== 'structure', kind === 'roadTerrain');
   return material;
 }
 

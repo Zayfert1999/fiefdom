@@ -1,4 +1,4 @@
-/** Браузерная проверка доски, автоматического показа дорожной кладки, застройки и ветра. */
+/** Браузерная проверка покрытия и кладки дорог, перекрёстков и городских слоёв. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -191,24 +191,36 @@ try {
     const openRoads = await evaluate('window.visualCheck.roadFrame("open", 0)');
     assert.ok(openRoads.counts.plazas > 0);
     assert.equal(openRoads.counts.roads, 0);
+    assert.equal(openRoads.counts.paved, 0);
+    assert.equal(openRoads.counts.paving, 0);
+    const { data: openRoadImage } = await call('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(output, `${viewport.name}-roads-open.png`), Buffer.from(openRoadImage, 'base64'));
     const queuedRoads = await evaluate('window.visualCheck.roadFrame("queued", 0)');
     assert.equal(queuedRoads.counts.shades, 0);
+    assert.equal(queuedRoads.counts.paving, 0);
     const buried = await evaluate('window.visualCheck.roadFrame("active", 0)');
     assert.equal(buried.counts.waves, 1);
+    assert.ok(buried.counts.paving > 0);
     const rising = await evaluate('window.visualCheck.roadFrame("active", 480)');
+    const { data: waveRoadImage } = await call('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(output, `${viewport.name}-roads-rising.png`), Buffer.from(waveRoadImage, 'base64'));
     const finished = await evaluate('window.visualCheck.roadFrame("active", 2500)');
     assert.ok(finished.heights.some((height, index) => height > buried.heights[index]));
     assert.ok(rising.heights.some((height, index) => height > buried.heights[index]));
     assert.equal(finished.counts.shades, 2);
+    assert.equal(finished.counts.paving, 0);
+    assert.ok(finished.counts.paved > queuedRoads.counts.paved);
     const settled = await evaluate('window.visualCheck.roadFrame("done", 2500)');
     assert.deepEqual(settled.heights, finished.heights);
+    assert.equal(settled.counts.paved, finished.counts.paved);
     const { data: roadImage } = await call('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(output, `${viewport.name}-roads.png`), Buffer.from(roadImage, 'base64'));
     const roadMetrics = await evaluate('window.visualCheck.roadFrame("done", 2500, true)');
     assert.ok(roadMetrics.withDetails.calls > roadMetrics.baseline.calls);
     assert.ok(roadMetrics.withDetails.triangles > roadMetrics.baseline.triangles);
     captures.push({ name: `${viewport.name}-road-metrics`, ...roadMetrics });
-    console.log(`${viewport.name} roads, without/with: ${roadMetrics.baseline.calls}/${roadMetrics.withDetails.calls} draw calls, ${roadMetrics.baseline.triangles}/${roadMetrics.withDetails.triangles} triangles`);
+    console.log(`${viewport.name} roads, without/with: ${roadMetrics.baseline.calls}/${roadMetrics.withDetails.calls} draw calls, ${roadMetrics.baseline.triangles}/${roadMetrics.withDetails.triangles} triangles, ${roadMetrics.materials} materials, ${roadMetrics.terrainPrograms.length} terrain variants`);
+    await capture(`${viewport.name}-roads-wide`, 'wide');
     await evaluate('window.visualCheck.roadFrame("open", 0)');
 
     if (viewport.name === 'desktop') {
@@ -441,6 +453,12 @@ try {
   assert.ok(await sandboxCanvasFrame() !== tileWhileRising, 'На отдельном тайле камни должны подниматься');
   await captureSandbox('sandbox-road-curbs-wave');
   await setCheckbox('Предпросмотр завершённой дороги', false);
+  const tileUnfinished = await sandboxCanvasFrame();
+  await setCheckbox('Анимация волны', false);
+  await setCheckbox('Предпросмотр завершённой дороги', true);
+  await waitFor(async () => await sandboxCanvasFrame() !== tileUnfinished, 'static sandbox road completion');
+  await setCheckbox('Предпросмотр завершённой дороги', false);
+  await setCheckbox('Анимация волны', true);
   await setCheckbox('Каркас', true);
   await captureSandbox('sandbox-road-junction-city-wireframe');
   await setCheckbox('Каркас', false);
@@ -471,7 +489,14 @@ try {
   })()`);
   assert.equal(await playRoads(0), 4, 'Четыре замкнутые дороги должны получить собственные источники');
   await waitFor(async () => await sandboxCanvasFrame() !== finishedRoads, 'simultaneous sandbox road waves');
-  await waitFor(async () => await sandboxCanvasFrame() === finishedRoads, 'completed sandbox road waves');
+  await delay(2000);
+  let latestRoadFrame = await sandboxCanvasFrame();
+  await waitFor(async () => {
+    const frame = await sandboxCanvasFrame();
+    const stable = frame === latestRoadFrame;
+    latestRoadFrame = frame;
+    return stable;
+  }, 'stable sandbox road waves');
   await captureSandbox('sandbox-board-road-wave');
   assert.equal(await playRoads(0.99), 4, 'Повтор выбирает источники заново');
   await clickButton('Новая доска');

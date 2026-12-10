@@ -1,7 +1,8 @@
-/** Собирает физически замкнутые дорожные регионы для кладки в игре и песочнице. */
+/** Собирает физически замкнутые дорожные регионы для покрытия и кладки. */
 import { getBundle } from '@/assets/tileGeometry';
 import { tileToWorld } from '@/geometry/regions/regionStitch';
 import { buildCurbMesh, type CurbBlock } from '@/geometry/tile/roads/roadCurbs';
+import type { RoadRenderSegment } from './roadPlayback';
 import type { RoadWaveSegment } from '@/geometry/tile/roads/roadWave';
 import type { RoadBollardParams } from '@/geometry/tile/roads/curbParams';
 import { tileYaw, type TileBundle } from '@/geometry/tile/tileMesh';
@@ -13,7 +14,7 @@ import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 export interface BoardRoad {
   readonly rootKey: string;
   readonly featureKeys: readonly string[];
-  readonly segments: readonly RoadWaveSegment[];
+  readonly segments: readonly RoadRenderSegment[];
   readonly winners: readonly string[];
 }
 
@@ -67,7 +68,7 @@ export function collectRoadRegions(
       const segment = bundleOf(member)?.roadCurbs?.get(featureId);
       const feature = member.features.find(feature => feature.id === featureId);
       return segment && feature ? [{
-        tileKey, col: member.x, row: member.y, rotation: member.rotation, ports: feature.ports, segment,
+        tileKey, featureId, col: member.x, row: member.y, rotation: member.rotation, ports: feature.ports, segment,
       }] : [];
     });
     if (!segments.length) continue;

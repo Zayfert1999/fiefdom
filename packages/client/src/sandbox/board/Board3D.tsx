@@ -19,7 +19,7 @@
 // 🏘 Застройка (town): внутри каждого ЗАМКНУТОГО города — главная площадь, улицы и домики
 //    (geometry/city/town/cityTown.ts). Рост домов управляется town.progress.
 //
-// Замкнутые дороги видны сразу. При общем показе каждая получает свой источник волны.
+// Покрытие замкнутых дорог и кладка используют один источник волны на регион.
 // ============================================
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -47,6 +47,7 @@ import { tileTerrainFlatten } from '@/geometry/terrain/terrainFlatten';
 import { RegionMeshObject, TILE_SIZE, TileInstances, type RegionHit, type TilePlacement } from '@/renderer3d/tiles/TileMeshObjects';
 import { RoadRegion3D, useRoadBollard } from '@/renderer3d/roads/CompletedRoadsLayer3D';
 import type { BoardRoad } from '@/renderer3d/roads/boardRoads';
+import { getWave, roadSurfaceStates } from '@/renderer3d/roads/roadPlayback';
 import type { RoadPreview } from '../params/controls/RoadControls';
 
 /** Тайл на доске: ссылка на бандл + позиция */
@@ -169,8 +170,14 @@ export const Board3D = memo(({
   const townCache = useRef(new CityTownCache());
   const roadModel = useRoadBollard(roadRegions.length > 0 && roadPreview.render.enabled &&
     roadPreview.render.bollards && roadPreview.bollards.enabled && roadPreview.colors.length > 0);
-  const roadPlaybacks = useMemo(() => roadAnimation && new Map([...roadAnimation.sources].map(([key, source]) =>
-    [key, { source, replay: roadAnimation.replay }])), [roadAnimation]);
+  const roadRender = roadPreview.render;
+  const roadPlaybacks = useMemo(() => roadRender.enabled ? roadRegions.map(({ rootKey, segments }) => {
+    const source = roadAnimation?.sources.get(rootKey);
+    const wave = roadRender.wave && roadAnimation && source
+      ? getWave(segments, { source, replay: roadAnimation.replay }, roadRender) : undefined;
+    return { rootKey, segments, wave };
+  }) : [], [roadRegions, roadAnimation, roadRender]);
+  const roadStates = useMemo(() => roadSurfaceStates(roadPlaybacks), [roadPlaybacks]);
 
   // Центр доски: сдвигаем всю сцену, чтобы он оказался в мировом (0, 0, 0)
   const centerX = ((cols - 1) * TILE_SIZE) / 2;
@@ -369,14 +376,15 @@ export const Board3D = memo(({
             const bundle = bundles.get(tileId);
             if (!bundle) return null;
             return <TileInstances key={tileId} mesh={bundle.mesh} placements={list} wireframe={wireframe} onHover={handleInstanceHover}
+              roadSegments={bundle.roadCurbs} roadStates={roadStates}
               showRoadDetails={roadPreview.render.enabled} />;
           })}
 
           {/* Поля: общий меш на регион (мировые координаты доски) */}
-          {roadPreview.render.enabled && roadRegions.map(({ rootKey, segments }) =>
+          {roadPlaybacks.map(({ rootKey, segments, wave }) =>
             <RoadRegion3D key={rootKey} segments={segments} colors={roadPreview.colors} bollards={roadPreview.bollards}
               params={roadPreview.render} model={roadModel} wireframe={wireframe}
-              animation={roadPlaybacks?.get(rootKey)} />)}
+              wave={wave} />)}
           {regions.map((region) => (
             <RegionMeshObject
               key={region.signature}

@@ -1,7 +1,9 @@
-/** Детерминированная вариативность поверхности для шейдеров Painterly. */
-import { FrontSide, type MeshStandardMaterial } from 'three';
+/** Детерминированная вариативность Painterly и смена базового цвета дорожной ленты. */
+import { Color, FrontSide, type MeshStandardMaterial } from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { RECEIVER_PLANE_SHADOW_CHUNK } from '../lighting/shadowSampling';
+import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
+import { ROAD_SLOTS } from './roadSurface';
 
 const PATCH_SIZE = 1.25 * TILE_SIZE;
 
@@ -38,9 +40,9 @@ const VALUE_NOISE = /* glsl */ `
   }
 `;
 
-export function applySurfaceVariation(material: MeshStandardMaterial, terrain: boolean): void {
+export function applySurfaceVariation(material: MeshStandardMaterial, terrain: boolean, roads = false): void {
   const patchSize = { value: PATCH_SIZE };
-  material.customProgramCacheKey = () => terrain ? 'surface-terrain' : 'surface-structure';
+  material.customProgramCacheKey = () => roads ? 'surface-terrain-roads' : terrain ? 'surface-terrain' : 'surface-structure';
   if (!terrain) material.shadowSide = FrontSide;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -67,6 +69,39 @@ export function applySurfaceVariation(material: MeshStandardMaterial, terrain: b
         .replace('#include <color_fragment>', `#include <color_fragment>
           float paintNoise = paintValueNoise(vPaintPosition.xy / uPaintPatchSize);
           diffuseColor.rgb *= 1.0 + (paintNoise * 2.0 - 1.0) * vPaintPosition.z;
+        `);
+    }
+    if (roads) {
+      const slots = Array.from({ length: ROAD_SLOTS }, (_, index) => index);
+      shader.uniforms.uRoadCompletedColor = { value: new Color(PAINTERLY_PALETTE.roadCompleted) };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+          attribute vec2 aRoadCoord;
+          ${slots.map(index => `attribute vec4 aRoadState${index};`).join('\n')}
+          varying vec4 vRoadState;
+          varying float vRoadAxis;
+        `)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vRoadState = vec4(0.0, 0.0, 0.0, -1.0);
+          vRoadAxis = aRoadCoord.y;
+          ${slots.map(index => `if (aRoadCoord.x == ${index + 1}.0) vRoadState = aRoadState${index};`).join('\n')}
+        `);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          uniform vec3 uRoadCompletedColor;
+          varying vec4 vRoadState;
+          varying float vRoadAxis;
+        `)
+        .replace('diffuseColor.rgb *= vPaint.rgb;', `
+          // Интерполируется координата оси, а не задержка. Источник и
+          // встреча фронтов поэтому могут лежать внутри треугольника.
+          float travel = abs(vRoadState.z);
+          float delay = min(vRoadState.x + travel * vRoadAxis,
+                            vRoadState.y + travel * (1.0 - vRoadAxis));
+          if (vRoadState.z < 0.0) delay = min(delay, travel * abs(vRoadAxis - 0.5));
+          float completion = vRoadState.w < 0.0 ? step(vRoadState.w, -1.5)
+            : smoothstep(0.0, 1.0, vRoadState.w - delay);
+          diffuseColor.rgb *= mix(vPaint.rgb, uRoadCompletedColor, completion);
         `);
     }
   };

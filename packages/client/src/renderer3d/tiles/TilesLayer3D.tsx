@@ -3,6 +3,7 @@
 // 🗺️ СЛОЙ ТАЙЛОВ (аналог SVG TilesLayer + TileItem)
 // ============================================
 // • один InstancedMesh на каждый общий бандл геометрии, с учётом зерна экземпляра;
+// • независимые состояния покрытия передаются вместе с клетками группы;
 // • тайл, который сейчас падает (placementAnimation), в инстансы не входит —
 //   его рисует PlacedTileAnimation3D;
 // • поля с рельефом рисует FieldRegionsLayer3D (общие меши регионов), а не меши тайлов;
@@ -23,8 +24,10 @@ import { BOARD_MESH_PARAMS } from '@/renderer3d/board/boardRenderSettings';
 import { getBundle } from '@/assets/tileGeometry';
 import { useSurfaceMaterial } from '../materials/surfaceMaterials';
 import { FieldRegionsLayer3D } from '../terrain/FieldRegionsLayer3D';
+import type { RoadSurfaceStates } from '../roads/roadPlayback';
 
 interface TilesLayer3DProps {
+  roadStates: RoadSurfaceStates;
   /** Клик по поставленному тайлу (координаты клетки) */
   onTileClick: (x: number, y: number, event: ThreeEvent<MouseEvent>) => void;
 }
@@ -75,7 +78,7 @@ Slabs.displayName = 'Slabs';
 // ============================================
 // 🗺️ СЛОЙ
 // ============================================
-export const TilesLayer3D = memo(({ onTileClick }: TilesLayer3DProps) => {
+export const TilesLayer3D = memo(({ onTileClick, roadStates }: TilesLayer3DProps) => {
   const board = useGameStore((s) => s.board);
   const skipKey = useGameStore((s) => {
     const tile = s.placementAnimation?.tile;
@@ -106,7 +109,9 @@ export const TilesLayer3D = memo(({ onTileClick }: TilesLayer3DProps) => {
 
     return {
       placements: all,
-      groups: [...byBundle].map(([bundle, placements]) => ({ key: bundleToken(bundle), mesh: bundle.mesh, placements })),
+      groups: [...byBundle].map(([bundle, placements]) => ({
+        key: bundleToken(bundle), mesh: bundle.mesh, roads: bundle.roadCurbs, placements,
+      })),
     };
   }, [board, skipKey]);
 
@@ -114,11 +119,13 @@ export const TilesLayer3D = memo(({ onTileClick }: TilesLayer3DProps) => {
     <>
       {!BOARD_MESH_PARAMS.boundaryWalls && <Slabs placements={placements} />}
       <FieldRegionsLayer3D />
-      {groups.map(({ key, mesh, placements: tiles }) => (
+      {groups.map(({ key, mesh, roads, placements: tiles }) => (
         <TileInstances
           key={key}
           mesh={mesh}
           placements={tiles}
+          roadSegments={roads}
+          roadStates={roadStates}
           onClick={(hit, event) => {
             if (event.intersections.some(intersection => intersection.object.userData.meepleOverlayHit)) return;
             // Клик по тайлу не должен дойти до невидимой плоскости земли под ним

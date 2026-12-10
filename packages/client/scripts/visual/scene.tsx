@@ -1,4 +1,4 @@
-/** Игровая сцена для браузерной проверки моделей, флагов и дорожной волны при управляемом времени. */
+/** Игровая сцена для проверки дорожного покрытия, кладки и моделей при управляемом времени. */
 import { createRoot } from 'react-dom/client';
 import { getTileModel, loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import { loadCityFlagModel, loadRoadBollardModel } from '@/renderer3d/models/propModelRegistry';
@@ -220,11 +220,32 @@ async function roadFrame(status: 'open' | 'queued' | 'active' | 'done', ms: numb
   clock.elapsedTime = 0;
   advance(Math.min(ms, ANIMATION_TIMING.regionMs) / 1000);
   await settle();
-  const counts = { plazas: 0, roads: 0, waves: 0, shades: 0 };
+  const counts = { plazas: 0, roads: 0, waves: 0, shades: 0, paving: 0, paved: 0 };
+  const materials = new Set<number>();
+  const terrainPrograms = new Set<string>();
   const stripes = new Set<string>();
   const heights: number[] = [];
   const details: import('three').Object3D[] = [];
   scene.traverse(object => {
+    if ('isMesh' in object && object.visible) {
+      const { material } = object as Mesh<BufferGeometry, MeshStandardMaterial>;
+      for (const entry of Array.isArray(material) ? material : [material]) {
+        materials.add(entry.id);
+        const key = entry.customProgramCacheKey();
+        if (key.startsWith('surface-terrain')) terrainPrograms.add(key);
+      }
+    }
+    if ('isInstancedMesh' in object) {
+      const mesh = object as InstancedMesh;
+      for (const [name, attribute] of Object.entries(mesh.geometry.attributes)) {
+        if (!name.startsWith('aRoadState')) continue;
+        for (let i = 0; i < mesh.count; i++) {
+          const time = attribute.getW(i);
+          if (time === -2) counts.paved++;
+          if (time >= 0) counts.paving++;
+        }
+      }
+    }
     if (object.name === 'plaza-curbs') counts.plazas++;
     if (object.name === 'road-curbs') {
       counts.roads++;
@@ -257,7 +278,7 @@ async function roadFrame(status: 'open' | 'queued' | 'active' | 'done', ms: numb
     redrawShadows();
     advance(0.2);
   }
-  return { counts, heights, withDetails, baseline };
+  return { counts, heights, withDetails, baseline, materials: materials.size, terrainPrograms: [...terrainPrograms] };
 }
 
 Object.assign(window, {

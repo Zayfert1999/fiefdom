@@ -9,7 +9,7 @@
 //   • Исправлено зеркало: раньше rotateX(-π/2) отправлял y формы в −z,
 //     и тайл был перевёрнут по оси север-юг относительно 2D.
 //     Теперь (x, y) → (x, высота, y): юг = низ экрана, как в SVG.
-//   • Включение завершённой дороги запускает волну игрового слоя на этом тайле.
+//   • Предпросмотр синхронно меняет покрытие и кладку дороги на этом тайле.
 //   • Рельеф полей (mesh.terrain): поля тайла строятся тем же путём, что и на доске —
 //     общим мешем региона (здесь регион из одного тайла в клетке 0,0). Шум мировой,
 //     поэтому одиночный тайл выглядит как кусок той же местности, что и на доске.
@@ -27,13 +27,15 @@ import {
 } from '@/geometry/tile/tileMesh';
 import { tileTerrainFlatten } from '@/geometry/terrain/terrainFlatten';
 import { buildFieldRegionMeshes } from '@/geometry/terrain/fieldRegions';
-import { TileMeshObject } from '@/renderer3d/tiles/TileMeshObjects';
+import { TileInstances, TileMeshObject } from '@/renderer3d/tiles/TileMeshObjects';
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import type { RoadCurbParams } from '@/geometry/tile/roads/curbParams';
 import { RoadRegion3D, useRoadBollard } from '@/renderer3d/roads/CompletedRoadsLayer3D';
 import type { RoadPreview } from '../params/controls/RoadControls';
+import { getWave, roadSurfaceStates } from '@/renderer3d/roads/roadPlayback';
 
 const ROAD_PREVIEW_ANIMATION = { source: '0,0', replay: 0 };
+const SINGLE_TILE = [{ key: '0,0', col: 0, row: 0, rotation: 0 }];
 
 interface Tile3DViewProps {
   result: TileGeometryResult;
@@ -51,7 +53,7 @@ interface Tile3DViewProps {
 export const Tile3DView = memo(({
   result, size, features, meshParams, wireframe = false, seed, roadWidth, roadCurbs, roadPreview,
 }: Tile3DViewProps) => {
-  const { mesh, regions, roads } = useMemo(() => {
+  const { mesh, regions, roads, roadSegments } = useMemo(() => {
     // Одиночный тайл показываем сплошным блоком: стены по периметру нужны,
     // иначе при взгляде сбоку видно «пустоту» под поверхностями
     const params: MeshParamsInput = { ...meshParams, boundaryWalls: true };
@@ -63,10 +65,10 @@ export const Tile3DView = memo(({
       { width: roadWidth, curbs: roadCurbs });
     const roads = features.flatMap(({ id, ports }) => {
       const segment = bundle.roadCurbs?.get(id);
-      return segment ? [{ id, segments: [{ tileKey: '0,0', ...location, ports, segment }] }] : [];
+      return segment ? [{ id, segments: [{ tileKey: '0,0', featureId: id, ...location, ports, segment }] }] : [];
     });
     return {
-      mesh: bundle.mesh, roads,
+      mesh: bundle.mesh, roads, roadSegments: bundle.roadCurbs,
       regions: terrainOn
         ? buildFieldRegionMeshes(
             [{
@@ -79,6 +81,11 @@ export const Tile3DView = memo(({
     };
   }, [result, features, meshParams, seed, roadWidth, roadCurbs]);
   const model = useRoadBollard(roadPreview.completed && roadPreview.render.bollards && roadPreview.bollards.enabled && roadPreview.colors.length > 0);
+  const roadRender = roadPreview.render;
+  const playbacks = useMemo(() => roadPreview.completed && roadRender.enabled ? roads.map(road => ({
+    ...road, wave: roadRender.wave ? getWave(road.segments, ROAD_PREVIEW_ANIMATION, roadRender) : undefined,
+  })) : [], [roads, roadPreview.completed, roadRender]);
+  const roadStates = useMemo(() => roadSurfaceStates(playbacks), [playbacks]);
 
   return (
     <div
@@ -98,11 +105,12 @@ export const Tile3DView = memo(({
         }}
         shadowBounds={{ width: TILE_SIZE, depth: TILE_SIZE }}
       >
-        <TileMeshObject mesh={mesh} wireframe={wireframe} showRoadDetails={roadPreview.render.enabled} />
-        {roadPreview.completed && roads.map(({ id, segments }) =>
+        <TileInstances mesh={mesh} placements={SINGLE_TILE} wireframe={wireframe}
+          roadSegments={roadSegments} roadStates={roadStates} showRoadDetails={roadRender.enabled} />
+        {playbacks.map(({ id, segments, wave }) =>
           <RoadRegion3D key={id} segments={segments} colors={roadPreview.colors} bollards={roadPreview.bollards}
             params={roadPreview.render} model={model} wireframe={wireframe}
-            animation={ROAD_PREVIEW_ANIMATION} />)}
+            wave={wave} />)}
         {regions.map((region) => (
           <TileMeshObject key={region.signature} mesh={region.mesh} wireframe={wireframe} />
         ))}

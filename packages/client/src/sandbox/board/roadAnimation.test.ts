@@ -1,16 +1,16 @@
-/** Проверяет выбор источников дорожной волны в песочнице с управляемой случайностью. */
+/** Проверяет выбор источников общей волны кладки и покрытия в песочнице. */
 import { expect, it, vi } from 'vitest';
 import { getBundle } from '@/assets/tileGeometry';
 import type { BoardRoad } from '@/renderer3d/roads/boardRoads';
-import type { RoadWaveSegment } from '@/geometry/tile/roads/roadWave';
+import type { RoadRenderSegment } from '@/renderer3d/roads/roadPlayback';
 import { pickRoadWaveSources } from './roadAnimation';
 
 const straight = [...getBundle('tile_RFRF')!.roadCurbs!.values()][0];
-const site = (tileKey: string, visible = true): RoadWaveSegment => {
+const site = (tileKey: string, visible = true): RoadRenderSegment => {
   const [col, row] = tileKey.split(',').map(Number);
-  return { tileKey, col, row, rotation: 0, ports: [1, 7], segment: visible ? straight : { ...straight, blocks: [] } };
+  return { tileKey, featureId: 'road', col, row, rotation: 0, ports: [1, 7], segment: visible ? straight : { ...straight, blocks: [] } };
 };
-const road = (rootKey: string, segments: readonly RoadWaveSegment[]): BoardRoad => ({
+const road = (rootKey: string, segments: readonly RoadRenderSegment[]): BoardRoad => ({
   rootKey, segments, featureKeys: [], winners: [],
 });
 
@@ -18,7 +18,7 @@ it('выбирает по одному тайлу на регион, пропу�
   const roads = [
     road('first', [site('0,0'), site('0,0'), site('0,1'), site('0,2', false)]),
     road('second', [site('1,0'), site('1,1')]),
-    road('invisible', [site('2,0', false)]),
+    road('empty', []),
   ];
   const random = vi.fn<() => number>().mockReturnValueOnce(0.55).mockReturnValueOnce(0)
     .mockReturnValueOnce(0).mockReturnValueOnce(0.99);
@@ -28,6 +28,11 @@ it('выбирает по одному тайлу на регион, пропу�
   expect([...replay]).toEqual([['first', '0,0'], ['second', '1,1']]);
   expect(first.get('first')).toBe('0,1');
   expect(random).toHaveBeenCalledTimes(4);
+});
+
+it('выбирает источник для смены покрытия на дороге совсем без камней', () => {
+  const sources = pickRoadWaveSources([road('short', [site('0,0', false), site('0,1', false)])], () => 0.9);
+  expect(sources.get('short')).toBe('0,1');
 });
 
 it('не запрашивает случайное число, когда доска не содержит замкнутых дорог', () => {

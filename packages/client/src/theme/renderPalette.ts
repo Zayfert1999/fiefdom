@@ -1,4 +1,4 @@
-/** Общая палитра Painterly для доски, пропсов, карточек и песочницы. Задаёт оба оттенка дерева моделей. */
+/** Общая палитра Painterly для доски, пропсов и карточек, включая два состояния дорог. */
 import type { MeshSurface } from '@/geometry/tile/tileMesh';
 
 export const PAINTERLY_PALETTE = {
@@ -6,7 +6,8 @@ export const PAINTERLY_PALETTE = {
   cityEarth: '#8c704b',
   stone: '#ada58e',
   roof: '#a45b3d',
-  road: '#c2b18b',
+  roadUnfinished: '#b49a73',
+  roadCompleted: '#c2b18b',
   houseWall: '#c6b99a',
   recess: '#493729',
   wood: '#76583C',
@@ -23,8 +24,8 @@ export const PAINTERLY_PALETTE = {
 export const PAINTERLY_TILE_COLORS = {
   base: PAINTERLY_PALETTE.cityEarth,
   field: PAINTERLY_PALETTE.grass,
-  road: PAINTERLY_PALETTE.road,
-  plaza: PAINTERLY_PALETTE.road,
+  road: PAINTERLY_PALETTE.roadUnfinished,
+  plaza: PAINTERLY_PALETTE.roadCompleted,
   city: PAINTERLY_PALETTE.cityEarth,
   monastery: PAINTERLY_PALETTE.stone,
 } satisfies Record<MeshSurface, string>;

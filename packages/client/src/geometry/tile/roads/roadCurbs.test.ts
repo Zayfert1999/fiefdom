@@ -1,4 +1,4 @@
-/** Проверяет прямоугольные профили камней на шаблонах, швах и срезах площадей. */
+/** Проверяет сечения и нормали камней на дорожных шаблонах, швах и срезах площадей. */
 import { describe, expect, it } from 'vitest';
 import { TILE_DEFINITIONS } from '@fiefdom/shared/content/tileData';
 import { GEOMETRY_PARAMS } from '../../config/loadedGeometryParams';
@@ -27,12 +27,13 @@ describe('каменные бордюры', () => {
           expect(mesh.normals.some((value, i) => i % 3 === 1 && value > 0.99)).toBe(true);
           for (const { firstVertex, vertexCount } of mesh.paintParts ?? []) {
             const levels = new Set<number>();
+            let flat = true;
             for (let vertex = firstVertex; vertex < firstVertex + vertexCount; vertex++) {
               const y = vertex * 3 + 1;
               levels.add(mesh.positions[y]);
-              expect([0, 1]).toContain(Math.abs(mesh.normals[y]));
+              flat &&= mesh.normals[y] === 0 || Math.abs(mesh.normals[y]) === 1;
             }
-            expect(levels.size).toBe(2);
+            expect(flat && levels.size === 2, `${id}:${seed} block ${firstVertex}`).toBe(true);
           }
           let minArea = Infinity;
           const point = (index: number) => mesh.positions.subarray(index * 3, index * 3 + 3);

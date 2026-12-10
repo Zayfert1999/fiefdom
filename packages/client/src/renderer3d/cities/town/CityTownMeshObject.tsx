@@ -29,7 +29,7 @@ import { useMeshGeometry } from '../../tiles/TileMeshObjects';
 const MIN_VISIBLE_GROWTH = 0.002;
 
 const noRaycast: THREE.Object3D['raycast'] = () => undefined;
-const ROAD_PAINT = new THREE.Color(PAINTERLY_PALETTE.road);
+const ROAD_PAINT = new THREE.Color(PAINTERLY_PALETTE.roadCompleted);
 
 export type TownProgress = number | (() => number);
 

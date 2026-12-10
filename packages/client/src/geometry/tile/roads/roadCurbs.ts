@@ -32,6 +32,8 @@ export interface CurbBlock {
 }
 
 export interface RoadCurbSegment {
+  /** Продольная координата покрытия в локальном срезанном диапазоне оси. */
+  readonly axisAt?: (point: Point) => number;
   readonly blocks: readonly CurbBlock[];
   readonly ends: readonly [Point, Point];
   readonly length: number;
@@ -156,7 +158,6 @@ export function buildTileRoadCurbs(
 ) {
   const roads = new Map<string, RoadCurbSegment>();
   const plazaBlocks: CurbBlock[] = [];
-  if (!params.enabled) return { roads, plazaBlocks };
   const { decorations, tessellation, clipping, monastery } = geometry;
   const field = mesh.baseHeight + mesh.heights.field;
   const roadY = mesh.baseHeight + mesh.heights.road;
@@ -187,7 +188,7 @@ export function buildTileRoadCurbs(
       if (i <= 0) return center[0];
       return lerp(center[i - 1], center[i], (distance - arc[i - 1]) / (arc[i] - arc[i - 1]));
     };
-    const blocks = sides.flatMap(({ edge, runs }, sideIndex) =>
+    const blocks = params.enabled ? sides.flatMap(({ edge, runs }, sideIndex) =>
       runs.flatMap((run, index) => {
         // У порта и поперечного среза площади оставляем ровно ползазора.
         // У ворот и порога заканчиваем кладку раньше, чтобы сохранить проход.
@@ -201,13 +202,36 @@ export function buildTileRoadCurbs(
         return curbBlocks(run, width, params, `${seed}:${id}:${sideIndex}:${index}`, sideIndex,
           roadY, field, trim(run[0], true), trim(last(run), false))
           .map(block => ({ ...block, axis: block.axis - start }));
-      }));
-    roads.set(id, { blocks, ends: [at(start), at(end)], length: end - start, width });
+      })) : [];
+    // У каждой пары краёв один продольный индекс. Для вершин булевого
+    // среза проецируем точку на ближайшее продольное ребро или сечение.
+    const axisAt = (point: Point) => {
+      let nearest = Infinity, along = start;
+      const sample = (a: Point, b: Point, from: number, to: number) => {
+        const d = delta(a, b);
+        const t = Math.max(0, Math.min(1, dot(delta(a, point), d) / (dot(d, d) || 1)));
+        const error = distance(lerp(a, b, t), point);
+        if (error < nearest) {
+          nearest = error;
+          along = from + (to - from) * t;
+        }
+      };
+      for (let i = 0; i < center.length; i++) {
+        const a = sides[0].edge[i].point, b = sides[1].edge[i].point;
+        sample(a, b, arc[i], arc[i]);
+        if (i > 0) {
+          sample(sides[0].edge[i - 1].point, a, arc[i - 1], arc[i]);
+          sample(sides[1].edge[i - 1].point, b, arc[i - 1], arc[i]);
+        }
+      }
+      return Math.max(0, Math.min(end - start, along - start));
+    };
+    roads.set(id, { blocks, ends: [at(start), at(end)], length: end - start, width, axisAt });
   }
 
   decorations.plazas.forEach((source, plazaIndex) => {
     const junction = decorations.junctions[plazaIndex];
-    if (!junction || junction.cuts.length < 3) return;
+    if (!params.enabled || !junction || junction.cuts.length < 3) return;
     const ring = same(source[0], last(source)) ? source.slice(0, -1) : source;
     const cuts = junction.cuts.map(({ roadId, index }) => {
       const line = tessellation.lines.get(roadId)!;

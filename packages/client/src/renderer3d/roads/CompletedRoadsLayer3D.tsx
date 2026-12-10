@@ -1,12 +1,10 @@
-/** Поднимает волной кладку завершённых дорог и квадратные столбики, установленные в камни. */
+/** Связывает игровое завершение дорог с общей фазой покрытия, кладки и столбиков. */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
-import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { useGameStore } from '@/state/useGameStore';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
-import { roadWaveDistances, type RoadWaveSegment } from '@/geometry/tile/roads/roadWave';
+import type { RoadWaveSegment } from '@/geometry/tile/roads/roadWave';
 import type { RoadBollardParams } from '@/geometry/tile/roads/curbParams';
 import { RENDER_PARAMS, type RoadRenderParams } from '../config/renderParams';
 import { getRoadBollardModel, loadRoadBollardModel } from '../models/propModelRegistry';
@@ -14,56 +12,13 @@ import { useSurfaceMaterial } from '../materials/surfaceMaterials';
 import { applySurfaceVariation } from '../materials/surfaceVariation';
 import { useMeshGeometry } from '../tiles/TileMeshObjects';
 import { buildRoadRegionVisuals, getBoardRoads, type BoardRoad } from './boardRoads';
+import { getWave, roadSurfaceStates, type Wave } from './roadPlayback';
 
 const noRaycast: THREE.Object3D['raycast'] = () => undefined;
 const NO_COLORS: readonly string[] = [];
 
 type BollardModel = NonNullable<ReturnType<typeof getRoadBollardModel>>;
 type Visuals = ReturnType<typeof buildRoadRegionVisuals>;
-type RoadAnimation = { readonly source: string } & (
-  { readonly start: number; readonly replay?: never } | { readonly replay: number; readonly start?: never }
-);
-interface Wave {
-  readonly stoneTimes: readonly number[];
-  readonly rise: number;
-  readonly end: number;
-  readonly initialElapsed: () => number;
-  readonly elapsedAt: (frame: number, delta: number) => number;
-}
-
-function getWave(segments: readonly RoadWaveSegment[], visuals: Visuals, animation: RoadAnimation, params: RoadRenderParams): Wave {
-  const distanceOf = roadWaveDistances(segments, animation.source);
-  const stoneDistances = visuals.stones.map(({ segmentIndex, block }) => distanceOf(segmentIndex, block.axis));
-  const farthest = stoneDistances.reduce((max, distance) => Math.max(max, distance), 0);
-  const budget = ANIMATION_TIMING.regionMs * params.buildFraction;
-  const rise = Math.min(params.riseMs, budget);
-  const spreadLimit = Math.min(params.maxSpreadMs, budget - rise);
-  const spread = farthest > 0
-    ? Math.min(spreadLimit, Math.max(params.minSpreadMs, farthest / (4 * TILE_SIZE) * budget))
-    : 0;
-  const delay = (distance: number) => farthest > 0 ? distance / farthest * spread : 0;
-  const end = spread + rise;
-  const start = animation.start;
-  const initialElapsed = () => start === undefined ? 0 : THREE.MathUtils.clamp(Date.now() - start, 0, end);
-  let elapsed = initialElapsed();
-  let previousFrame: number | undefined;
-  return {
-    stoneTimes: stoneDistances.map(delay), rise, end, initialElapsed,
-    elapsedAt(frame, delta) {
-      if (frame === previousFrame) return elapsed;
-      if (start !== undefined) {
-        elapsed = initialElapsed();
-      } else if (previousFrame !== undefined) {
-        // В песочнице первый кадр должен показать начало волны, даже если
-        // подготовка сцены или компиляция шейдеров заняли всё время эффекта.
-        elapsed = Math.min(end, elapsed + Math.min(delta, 0.1) * 1000);
-      }
-      previousFrame = frame;
-      return elapsed;
-    },
-  };
-}
-
 function buildWaveMaterials(base: THREE.MeshStandardMaterial, rise: number) {
   const material = base.clone();
   applySurfaceVariation(material, false);
@@ -211,18 +166,12 @@ export function useRoadBollard(enabled: boolean) {
   return enabled ? model : undefined;
 }
 
-export const RoadRegion3D = memo(({ segments, colors, bollards, params, model, animation, wireframe = false }: {
+export const RoadRegion3D = memo(({ segments, colors, bollards, params, model, wave, wireframe = false }: {
   segments: readonly RoadWaveSegment[]; colors: readonly string[]; bollards: RoadBollardParams;
-  params: RoadRenderParams; model?: BollardModel; animation?: RoadAnimation; wireframe?: boolean;
+  params: RoadRenderParams; model?: BollardModel; wave?: Wave; wireframe?: boolean;
 }) => {
   const effective = model && params.bollards ? colors : NO_COLORS;
   const visuals = useMemo(() => buildRoadRegionVisuals(segments, effective, bollards), [segments, effective, bollards]);
-  const start = animation?.start, source = animation?.source, replay = animation?.replay;
-  const wave = useMemo(() => {
-    if (source === undefined || !params.wave) return undefined;
-    if (start !== undefined) return getWave(segments, visuals, { start, source }, params);
-    if (replay !== undefined) return getWave(segments, visuals, { replay, source }, params);
-  }, [segments, visuals, start, source, replay, params]);
   if (!params.enabled) return null;
   return <>
     {visuals.stones.length > 0 && <RoadStones visuals={visuals} wave={wave} wireframe={wireframe} />}
@@ -231,36 +180,45 @@ export const RoadRegion3D = memo(({ segments, colors, bollards, params, model, a
 });
 RoadRegion3D.displayName = 'RoadRegion3D';
 
-const GameRoad = memo(({ road, colorKey, model, source, start }: {
-  road: BoardRoad; colorKey: string; model?: BollardModel; source?: string; start?: number;
+const GameRoad = memo(({ road, colorKey, model, wave }: {
+  road: BoardRoad; colorKey: string; model?: BollardModel; wave?: Wave;
 }) => {
   // Очки игрока обновляются на каждом завершении. Геометрия зависит от
   // последовательности цветов победителей, а не от ссылок на объекты игроков.
   const colors = useMemo(() => colorKey ? colorKey.split('|') : NO_COLORS, [colorKey]);
   return <RoadRegion3D segments={road.segments} colors={colors} params={RENDER_PARAMS.roads}
     bollards={GEOMETRY_PARAMS.roadBollards} model={model}
-    animation={source && start !== undefined ? { source, start } : undefined} />;
+    wave={wave} />;
 });
 GameRoad.displayName = 'GameRoad';
 
-export const CompletedRoadsLayer3D = memo(() => {
+export function useGameRoadPlayback() {
   const board = useGameStore(s => s.board);
   const manager = useGameStore(s => s.regionManager);
-  const players = useGameStore(s => s.players);
   const queued = useGameStore(s => s.queuedRegionKeys);
   const active = useGameStore(s => s.completionAnimations);
   const params = RENDER_PARAMS.roads;
+  return useMemo(() => {
+    const roads = params.enabled ? getBoardRoads(board, manager).flatMap(road => {
+      const running = active.find(({ region }) => region.rootKey === road.rootKey);
+      if (!running && queued.includes(road.rootKey)) return [];
+      const source = running?.region.closingTileKey;
+      const wave = params.wave && running && source
+        ? getWave(road.segments, { source, start: running.startTime }, params) : undefined;
+      return [{ road, segments: road.segments, wave }];
+    }) : [];
+    return { roads, surfaces: roadSurfaceStates(roads) };
+  }, [board, manager, queued, active, params]);
+}
+
+export const CompletedRoadsLayer3D = memo(({ roads }: { roads: ReturnType<typeof useGameRoadPlayback>['roads'] }) => {
+  const players = useGameStore(s => s.players);
   const bollards = GEOMETRY_PARAMS.roadBollards;
-  const roads = useMemo(() => params.enabled ? getBoardRoads(board, manager) : [], [board, manager, params.enabled]);
   const playerColors = useMemo(() => new Map(players.map(({ id, color }) => [id, color])), [players]);
-  const model = useRoadBollard(params.enabled && params.bollards && bollards.enabled && roads.some(road => road.winners.length));
-  return roads.map(road => {
-    const { rootKey } = road;
-    const running = active.find(({ region }) => region.rootKey === rootKey);
-    if (!running && queued.includes(rootKey)) return null;
+  const model = useRoadBollard(RENDER_PARAMS.roads.bollards && bollards.enabled && roads.some(({ road }) => road.winners.length));
+  return roads.map(({ road, wave }) => {
     const colorKey = road.winners.flatMap(id => playerColors.get(id) ?? []).join('|');
-    return <GameRoad key={rootKey} road={road} colorKey={colorKey} model={colorKey ? model : undefined}
-      source={running?.region.closingTileKey} start={running?.startTime} />;
+    return <GameRoad key={road.rootKey} road={road} colorKey={colorKey} model={colorKey ? model : undefined} wave={wave} />;
   });
 });
 CompletedRoadsLayer3D.displayName = 'CompletedRoadsLayer3D';

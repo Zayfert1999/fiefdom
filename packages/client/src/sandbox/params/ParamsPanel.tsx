@@ -302,7 +302,8 @@ export const ParamsPanel = ({
             {[
               ['Поля', PAINTERLY_PALETTE.grass],
               ['Город', PAINTERLY_PALETTE.cityEarth],
-              ['Дороги', PAINTERLY_PALETTE.road],
+              ['Грунтовая дорога', PAINTERLY_PALETTE.roadUnfinished],
+              ['Благоустроенная дорога', PAINTERLY_PALETTE.roadCompleted],
               ['Камень', PAINTERLY_PALETTE.stone],
               ['Фасады', PAINTERLY_PALETTE.houseWall],
               ['Крыши', PAINTERLY_PALETTE.roof],

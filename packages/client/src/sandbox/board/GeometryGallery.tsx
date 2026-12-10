@@ -8,7 +8,7 @@
 //               места, где тип поверхности на стыке не сходится,
 //               подсвечены красным
 //   • board3d — та же доска в 3D (Board3D): тени, пикинг клеток и предпросмотр флагов;
-//               одна кнопка запускает рост стен, застройки и волну каждого замкнутого дорожного региона
+//               одна кнопка запускает рост стен, застройки и преобразование каждой замкнутой дороги
 //
 // Любое движение ползунка в левой панели пересчитывает всё сразу —
 // видно, как параметр влияет на ВСЕ тайлы, а не на один.
@@ -399,8 +399,7 @@ const SeamBoard = ({
   const roadAnimation = roadPlayback?.regions === roadRegions ? roadPlayback : undefined;
   // Новый набор бандлов или раскладка доски инвалидируют источники старого показа.
   if (roadPlayback && roadPlayback.regions !== roadRegions) setRoadPlayback(undefined);
-  const playRoads = roadPreview.render.enabled && roadPreview.render.wave &&
-    roadRegions.some(({ segments }) => segments.some(({ segment }) => segment.blocks.length > 0));
+  const playRoads = roadPreview.render.enabled && roadPreview.render.wave && roadRegions.length > 0;
 
   // Скрытие слоя стен сохраняет профиль проходов и препятствий застройки.
   const effectiveWalls = useMemo(

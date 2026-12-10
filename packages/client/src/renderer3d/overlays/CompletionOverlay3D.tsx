@@ -1,4 +1,4 @@
-/** Собирает поверхности для волн завершения в игре и на доске песочницы. */
+/** Собирает поверхности активных волн завершения в игре и на доске песочницы. */
 import { memo, useMemo } from 'react';
 import type { TileBundle } from '@/geometry/tile/tileMesh';
 import type { FieldRegionMesh } from '@/geometry/terrain/fieldRegions';
@@ -9,7 +9,7 @@ import { useGameStore } from '@/state/useGameStore';
 import { cellKey, parseFeatureKey } from '../board/boardMath';
 import { RENDER_PARAMS, type CompletionRenderParams } from '../config/renderParams';
 import { getRoadVertexData } from '../materials/roadSurface';
-import type { RoadSurfaceStates } from '../roads/roadPlayback';
+import type { RoadCompletionStates } from '../roads/roadPlayback';
 import { TileTransform } from '../tiles/TileTransform';
 import { useFieldTerrain } from '../terrain/useFieldTerrain';
 import { useCityTown } from '../cities/town/useCityTown';
@@ -37,7 +37,7 @@ interface TileSurface {
 interface BoardCompletionOverlayProps {
   tileAt: (key: string) => TileSurface | undefined;
   fields: readonly FieldRegionMesh[];
-  roads: RoadSurfaceStates;
+  roads: RoadCompletionStates;
   cities: ReadonlyMap<string, CitySurfacePulse>;
   monasteries: readonly MonasteryPulse[];
   params: CompletionRenderParams;
@@ -109,11 +109,11 @@ function prepareSurfaces({ tileAt, fields, roads, cities, monasteries, params }:
       if (!tile) return [];
       const { bundle, col, row, rotation } = tile;
       const pulses = cells.get(key)?.pulses;
-      const roadData = getRoadVertexData(bundle.mesh, bundle.roadCurbs);
       const surfaces = [...ids].flatMap(featureId => {
         const featureKey = `${key}:${featureId}`;
         const state = roads.get(featureKey);
-        const road = state && state !== 'complete' && roadData?.slots.includes(featureId)
+        const roadData = state && getRoadVertexData(bundle.mesh, bundle.roadCurbs);
+        const road = state && roadData?.slots.includes(featureId)
           ? { state, coordinates: roadData.coordinates } : undefined;
         const city = cities.get(featureKey);
         if (!pulses && !road && !city) return [];
@@ -152,7 +152,7 @@ BoardCompletionOverlay.displayName = 'BoardCompletionOverlay';
 
 const confirmedAreas = new WeakMap<CompletionAnimation, Area>();
 
-export const CompletionOverlay3D = memo(({ roads }: { roads: RoadSurfaceStates }) => {
+export const CompletionOverlay3D = memo(({ roads }: { roads: RoadCompletionStates }) => {
   const active = useGameStore(s => s.completionAnimations);
   const board = useGameStore(s => s.board);
   const towns = useCityTown();
@@ -167,7 +167,8 @@ export const CompletionOverlay3D = memo(({ roads }: { roads: RoadSurfaceStates }
       if (region.type === 'city') {
         const model = towns.find(town => town.rootKey === region.rootKey)?.model;
         if (!model?.wave) continue;
-        const wave = { ...model.wave, ...cityPulseTiming(TOWN_PARAMS.animation, params), clock: createCompletionClock(startTime) };
+        const { center, distance } = model.wave;
+        const wave = { center, ...cityPulseTiming(TOWN_PARAMS.animation, params, distance), clock: createCompletionClock(startTime) };
         for (const key of model.featureKeys) cities.set(key, wave);
       } else if (region.type === 'monastery') {
         let area = confirmedAreas.get(event);

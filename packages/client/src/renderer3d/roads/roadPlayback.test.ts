@@ -1,10 +1,10 @@
-/** Проверяет совпадение фронтов покрытия, подсветки и кладки дорожного региона. */
+/** Проверяет временной бюджет дорожного фронта и наборы состояний покрытия и подсветки. */
 import { expect, it } from 'vitest';
 import { getBundle } from '@/assets/tileGeometry';
 import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { roadWaveDistances } from '@/geometry/tile/roads/roadWave';
 import { RENDER_PARAMS } from '../config/renderParams';
-import { getWave } from './roadPlayback';
+import { getWave, roadCompletionStates, roadSurfaceStates } from './roadPlayback';
 
 it('совмещает задержки покрытия и камней внутри сегментов и на стыках кольца', () => {
   const segment = [...getBundle('tile_FRRF')!.roadCurbs!.values()][0];
@@ -31,6 +31,52 @@ it('совмещает задержки покрытия и камней вну�
   expect(evaluate(2, 0.5) + wave.rise).toBeCloseTo(wave.end);
   const distanceOf = roadWaveDistances(segments, '0,0');
   expect(distanceOf(2, 0)).toBeCloseTo(distanceOf(2, segment.length));
+});
+
+it.each([
+  [0, 0, 0, 1e20],
+  [-1, -320, -100, -50],
+  [NaN, Infinity, NaN, Infinity],
+])('ограничивает фазы при бюджете %s, росте %s, импульсе %s и опережении %s', (buildFraction, riseMs, pulseMs, leadMs) => {
+  const { roads, completion } = RENDER_PARAMS;
+  const segment = [...getBundle('tile_RFRF')!.roadCurbs!.values()][0];
+  const wave = getWave([{ tileKey: '0,0', col: 0, row: 0, rotation: 0, ports: [1, 7], segment }],
+    { source: '0,0', replay: 0 }, { ...roads, buildFraction, riseMs, maxSpreadMs: -1 },
+    { ...completion, pulseMs, road: { leadMs } });
+  expect(wave.rise).toBeGreaterThan(0);
+  expect(wave.end).toBe(wave.rise);
+  expect(wave.pulseMs).toBeGreaterThan(0);
+  expect(wave.pulseEnd).toBeLessThanOrEqual(ANIMATION_TIMING.regionMs);
+  expect([...wave.surface.flat(), ...wave.stoneTimes, wave.end].every(Number.isFinite)).toBe(true);
+
+  wave.elapsedAt(0, 0);
+  const frames = Array.from({ length: 60 }, (_, i) => {
+    const build = wave.elapsedAt(i + 1, 0.02);
+    return { build, elapsed: wave.clock.readElapsed() };
+  });
+  expect(frames.find(frame => frame.build > 0)!.elapsed).toBeLessThanOrEqual(wave.pulseMs + 20);
+  const last = frames[frames.length - 1];
+  expect(last.build).toBe(wave.end);
+  expect(last.elapsed).toBeLessThanOrEqual(ANIMATION_TIMING.regionMs);
+});
+
+it('передаёт в подсветку только активную дорогу и сохраняет готовое покрытие между повторами', () => {
+  const [straight] = getBundle('tile_RFRF')!.roadCurbs!.values();
+  const segment = { ...straight, length: 0, blocks: [] };
+  const first = { tileKey: '0,0', col: 0, row: 0, rotation: 0, ports: [], featureId: 'road', segment };
+  const second = { ...first, tileKey: '1,0', col: 1 };
+  const past = { segments: [first] };
+  const settled = { segments: [second] };
+  expect(roadCompletionStates([past, settled]).size).toBe(0);
+  expect(roadSurfaceStates([past, settled]).get('1,0:road')).toBe('complete');
+  for (const replay of [1, 2]) {
+    const wave = getWave(settled.segments, { source: '1,0', replay }, RENDER_PARAMS.roads);
+    expect(wave.surface[0].map(Math.abs)).toEqual([0, 0, 0]);
+    const active = { ...settled, wave };
+    expect([...roadCompletionStates([past, active])]).toEqual([['1,0:road', { wave, index: 0 }]]);
+    expect(roadSurfaceStates([past, active]).get('0,0:road')).toBe('complete');
+    expect(roadCompletionStates([past, settled]).size).toBe(0);
+  }
 });
 
 it('опережает кладку в обе стороны от середины замыкающего тайла', () => {

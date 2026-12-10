@@ -1,4 +1,4 @@
-/** Связывает завершение дорог с общим фронтом подсветки, покрытия, кладки и столбиков. */
+/** Связывает дорожное строительство с общим фронтом и передаёт подсветке только текущие волны. */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -12,7 +12,7 @@ import { useSurfaceMaterial } from '../materials/surfaceMaterials';
 import { applySurfaceVariation } from '../materials/surfaceVariation';
 import { useMeshGeometry } from '../tiles/TileMeshObjects';
 import { buildRoadRegionVisuals, getBoardRoads, type BoardRoad } from './boardRoads';
-import { getWave, roadSurfaceStates, type Wave } from './roadPlayback';
+import { getWave, roadCompletionStates, roadSurfaceStates, type Wave } from './roadPlayback';
 
 const noRaycast: THREE.Object3D['raycast'] = () => undefined;
 const NO_COLORS: readonly string[] = [];
@@ -212,7 +212,7 @@ export function useGameRoadPlayback() {
     return {
       roads,
       surfaces: roadSurfaceStates(roads),
-      completions: roadSurfaceStates(playback.filter(({ wave }) => wave)),
+      completions: roadCompletionStates(playback),
     };
   }, [board, manager, queued, active, params]);
 }

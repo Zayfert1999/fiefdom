@@ -1,4 +1,4 @@
-/** Детерминированная доска для проверки игровых поверхностей и волн завершения. */
+/** Детерминированные доски для проверки игровых поверхностей, волн и ресурсов рендера. */
 import { TILE_DEFINITIONS } from '@fiefdom/shared/content/tileData';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { buildCompletedRegion, checkRegionCompleteness } from '@fiefdom/shared/game/scoring';
@@ -155,7 +155,7 @@ export function makeFixture(now: number) {
       && member.features.some(feature => feature.type === 'road') === withRoad);
     if (!tile) throw new Error('В визуальной доске отсутствует нужный тип монастыря');
     let completedBoard = board;
-    let manager = regions;
+    let manager = roadManager;
     // Используем существующую доску, дополняя только два–три нужных тайла.
     // Поля по краю квадрата по-прежнему продолжаются на соседние клетки.
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -170,6 +170,10 @@ export function makeFixture(now: number) {
       manager = next.newRM;
     }
     const feature = tile.features.find(feature => feature.type === 'monastery')!;
+    const adjacentRoad = tile.features.find(feature => feature.type === 'road');
+    if (adjacentRoad && !manager.getMetadata(`${tile.x},${tile.y}:${adjacentRoad.id}`)?.isComplete) {
+      throw new Error('Волна монастыря должна проходить по ранее замощённой дороге');
+    }
     const region = buildCompletedRegion(completedBoard, manager, `${tile.x},${tile.y}:${feature.id}`);
     if (region?.points !== 9) throw new Error('Ожидался завершённый монастырь');
     return { board: completedBoard, manager, region, tile };
@@ -179,4 +183,58 @@ export function makeFixture(now: number) {
     state, players, scoredPlayers, completedRegion, preview: findPreview(), validCells: getValidPlacementCells(drawnTile, board),
     road, roadManager, monasteryCompletion,
   };
+}
+
+export function makeCompletionBenchmark() {
+  const template = (id: string) => {
+    const tile = TILE_DEFINITIONS.find(entry => entry.id === id);
+    if (!tile) throw new Error(`Отсутствует тайл ${id}`);
+    return tile;
+  };
+  const wholeCity = template('tile_CCCC-S'), cityCap = template('tile_CFFF');
+  const straight = template('tile_RFRF'), roadCap = template('tile_FFRF-M');
+  let board = new Map<string, PlacedTile>();
+  let manager = new RegionManager();
+  const put = (tile: Tile, x: number, y: number, rotation: PlacedTile['rotation']) => {
+    const result = applyTileToBoardAndRM(board, manager, { ...tile, geometrySeed: `completion-benchmark:${tile.id}` }, x, y, rotation);
+    board = result.newBoard;
+    manager = result.newRM;
+  };
+  const close = (x: number, y: number, type: 'road' | 'city') => {
+    const tile = board.get(`${x},${y}`)!;
+    const feature = tile.features.find(entry => entry.type === type)!;
+    const root = manager.find(`${x},${y}:${feature.id}`)!;
+    if (!checkRegionCompleteness(board, manager, root, type)) throw new Error(`Стенд не замкнул ${type} ${root}`);
+    manager.markComplete(root, 0);
+    return root;
+  };
+
+  // Город из 21 тайла и длинная дорога с двумя колпаками. Остальные
+  // дороги уже завершены и дают фон для оценки лишних проходов рендера.
+  for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) put(wholeCity, x, y, 0);
+  for (let i = 0; i < 3; i++) {
+    put(cityCap, i, -1, 180);
+    put(cityCap, i, 3, 0);
+    put(cityCap, -1, i, 90);
+    put(cityCap, 3, i, 270);
+  }
+  put(roadCap, 5, 0, 0);
+  for (let y = 1; y <= 10; y++) put(straight, 5, y, 0);
+  put(roadCap, 5, 11, 180);
+  const settledRoads = 20;
+  for (let i = 0; i < settledRoads; i++) {
+    const x = 7 + (i % 5) * 2;
+    const y = Math.floor(i / 5) * 3;
+    put(roadCap, x, y, 0);
+    put(roadCap, x, y + 1, 180);
+    close(x, y, 'road');
+  }
+  const cityRoot = close(0, 0, 'city'), roadRoot = close(5, 6, 'road');
+  for (const root of [cityRoot, roadRoot]) {
+    manager.addOwner(root, 'p1');
+    manager.addMeeple(root, 'p1');
+  }
+  const city = buildCompletedRegion(board, manager, cityRoot)!;
+  const road = { ...buildCompletedRegion(board, manager, roadRoot)!, closingTileKey: '5,6' };
+  return { board, manager, city, road, settledRoads };
 }

@@ -1,4 +1,4 @@
-/** Золотистый импульс по существующим треугольникам поверхностей доски. */
+/** Отрисовывает ограниченный по времени импульс на кэшированных поверхностях доски. */
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -6,7 +6,7 @@ import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import type { Point } from '@fiefdom/shared/geometry/types';
 import type { TileMeshData } from '@/geometry/tile/tileMesh';
 import { ROAD_DELAY_GLSL } from '../materials/roadSurface';
-import type { RoadSurfaceState } from '../roads/roadPlayback';
+import type { ActiveRoadSurface } from '../roads/roadPlayback';
 import type { CompletionRenderParams } from '../config/renderParams';
 import { useFeatureOverlayGeometry } from './FeatureOverlay';
 import { pulsePhase, type cityPulseTiming, type CompletionClock } from './completionTiming';
@@ -29,7 +29,6 @@ export interface FieldCellPulse {
 export interface CitySurfacePulse extends ReturnType<typeof cityPulseTiming> {
   clock: CompletionClock;
   center: Point;
-  distance: number;
 }
 
 const VERTEX_SHADER = /* glsl */ `
@@ -73,7 +72,8 @@ const FRAGMENT_SHADER = /* glsl */ `
   #endif
 
   float phase(float elapsed, float duration) {
-    return 1.0 - abs(2.0 * elapsed / duration - 1.0);
+    if (!(elapsed > 0.0 && elapsed < duration) || isinf(duration)) return 0.0;
+    return 1.0 - abs(2.0 * (elapsed / duration) - 1.0);
   }
 
   void main() {
@@ -115,7 +115,7 @@ interface CompletionSurfaceProps {
   mesh: TileMeshData;
   featureId: string;
   params: CompletionRenderParams;
-  road?: { state: Exclude<RoadSurfaceState, 'complete'>; coordinates: Float32Array };
+  road?: { state: ActiveRoadSurface; coordinates: Float32Array };
   city?: CitySurfacePulse;
   cells?: readonly FieldCellPulse[];
   pulses?: readonly TilePulse[];
@@ -172,7 +172,7 @@ export function CompletionSurface({ mesh, featureId, params, road, city, cells, 
     }
     if (city) {
       u.uCenter.value.set(...city.center);
-      u.uCityDelay.value.set(city.start, city.spread / city.distance, city.last);
+      u.uCityDelay.value.set(city.start, city.delayPerUnit, city.last);
       u.uCityTime.value.y = city.duration;
     }
   }, [material, road, city]);

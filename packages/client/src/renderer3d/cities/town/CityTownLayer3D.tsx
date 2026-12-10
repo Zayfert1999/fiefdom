@@ -10,7 +10,7 @@
 //     поднимаются) дома растут «из земли» за riseFraction анимации, волной от площади;
 //   • иначе (давно завершён, загрузка, реконнект, пропуск анимаций) → полная застройка.
 //
-// Подсветка использует ту же временную шкалу от площади, что и рост домов.
+// Подсветка использует общий с домами ограниченный бюджет и растяжение фронта.
 // Прогресс считается по часам каждый кадр (CityTownMeshObject), без перерисовки React.
 // В рейкасте застройка не участвует: клики по клеткам и пикинг фич идут как раньше.
 // ============================================
@@ -22,7 +22,7 @@ import { TOWN_BASE_Y, TOWN_PARAMS, type BoardCityTown } from './cityTown';
 import { useCityTown } from './useCityTown';
 import { townCompletionTiming } from '../../overlays/completionTiming';
 
-const { delay, rise } = townCompletionTiming(TOWN_PARAMS.animation);
+const { delay, rise, stagger } = townCompletionTiming(TOWN_PARAMS.animation);
 
 type TownStatus = 'queued' | 'active' | 'done';
 
@@ -46,7 +46,7 @@ const AnimatedTown = memo(({ town, status, startTime }: AnimatedTownProps) => {
       model={town.model}
       baseY={TOWN_BASE_Y}
       progress={progress}
-      stagger={TOWN_PARAMS.animation.stagger}
+      stagger={stagger}
     />
   );
 });

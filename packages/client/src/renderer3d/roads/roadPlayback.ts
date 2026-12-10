@@ -1,8 +1,10 @@
-/** Общий фронт подсветки, покрытия, камней и столбиков одного дорожного региона. */
+/** Общий фронт дорожного строительства и отдельные состояния покрытия и подсветки. */
 import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { roadWaveDistances, type RoadWaveSegment } from '@/geometry/tile/roads/roadWave';
-import { RENDER_PARAMS, type CompletionRenderParams, type RoadRenderParams } from '../config/renderParams';
+import {
+  RENDER_PARAMS, resolveCompletionRenderParams, resolveRoadRenderParams, type CompletionRenderParams, type RoadRenderParams,
+} from '../config/renderParams';
 import { createCompletionClock } from '../overlays/completionTiming';
 
 export type RoadRenderSegment = RoadWaveSegment & { readonly featureId: string };
@@ -28,14 +30,19 @@ export function getWave(
     return { first, last, travel, source, max };
   });
   const farthest = distances.reduce((max, distance) => Math.max(max, distance.max), 0);
-  const budget = ANIMATION_TIMING.regionMs * params.buildFraction;
-  const rise = Math.min(params.riseMs, budget);
-  const lead = completion.road.leadMs;
-  const pulseMs = completion.pulseMs;
+  const road = resolveRoadRenderParams(params);
+  const effect = resolveCompletionRenderParams(completion);
+  const total = ANIMATION_TIMING.regionMs;
+  const budget = total * road.buildFraction;
+  const pulseMs = Math.min(effect.pulseMs, total);
+  // Сначала резервируем время на импульс и подъём. Если профиль слишком
+  // короткий, уменьшаем опережение, чтобы подъём успел начаться до затухания.
+  const lead = Math.min(effect.road.leadMs, pulseMs - 1);
+  const rise = Math.min(road.riseMs, budget, total - lead);
   const tail = Math.max(pulseMs, lead + rise);
-  const spreadLimit = Math.min(params.maxSpreadMs, budget - rise, ANIMATION_TIMING.regionMs - tail);
+  const spreadLimit = Math.min(road.maxSpreadMs, budget - rise, total - tail);
   const spread = farthest > 0
-    ? Math.min(spreadLimit, Math.max(params.minSpreadMs, farthest / (4 * TILE_SIZE) * budget))
+    ? Math.min(spreadLimit, Math.max(road.minSpreadMs, farthest / (4 * TILE_SIZE) * budget))
     : 0;
   const scale = farthest > 0 ? spread / farthest : 0;
   const end = spread + rise;
@@ -54,15 +61,26 @@ export function getWave(
 }
 
 export type Wave = ReturnType<typeof getWave>;
-export type RoadSurfaceState = { readonly wave: Wave; readonly index: number } | 'complete';
+export type ActiveRoadSurface = { readonly wave: Wave; readonly index: number };
+export type RoadSurfaceState = ActiveRoadSurface | 'complete';
 export type RoadSurfaceStates = ReadonlyMap<string, RoadSurfaceState>;
+export type RoadCompletionStates = ReadonlyMap<string, ActiveRoadSurface>;
 
-export function roadSurfaceStates(roads: readonly {
-  segments: readonly RoadRenderSegment[]; wave?: Wave;
-}[]): RoadSurfaceStates {
+type RoadPlayback = { segments: readonly RoadRenderSegment[]; wave?: Wave };
+
+export function roadSurfaceStates(roads: readonly RoadPlayback[]): RoadSurfaceStates {
   const states = new Map<string, RoadSurfaceState>();
   for (const { segments, wave } of roads) segments.forEach(({ tileKey, featureId }, index) => {
     states.set(`${tileKey}:${featureId}`, wave ? { wave, index } : 'complete');
   });
+  return states;
+}
+
+export function roadCompletionStates(roads: readonly RoadPlayback[]): RoadCompletionStates {
+  const states = new Map<string, ActiveRoadSurface>();
+  for (const { segments, wave } of roads) {
+    if (!wave) continue;
+    segments.forEach(({ tileKey, featureId }, index) => states.set(`${tileKey}:${featureId}`, { wave, index }));
+  }
   return states;
 }

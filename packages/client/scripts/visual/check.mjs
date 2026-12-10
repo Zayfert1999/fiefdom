@@ -1,4 +1,4 @@
-/** Браузерная проверка игровых поверхностей, строительства и трёх волн завершения. */
+/** Браузерная проверка трёх волн завершения, строительства и жизненного цикла GPU-ресурсов. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -217,6 +217,7 @@ try {
     assert.deepEqual(finished.roadTimes, []);
     assert.ok(finished.counts.paved > queuedRoads.counts.paved);
     const settled = await evaluate('window.visualCheck.roadFrame("done", 2500)');
+    assert.equal(settled.completionMeshes, 0);
     assert.deepEqual(settled.heights, finished.heights);
     assert.equal(settled.counts.paved, finished.counts.paved);
     const { data: roadImage } = await call('Page.captureScreenshot', { format: 'png' });
@@ -231,9 +232,14 @@ try {
 
     for (const withRoad of [true, false]) {
       const litCells = state => [...new Set([...state.monasteryCells, ...state.fieldMaskCells])];
+      const before = await evaluate(`window.visualCheck.monasteryFrame(${withRoad}, 0, false)`);
       const center = await evaluate(`window.visualCheck.monasteryFrame(${withRoad}, 150)`);
       assert.deepEqual(litCells(center), [center.center]);
-      if (withRoad) assert.deepEqual(center.monasteryCells, [center.center]);
+      if (withRoad) {
+        assert.deepEqual(center.monasteryCells, [center.center]);
+        assert.equal(center.centerRoadTinted, true);
+        assert.deepEqual(center.roadTimes, []);
+      }
       assert.deepEqual(center.fieldMaskCells, [center.center]);
       const orthogonal = await evaluate(`window.visualCheck.monasteryFrame(${withRoad}, 330)`);
       assert.equal(litCells(orthogonal).length, 5);
@@ -243,6 +249,18 @@ try {
       await writeFile(join(output, `${viewport.name}-monastery-highlight-${withRoad ? 'road' : 'field'}.png`), Buffer.from(data, 'base64'));
       const afterMonastery = await evaluate(`window.visualCheck.monasteryFrame(${withRoad}, 1150)`);
       assert.deepEqual(afterMonastery.completions, []);
+      const removed = await evaluate(`window.visualCheck.monasteryFrame(${withRoad}, 1150, false)`);
+      assert.equal(removed.resources.meshes, 0);
+      assert.equal(removed.resources.materials, before.resources.materials);
+      assert.equal(removed.retainedUnshared, 0);
+      await evaluate(`window.visualCheck.monasteryFrame(${withRoad}, 450)`);
+      const replayed = await evaluate(`window.visualCheck.monasteryFrame(${withRoad}, 1150, false)`);
+      assert.equal(replayed.resources.meshes, 0);
+      assert.equal(replayed.retainedUnshared, 0);
+      for (const key of ['materials', 'programs', 'gpuGeometries']) assert.equal(replayed.resources[key], removed.resources[key]);
+      captures.push({ name: `${viewport.name}-monastery-resources-${withRoad ? 'road' : 'field'}`,
+        baseline: before.resources, active: diagonal.resources, settled: removed.resources, replayed: replayed.resources,
+        retainedShared: removed.retainedShared });
       await evaluate('window.visualCheck.resetMonasteryFrame()');
     }
 
@@ -312,6 +330,24 @@ try {
     await waitFor(() => evaluate('window.visualCheck.inspect().tileColors.length > 1'), 'deck modal');
     const deck = await capture(`${viewport.name}-deck`, 'board');
     assert.ok(deck.tileColors.every((color) => color === '#718d50'));
+    if (viewport.name === 'desktop') {
+      for (const kind of ['city', 'road']) {
+        const metrics = await evaluate(`window.visualCheck.benchmarkCompletion(${JSON.stringify(kind)})`);
+        assert.ok(metrics.features >= 12 && metrics.settledRoads >= 20);
+        assert.equal(metrics.active.meshes, metrics.features);
+        assert.equal(metrics.baseline.meshes, 0);
+        assert.equal(metrics.completionKept && metrics.ownershipKept && metrics.coordinateKept, true);
+        assert.equal(metrics.disposedWhileShared, 0);
+        assert.equal(metrics.disposedAfterLastUser, 1);
+        assert.equal(metrics.disposedMaterials, metrics.active.meshes);
+        for (const snapshot of metrics.repeatedBaseline) {
+          assert.equal(snapshot.meshes, 0);
+          for (const key of ['materials', 'programs', 'gpuGeometries']) assert.equal(snapshot[key], metrics.repeatedBaseline[0][key]);
+        }
+        captures.push({ name: `desktop-${kind}-completion-resources`, ...metrics });
+        console.log(`${kind} completion resources: ${JSON.stringify(metrics)}`);
+      }
+    }
   }
   // Enter the sandbox through its dev hotkey and exercise the real UI.
   await call('Emulation.setDeviceMetricsOverride', {
@@ -521,6 +557,8 @@ try {
   }, 'stable sandbox road waves');
   await captureSandbox('sandbox-board-road-wave');
   assert.equal(await playRoads(0.99), 4, 'Повтор выбирает источники заново');
+  await waitFor(async () => await sandboxCanvasFrame() !== latestRoadFrame, 'sandbox road replay starts');
+  await waitFor(async () => await sandboxCanvasFrame() === finishedRoads, 'sandbox road replay restores the board');
   await clickButton('Новая доска');
   assert.equal(await playRoads(0.5), 1, 'Новая доска выбирает источники из текущих замкнутых дорог');
   await setCheckbox('Показывать цвет игрока', true);

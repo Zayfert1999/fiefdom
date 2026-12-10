@@ -1,4 +1,4 @@
-// packages/client/src/geometry/city/town/townParams.ts
+// Параметры раскладки и роста городской застройки, общие для игры и песочницы.
 // ============================================
 // 🏘 ПАРАМЕТРЫ ЗАСТРОЙКИ ГОРОДОВ
 // ============================================
@@ -276,6 +276,17 @@ const clampInt = (value: unknown, fallback: number, min: number, max: number): n
 const bool = (value: unknown, fallback: boolean): boolean => (typeof value === 'boolean' ? value : fallback);
 
 /** Достраивает любой ввод до полного набора параметров застройки, значения приводятся к диапазонам */
+export function resolveTownAnimation(input?: Partial<TownAnimationParams>): TownAnimationParams {
+    const A = TOWN_PARAM_LIMITS.animation;
+    const d = DEFAULT_TOWN_PARAMS.animation;
+    return {
+        riseFraction: clamp(input?.riseFraction, d.riseFraction, A.riseFraction.min, A.riseFraction.max),
+        startDelay: clamp(input?.startDelay, d.startDelay, A.startDelay.min, A.startDelay.max),
+        stagger: clamp(input?.stagger, d.stagger, A.stagger.min, A.stagger.max),
+        buckets: clampInt(input?.buckets, d.buckets, A.buckets.min, A.buckets.max),
+    };
+}
+
 export function resolveTownParams(input: TownParamsInput = {}): TownParams {
     const d = DEFAULT_TOWN_PARAMS;
     const L = TOWN_PARAM_LIMITS;
@@ -375,7 +386,6 @@ export function resolveTownParams(input: TownParamsInput = {}): TownParams {
         squareRing: bool(h?.squareRing, d.houses.squareRing),
     };
 
-    const A = L.animation;
     const Z = L.sdf;
     return {
         enabled: bool(input.enabled, d.enabled),
@@ -390,12 +400,7 @@ export function resolveTownParams(input: TownParamsInput = {}): TownParams {
             softness: clamp(input.sdf?.softness, d.sdf.softness, Z.softness.min, Z.softness.max),
             lift: clamp(input.sdf?.lift, d.sdf.lift, Z.lift.min, Z.lift.max),
         },
-        animation: {
-            riseFraction: clamp(input.animation?.riseFraction, d.animation.riseFraction, A.riseFraction.min, A.riseFraction.max),
-            startDelay: clamp(input.animation?.startDelay, d.animation.startDelay, A.startDelay.min, A.startDelay.max),
-            stagger: clamp(input.animation?.stagger, d.animation.stagger, A.stagger.min, A.stagger.max),
-            buckets: clampInt(input.animation?.buckets, d.animation.buckets, A.buckets.min, A.buckets.max),
-        },
+        animation: resolveTownAnimation(input.animation),
     };
 }
 

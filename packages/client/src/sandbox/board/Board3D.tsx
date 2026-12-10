@@ -19,7 +19,7 @@
 // 🏘 Застройка (town): внутри каждого ЗАМКНУТОГО города — главная площадь, улицы и домики
 //    (geometry/city/town/cityTown.ts). Рост домов управляется town.progress.
 //
-// Кладка и золотистая подсветка используют тот же фронт, что и в игре.
+// Кладка и золотистая подсветка используют игровой фронт и общий бюджет завершения.
 // ============================================
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
@@ -53,7 +53,7 @@ import { tileTerrainFlatten } from '@/geometry/terrain/terrainFlatten';
 import { RegionMeshObject, TILE_SIZE, TileInstances, type RegionHit, type TilePlacement } from '@/renderer3d/tiles/TileMeshObjects';
 import { RoadRegion3D, useRoadBollard } from '@/renderer3d/roads/CompletedRoadsLayer3D';
 import type { BoardRoad } from '@/renderer3d/roads/boardRoads';
-import { getWave, roadSurfaceStates } from '@/renderer3d/roads/roadPlayback';
+import { getWave, roadCompletionStates, roadSurfaceStates } from '@/renderer3d/roads/roadPlayback';
 import type { RoadPreview } from '../params/controls/RoadControls';
 
 /** Тайл на доске: ссылка на бандл + позиция */
@@ -204,11 +204,14 @@ export const Board3D = memo(({
   const roadStates = useMemo(() => roadSurfaceStates(roadRender.enabled
     ? roadPlaybacks.map(road => roadRender.wave ? road : { ...road, wave: undefined })
     : []), [roadPlaybacks, roadRender]);
-  const roadPulses = useMemo(() => roadSurfaceStates(roadPlaybacks.filter(({ wave }) => wave).slice(0, 1)), [roadPlaybacks]);
+  const roadPulses = useMemo(() => {
+    const active = roadPlaybacks.find(({ wave }) => wave);
+    return roadCompletionStates(active ? [active] : []);
+  }, [roadPlaybacks]);
 
   const townParams = town?.params;
   const townTiming = useMemo(() => townParams && townCompletionTiming(townParams.animation), [townParams]);
-  const replayEnd = Math.max(ANIMATION_TIMING.regionMs, townTiming ? townTiming.delay + townTiming.rise : 0);
+  const replayEnd = ANIMATION_TIMING.regionMs;
   const replay = useMemo(() => roadAnimation && createCompletionClock(undefined, replayEnd), [roadAnimation, replayEnd]);
   const placementsByKey = useMemo(() => new Map(placements.map(placement => [placement.key, placement])), [placements]);
   const tileAt = useCallback((key: string) => {
@@ -311,7 +314,8 @@ export const Board3D = memo(({
     const cities = new Map<string, CitySurfacePulse>();
     const city = townModels.find(model => model.wave);
     if (replay && city?.wave && townParams) {
-      const wave = { ...city.wave, ...cityPulseTiming(townParams.animation, completionParams), clock: replay };
+      const { center, distance } = city.wave;
+      const wave = { center, ...cityPulseTiming(townParams.animation, completionParams, distance), clock: replay };
       for (const key of city.featureKeys) cities.set(key, wave);
     }
     return cities;
@@ -486,7 +490,7 @@ export const Board3D = memo(({
               model={model}
               baseY={wallBaseY}
               progress={replay ? readTownProgress : town?.progress ?? 1}
-              stagger={townParams?.animation.stagger ?? 0}
+              stagger={townTiming?.stagger ?? 0}
               wireframe={wireframe}
             />
           ))}

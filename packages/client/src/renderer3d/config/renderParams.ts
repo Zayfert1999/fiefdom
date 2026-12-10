@@ -1,4 +1,4 @@
-/** Общие для игры и песочницы параметры флагов, строительства и подсветки завершения. */
+/** Общий источник значений и допустимых диапазонов рендера игры и песочницы. */
 import rawParams from './renderParams.json';
 
 export interface FlagWindParams {
@@ -89,39 +89,52 @@ function clamp(input: unknown, fallback: number, [min, max]: readonly [number, n
   return Math.min(max, Math.max(min, finite(input, fallback)));
 }
 
+export function resolveMonasteryRenderParams(input: unknown): CompletionRenderParams['monastery'] {
+  const monastery = record(input);
+  const defaults = DEFAULT_RENDER_PARAMS.completion.monastery;
+  return {
+    waveDelayMs: clamp(monastery.waveDelayMs, defaults.waveDelayMs, [0, 3000]),
+    tileDurationMs: clamp(monastery.tileDurationMs, defaults.tileDurationMs, [80, 3000]),
+  };
+}
+
+export function resolveCompletionRenderParams(input: unknown): CompletionRenderParams {
+  const completion = record(input);
+  const defaults = DEFAULT_RENDER_PARAMS.completion;
+  return {
+    color: typeof completion.color === 'string' && /^#[\da-f]{6}$/i.test(completion.color)
+      ? completion.color : defaults.color,
+    opacity: clamp(completion.opacity, defaults.opacity, [0, 1]),
+    pulseMs: clamp(completion.pulseMs, defaults.pulseMs, [80, 1000]),
+    road: { leadMs: clamp(record(completion.road).leadMs, defaults.road.leadMs, [0, 400]) },
+    city: { leadMs: clamp(record(completion.city).leadMs, defaults.city.leadMs, [0, 400]) },
+    monastery: resolveMonasteryRenderParams(completion.monastery),
+  };
+}
+
+export function resolveRoadRenderParams(input: unknown): RoadRenderParams {
+  const roads = record(input);
+  const defaults = DEFAULT_RENDER_PARAMS.roads;
+  return {
+    enabled: typeof roads.enabled === 'boolean' ? roads.enabled : defaults.enabled,
+    bollards: typeof roads.bollards === 'boolean' ? roads.bollards : defaults.bollards,
+    wave: typeof roads.wave === 'boolean' ? roads.wave : defaults.wave,
+    buildFraction: clamp(roads.buildFraction, defaults.buildFraction, ROAD_RENDER_LIMITS.buildFraction),
+    minSpreadMs: clamp(roads.minSpreadMs, defaults.minSpreadMs, ROAD_RENDER_LIMITS.minSpreadMs),
+    maxSpreadMs: clamp(roads.maxSpreadMs, defaults.maxSpreadMs, ROAD_RENDER_LIMITS.maxSpreadMs),
+    riseMs: clamp(roads.riseMs, defaults.riseMs, ROAD_RENDER_LIMITS.riseMs),
+  };
+}
+
 export function resolveRenderParams(input: unknown): RenderParams {
   const data = record(input);
-  const completion = record(data.completion);
-  const monastery = record(completion.monastery);
-  const completionDefaults = DEFAULT_RENDER_PARAMS.completion;
-  const roads = record(data.roads);
-  const roadDefaults = DEFAULT_RENDER_PARAMS.roads;
   const flags = record(data.flags);
   const wind = record(flags.wind);
   const defaults = DEFAULT_RENDER_PARAMS.flags;
   const direction = finite(wind.directionDegrees, defaults.wind.directionDegrees) % 360;
   return {
-    completion: {
-      color: typeof completion.color === 'string' && /^#[\da-f]{6}$/i.test(completion.color)
-        ? completion.color : completionDefaults.color,
-      opacity: clamp(completion.opacity, completionDefaults.opacity, [0, 1]),
-      pulseMs: clamp(completion.pulseMs, completionDefaults.pulseMs, [80, 1000]),
-      road: { leadMs: clamp(record(completion.road).leadMs, completionDefaults.road.leadMs, [0, 400]) },
-      city: { leadMs: clamp(record(completion.city).leadMs, completionDefaults.city.leadMs, [0, 400]) },
-      monastery: {
-        waveDelayMs: clamp(monastery.waveDelayMs, completionDefaults.monastery.waveDelayMs, [0, 3000]),
-        tileDurationMs: clamp(monastery.tileDurationMs, completionDefaults.monastery.tileDurationMs, [80, 3000]),
-      },
-    },
-    roads: {
-      enabled: typeof roads.enabled === 'boolean' ? roads.enabled : roadDefaults.enabled,
-      bollards: typeof roads.bollards === 'boolean' ? roads.bollards : roadDefaults.bollards,
-      wave: typeof roads.wave === 'boolean' ? roads.wave : roadDefaults.wave,
-      buildFraction: clamp(roads.buildFraction, roadDefaults.buildFraction, ROAD_RENDER_LIMITS.buildFraction),
-      minSpreadMs: clamp(roads.minSpreadMs, roadDefaults.minSpreadMs, ROAD_RENDER_LIMITS.minSpreadMs),
-      maxSpreadMs: clamp(roads.maxSpreadMs, roadDefaults.maxSpreadMs, ROAD_RENDER_LIMITS.maxSpreadMs),
-      riseMs: clamp(roads.riseMs, roadDefaults.riseMs, ROAD_RENDER_LIMITS.riseMs),
-    },
+    completion: resolveCompletionRenderParams(data.completion),
+    roads: resolveRoadRenderParams(data.roads),
     flags: {
       enabled: typeof flags.enabled === 'boolean' ? flags.enabled : defaults.enabled,
       scale: clamp(flags.scale, defaults.scale, FLAG_LIMITS.scale),

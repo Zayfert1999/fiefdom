@@ -1,4 +1,4 @@
-/** Игровая сцена для проверки строительства и волн завершения при управляемом времени. */
+/** Игровая сцена с управляемым временем и измерением ресурсов волн завершения. */
 import { createRoot } from 'react-dom/client';
 import { getTileModel, loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import { loadCityFlagModel, loadRoadBollardModel } from '@/renderer3d/models/propModelRegistry';
@@ -20,7 +20,7 @@ import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { useGameStore } from '@/state/useGameStore';
 import '@/theme/base.css';
 import '@/app/App.css';
-import { makeFixture, SEED } from './fixture';
+import { makeCompletionBenchmark, makeFixture, SEED } from './fixture';
 
 const VIEW_DISTANCE = { city: 300, monastery: 210, signpost: 180, well: 180, board: 760, wide: 2600 } as const;
 const EPOCH = 1_700_000_000_000;
@@ -145,10 +145,35 @@ function inspect() {
     exposure: gl.toneMappingExposure,
     preview: inspectPreview(scene, camera, gl.domElement),
     shadowSize, shadowTexel, depthOffset, shields, markers, groundedMarkers, structures, completions, cityOrigins, roadTimes,
-    monasteryCells: [...monasteryCells], fieldMaskCells: [...fieldMaskCells],
+    monasteryCells: [...monasteryCells], fieldMaskCells: [...fieldMaskCells], resources: completionResources().counts,
     badge: badge?.textContent?.trim() ?? null,
     badgeOpacity: badge ? Number(getComputedStyle(badge).opacity) : 0,
     tileColors: [...document.querySelectorAll(`${TILE_SVG} > rect`)].map((rect) => rect.getAttribute('fill')),
+  };
+}
+
+function completionResources() {
+  const { gl, scene } = root!.get();
+  const overlays: Mesh<BufferGeometry, ShaderMaterial>[] = [];
+  const ownership: Mesh<BufferGeometry, ShaderMaterial>[] = [];
+  const materials = new Set<number>();
+  scene.traverse(object => {
+    if (!('isMesh' in object)) return;
+    const mesh = object as Mesh<BufferGeometry, ShaderMaterial>;
+    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material.id);
+    if (mesh.name === 'completion-overlay') overlays.push(mesh);
+    if (mesh.name === 'ownership-overlay') ownership.push(mesh);
+  });
+  return {
+    overlays, ownership,
+    counts: {
+      meshes: overlays.length,
+      visible: overlays.filter(mesh => mesh.visible).length,
+      calls: gl.info.render.calls,
+      materials: materials.size,
+      programs: gl.info.programs?.length ?? 0,
+      gpuGeometries: gl.info.memory.geometries,
+    },
   };
 }
 
@@ -295,11 +320,14 @@ async function roadFrame(status: 'open' | 'queued' | 'active' | 'done', ms: numb
     advance(0.2);
   }
   return { counts, heights, withDetails, baseline, materials: materials.size, terrainPrograms: [...terrainPrograms],
-    roadTimes: inspect().roadTimes };
+    roadTimes: inspect().roadTimes, completionMeshes: completionResources().counts.meshes };
 }
 
 const monasteryCases = new Map<boolean, ReturnType<typeof fixture.monasteryCompletion>>();
-async function monasteryFrame(withRoad: boolean, ms: number) {
+const watchedMonasteryGeometries = new Map<BufferGeometry, () => void>();
+const disposedMonasteryGeometries = new Set<BufferGeometry>();
+
+async function monasteryFrame(withRoad: boolean, ms: number, active = true) {
   const { controls: mapControls, camera, advance, clock } = root!.get();
   const controls = mapControls as unknown as Controls;
   const test = monasteryCases.get(withRoad) ?? fixture.monasteryCompletion(withRoad);
@@ -308,7 +336,7 @@ async function monasteryFrame(withRoad: boolean, ms: number) {
   useGameStore.setState({
     board: test.board,
     regionManager: test.manager,
-    completionAnimations: [{ region: test.region, startTime: EPOCH }],
+    completionAnimations: active ? [{ region: test.region, startTime: EPOCH }] : [],
     showRegions: false,
   });
   await settle();
@@ -319,16 +347,105 @@ async function monasteryFrame(withRoad: boolean, ms: number) {
   clock.elapsedTime = 0;
   advance(ms / 1000);
   await settle();
-  return { ...inspect(), center: `${test.tile.x},${test.tile.y}` };
+  const { overlays, ownership } = completionResources();
+  const centerRoadTinted = overlays.some(mesh => mesh.visible
+    && mesh.parent?.position.x === test.tile.x * TILE_SIZE && mesh.parent.position.z === test.tile.y * TILE_SIZE
+    && mesh.material.uniforms.uTilePhase.value > 0 && !mesh.material.defines.ROAD_COMPLETION);
+  if (active && watchedMonasteryGeometries.size === 0) {
+    for (const { geometry } of overlays) {
+      if (watchedMonasteryGeometries.has(geometry)) continue;
+      const onDispose = () => { disposedMonasteryGeometries.add(geometry); };
+      geometry.addEventListener('dispose', onDispose);
+      watchedMonasteryGeometries.set(geometry, onDispose);
+    }
+  }
+  let retainedShared = 0, retainedUnshared = 0;
+  if (!active && watchedMonasteryGeometries.size) {
+    // Удалённая поверхность может оставаться в общем кэше, пока штриховка
+    // использует ту же пару буферов позиции и нормали.
+    for (const [geometry, onDispose] of watchedMonasteryGeometries) {
+      geometry.removeEventListener('dispose', onDispose);
+      if (disposedMonasteryGeometries.has(geometry)) continue;
+      if (ownership.some(mesh => mesh.geometry.getAttribute('position') === geometry.getAttribute('position'))) retainedShared++;
+      else retainedUnshared++;
+    }
+    watchedMonasteryGeometries.clear();
+    disposedMonasteryGeometries.clear();
+  }
+  return { ...inspect(), centerRoadTinted, retainedShared, retainedUnshared, center: `${test.tile.x},${test.tile.y}` };
 }
 
 function resetMonasteryFrame() {
   useGameStore.setState({ ...fixture.state, completionAnimations: [] });
 }
 
+async function benchmarkCompletion(kind: 'city' | 'road') {
+  const { controls: mapControls, camera, advance, clock } = root!.get();
+  const controls = mapControls as unknown as Controls;
+  const benchmark = makeCompletionBenchmark();
+  const region = benchmark[kind];
+  const completion = { region, startTime: EPOCH };
+  useGameStore.setState({ board: benchmark.board, regionManager: benchmark.manager, showRegions: true });
+  const sample = async (ms: number, active: boolean, withOwnership = true) => {
+    now = EPOCH + ms;
+    useGameStore.setState({
+      completionAnimations: active ? [completion] : [],
+      visibleFeatureTypes: withOwnership ? [kind] : [],
+    });
+    await settle();
+    controls.dispatchEvent({ type: 'start' });
+    controls.enableDamping = false;
+    if (kind === 'road') controls.target.set(500, 0, 550);
+    else controls.target.set(100, 0, 100);
+    camera.position.copy(DEFAULT_OFFSET).setLength(kind === 'road' ? 1400 : 780).add(controls.target);
+    controls.update();
+    clock.elapsedTime = 0;
+    advance(ms / 1000 + 0.1);
+    await settle();
+    return completionResources();
+  };
+
+  const baseline = (await sample(0, false)).counts;
+  const first = await sample(kind === 'city' ? 680 : 150, true);
+  const shared = first.overlays.find(mesh => first.ownership.some(hatch => hatch.geometry === mesh.geometry));
+  if (!shared) throw new Error('Волна и штриховка должны использовать общий меш');
+  const geometry = shared.geometry;
+  const coordinate = geometry.getAttribute('aRoadCoord');
+  if (kind === 'road' && !coordinate) throw new Error('В дорожной геометрии отсутствует aRoadCoord');
+  const track = { geometry: 0, materials: 0 };
+  const onGeometryDispose = () => { track.geometry++; };
+  geometry.addEventListener('dispose', onGeometryDispose);
+  first.overlays.forEach(mesh => mesh.material.addEventListener('dispose', () => { track.materials++; }));
+
+  const withoutOwnership = await sample(700, true, false);
+  const completionKept = withoutOwnership.overlays.some(mesh => mesh.geometry === geometry);
+  await sample(800, true);
+  const repeatedBaseline = [];
+  const repeatedActive = [];
+  let ownershipKept = true, coordinateKept = true;
+  for (let i = 0; i < 3; i++) {
+    const settled = await sample(ANIMATION_TIMING.regionMs, false);
+    ownershipKept &&= settled.ownership.some(mesh => mesh.geometry === geometry);
+    repeatedBaseline.push(settled.counts);
+    if (i === 2) break;
+    const replay = await sample(kind === 'city' ? 680 : 150, true);
+    coordinateKept &&= replay.overlays.some(mesh => mesh.geometry === geometry && mesh.geometry.getAttribute('aRoadCoord') === coordinate);
+    repeatedActive.push(replay.counts);
+  }
+  const disposedWhileShared = track.geometry;
+  await sample(ANIMATION_TIMING.regionMs, false, false);
+  geometry.removeEventListener('dispose', onGeometryDispose);
+  resetMonasteryFrame();
+  return {
+    baseline, active: first.counts, repeatedBaseline, repeatedActive, completionKept, ownershipKept, coordinateKept,
+    disposedWhileShared, disposedAfterLastUser: track.geometry, disposedMaterials: track.materials,
+    features: region.featureKeys.length, settledRoads: benchmark.settledRoads,
+  };
+}
+
 Object.assign(window, {
   visualCheck: {
-    frame, inspect, roadFrame, monasteryFrame, resetMonasteryFrame, ready: () => Boolean(root?.get().controls),
+    frame, inspect, roadFrame, monasteryFrame, resetMonasteryFrame, benchmarkCompletion, ready: () => Boolean(root?.get().controls),
     flagWindFrame: async (time: number) => {
       if (!root) throw new Error('Сцена ещё не готова');
       const { scene, camera, gl, advance } = root.get();

@@ -100,12 +100,11 @@ export function buildTileSvgModel(bundle: TileBundle, definition?: Pick<Tile, 'f
 
     const shields: TileSvgShield[] = [];
     for (const feature of definition?.features ?? []) {
-        if (!feature.shieldSpot) continue;
-        const computed = bundle.spots.get(feature.id)?.shield;
+        if (feature.type !== 'city' || !feature.shieldSpot) continue;
         shields.push({
             featureId: feature.id,
-            x: computed ? computed[0] : feature.shieldSpot.x,
-            y: computed ? computed[1] : feature.shieldSpot.y,
+            x: feature.shieldSpot.x,
+            y: feature.shieldSpot.y,
         });
     }
 

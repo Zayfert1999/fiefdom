@@ -87,7 +87,7 @@ describe('природные пропсы', () => {
 
     it('сохраняет диапазоны в пресете и позволяет скрыть все пропсы', () => {
         const nature = { ...GEOMETRY_PARAMS.nature, enabled: false, trees: { count: [2, 20], scale: [0.1, 4] } };
-        const params = parseGeometryParams({ nature }).params;
+        const params = parseGeometryParams({ ...GEOMETRY_PARAMS, nature }).params;
         const restored = parseGeometryParams(JSON.parse(serializeGeometryParams(params)));
         expect(restored.warnings).toEqual([]);
         expect(restored.params.nature).toEqual(params.nature);
@@ -98,12 +98,12 @@ describe('природные пропсы', () => {
     it('отклоняет неполные и некорректные секции с путём до поля', () => {
         const { nature } = GEOMETRY_PARAMS;
         for (const count of [[5, 2], [-1, 2], [1.5, 3], [0, Infinity], undefined]) {
-            expect(() => parseGeometryParams({ nature: { ...nature, trees: { ...nature.trees, count } } }))
+            expect(() => parseGeometryParams({ ...GEOMETRY_PARAMS, nature: { ...nature, trees: { ...nature.trees, count } } }))
                 .toThrow('nature.trees.count');
         }
-        expect(() => parseGeometryParams({ nature: { ...nature, rocks: { count: [0, 0], scale: [0, 1] } } }))
+        expect(() => parseGeometryParams({ ...GEOMETRY_PARAMS, nature: { ...nature, rocks: { count: [0, 0], scale: [0, 1] } } }))
             .toThrow('nature.rocks.scale');
-        expect(() => parseGeometryParams({ nature: { ...nature, clearance: { ...nature.clearance, road: -1 } } }))
+        expect(() => parseGeometryParams({ ...GEOMETRY_PARAMS, nature: { ...nature, clearance: { ...nature.clearance, road: -1 } } }))
             .toThrow('nature.clearance.road');
     });
 

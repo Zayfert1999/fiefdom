@@ -67,8 +67,6 @@ export interface WallParams {
     enabled: boolean;
     /** Обносить стеной и внутренние кольца города (вокруг полей и монастырей внутри него) */
     innerRings: boolean;
-    /** Доля анимации завершения региона, за которую стены вырастают из земли */
-    riseFraction: number;
     wall: WallBodyParams;
     tower: TowerParams;
     gate: GateParams;
@@ -79,35 +77,17 @@ export interface WallParams {
 export interface WallParamsInput {
     enabled?: boolean;
     innerRings?: boolean;
-    riseFraction?: number;
     wall?: Partial<WallBodyParams>;
     tower?: Partial<TowerParams>;
     gate?: Partial<GateParams>;
     merlon?: Partial<MerlonParams>;
 }
 
-export const DEFAULT_WALL_PARAMS: Readonly<WallParams> = {
-    enabled: true,
-    innerRings: true,
-    riseFraction: 0.7,
-    wall: { width: 5, height: 14, sink: 1.5, creaseAngle: 35 },
-    tower: { radius: 7.5, height: 22, segments: 6 },
-    gate: {
-        width: 24,
-        height: 17,
-        archWidth: 8,
-        archHeight: 10,
-        archSegments: 8,
-        extraDepth: 3,
-        towerRadius: 6.5,
-        towerHeight: 24,
-    },
-    merlon: { enabled: true, width: 3, gap: 2.5, height: 3, depth: 0.7 },
-};
+import geometryConfig from '../../config/geometryConfig';
+export const DEFAULT_WALL_PARAMS: Readonly<WallParams> = geometryConfig.walls;
 
 /** Допустимые диапазоны (для ползунков песочницы и приведения значений) */
 export const WALL_PARAM_LIMITS = {
-    riseFraction: { min: 0.1, max: 1 },
     wall: {
         width: { min: 0.5, max: 30 },
         height: { min: 1, max: 80 },
@@ -197,7 +177,6 @@ export function resolveWallParams(input: WallParamsInput = {}): WallParams {
     return {
         enabled: bool(input.enabled, d.enabled),
         innerRings: bool(input.innerRings, d.innerRings),
-        riseFraction: clamp(input.riseFraction, d.riseFraction, L.riseFraction.min, L.riseFraction.max),
         wall,
         tower,
         gate,
@@ -207,14 +186,14 @@ export function resolveWallParams(input: WallParamsInput = {}): WallParams {
 
 /** Слияние поправки с текущими параметрами: вложенные группы дополняются, а не заменяются */
 export function mergeWallParams(current: WallParams, patch: WallParamsInput): WallParams {
-    return resolveWallParams({
+    return {
         ...current,
         ...patch,
         wall: { ...current.wall, ...patch.wall },
         tower: { ...current.tower, ...patch.tower },
         gate: { ...current.gate, ...patch.gate },
         merlon: { ...current.merlon, ...patch.merlon },
-    });
+    };
 }
 
 /** Ключ меша учитывает размеры и форму стены. Тайминг роста читает слой рендера. */

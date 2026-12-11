@@ -11,19 +11,18 @@ import {
     sampleCity,
     sampleRoad,
     buildLineRibbon,
-    resolveTessellationParams,
     type TessellatedLine,
     type TessellationParams,
 } from './tessellate';
 import { intersectPolygons, subtractPolygons } from '../math/booleanOps';
 import { ringBounds, boundsOverlap, ringsSeparatedByEdge } from '../math/ringOverlap';
-import { junctionPlacement, DEFAULT_JUNCTION_PROPS, type JunctionProps } from './roads/junctionPlacement';
+import { junctionPlacement, type JunctionProps } from './roads/junctionPlacement';
 import { generateJunctions, type PlazaParams } from './roads/plaza';
 import { computeFieldPolygons, assignFieldFeaturesDetailed } from './generators/field';
 import { modelFootprint, modelRadius, monasteryRoad, monasteryRoadInset, monasteryTurn } from './monastery/monasteryPlacement';
 import { buildContext, centerSides, mod4 } from './generators/sides';
-import { resolveShapeParams, type MonasteryShapeParams, type RoadShapeParams } from './generators/shapeParams';
-import { createTileNoise, createRoadSampler, resolveCityNoise, resolveNoiseSettings, type NoiseOptions } from './geometryPostProcessor';
+import type { MonasteryShapeParams, RoadShapeParams } from './generators/shapeParams';
+import { createTileNoise, createRoadSampler, type CommonNoiseSettings, type CityNoiseSettings, type RoadNoiseSettings } from './geometryPostProcessor';
 import { deformCities, type CityAreas, type CityDiagnostic, type CityRejection } from './cities/cityDeformation';
 import { pointInPolygon } from '../math/pointInPolygon';
 import {
@@ -66,14 +65,16 @@ export interface ProcessOptions {
     /** Seed для шума Перлина. Если не указан — шум не применяется */
     readonly noiseSeed?: string;
     readonly instanceSeed?: string;
-    readonly junctionProps?: JunctionProps;
-    readonly noise?: NoiseOptions;
+    readonly junctionProps: JunctionProps;
+    readonly noise: CommonNoiseSettings;
+    readonly cityNoise: CityNoiseSettings;
+    readonly roadNoise: RoadNoiseSettings;
     /** Параметры тесселяции (плотность, min/max точек...) */
-    readonly tessellation?: Partial<TessellationParams>;
+    readonly tessellation: TessellationParams;
     /** Параметры площадей на перекрёстках (глубина, радиус скругления...) */
-    readonly plaza?: Partial<PlazaParams>;
-    readonly roadShape?: Partial<RoadShapeParams>;
-    readonly monasteryShape?: Partial<MonasteryShapeParams>;
+    readonly plaza: PlazaParams;
+    readonly roadShape: RoadShapeParams;
+    readonly monasteryShape: MonasteryShapeParams;
     readonly monasteryModel?: ModelMetadata;
     /** Получатель отчёта включается песочницей и аудитом. */
     readonly onRoadDiagnostic?: (id: string, diagnostic: RoadDiagnostic) => void;
@@ -126,22 +127,20 @@ function taperRoadApproach(
 // ============================================
 export function processTileGeometry(
     features: readonly TileFeature[],
-    options?: ProcessOptions
+    options: ProcessOptions
 ): TileGeometryResult {
     console.log(`🏭 [GeometryProcessor] Начало обработки ${features.length} фич`);
 
-    const seed = options?.noise?.enabled === false ? undefined : options?.noiseSeed;
-    const citySettings = resolveCityNoise(options?.noise?.byType?.city);
-    const roadSettings = resolveNoiseSettings({ ...options?.noise, ...options?.noise?.byType?.road });
-    const { citySampleSpacing, roadSampleSpacing } = resolveTessellationParams(options?.tessellation);
-    const shapes = resolveShapeParams({ monastery: options?.monasteryShape, road: options?.roadShape });
-    const model = options?.monasteryModel;
+    const { noiseSeed: seed, cityNoise: citySettings, roadNoise: roadSettings } = options;
+    const { citySampleSpacing, roadSampleSpacing } = options.tessellation;
+    const { monasteryShape, roadShape } = options;
+    const model = options.monasteryModel;
     const monasteryFeature = features.find(feature => feature.type === 'monastery');
     const road = monasteryFeature && model?.anchors.Anchor_Entrance ? monasteryRoad(features) : undefined;
     const turn = monasteryTurn(road?.side);
-    const { size } = shapes.monastery;
+    const { size } = monasteryShape;
     const monastery = monasteryFeature ? {
-        ...shapes.monastery,
+        ...monasteryShape,
         featureId: monasteryFeature.id, turn,
         radius: model && modelRadius(model, size),
         footprint: model && modelFootprint(model, size, turn),
@@ -153,10 +152,10 @@ export function processTileGeometry(
     const diagnostics = new Map<string, RoadDiagnostic>();
     const invalidRoads: string[] = [];
     const noise = seed && features.some(feature => feature.geometry?.kind === 'line' || feature.type === 'city')
-        ? createTileNoise(seed, roadSettings) : undefined;
+        ? createTileNoise(seed, options.noise) : undefined;
     const sampler = seed && noise && features.some(feature => feature.geometry?.kind === 'line')
-        ? createRoadSampler(seed, roadSettings, noise) : undefined;
-    const context = options?.onRoadDiagnostic && buildContext(features);
+        ? createRoadSampler(seed, { ...options.noise, ...roadSettings }, noise) : undefined;
+    const context = options.onRoadDiagnostic && buildContext(features);
 
     // Локальные кандидаты не зависят от площадей, соседних дорог и полей.
     for (const feature of features) {
@@ -164,7 +163,7 @@ export function processTileGeometry(
         if (!geo || feature.type === 'monastery') continue;
         if (geo.kind === 'area') {
             if (feature.type === 'city') cities.set(feature.id, [[sampleCity(geo, citySampleSpacing)]]);
-            else areas.set(feature.id, [[tessellateArea(geo, options?.tessellation)]]);
+            else areas.set(feature.id, [[tessellateArea(geo, options.tessellation)]]);
             continue;
         }
         if (geo.kind !== 'line') continue;
@@ -172,8 +171,8 @@ export function processTileGeometry(
         const axis = sampleRoad(geo, roadSettings.endpointLockLength, roadSampleSpacing);
         const lockIndices = roadLocks(axis);
         const finish = (line: TessellatedLine) => feature.id === road?.id ? taperRoadApproach(
-            line, axis.arc, monasteryRoadInset(size), shapes.road.entranceWidthRatio,
-            shapes.road.entranceTaperLength, axis.lock,
+            line, axis.arc, monasteryRoadInset(size), roadShape.entranceWidthRatio,
+            roadShape.entranceTaperLength, axis.lock,
         ) : line;
         const base = finish(buildLineRibbon(axis.center, geo.lineWidth / 2));
         const invalid = checkRoadRibbon(base);
@@ -199,7 +198,7 @@ export function processTileGeometry(
 
     const decorate = (roadLines: typeof lines, surfaceAreas: CityAreas): TileSurface => {
         const tessellation = { areas: surfaceAreas, lines: roadLines };
-        return { tessellation, decorations: generateDecorations(tessellation, options?.tessellation, options?.plaza), monastery };
+        return { tessellation, decorations: generateDecorations(tessellation, options.tessellation, options.plaza), monastery };
     };
     const clip = (surface: TileSurface) => clipLines(surface.tessellation, surface.decorations);
     const build = (surface: TileSurface, clipping = clip(surface)): TileGeometryResult => {
@@ -235,7 +234,7 @@ export function processTileGeometry(
         acceptedTile = tile;
         return undefined;
     });
-    if (cities.size) options?.onCityDiagnostic?.(city.diagnostic);
+    if (cities.size) options.onCityDiagnostic?.(city.diagnostic);
     const noisedAreas = new Map([...areas, ...city.areas]);
     const acceptedBase = acceptedTile ?? baseTile;
 
@@ -290,16 +289,16 @@ export function processTileGeometry(
         const maxOffset = line ? Math.max(...line.center.map(([x, y], i) =>
             Math.hypot(x - diagnostic.base.center[i][0], y - diagnostic.base.center[i][1]))) : 0;
         const type = diagnostic.type === 'тупик' && result.decorations.plazaCuts.has(id) ? 'перекрёсток' : diagnostic.type;
-        options?.onRoadDiagnostic?.(id, { ...diagnostic, type, maxOffset });
+        options.onRoadDiagnostic?.(id, { ...diagnostic, type, maxOffset });
     }
     // Срезы и центры берём после возможного отката шума. Площадь у входа
     // в город или монастырь не обозначает самостоятельный дорожный узел.
-    const props = options?.junctionProps ?? DEFAULT_JUNCTION_PROPS;
+    const props = options.junctionProps;
     if (props.enabled && result.decorations.junctions.length && !monastery) {
         const placements = result.decorations.junctions.flatMap((junction, i) => {
             if ([...city.areas.values()].some(area => areaContacts(result.decorations.plazas[i], area).length)) return [];
-            return junctionPlacement(junction, features, options?.instanceSeed ?? options?.noiseSeed ?? '',
-                shapes.road.width, props) ?? [];
+            return junctionPlacement(junction, features, options.instanceSeed ?? options.noiseSeed ?? '',
+                roadShape.width, props) ?? [];
         });
         if (placements.length) result = { ...result, junctionProps: placements };
     }
@@ -476,8 +475,8 @@ function findFieldConflict(
 // ============================================
 function generateDecorations(
     tessellation: TessellationResult,
-    params?: Partial<TessellationParams>,
-    plazaParams?: Partial<PlazaParams>
+    params: TessellationParams,
+    plazaParams: PlazaParams
 ): DecorationResult {
     const junctions = generateJunctions(tessellation.lines, plazaParams);
     const plazaGeometries = junctions.map(junction => junction.geometry);
@@ -485,7 +484,7 @@ function generateDecorations(
     // Прямые рёбра контура площади не дробим: часть из них общая с дорогами (срезы),
     // а добавленные посередине вершины лежали бы вне линии края после округления
     // координат в булевых операциях и давали осколки.
-    const ringParams: Partial<TessellationParams> = {
+    const ringParams: TessellationParams = {
         ...params,
         lineSubdivideThreshold: NO_SUBDIVIDE,
         minRingPoints: 3,
@@ -598,16 +597,3 @@ function assignFieldPolygons(
 // ============================================
 // 📤 ОБРАТНАЯ СОВМЕСТИМОСТЬ
 // ============================================
-/** @deprecated Используйте `processTileGeometry` */
-export function computeTileGeometry(features: readonly TileFeature[]): {
-    plazas: readonly Ring[];
-    clippedLines: Map<string, MultiPolygon>;
-    fieldGeometries: Map<string, MultiPolygon>;
-} {
-    const result = processTileGeometry(features);
-    return {
-        plazas: result.decorations.plazas,
-        clippedLines: result.clipping.clippedLines as Map<string, MultiPolygon>,
-        fieldGeometries: result.assignments.fieldGeometries as Map<string, MultiPolygon>,
-    };
-}

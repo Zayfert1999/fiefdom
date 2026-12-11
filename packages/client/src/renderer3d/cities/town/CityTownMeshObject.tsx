@@ -14,6 +14,7 @@
 // каждый кадр (игра: время считается по часам, без перерисовки React).
 // Застройка не участвует в рейкасте: пикинг клеток и фич под ней работает как раньше.
 // ============================================
+import { RENDER_PARAMS, type RenderParams } from '../../config/renderParams';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -31,6 +32,8 @@ const MIN_VISIBLE_GROWTH = 0.002;
 const noRaycast: THREE.Object3D['raycast'] = () => undefined;
 const ROAD_PAINT = new THREE.Color(PAINTERLY_PALETTE.roadCompleted);
 
+type TownRoadStyle = RenderParams['materials']['townRoads'];
+
 export type TownProgress = number | (() => number);
 
 const readProgress = (progress: TownProgress): number => (typeof progress === 'function' ? progress() : progress);
@@ -41,20 +44,19 @@ const readProgress = (progress: TownProgress): number => (typeof progress === 'f
  * улицы → главные → площадь. Край — по расстоянию в экранном масштабе (fwidth), поэтому он
  * чёткий при любом зуме; цвета слоёв приходят линейными, как вершинные цвета остальных мешей.
  */
-function createRoadsMaterial(roads: TownSdfPlane, texture: THREE.DataTexture) {
+function createRoadsMaterial(roads: TownSdfPlane, texture: THREE.DataTexture, softness: number) {
   const roadColor = new THREE.Vector3(ROAD_PAINT.r, ROAD_PAINT.g, ROAD_PAINT.b);
   const uniforms = {
     uSdf: { value: texture },
     uBand: { value: roads.band },
-    uEdge: { value: roads.softness },
+    uEdge: { value: softness },
     uMain: { value: roadColor },
     uSide: { value: roadColor.clone().multiplyScalar(0.97) },
     uSquare: { value: roadColor.clone().multiplyScalar(1.03) },
     uFade: { value: 1 },
   };
   const material = new THREE.MeshStandardMaterial({
-    roughness: 1,
-    metalness: 0,
+    ...RENDER_PARAMS.materials.surface,
     transparent: true,
     depthWrite: false,
     // Плейн лежит над поверхностью города; смещение глубины страхует от мерцания на дальнем плане
@@ -111,12 +113,13 @@ float townCoverage(float encoded) {
 
 interface RoadsProps {
   roads: TownSdfPlane;
+  style: TownRoadStyle;
   progress: TownProgress;
   wireframe: boolean;
 }
 
 /** Площадь и улицы одним плейном с текстурой расстояний; при появлении плавно проявляются */
-const TownRoadsPlane = memo(({ roads, progress, wireframe }: RoadsProps) => {
+const TownRoadsPlane = memo(({ roads, style, progress, wireframe }: RoadsProps) => {
   const texture = useMemo(() => {
     const t = new THREE.DataTexture(roads.data, roads.width, roads.height, THREE.RGBAFormat, THREE.UnsignedByteType);
     t.minFilter = THREE.LinearFilter;
@@ -137,7 +140,7 @@ const TownRoadsPlane = memo(({ roads, progress, wireframe }: RoadsProps) => {
     return g;
   }, [roads]);
 
-  const { material, uniforms } = useMemo(() => createRoadsMaterial(roads, texture), [roads, texture]);
+  const { material, uniforms } = useMemo(() => createRoadsMaterial(roads, texture, style.softness), [roads, texture, style.softness]);
   const ref = useRef<THREE.Mesh>(null);
 
   useEffect(
@@ -166,7 +169,7 @@ const TownRoadsPlane = memo(({ roads, progress, wireframe }: RoadsProps) => {
       ref={ref}
       geometry={geometry}
       material={material}
-      position={[0, roads.lift, 0]}
+      position={[0, style.lift, 0]}
       receiveShadow
       frustumCulled={false}
       raycast={noRaycast}
@@ -205,6 +208,7 @@ TownBucketMesh.displayName = 'TownBucketMesh';
 
 interface CityTownMeshObjectProps {
   model: Pick<CityTownModel, 'meshes'>;
+  roadStyle?: TownRoadStyle;
   /** Высота поверхности города в мировых координатах */
   baseY: number;
   progress?: TownProgress;
@@ -214,11 +218,11 @@ interface CityTownMeshObjectProps {
 }
 
 export const CityTownMeshObject = memo(
-  ({ model, baseY, progress = 1, stagger = 0, wireframe = false }: CityTownMeshObjectProps) => {
+  ({ model, roadStyle = RENDER_PARAMS.materials.townRoads, baseY, progress = 1, stagger = 0, wireframe = false }: CityTownMeshObjectProps) => {
     const { roads, buckets } = model.meshes;
     return (
       <group position={[0, baseY, 0]}>
-        {roads && <TownRoadsPlane roads={roads} progress={progress} wireframe={wireframe} />}
+        {roads && <TownRoadsPlane roads={roads} style={roadStyle} progress={progress} wireframe={wireframe} />}
         {buckets.map((bucket, i) => (
           <TownBucketMesh key={i} bucket={bucket} progress={progress} stagger={stagger} wireframe={wireframe} />
         ))}

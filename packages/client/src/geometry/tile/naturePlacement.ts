@@ -53,10 +53,10 @@ export function placeNature<Model extends ModelFootprint>(
     const roadGap = gap.road * TILE_SIZE + curb;
     const cityGap = gap.city * TILE_SIZE + wall;
     const monasteryGap = gap.monastery * TILE_SIZE;
-    const blockers = [...bundle.spots.values()].flatMap(({ meeple, shield }) => [
-        { point: meeple, radius: params.spots.meepleRadius + gap.meeple * TILE_SIZE },
-        ...(shield ? [{ point: shield, radius: params.spots.shieldRadius + params.spots.shieldMargin }] : []),
-    ]);
+    // Щит поднят над городом. Границу посадки задаёт контур города и его стен.
+    const blockers = [...bundle.spots.values()].map(({ meeple }) => ({
+        point: meeple, radius: params.spots.meepleRadius + gap.meeple * TILE_SIZE,
+    }));
     for (const site of geometry.junctionProps ?? []) {
         blockers.push({ point: [site.x, site.z], radius: junctionRadius(site) + roadGap });
     }

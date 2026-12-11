@@ -10,7 +10,7 @@ import { generateTileGeometry, type TileGeometryInput } from '../tile/generateTi
 import { hashGeometryParams, resolveTileSeed, type GeometryParams } from '../config/geometryParams';
 import { buildTileBundle, type TileBundle } from '../tile/tileMesh';
 import type { ModelMetadata } from '../tile/types';
-import { computeTileSpots, resolveSpotParams } from '../tile/spots';
+import { computeTileSpots } from '../tile/spots';
 
 const MAX_ENTRIES = 256;
 
@@ -36,7 +36,7 @@ export function getTileBundle(tile: TileGeometryInput, params: GeometryParams, m
     }
 
     misses++;
-    const { seed, features, result, spots, shieldAnchor } = generateTileGeometry(tile, {
+    const { seed, features, result } = generateTileGeometry(tile, {
         geometryParams: params,
         monasteryModel: model,
     });
@@ -46,7 +46,7 @@ export function getTileBundle(tile: TileGeometryInput, params: GeometryParams, m
             geometrySeed: seed,
             features,
             geometry: result,
-            spots: computeTileSpots(features, result, resolveSpotParams(spots), { shieldAnchor }),
+            spots: computeTileSpots(features, result, params.spots),
         },
         params.mesh,
         { width: params.shapes.road.width, curbs: params.roadCurbs },

@@ -14,6 +14,7 @@
 // Прогресс считается по часам каждый кадр (CityTownMeshObject), без перерисовки React.
 // В рейкасте застройка не участвует: клики по клеткам и пикинг фич идут как раньше.
 // ============================================
+import { RENDER_PARAMS } from '../../config/renderParams';
 import { memo, useCallback } from 'react';
 import { townProgressAt } from '@/geometry/city/town/townParams';
 import { CityTownMeshObject } from '@/renderer3d/cities/town/CityTownMeshObject';
@@ -22,7 +23,7 @@ import { TOWN_BASE_Y, TOWN_PARAMS, type BoardCityTown } from './cityTown';
 import { useCityTown } from './useCityTown';
 import { townCompletionTiming } from '../../overlays/completionTiming';
 
-const { delay, rise, stagger } = townCompletionTiming(TOWN_PARAMS.animation);
+const { delay, rise, stagger } = townCompletionTiming(RENDER_PARAMS.effects.completion.city.town);
 
 type TownStatus = 'queued' | 'active' | 'done';
 

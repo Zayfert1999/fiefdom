@@ -5,6 +5,7 @@
 // Города — те же синтетические тайлы, что и в тестах стен (wallTestFixtures.ts): проверяем саму
 // застройку, геометрию полос и свесов и совместимость со стенами.
 // ============================================
+import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
 import { describe, it, expect } from 'vitest';
 import type { Polygon } from '@fiefdom/shared/geometry/types';
 import { buildCityRegions, type CityRegion } from '../cityRegions';
@@ -28,7 +29,10 @@ import { insideStrip, polygonEdges, segmentHit } from './townSpatial';
 import type { TileMeshData } from '../../tile/tileMesh';
 import { crossTiles, lensTiles, ringTiles } from '../walls/wallTestFixtures';
 
-const params = resolveTownParams();
+// Для геометрических фикстур площадь должна помещаться даже в компактном городе.
+const params = resolveTownParams({ square: { minCityArea: 0.6 } });
+const buckets = RENDER_PARAMS.effects.completion.city.town.buckets;
+const { softness } = RENDER_PARAMS.materials.townRoads;
 const regionOf = (tiles = crossTiles()): CityRegion => buildCityRegions(tiles)[0];
 
 /** Четыре угла и центр дома в мировых координатах */
@@ -180,7 +184,6 @@ describe('townParams', () => {
             edgeInset: 1000,
             square: { minRadius: 30, maxRadius: 5, minCityArea: Number.NaN, fullSizeArea: 0 },
             houses: { widthMin: 12, widthMax: 6, fill: 5 },
-            animation: { buckets: 3.7 },
         });
         expect(p.edgeInset).toBe(TOWN_PARAM_LIMITS.edgeInset.max);
         expect(p.square.maxRadius).toBeGreaterThanOrEqual(p.square.minRadius);
@@ -188,7 +191,6 @@ describe('townParams', () => {
         expect(p.square.fullSizeArea).toBeGreaterThanOrEqual(p.square.minCityArea + 0.1);
         expect(p.houses.widthMax).toBeGreaterThanOrEqual(p.houses.widthMin);
         expect(p.houses.fill).toBe(1);
-        expect(p.animation.buckets).toBe(4);
     });
 
     it('параметры подъезда и лучей приводятся к диапазонам', () => {
@@ -212,8 +214,6 @@ describe('townParams', () => {
 
     it('ключ кэша не зависит от анимации (кроме числа частей роста)', () => {
         const base = townParamsKey(params);
-        expect(townParamsKey(mergeTownParams(params, { animation: { stagger: 0.8, riseFraction: 0.3 } }))).toBe(base);
-        expect(townParamsKey(mergeTownParams(params, { animation: { buckets: 3 } }))).not.toBe(base);
         expect(townParamsKey(mergeTownParams(params, { houses: { fill: 0.4 } }))).not.toBe(base);
     });
 
@@ -595,7 +595,7 @@ describe('SDF-плейн площади и улиц', () => {
     const layout = layoutCityTown(region, params);
 
     it('площадь и улицы рисует один SDF-плейн: отдельных мешей для дорог нет', () => {
-        const meshes = buildTownMeshes(layout, params)!;
+        const meshes = buildTownMeshes(layout, params, buckets)!;
         expect(meshes.roads).toBeTruthy();
         expect(Object.keys(meshes).sort()).toEqual(['buckets', 'roads']);
         // Дороги не добавляют ни одного треугольника к мешам домов: в них только дома (12 треугольников на дом)
@@ -621,7 +621,7 @@ describe('SDF-плейн площади и улиц', () => {
                         const x = mx - ((b[1] - a[1]) / len) * off;
                         const z = mz + ((b[0] - a[0]) / len) * off;
                         const exact = Math.max(-TOWN_SDF_BAND, Math.min(TOWN_SDF_BAND, analytic(layout, kind, x, z)));
-                        expect(Math.abs(sampleTownSdf(plane, x, z, channel).distance - exact)).toBeLessThan(plane.texelSize * 0.6);
+                        expect(Math.abs(sampleTownSdf(plane, x, z, channel, softness).distance - exact)).toBeLessThan(plane.texelSize * 0.6);
                         checked++;
                     }
                 }
@@ -635,25 +635,25 @@ describe('SDF-плейн площади и улиц', () => {
         const main = layout.streets.find((s) => s.kind === 'main' && s.points.length >= 2)!;
         const [a, b] = [main.points[0], main.points[1]];
         const mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        expect(sampleTownSdf(plane, mid[0], mid[1], 0).coverage).toBe(1);
+        expect(sampleTownSdf(plane, mid[0], mid[1], 0, softness).coverage).toBe(1);
         // Дальше полуширины + диапазона кодирования — пусто
         const far = main.width / 2 + TOWN_SDF_BAND + 2;
         const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         const x = mid[0] - ((b[1] - a[1]) / len) * far;
         const z = mid[1] + ((b[0] - a[0]) / len) * far;
-        expect(sampleTownSdf(plane, x, z, 0).coverage).toBe(0);
+        expect(sampleTownSdf(plane, x, z, 0, softness).coverage).toBe(0);
         // Середина главной улицы не лежит на второстепенной (если рядом нет второстепенной)
         const nearSide = analytic(layout, 'side', mid[0], mid[1]);
-        if (nearSide > TOWN_SDF_BAND) expect(sampleTownSdf(plane, mid[0], mid[1], 1).coverage).toBe(0);
+        if (nearSide > TOWN_SDF_BAND) expect(sampleTownSdf(plane, mid[0], mid[1], 1, softness).coverage).toBe(0);
     });
 
     it('площадь — круг заданного радиуса в своём канале', () => {
         const plane = buildTownSdf(layout, params)!;
         const [sq] = layout.squares;
-        expect(sampleTownSdf(plane, sq.x, sq.z, 2).coverage).toBe(1);
-        expect(Math.abs(sampleTownSdf(plane, sq.x + sq.radius, sq.z, 2).distance)).toBeLessThan(plane.texelSize * 1.5);
-        expect(sampleTownSdf(plane, sq.x + sq.radius + 2, sq.z, 2).coverage).toBe(0);
-        expect(sampleTownSdf(plane, sq.x + sq.radius - 2, sq.z, 2).coverage).toBe(1);
+        expect(sampleTownSdf(plane, sq.x, sq.z, 2, softness).coverage).toBe(1);
+        expect(Math.abs(sampleTownSdf(plane, sq.x + sq.radius, sq.z, 2, softness).distance)).toBeLessThan(plane.texelSize * 1.5);
+        expect(sampleTownSdf(plane, sq.x + sq.radius + 2, sq.z, 2, softness).coverage).toBe(0);
+        expect(sampleTownSdf(plane, sq.x + sq.radius - 2, sq.z, 2, softness).coverage).toBe(1);
     });
 
     it('плейн охватывает все улицы и площади, лежит лицом вверх, цвета берутся из параметров', () => {
@@ -671,7 +671,6 @@ describe('SDF-плейн площади и улиц', () => {
             expect(gy).toBeGreaterThan(0);
             expect(n[a * 3 + 1]).toBe(1);
         }
-        expect(plane.lift).toBe(params.sdf.lift);
     });
 
     it('разрешение: texelsPerUnit задаёт тексель, maxSize ограничивает сторону текстуры', () => {
@@ -689,7 +688,7 @@ describe('SDF-плейн площади и улиц', () => {
         const lens = { ...plainRegion('sdf-lens'), gates: [] } as CityRegion;
         const small = layoutCityTown({ ...lens, polygons: [[[[0, 0], [60, 0], [100, 20], [60, 40], [0, 40], [-10, 20]]]] } as unknown as CityRegion, params);
         if (small.streets.length === 0 && small.squares.length === 0) {
-            const meshes = buildTownMeshes(small, params);
+            const meshes = buildTownMeshes(small, params, buckets);
             if (meshes) {
                 expect(meshes.roads).toBeNull();
             }
@@ -701,11 +700,11 @@ describe('buildTownMeshes', () => {
     const layoutOf = (region: CityRegion): TownLayout => layoutCityTown(region, params);
 
     it('меши валидны: индексы, группы, нормали; дома разбиты на части по расстоянию от площади', () => {
-        const meshes = buildTownMeshes(layoutOf(plainRegion('mesh')), params)!;
+        const meshes = buildTownMeshes(layoutOf(plainRegion('mesh')), params, buckets)!;
         expect(meshes).toBeTruthy();
         expect(meshes.roads).toBeTruthy();
         expect(meshes.buckets.length).toBeGreaterThan(1);
-        expect(meshes.buckets.length).toBeLessThanOrEqual(params.animation.buckets);
+        expect(meshes.buckets.length).toBeLessThanOrEqual(buckets);
         for (const bucket of meshes.buckets) {
             expectValidMesh(bucket.mesh);
             expectOutwardWinding(bucket.mesh);
@@ -717,7 +716,7 @@ describe('buildTownMeshes', () => {
 
     it('у каждого дома 4 стены и 4 ската: 12 треугольников; основание ниже поверхности, крыша выше стен', () => {
         const layout = layoutOf(plainRegion('count'));
-        const meshes = buildTownMeshes(layout, params)!;
+        const meshes = buildTownMeshes(layout, params, buckets)!;
         const triangles = meshes.buckets.reduce((n, b) => n + b.mesh.stats.triangles, 0);
         expect(triangles).toBe(layout.houses.length * 12);
         for (const bucket of meshes.buckets) {
@@ -728,7 +727,7 @@ describe('buildTownMeshes', () => {
     });
 
     it('пустая раскладка даёт null', () => {
-        expect(buildTownMeshes({ squares: [], streets: [], houses: [], warnings: [] }, params)).toBeNull();
+        expect(buildTownMeshes({ squares: [], streets: [], houses: [], warnings: [] }, params, buckets)).toBeNull();
     });
 });
 
@@ -746,7 +745,7 @@ describe('buildCityTownModels', () => {
 
     it('сохраняет центр волны у тесного города без площади, улиц и домов', () => {
         const region = plainRegion('completion-small', [[[[0, 0], [8, 0], [8, 8], [0, 8]]]]);
-        const [model] = buildCityTownModels([region], params);
+        const [model] = buildCityTownModels([region], params, buckets);
         expect(model.meshes).toEqual({ roads: null, buckets: [] });
         expect(model.wave?.center).toEqual([4, 4]);
         expect(model.wave?.distance).toBeCloseTo(Math.hypot(4, 4));
@@ -755,23 +754,23 @@ describe('buildCityTownModels', () => {
     it('строит модель для замкнутого города; повторный вызов берёт её из кэша, смена параметров — перестраивает', () => {
         const cache = new CityTownCache();
         const tiles = lensTiles();
-        const first = buildCityTownModels(buildCityRegions(tiles), params, cache);
+        const first = buildCityTownModels(buildCityRegions(tiles), params, buckets, cache);
         expect(first).toHaveLength(1);
         expect(first[0].stats.houses).toBeGreaterThan(0);
-        expect(buildCityTownModels(buildCityRegions(tiles), params, cache)[0]).toBe(first[0]);
-        const changed = buildCityTownModels(buildCityRegions(tiles), mergeTownParams(params, { houses: { fill: 0.5 } }), cache);
+        expect(buildCityTownModels(buildCityRegions(tiles), params, buckets, cache)[0]).toBe(first[0]);
+        const changed = buildCityTownModels(buildCityRegions(tiles), mergeTownParams(params, { houses: { fill: 0.5 } }), buckets, cache);
         expect(changed[0]).not.toBe(first[0]);
         expect(cache.size).toBe(1);
     });
 
     it('выключенная застройка даёт пустой список и очищает кэш', () => {
         const cache = new CityTownCache();
-        buildCityTownModels(buildCityRegions(lensTiles()), params, cache);
-        expect(buildCityTownModels(buildCityRegions(lensTiles()), mergeTownParams(params, { enabled: false }), cache)).toEqual([]);
+        buildCityTownModels(buildCityRegions(lensTiles()), params, buckets, cache);
+        expect(buildCityTownModels(buildCityRegions(lensTiles()), mergeTownParams(params, { enabled: false }), buckets, cache)).toEqual([]);
         expect(cache.size).toBe(0);
     });
 
     it('onlyFeatureKeys: города вне списка не застраиваются', () => {
-        expect(buildCityTownModels(buildCityRegions(lensTiles(), new Set()), params)).toEqual([]);
+        expect(buildCityTownModels(buildCityRegions(lensTiles(), new Set()), params, buckets)).toEqual([]);
     });
 });

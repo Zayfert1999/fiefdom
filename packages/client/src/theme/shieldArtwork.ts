@@ -1,10 +1,10 @@
 /** Общие контуры и оформление щита для SVG и 3D. */
+import { PAINTERLY_PALETTE } from './renderPalette';
+
 export const SHIELD_ARTWORK = {
   width: 90,
   height: 108,
-  rim: '#e0cba3',
-  face: '#3e676b',
-  edge: '#937c58',
+  ...PAINTERLY_PALETTE.shield,
 } as const;
 
 /** Silhouettes in the same coordinates for the SVG and the world marker. */

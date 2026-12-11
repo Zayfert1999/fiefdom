@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest';
 import baseData from '@fiefdom/shared/content/expansions/base.json';
 import { GEOMETRY_PARAMS } from './config/loadedGeometryParams';
 import { auditTile, type AuditTile } from './diagnostics/geometryAudit';
-import { parseGeometryParams, hashGeometryParams, resolveGeometryParams } from './config/geometryParams';
+import { hashGeometryParams, resolveGeometryParams } from './config/geometryParams';
 import {
     DEFAULT_SHAPE_PARAMS,
     SHAPE_PARAM_LIMITS,
@@ -40,18 +40,13 @@ const ROAD_CORNER = 'tile_CFRR'; // поворот дороги
 const ROAD_STRAIGHT = 'tile_RFRF'; // прямая дорога
 
 describe('значения по умолчанию', () => {
-    it('совпадают с прежними зашитыми константами формы', () => {
-        expect(DEFAULT_SHAPE_PARAMS.city).toEqual({ capDepth: 20, roadArcDepth: 30, diagBulge: 20 });
-        expect(DEFAULT_SHAPE_PARAMS.monastery).toEqual({ size: 40, groundLevel: 0.3, flattenStrength: 0.7, flattenFade: 18 });
-        // поворот: прежние «хвост 25, вынос 15» = радиус 25, натяжение 0.6
-        expect(DEFAULT_SHAPE_PARAMS.road.width).toBe(20);
-        expect(DEFAULT_SHAPE_PARAMS.road.cornerRadius).toBe(25);
-        expect(DEFAULT_SHAPE_PARAMS.road.cornerRadius * DEFAULT_SHAPE_PARAMS.road.cornerTension).toBeCloseTo(15, 9);
+    it('берёт исходные значения форм из JSON', () => {
+        expect(DEFAULT_SHAPE_PARAMS).toEqual(GEOMETRY_PARAMS.shapes);
     });
 
     it('пустой ввод даёт значения по умолчанию, лишнее и мусор игнорируется', () => {
         expect(resolveShapeParams()).toEqual(DEFAULT_SHAPE_PARAMS);
-        expect(resolveShapeParams({ city: { capDepth: Number.NaN } }).city.capDepth).toBe(20);
+        expect(resolveShapeParams({ city: { capDepth: Number.NaN } }).city.capDepth).toBe(GEOMETRY_PARAMS.shapes.city.capDepth);
     });
 });
 
@@ -66,18 +61,6 @@ describe('ограничения значений', () => {
         expect(high.road.endOverlap).toBe(SHAPE_PARAM_LIMITS.road.endOverlap[1]);
     });
 
-    it('мигрирует половину стороны в масштаб и сохраняет явно заданный размер', () => {
-        const parse = (size?: number) => parseGeometryParams({
-            version: 1, shapes: { monastery: { halfExtent: 28, ...(size === undefined ? {} : { size }), cornerRadius: 4 } },
-            mesh: { heights: { monastery: 4 } },
-        }).params;
-        const migrated = parse();
-        expect(migrated.shapes.monastery.size).toBe(56);
-        expect(migrated.shapes.monastery).not.toHaveProperty('cornerRadius');
-        expect(migrated.mesh.heights).not.toHaveProperty('monastery');
-        expect(parse(30).shapes.monastery.size).toBe(30);
-    });
-
     it('радиус поворота дороги подтягивается под ширину', () => {
         expect(roadCornerRadiusFloor(20)).toBe(25);
         const widest = SHAPE_PARAM_LIMITS.road.width[1];
@@ -86,17 +69,6 @@ describe('ограничения значений', () => {
         );
         // а у тонкой дороги порог ниже
         expect(resolveShapeParams({ road: { width: 4, cornerRadius: 10 } }).road.cornerRadius).toBe(17);
-    });
-
-    it('в файле параметров неверные значения дают замечания, неизвестные ключи тоже', () => {
-        const { params, warnings } = parseGeometryParams({
-            version: 1,
-            shapes: { road: { width: 99, cornerStub: 5 }, monastery: { halfExtent: 'большой' } },
-        });
-        expect(params.shapes.road.width).toBe(SHAPE_PARAM_LIMITS.road.width[1]);
-        expect(warnings.some((w) => w.includes('shapes.road.width'))).toBe(true);
-        expect(warnings.some((w) => w.includes('shapes.road.cornerStub'))).toBe(true);
-        expect(warnings.some((w) => w.includes('shapes.monastery.halfExtent'))).toBe(true);
     });
 
     it('хэш параметров меняется при правке формы', () => {

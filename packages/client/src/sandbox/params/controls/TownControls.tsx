@@ -1,4 +1,5 @@
 /** Контролы застройки, улиц и домов в песочнице. */
+import { CITY_ANIMATION_LIMITS, TOWN_ROAD_STYLE_LIMITS, type RenderParams, type TownAnimationParams } from '@/renderer3d/config/renderParams';
 import { memo } from 'react';
 import { TEXT, FIELD_BG, FIELD_BORDER, ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
@@ -10,12 +11,16 @@ import { TOWN_PARAM_LIMITS, type TownParams, type TownParamsInput } from '@/geom
 
 interface TownControlsProps {
   params: TownParams;
+  animation: TownAnimationParams;
+  onAnimation: (patch: Partial<TownAnimationParams>) => void;
+  roadStyle: RenderParams['materials']['townRoads'];
+  onRoadStyle: (patch: Partial<RenderParams['materials']['townRoads']>) => void;
   onChange: (patch: TownParamsInput) => void;
   onReset: () => void;
 }
 
 /** Параметры застройки не пересобирают тайлы: смотреть результат — во вкладке «3D доска» */
-export const TownControls = memo(({ params, onChange, onReset }: TownControlsProps) => {
+export const TownControls = memo(({ params, animation, onAnimation, roadStyle, onRoadStyle, onChange, onReset }: TownControlsProps) => {
   const L = TOWN_PARAM_LIMITS;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -269,16 +274,16 @@ export const TownControls = memo(({ params, onChange, onReset }: TownControlsPro
           onChange={(v) => onChange({ sdf: { texelsPerUnit: v } })}
         />
         <ParamSlider
-          label="Размытие края (единиц)" value={params.sdf.softness}
-          min={L.sdf.softness.min} max={L.sdf.softness.max} step={0.05}
+          label="Размытие края (единиц)" value={roadStyle.softness}
+          min={TOWN_ROAD_STYLE_LIMITS.softness[0]} max={TOWN_ROAD_STYLE_LIMITS.softness[1]} step={0.05}
           hint="Ширина мягкого края дорог при близком взгляде; вдалеке край всегда сглаживается по пикселям."
-          onChange={(v) => onChange({ sdf: { softness: v } })}
+          onChange={(v) => onRoadStyle({ softness: v })}
         />
         <ParamSlider
-          label="Высота плейна над городом" value={params.sdf.lift}
-          min={L.sdf.lift.min} max={L.sdf.lift.max} step={0.05}
+          label="Высота плейна над городом" value={roadStyle.lift}
+          min={TOWN_ROAD_STYLE_LIMITS.lift[0]} max={TOWN_ROAD_STYLE_LIMITS.lift[1]} step={0.05}
           hint="Плейн дорог чуть выше поверхности города: ниже — мерцание, выше — дороги «парят» над землёй."
-          onChange={(v) => onChange({ sdf: { lift: v } })}
+          onChange={(v) => onRoadStyle({ lift: v })}
         />
         <ParamSlider
           label="Предел стороны текстуры" value={params.sdf.maxSize}
@@ -290,28 +295,28 @@ export const TownControls = memo(({ params, onChange, onReset }: TownControlsPro
 
       <ParamSection title="Анимация появления" defaultOpen={false}>
         <ParamSlider
-          label="Рост (доля анимации)" value={params.animation.riseFraction}
-          min={L.animation.riseFraction.min} max={L.animation.riseFraction.max} step={0.05}
+          label="Рост (доля анимации)" value={animation.riseFraction}
+          min={CITY_ANIMATION_LIMITS.riseFraction[0]} max={CITY_ANIMATION_LIMITS.riseFraction[1]} step={0.05}
           hint="За какую часть анимации завершения региона дома вырастают на полную высоту."
-          onChange={(v) => onChange({ animation: { riseFraction: v } })}
+          onChange={(v) => onAnimation({ riseFraction: v })}
         />
         <ParamSlider
-          label="Старт (доля анимации)" value={params.animation.startDelay}
-          min={L.animation.startDelay.min} max={L.animation.startDelay.max} step={0.05}
+          label="Старт (доля анимации)" value={animation.startDelay}
+          min={CITY_ANIMATION_LIMITS.startDelay[0]} max={CITY_ANIMATION_LIMITS.startDelay[1]} step={0.05}
           hint="Через какую долю анимации региона начинают расти дома: стены уже поднимаются."
-          onChange={(v) => onChange({ animation: { startDelay: v } })}
+          onChange={(v) => onAnimation({ startDelay: v })}
         />
         <ParamSlider
-          label="Волна от площади" value={params.animation.stagger}
-          min={L.animation.stagger.min} max={L.animation.stagger.max} step={0.05}
+          label="Волна от площади" value={animation.stagger}
+          min={CITY_ANIMATION_LIMITS.stagger[0]} max={CITY_ANIMATION_LIMITS.stagger[1]} step={0.05}
           hint="0 — все дома растут разом, как стены. Больше — дома встают по очереди от площади к краям."
-          onChange={(v) => onChange({ animation: { stagger: v } })}
+          onChange={(v) => onAnimation({ stagger: v })}
         />
         <ParamSlider
-          label="Частей роста" value={params.animation.buckets}
-          min={L.animation.buckets.min} max={L.animation.buckets.max} step={1}
+          label="Частей роста" value={animation.buckets}
+          min={CITY_ANIMATION_LIMITS.buckets[0]} max={CITY_ANIMATION_LIMITS.buckets[1]} step={1}
           hint="На сколько ступеней разбита волна (отдельный меш на каждую). Больше — плавнее, но дороже."
-          onChange={(v) => onChange({ animation: { buckets: v } })}
+          onChange={(v) => onAnimation({ buckets: v })}
         />
       </ParamSection>
 

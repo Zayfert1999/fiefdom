@@ -22,11 +22,11 @@ import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { wallGrowthAt } from '@/geometry/city/walls/wallParams';
 import { CityWallMeshObject } from '@/renderer3d/cities/walls/CityWallMeshObject';
 import { useGameStore } from '@/state/useGameStore';
-import { WALL_BASE_Y, WALL_PARAMS, type BoardCityWall } from './cityWalls';
+import { WALL_BASE_Y, type BoardCityWall } from './cityWalls';
 import { useCityWalls } from './useCityWalls';
 
 /** Сколько длится рост стен (мс) */
-const RISE_MS = ANIMATION_TIMING.regionMs * WALL_PARAMS.riseFraction;
+const RISE_MS = ANIMATION_TIMING.regionMs * RENDER_PARAMS.effects.completion.city.walls.riseFraction;
 
 type WallStatus = 'queued' | 'active' | 'done';
 
@@ -67,7 +67,7 @@ export const CityWallsLayer3D = memo(() => {
   if (walls.length === 0) return null;
 
   return (
-    <CityFlagScene params={RENDER_PARAMS.flags}>
+    <CityFlagScene params={RENDER_PARAMS.props.flags}>
       {walls.map((wall) => {
         const animation = animations.find((a) => a.region.rootKey === wall.rootKey);
         const status: WallStatus = animation ? 'active' : queued.includes(wall.rootKey) ? 'queued' : 'done';

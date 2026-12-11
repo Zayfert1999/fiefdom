@@ -94,7 +94,9 @@ export const SandboxTileView = memo(({
       instanceSeed: seed,
       junctionProps: params.junctionProps,
       noiseSeed: noiseEnabled ? seed : undefined,
-      noise: { ...tileParams.noise, byType: tileParams.noiseByType },
+      noise: tileParams.noise,
+      cityNoise: tileParams.noiseByType.city,
+      roadNoise: tileParams.noiseByType.road,
       tessellation: params.tessellation,
       plaza: params.plaza,
       roadShape: shapes.road,
@@ -127,10 +129,9 @@ export const SandboxTileView = memo(({
         result,
         tessellation: params.tessellation,
         spots: params.spots,
-        shieldAnchor: tileParams.shieldAnchor,
         warnings: generation.warnings,
       }),
-    [tile.id, tile.instanceIndex, seed, generation.features, generation.warnings, result, params.tessellation, params.spots, tileParams.shieldAnchor]
+    [tile.id, tile.instanceIndex, seed, generation.features, generation.warnings, result, params.tessellation, params.spots]
   );
 
   return (

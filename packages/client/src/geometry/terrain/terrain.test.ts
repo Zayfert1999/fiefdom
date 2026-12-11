@@ -7,6 +7,7 @@
 // чтобы проверять именно рельеф — поле высоты, сетку, сшивание регионов,
 // меши регионов, стены и кэш.
 // ============================================
+import { GEOMETRY_PARAMS } from '../config/loadedGeometryParams';
 import { describe, it, expect } from 'vitest';
 import {
     buildFieldRegionMesh,
@@ -33,8 +34,8 @@ import {
 // --- Вспомогательная геометрия -------------------------------------------------
 
 type Pt = [number, number];
-const BASE = 4;
-const FIELD_TOP = 8; // baseHeight 4 + heights.field 4
+const BASE = GEOMETRY_PARAMS.mesh.baseHeight;
+const FIELD_TOP = BASE + GEOMETRY_PARAMS.mesh.heights.field;
 const SQUARE: Pt[] = [[-50, -50], [50, -50], [50, 50], [-50, 50]];
 
 const polygonArea = (polygon: readonly (readonly Pt[])[]): number =>
@@ -67,7 +68,7 @@ const WITH_HOLE: Pt[][] = [SQUARE, [[-20, -20], [-20, 20], [20, 20], [20, -20]]]
 const TERRAIN = { enabled: true, amplitude: 6, gridStep: 4 } as const;
 
 function regionMesh(polygon: Pt[][], params: Parameters<typeof resolveMeshParams>[0] = { terrain: TERRAIN }): TileMeshData {
-    return buildFieldRegionMesh([polygon], 'r1', params);
+    return buildFieldRegionMesh([polygon], 'r1', resolveMeshParams(params));
 }
 
 function capVertexKeys(mesh: TileMeshData): Set<string> {
@@ -307,7 +308,7 @@ describe('triangulateFieldUniform', () => {
     });
 
     it('меш региона с касанием колец строится равномерной сеткой, без запасного пути', () => {
-        const mesh = buildFieldRegionMesh([[[[-50, -50], [50, -50], [50, 0], [50, 50], [-50, 50]], [[50, 0], [20, 12], [20, -12]]]], 'touch', { terrain: TERRAIN });
+        const mesh = buildFieldRegionMesh([[[[-50, -50], [50, -50], [50, 0], [50, 50], [-50, 50]], [[50, 0], [20, 12], [20, -12]]]], 'touch', resolveMeshParams({ terrain: TERRAIN }));
         expect(mesh.stats.terrainFallbacks).toBe(0);
         expect(mesh.stats.maxTopDeviation).toBeLessThan(1e-6);
         expect(countInverted(mesh)).toBe(0);
@@ -440,7 +441,7 @@ describe('меш региона', () => {
     });
 
     it('одна группа на регион: featureId = id, surface = field, индексы без дыр', () => {
-        const mesh = buildFieldRegionMesh([NOTCH, WITH_HOLE], 'region-1', { terrain: TERRAIN });
+        const mesh = buildFieldRegionMesh([NOTCH, WITH_HOLE], 'region-1', resolveMeshParams({ terrain: TERRAIN }));
         let cursor = 0;
         for (const g of mesh.groups) {
             expect(g.featureId).toBe('region-1');
@@ -501,7 +502,7 @@ describe('меш региона', () => {
     });
 
     it('граница клеток без соседа: стены строятся только при boundaryWalls', () => {
-        const without = regionMesh(NOTCH, { terrain: TERRAIN });
+        const without = regionMesh(NOTCH, { boundaryWalls: false, terrain: TERRAIN });
         const withWalls = regionMesh(NOTCH, { boundaryWalls: true, terrain: TERRAIN });
         expect(without.stats.skippedBoundaryEdges).toBeGreaterThan(0);
         expect(withWalls.stats.skippedBoundaryEdges).toBe(0);
@@ -521,7 +522,7 @@ describe('меш региона', () => {
 // --- Общий меш через швы --------------------------------------------------------
 
 describe('рельеф через швы между тайлами', () => {
-    const params = { terrain: { amplitude: 6, gridStep: 3.5 } };
+    const params = resolveMeshParams({ terrain: { amplitude: 6, gridStep: 3.5 } });
     const square4 = [tile(0, 0, 0, [[SQUARE]]), tile(1, 0, 0, [[SQUARE]]), tile(0, 1, 0, [[SQUARE]]), tile(1, 1, 0, [[SQUARE]])];
 
     it('4 тайла — один меш и одна группа; высота непрерывна и совпадает с мировым шумом', () => {
@@ -565,7 +566,7 @@ describe('рельеф через швы между тайлами', () => {
         expect(cache.size).toBe(2);
 
         // изменение параметров — новые меши
-        expect(buildFieldRegionMeshes(square4, { terrain: { amplitude: 3 } }, cache)[0]).not.toBe(first[0]);
+        expect(buildFieldRegionMeshes(square4, resolveMeshParams({ terrain: { amplitude: 3 } }), cache)[0]).not.toBe(first[0]);
     });
 });
 
@@ -583,7 +584,7 @@ describe('бандл тайла', () => {
     const source = { tileId: 't1', features, geometry };
 
     it('рельеф включён — тайл без полей, полигоны полей приложены', () => {
-        const bundle = buildTileBundle(source, { terrain: { enabled: true, amplitude: 5 } });
+        const bundle = buildTileBundle(source, resolveMeshParams({ terrain: { enabled: true, amplitude: 5 } }));
         expect(bundle.fieldsOmitted).toBe(true);
         expect(bundle.fieldPolygons.length).toBe(1);
         expect(bundle.fieldPolygons[0].featureId).toBe('field1');
@@ -593,13 +594,13 @@ describe('бандл тайла', () => {
     });
 
     it('рельеф выключен — плоские поля прямо в меше тайла', () => {
-        const bundle = buildTileBundle(source, { terrain: { enabled: false } });
+        const bundle = buildTileBundle(source, resolveMeshParams({ terrain: { enabled: false } }));
         expect(bundle.fieldsOmitted).toBe(false);
         expect(bundle.mesh.groups.some((g) => g.surface === 'field' && g.featureId === 'field1')).toBe(true);
     });
 
     it('buildTileMesh напрямую строит плоские поля, пока не попросили иначе', () => {
-        expect(buildTileMesh(geometry, features, { terrain: { enabled: true } }).groups.some((g) => g.surface === 'field')).toBe(true);
-        expect(buildTileMesh(geometry, features, {}, { fields: 'none' }).groups.some((g) => g.surface === 'field')).toBe(false);
+        expect(buildTileMesh(geometry, features, resolveMeshParams({ terrain: { enabled: true } })).groups.some((g) => g.surface === 'field')).toBe(true);
+        expect(buildTileMesh(geometry, features, GEOMETRY_PARAMS.mesh, { fields: 'none' }).groups.some((g) => g.surface === 'field')).toBe(false);
     });
 });

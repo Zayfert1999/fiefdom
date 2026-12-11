@@ -4,11 +4,17 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
 import { useGameStore, type GameStore } from '@/state/useGameStore';
-import { BOARD_LIGHT } from '../board/boardRenderSettings';
+import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
 import { RENDER_PARAMS } from '../config/renderParams';
 
 const UP = new THREE.Vector3(0, 1, 0);
-const TOWARD_SUN = new THREE.Vector3(...BOARD_LIGHT.sunDirection).normalize();
+const { sun: sunParams, hemisphere } = RENDER_PARAMS.lighting;
+const { shadows: shadowParams } = RENDER_PARAMS;
+const azimuth = THREE.MathUtils.degToRad(sunParams.azimuthDeg);
+const altitude = THREE.MathUtils.degToRad(sunParams.altitudeDeg);
+const TOWARD_SUN = new THREE.Vector3(
+  Math.cos(altitude) * Math.sin(azimuth), Math.sin(altitude), Math.cos(altitude) * Math.cos(azimuth),
+);
 const LIGHT_X = new THREE.Vector3().crossVectors(UP, TOWARD_SUN).normalize();
 const LIGHT_Y = new THREE.Vector3().crossVectors(TOWARD_SUN, LIGHT_X);
 const CASTER_HEIGHT = TILE_SIZE;
@@ -20,7 +26,6 @@ const WORLD_MIN_Z = (WORLD_BOUNDS.minY - 0.5) * TILE_SIZE;
 const WORLD_MAX_Z = (WORLD_BOUNDS.maxY + 0.5) * TILE_SIZE;
 const SCREEN_CORNERS = [[-1, -1], [-1, 1], [1, -1], [1, 1]] as const;
 const CASTER_LEVELS = [0, CASTER_HEIGHT] as const;
-const IDLE_FIGURE_INTERVAL = 1 / 15;
 const roundUp = (size: number) => Math.ceil(size / TILE_SIZE) * TILE_SIZE;
 
 interface BoardLightsProps {
@@ -94,9 +99,9 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
       // Состав башен меняется при обновлении доски и владельцев. Между
       // ходами анимированным флагам достаточно той же частоты теней, что и миплам.
       if (boardChanged || state.regionManager !== previous?.regionManager || state.players !== previous?.players) {
-        tracked.hasFlags = RENDER_PARAMS.flags.wind.enabled && scene.getObjectByName('city-flag-cloths') !== undefined;
+        tracked.hasFlags = RENDER_PARAMS.props.flags.wind.enabled && scene.getObjectByName('city-flag-cloths') !== undefined;
       }
-      if (movingCasters || casterChange || ((tracked.hasMeeples || tracked.hasFlags) && clock.elapsedTime - tracked.lastUpdate >= IDLE_FIGURE_INTERVAL)) {
+      if (movingCasters || casterChange || ((tracked.hasMeeples || tracked.hasFlags) && clock.elapsedTime - tracked.lastUpdate >= shadowParams.idleFigureInterval)) {
         shadow.needsUpdate = true;
         tracked.lastUpdate = clock.elapsedTime;
       }
@@ -182,7 +187,7 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
       shadowCamera.far = 2 * distance;
       // Three expects a normalized depth bias. Keep the offset in world units
       // as the orthographic shadow camera refits during zoom and pan.
-      shadow.bias = -BOARD_LIGHT.shadowDepthOffset / (shadowCamera.far - shadowCamera.near);
+      shadow.bias = -shadowParams.depthOffset / (shadowCamera.far - shadowCamera.near);
       shadowCamera.updateProjectionMatrix();
       shadow.needsUpdate = true;
     }
@@ -190,14 +195,14 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
 
   return (
     <>
-      <hemisphereLight args={[BOARD_LIGHT.sky, BOARD_LIGHT.ground, BOARD_LIGHT.fillIntensity]} />
+      <hemisphereLight args={[PAINTERLY_PALETTE.lighting.sky, PAINTERLY_PALETTE.lighting.ground, hemisphere.intensity]} />
       <directionalLight
         ref={sun}
-        color={BOARD_LIGHT.sun}
-        intensity={BOARD_LIGHT.sunIntensity}
+        color={PAINTERLY_PALETTE.lighting.sun}
+        intensity={sunParams.intensity}
         castShadow={shadows}
-        shadow-normalBias={BOARD_LIGHT.shadowNormalBias}
-        shadow-intensity={BOARD_LIGHT.shadowIntensity}
+        shadow-normalBias={shadowParams.normalBias}
+        shadow-intensity={shadowParams.intensity}
       />
     </>
   );

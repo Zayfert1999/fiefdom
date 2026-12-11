@@ -14,7 +14,7 @@ interface TileGeometryLayersProps {
   audit: Pick<TileAudit, 'features' | 'geometry'> & Partial<Pick<TileAudit, 'spots'>>;
   /** Рисовать вершины тесселяции */
   showVertices?: boolean;
-  /** Рисовать вычисленные споты мипла и щита (нужны audit.spots) */
+  /** Рисовать вычисленные споты миплов и щиты из данных тайла */
   showSpots?: boolean;
   /** Радиус фигурки мипла для кружка спота */
   spotRadius?: number;
@@ -87,7 +87,14 @@ export const TileGeometryLayers = memo(({
         <path key={`plaza-${i}`} d={ringToPathD(plaza)} fill={PAINTERLY_TILE_COLORS.plaza} />
       ))}
 
-      {/* Споты мипла (голубой круг размером с фигурку) и щита (жёлтый квадрат) */}
+      {/* Щиты из описания тайла и споты миплов из геометрии */}
+      {showSpots && features.map(feature => feature.type === 'city' && feature.shieldSpot && (
+        <rect
+          key={'shield-' + feature.id}
+          x={feature.shieldSpot.x - 2.5} y={feature.shieldSpot.y - 2.5} width={5} height={5} rx={1}
+          fill="#facc15" stroke="#fff" strokeWidth={0.4}
+        />
+      ))}
       {showSpots && audit.spots && (
         <g>
           {Array.from(audit.spots.entries()).map(([featureId, spot]) => (
@@ -97,12 +104,6 @@ export const TileGeometryLayers = memo(({
                 fill="rgba(56,189,248,0.18)" stroke="#38bdf8" strokeWidth={0.5} strokeDasharray="1.5 1"
               />
               <circle cx={spot.meeple[0]} cy={spot.meeple[1]} r={1.4} fill="#38bdf8" stroke="#000" strokeWidth={0.3} />
-              {spot.shield && (
-                <rect
-                  x={spot.shield[0] - 2.5} y={spot.shield[1] - 2.5} width={5} height={5} rx={1}
-                  fill="#facc15" stroke="#fff" strokeWidth={0.4}
-                />
-              )}
             </g>
           ))}
         </g>

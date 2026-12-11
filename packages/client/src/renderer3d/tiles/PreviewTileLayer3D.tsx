@@ -104,7 +104,7 @@ const PreviewBody = memo(({ bundle, templateId, seed, x, y, displayRotation, shi
           />
         ))}
 
-        <TileShields templateId={templateId} bundle={bundle} resources={shields} />
+        <TileShields templateId={templateId} resources={shields} />
       </group>
     </group>
   );

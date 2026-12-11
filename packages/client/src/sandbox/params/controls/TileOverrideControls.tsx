@@ -1,9 +1,9 @@
 // packages/client/src/sandbox/params/controls/TileOverrideControls.tsx
 // Управляет зерном предпросмотра и профилями шума конкретного шаблона.
 import { memo } from 'react';
-import { TEXT, MUTED, FIELD_BG, FIELD_BORDER, ParamSelect, ResetButton } from './base';
+import { TEXT, MUTED, FIELD_BG, FIELD_BORDER, ResetButton } from './base';
 import type {
-  NoiseByType, ShieldAnchor,
+  NoiseByType,
 } from '@/geometry/index.ts';
 import type { TileParamOverride } from '@/geometry/config/geometryParams';
 import { NoiseByTypeControls } from './NoiseByTypeControls';
@@ -12,23 +12,8 @@ import { NoiseByTypeControls } from './NoiseByTypeControls';
 // 📌 НАСТРОЙКИ КОНКРЕТНОГО ТАЙЛА
 // ============================================
 
-const SHIELD_ANCHOR_OPTIONS: ReadonlyArray<{ value: ShieldAnchor | 'auto'; label: string }> = [
-  { value: 'auto', label: 'Автоматически' },
-  { value: 'NW', label: 'Угол: северо-запад' },
-  { value: 'NE', label: 'Угол: северо-восток' },
-  { value: 'SE', label: 'Угол: юго-восток' },
-  { value: 'SW', label: 'Угол: юго-запад' },
-  { value: 'N', label: 'Сторона: север' },
-  { value: 'E', label: 'Сторона: восток' },
-  { value: 'S', label: 'Сторона: юг' },
-  { value: 'W', label: 'Сторона: запад' },
-];
-
 interface TileOverrideControlsProps {
   override?: TileParamOverride;
-  /** У тайла есть город со щитом */
-  hasShield: boolean;
-  onShieldAnchor: (anchor: ShieldAnchor | undefined) => void;
   /** Явное зерно выбранного экземпляра. */
   previewSeed: string;
   onPreviewSeedChange: (value: string) => void;
@@ -45,8 +30,6 @@ interface TileOverrideControlsProps {
 /** Закрепление seed за тайлом: «этот тайл вышел некрасивым — берём другой seed» */
 export const TileOverrideControls = memo(({
   override,
-  hasShield,
-  onShieldAnchor,
   previewSeed,
   onPreviewSeedChange,
   overriddenCount,
@@ -85,15 +68,6 @@ export const TileOverrideControls = memo(({
       </button>
       {override?.seed && <ResetButton onClick={onClear} label="✖ Снять seed" />}
     </div>
-    {hasShield && (
-      <ParamSelect
-        label="Привязка щита"
-        value={override?.shieldAnchor ?? 'auto'}
-        options={SHIELD_ANCHOR_OPTIONS}
-        hint="По умолчанию щит выбирает угол сам. Заданный угол выполняется даже вплотную к мипле (аудит предупредит о перекрытии)."
-        onChange={(v) => onShieldAnchor(v === 'auto' ? undefined : v)}
-      />
-    )}
     <NoiseByTypeControls byType={override?.noiseByType ?? {}} base={noiseByType}
       onChange={onNoiseByType} disabled={!noiseEnabled} />
   </div>

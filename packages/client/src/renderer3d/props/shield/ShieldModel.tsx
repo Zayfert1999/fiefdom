@@ -4,11 +4,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { useFrame } from '@react-three/fiber';
 import { SHIELD_ARTWORK, SHIELD_INSET, SHIELD_RIM, type ShieldOutline } from '@/theme/shieldArtwork';
-import { CAMERA_PRESET } from '../../camera/cameraPreset';
+import { RENDER_PARAMS } from '../../config/renderParams';
 
-const WORLD_WIDTH = 15;
-const MIN_SCREEN_WIDTH = 10;
-const MAX_SCALE = 2.5;
+const { worldWidth, minScreenWidth, maxScale, faceCamera } = RENDER_PARAMS.props.shields;
 const EDGE_DEPTH = 1.5;
 const BEVEL_SIZE = 0.4;
 const FACE_RECESS = 0.25;
@@ -16,8 +14,8 @@ const FACE_RIDGE = 0.5;
 const CURVE_SEGMENTS = 6;
 
 function makeShape({ inset, top, shoulderInset, shoulder, curve, tip }: ShieldOutline, reverse = false): THREE.Shape {
-  const scale = WORLD_WIDTH / SHIELD_ARTWORK.width;
-  const x = (coordinate: number) => (coordinate * scale - WORLD_WIDTH / 2) * (reverse ? -1 : 1);
+  const scale = worldWidth / SHIELD_ARTWORK.width;
+  const x = (coordinate: number) => (coordinate * scale - worldWidth / 2) * (reverse ? -1 : 1);
   const y = (coordinate: number) => (SHIELD_ARTWORK.height - coordinate) * scale;
   const right = SHIELD_ARTWORK.width - inset;
   const rightShoulder = SHIELD_ARTWORK.width - shoulderInset;
@@ -119,13 +117,13 @@ export const ShieldFigure = memo(({ resources }: { resources: ShieldResources })
 
     camera.getWorldQuaternion(cameraRotation).multiply(cameraLean);
     mesh.parent.getWorldQuaternion(parentRotation).invert();
-    const facing = CAMERA_PRESET.shieldsFaceCamera ? cameraRotation : southFacing;
+    const facing = faceCamera ? cameraRotation : southFacing;
     mesh.quaternion.multiplyQuaternions(parentRotation, facing);
 
     if (camera instanceof THREE.PerspectiveCamera && size.height > 0) {
       const depth = -mesh.getWorldPosition(viewPosition).applyMatrix4(camera.matrixWorldInverse).z;
       const pixelsPerUnit = camera.projectionMatrix.elements[5] * size.height / (2 * Math.max(depth, camera.near));
-      const scale = THREE.MathUtils.clamp(MIN_SCREEN_WIDTH / (WORLD_WIDTH * pixelsPerUnit), 1, MAX_SCALE);
+      const scale = THREE.MathUtils.clamp(minScreenWidth / (worldWidth * pixelsPerUnit), 1, maxScale);
       mesh.scale.setScalar(scale);
     }
   });

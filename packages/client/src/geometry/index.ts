@@ -3,7 +3,7 @@
 // 📦 ЭКСПОРТ ГЕОМЕТРИЧЕСКИХ МОДУЛЕЙ
 // Публичные точки входа для сборки тайла, рендера и песочницы.
 // ============================================
-export { processTileGeometry, computeTileGeometry } from './tile/geometryProcessor';
+export { processTileGeometry } from './tile/geometryProcessor';
 export type { ProcessOptions } from './tile/geometryProcessor';
 
 // 🌟 Типы из нового файла
@@ -22,7 +22,6 @@ export {
 } from './math/booleanOps';
 export {
     tessellateArea, sampleCity, tessellateLine, tessellateFeature, TESSELLATION,
-    TESSELLATION_CONFIG, DEFAULT_TESSELLATION_PARAMS,
     resolveTessellationParams, computeLineNormals,
 } from './tile/tessellate';
 export type { TessellatedLine, TessellationParams } from './tile/tessellate';
@@ -39,11 +38,12 @@ export {
     NOISE_PARAMS, CITY_NOISE_PARAMS, ROAD_NOISE_PARAMS, resolveCityNoise, resolveRoadNoise, measureOutOfTile,
 } from './tile/geometryPostProcessor';
 export type {
-    NoiseOptions, CommonNoiseSettings, CityNoiseSettings, RoadNoiseSettings, NoiseByType,
+    CommonNoiseSettings, CityNoiseSettings, RoadNoiseSettings, NoiseByType,
 } from './tile/geometryPostProcessor';
 export type { CityDiagnostic } from './tile/cities/cityDeformation';
 
-// 📍 Споты мипла и щита (вычисляются из геометрии)
+// 📍 Споты миплов (вычисляются из геометрии)
+export type { FeatureSpot, SpotMethod, SpotParams } from './tile/spots';
 export {
     DEFAULT_SPOT_PARAMS,
     resolveSpotParams,
@@ -53,13 +53,9 @@ export {
     maximizeDistance,
     signedDistanceToPolygon,
 } from './tile/spots';
-export { SHIELD_ANCHORS } from './tile/spots';
-export type { SpotParams, FeatureSpot, SpotMethod, PoleResult, ShieldAnchor } from './tile/spots';
 
 // 🎛 Единый набор параметров (geometryParams.json)
 export {
-    GEOMETRY_PARAMS_VERSION,
-    DEFAULT_GEOMETRY_PARAMS,
     NOISE_FEATURE_TYPES,
     resolveGeometryParams,
     parseGeometryParams,
@@ -80,14 +76,10 @@ export type {
 export {
     withGeneratedGeometry,
     generateFeatureGeometries,
-    CITY_PARAMS,
-    ROAD_PARAMS,
-    DEFAULT_SHAPE_PARAMS,
     SHAPE_PARAM_LIMITS,
     resolveShapeParams,
     roadCornerRadiusFloor,
     generatePlazas,
-    DEFAULT_PLAZA_PARAMS,
     resolvePlazaParams,
     computeFieldPolygons,
     assignFieldFeatures,

@@ -3,7 +3,7 @@ import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { roadWaveDistances, type RoadWaveSegment } from '@/geometry/tile/roads/roadWave';
 import {
-  RENDER_PARAMS, resolveCompletionRenderParams, resolveRoadRenderParams, type CompletionRenderParams, type RoadRenderParams,
+  RENDER_PARAMS, type CompletionRenderParams, type RoadRenderParams,
 } from '../config/renderParams';
 import { createCompletionClock } from '../overlays/completionTiming';
 
@@ -14,7 +14,7 @@ export type RoadAnimation = { readonly source: string } & (
 
 export function getWave(
   segments: readonly RoadWaveSegment[], animation: RoadAnimation, params: RoadRenderParams,
-  completion: CompletionRenderParams = RENDER_PARAMS.completion,
+  completion: CompletionRenderParams = RENDER_PARAMS.effects.completion,
 ) {
   const distanceOf = roadWaveDistances(segments, animation.source);
   const distances = segments.map(({ segment, tileKey }, index) => {
@@ -30,14 +30,14 @@ export function getWave(
     return { first, last, travel, source, max };
   });
   const farthest = distances.reduce((max, distance) => Math.max(max, distance.max), 0);
-  const road = resolveRoadRenderParams(params);
-  const effect = resolveCompletionRenderParams(completion);
+  const road = params;
+  const effect = completion;
   const total = ANIMATION_TIMING.regionMs;
   const budget = total * road.buildFraction;
   const pulseMs = Math.min(effect.pulseMs, total);
   // Сначала резервируем время на импульс и подъём. Если профиль слишком
   // короткий, уменьшаем опережение, чтобы подъём успел начаться до затухания.
-  const lead = Math.min(effect.road.leadMs, pulseMs - 1);
+  const lead = Math.min(road.leadMs, pulseMs - 1);
   const rise = Math.min(road.riseMs, budget, total - lead);
   const tail = Math.max(pulseMs, lead + rise);
   const spreadLimit = Math.min(road.maxSpreadMs, budget - rise, total - tail);

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { Canvas, type CanvasProps } from '@react-three/fiber';
 import { BoardLights } from '../lighting/BoardLights';
-import { BOARD_LIGHT, BOARD_QUALITY } from './boardRenderSettings';
+import { RENDER_PARAMS } from '../config/renderParams';
 import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
 import { BoardSurfaceMaterialsContext, createBoardSurfaceMaterials } from '../materials/surfaceMaterials';
 
@@ -19,11 +19,11 @@ interface BoardCanvasProps extends Pick<CanvasProps, 'camera' | 'children' | 'fr
   shadowBounds?: { width: number; depth: number };
 }
 
-const RENDERER = { toneMappingExposure: BOARD_LIGHT.exposure };
+const RENDERER = RENDER_PARAMS.renderer;
 
 export function BoardCanvas({ children, shadowBounds, shadows = true, ...props }: BoardCanvasProps) {
   const compact = useSyncExternalStore(subscribeToDisplay, isCompactDisplay);
-  const quality = compact ? BOARD_QUALITY.mobile : BOARD_QUALITY.desktop;
+  const quality = compact ? RENDER_PARAMS.quality.mobile : RENDER_PARAMS.quality.desktop;
   const materials = useMemo(() => createBoardSurfaceMaterials(), []);
   useEffect(() => () => materials.dispose(), [materials]);
 

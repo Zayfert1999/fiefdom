@@ -23,7 +23,7 @@
 // ============================================
 import { useState, useMemo, useCallback, useEffect, useDeferredValue } from 'react';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
-import { RENDER_PARAMS, resolveRenderParams } from '@/renderer3d/config/renderParams';
+import { RENDER_PARAMS, parseRenderParams } from '@/renderer3d/config/renderParams';
 import { RoadWaveControls, type RoadPreview } from './params/controls/RoadControls';
 import { useGameStore } from '@/state/useGameStore';
 import { useLiveTiles } from '@/sandbox/state/useLiveTiles';
@@ -57,6 +57,15 @@ export const GeometrySandbox = () => {
   const [viewMode, setViewMode] = useState<SandboxViewMode>('tile');
   const [layers, setLayers] = useState<TileLayers>(DEFAULT_TILE_LAYERS);
   const [renderParams, setRenderParams] = useState(RENDER_PARAMS);
+  const [renderError, setRenderError] = useState('');
+  const changeRender = (update: (params: typeof RENDER_PARAMS) => typeof RENDER_PARAMS) => {
+    try {
+      setRenderParams(parseRenderParams(update(renderParams)).params);
+      setRenderError('');
+    } catch (error) {
+      setRenderError(error instanceof Error ? error.message : String(error));
+    }
+  };
   const [flagColor, setFlagColor] = useState<string>(AVAILABLE_COLORS[0]);
   const [roadCompleted, setRoadCompleted] = useState(false);
   const [roadColors, setRoadColors] = useState<readonly string[]>([AVAILABLE_COLORS[0]]);
@@ -83,11 +92,11 @@ export const GeometrySandbox = () => {
   // ============================================
   // 🎛 ПАРАМЕТРЫ ГЕОМЕТРИИ (geometryParams.json)
   // ============================================
-  const { params, savedParams, deferredParams, tileParams, isPending, dirty, actions } = useSandboxParams();
+  const { params, error: geometryError, savedParams, deferredParams, tileParams, isPending, dirty, actions } = useSandboxParams();
   const roadPreview = useMemo<RoadPreview>(() => ({
     completed: roadCompleted, colors: roadColors,
-    render: renderParams.roads, bollards: deferredParams.roadBollards,
-  }), [roadCompleted, roadColors, renderParams.roads, deferredParams.roadBollards]);
+    render: renderParams.effects.completion.road, bollards: deferredParams.roadBollards,
+  }), [roadCompleted, roadColors, renderParams.effects.completion.road, deferredParams.roadBollards]);
 
   // Галерея и 2D доска считаются теми же настройками, что и одиночный тайл
   const pipeline = useMemo<AuditPipelineOptions>(
@@ -107,7 +116,7 @@ export const GeometrySandbox = () => {
   const tileKey = selectedTile ? auditTileKey(selectedTile.id, selectedTile.instanceIndex) : '';
   const setSeedOverride = useCallback((value: string) => {
     setSeedOverrides(previous => ({ ...previous, [tileKey]: value }));
-  }, [tileKey]);
+  }, [tileKey, setSeedOverrides]);
 
   // ============================================
   // 🧪 ЛОГИ И СИНХРОНИЗАЦИЯ
@@ -167,12 +176,18 @@ export const GeometrySandbox = () => {
         <div style={{ display: 'flex', gap: 16, flex: 1, minHeight: 0 }}>
           {/* 🎛 ЛЕВАЯ ПАНЕЛЬ */}
           <ParamsPanel
-            flagControls={<FlagControls params={renderParams} onChange={setRenderParams}
-              color={flagColor} onColorChange={setFlagColor} />}
+            flagControls={<>
+              {geometryError && <p role="alert">{geometryError}</p>}
+              {renderError && <p role="alert">{renderError}</p>}
+              <FlagControls params={renderParams} onChange={next => changeRender(() => next)}
+              color={flagColor} onColorChange={setFlagColor} />
+            </>}
             roadControls={<RoadWaveControls preview={roadPreview}
-              onRender={patch => setRenderParams(current => resolveRenderParams({ ...current, roads: { ...current.roads, ...patch } }))}
+              onRender={patch => changeRender(current => ({ ...current, effects: { completion: { ...current.effects.completion, road: { ...current.effects.completion.road, ...patch } } } }))}
               onCompleted={viewMode === 'tile' ? setRoadCompleted : undefined} onColors={setRoadColors} />}
             params={params}
+            renderParams={renderParams}
+            onRender={changeRender}
             savedParams={savedParams}
             dirty={dirty}
             actions={actions}
@@ -232,8 +247,9 @@ export const GeometrySandbox = () => {
                 isPending={isPending || sandboxSeed !== deferredSeed || seedOverrides !== deferredOverrides}
                 meshParams={tileParams.mesh}
                 wallParams={deferredParams.walls}
-                flagParams={renderParams.flags}
-                completionParams={renderParams.completion}
+                flagParams={renderParams.props.flags}
+                completionParams={renderParams.effects.completion}
+                townRoadStyle={renderParams.materials.townRoads}
                 flagColor={flagColor}
                 roadPreview={roadPreview}
                 townParams={deferredParams.town}

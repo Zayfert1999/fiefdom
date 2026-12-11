@@ -1,10 +1,11 @@
 /** Выбирает декорацию для принятой площади по игровым дорогам и зерну экземпляра. */
+import geometryConfig from '../../config/geometryConfig';
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import { ALL_SIDES, centerSides, mod4, type Side } from '../generators/sides';
 import type { Junction } from './plaza';
 
-export const DEFAULT_JUNCTION_PROPS = { enabled: true, wellSizeRatio: 0.65, signpostSizeRatio: 0.9 };
+export const DEFAULT_JUNCTION_PROPS = geometryConfig.junctionProps;
 export type JunctionProps = typeof DEFAULT_JUNCTION_PROPS;
 const wells = ['well_open', 'well_bucket', 'well_roof'] as const;
 export type JunctionKind = typeof wells[number] | 'signpost';

@@ -1,0 +1,29 @@
+{
+  "projection": {
+    "fov": 40,
+    "near": 10,
+    "far": 8000
+  },
+  "orientation": {
+    "pitchDeg": 45,
+    "yawDeg": 45,
+    "lockRotation": true,
+    "pitchMinDeg": 20,
+    "pitchMaxDeg": 80
+  },
+  "zoom": {
+    "distance": 520,
+    "minDistance": 300,
+    "maxDistance": 2600
+  },
+  "controls": {
+    "dampingFactor": 0.08,
+    "screenSpacePanning": false,
+    "keyboardPanTiles": 1,
+    "keyboardZoomFactor": 1.2
+  },
+  "focus": {
+    "smoothing": 7,
+    "meepleDistance": 300
+  }
+}

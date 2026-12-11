@@ -214,12 +214,12 @@ export interface TownBucket {
 }
 
 /** Меши застройки города или null, если строить нечего */
-export function buildTownMeshes(layout: TownLayout, params: TownParams): TownMeshes | null {
+export function buildTownMeshes(layout: TownLayout, params: TownParams, bucketCount: number): TownMeshes | null {
     // --- Площадь и улицы: SDF-плейн ---
     const roads = buildTownSdf(layout, params);
 
     // --- Дома: разбиваем на части по расстоянию от площади ---
-    const count = Math.max(1, params.animation.buckets);
+    const count = bucketCount;
     const parts: TownHouse[][] = Array.from({ length: count }, () => []);
     for (const house of layout.houses) parts[Math.min(count - 1, Math.floor(house.delay * count))].push(house);
 

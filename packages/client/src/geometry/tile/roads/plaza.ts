@@ -32,6 +32,7 @@
 //   Центр размещения декорации вычисляется по принятым окончаниям осей;
 //   плотность скруглений управляется параметрами тесселяции.
 // ============================================
+import geometryConfig from '../../config/geometryConfig';
 import type { Point, AreaGeometry, OutlineSegment } from '@fiefdom/shared/geometry/types';
 import type { TessellatedLine } from '../tessellate';
 
@@ -52,12 +53,7 @@ export interface PlazaParams {
     clusterTolerance: number;
 }
 
-export const DEFAULT_PLAZA_PARAMS: Readonly<PlazaParams> = {
-    depth: 24,
-    cornerRadius: 12,
-    cornerRoundness: 1,
-    clusterTolerance: 3,
-};
+export const DEFAULT_PLAZA_PARAMS: Readonly<PlazaParams> = geometryConfig.plaza;
 
 const finite = (v: unknown, fallback: number): number =>
     typeof v === 'number' && Number.isFinite(v) ? v : fallback;
@@ -522,12 +518,12 @@ function clusterEnds(ends: readonly RoadEnd[], tolerance: number): number[][] {
  * Принимает кэш тесселированных (и зашумлённых) дорог, заново их не тесселирует.
  *
  * @param tessellatedLines Кэш тесселированных дорог
- * @param params           Параметры площади (необязательно)
+ * @param params           Проверенные параметры площади
  * @returns Массив AreaGeometry площадей
  */
 export function generatePlazas(
     tessellatedLines: ReadonlyMap<string, TessellatedLine>,
-    params?: Partial<PlazaParams>
+    params: PlazaParams
 ): AreaGeometry[] {
     return generateJunctions(tessellatedLines, params).map((junction) => junction.geometry);
 }
@@ -538,11 +534,11 @@ export function generatePlazas(
  */
 export function generateJunctions(
     tessellatedLines: ReadonlyMap<string, TessellatedLine>,
-    params?: Partial<PlazaParams>
+    params: PlazaParams
 ): Junction[] {
     if (tessellatedLines.size < 2) return [];
 
-    const p = resolvePlazaParams(params);
+    const p = params;
     const roadIds = [...tessellatedLines.keys()];
     const roads = [...tessellatedLines.values()];
 

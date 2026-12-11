@@ -29,6 +29,7 @@
 // ⚠️ Коды field-unassigned и road-clipped зависят от булевых операций
 //    (clipper2-ts). Остальные считаются только по тесселяции.
 // ============================================
+import { GEOMETRY_PARAMS } from '../config/loadedGeometryParams';
 import type { Point, Ring } from '@fiefdom/shared/geometry/types';
 import type { FeatureType, TileFeature } from '@fiefdom/shared/game/types';
 import { getStitchedPort, rotatePort } from '@fiefdom/shared/game/portUtils';
@@ -40,9 +41,7 @@ import { measureOutOfTile } from '../tile/geometryPostProcessor';
 import { roadRing } from '../tile/roads/roadDeformation';
 import {
     computeTileSpots,
-    resolveSpotParams,
     type FeatureSpot,
-    type ShieldAnchor,
     type SpotParams,
 } from '../tile/spots';
 import { pointInRing, multiPolygonContainsPoint } from '../math/pointInPolygon';
@@ -305,11 +304,9 @@ export interface AuditGeometryInput {
     readonly features: readonly TileFeature[];
     readonly result: TileGeometryResult;
     /** Параметры тесселяции — нужны, чтобы посчитать «чистую» форму без шума */
-    readonly tessellation?: Partial<TessellationParams>;
+    readonly tessellation?: TessellationParams;
     /** Параметры расчёта спотов (радиус мипла, точность, притяжение к центру) */
-    readonly spots?: Partial<SpotParams>;
-    /** Привязка щита, заданная для этого тайла вручную */
-    readonly shieldAnchor?: ShieldAnchor;
+    readonly spots?: SpotParams;
     readonly warnings?: readonly string[];
     readonly thresholds?: Partial<AuditThresholds>;
     readonly elapsedMs?: number;
@@ -441,13 +438,13 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
             areas = [
                 ringArea(feature.type === 'city'
                     ? sampleCity(geo, resolveTessellationParams(input.tessellation).citySampleSpacing)
-                    : tessellateArea(geo, input.tessellation)),
+                    : tessellateArea(geo, input.tessellation ?? GEOMETRY_PARAMS.tessellation)),
                 multi.reduce((sum, polygon) => sum + ringArea(polygon[0]), 0),
             ];
         } else if (geo.kind === 'line') {
             const line = tessellation.lines.get(feature.id);
             if (!line) continue;
-            areas = [ringArea(roadRing(tessellateLine(geo, input.tessellation))), ringArea(roadRing(line))];
+            areas = [ringArea(roadRing(tessellateLine(geo, input.tessellation ?? GEOMETRY_PARAMS.tessellation))), ringArea(roadRing(line))];
         } else {
             continue;
         }
@@ -523,8 +520,8 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
     }
 
     // --- Споты: считаются из итоговой геометрии ---
-    const spotParams = resolveSpotParams(input.spots);
-    const spots = computeTileSpots(features, result, spotParams, { shieldAnchor: input.shieldAnchor });
+    const spotParams = input.spots ?? GEOMETRY_PARAMS.spots;
+    const spots = computeTileSpots(features, result, spotParams);
     const spotDeltas: Record<string, number> = {};
     let minSpotClearance = Infinity;
 
@@ -558,14 +555,6 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
                 message:
                     `Фигурка не помещается в "${feature.id}": запас ${spot.clearance.toFixed(1)} ` +
                     `< радиуса мипла ${spotParams.meepleRadius}`,
-            });
-        }
-        if (spot.shieldClearance !== undefined && spot.shieldClearance < 0) {
-            issues.push({
-                severity: 'warn',
-                code: 'spot-tight',
-                featureId: feature.id,
-                message: `Щит в "${feature.id}" перекрывает мипла или выходит за город (запас ${spot.shieldClearance.toFixed(1)})`,
             });
         }
 

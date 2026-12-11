@@ -1,4 +1,5 @@
 /** Готовит геометрию экземпляра тайла и передаёт зерно перекрёсткам для производственного кэша и аудита. */
+import { GEOMETRY_PARAMS } from '../config/loadedGeometryParams';
 import type { Tile, TileFeature } from '@fiefdom/shared/game/types';
 import { resolveTileParams, resolveTileSeed, type GeometryParams } from '../config/geometryParams';
 import { generateFeatureGeometries } from './generators';
@@ -35,7 +36,7 @@ export interface TileGenerationOptions {
     readonly tessellation?: Partial<TessellationParams>;
     /** Параметры площадей на перекрёстках */
     readonly plaza?: Partial<PlazaParams>;
-    /** Параметры расчёта спотов мипла и щита */
+    /** Параметры расчёта спотов миплов */
     readonly spots?: Partial<SpotParams>;
     /** Заглушить консольные логи пайплайна (по умолчанию true) */
     readonly quiet?: boolean;
@@ -57,25 +58,29 @@ function withQuietConsole<T>(fn: () => T): T {
 export function generateTileGeometry(tile: TileGeometryInput, options: TileGenerationOptions = {}) {
     const run = () => {
         // Параметры тайла: общие + его собственные (seed, шум) из geometryParams
-        const params = options.geometryParams;
-        const forTile = params ? resolveTileParams(params, tile.id) : undefined;
+        const params = options.geometryParams ?? GEOMETRY_PARAMS;
+        const forTile = resolveTileParams(params, tile.id);
 
         const seed = resolveTileSeed(tile, params, options.seedOverride);
-        const noise = { ...forTile?.noise, ...options.noise };
-        const noiseByType: NoiseByType = {
-            city: { ...forTile?.noiseByType.city, ...options.noiseByType?.city },
-            road: { ...forTile?.noiseByType.road, ...options.noise, ...options.noiseByType?.road },
+        const noise = {
+            useSeedOffset: options.noise?.useSeedOffset ?? forTile.noise.useSeedOffset,
+            offsetX: options.noise?.offsetX ?? forTile.noise.offsetX,
+            offsetY: options.noise?.offsetY ?? forTile.noise.offsetY,
         };
-        const tessellation = { ...params?.tessellation, ...options.tessellation };
-        const plaza = { ...params?.plaza, ...options.plaza };
-        const spotParams = { ...params?.spots, ...options.spots };
+        const noiseByType = {
+            city: { ...forTile.noiseByType.city, ...options.noiseByType?.city },
+            road: { ...forTile.noiseByType.road, ...options.noise, ...options.noiseByType?.road },
+        };
+        const tessellation = { ...params.tessellation, ...options.tessellation };
+        const plaza = { ...params.plaza, ...options.plaza };
+        const spotParams = { ...params.spots, ...options.spots };
 
         // Геометрия всегда генерируется из портов; нарисованная вручную остаётся
         // запасной, только если генератор не смог построить форму
         const shapes = {
-            city: { ...params?.shapes.city, ...options.shapes?.city },
-            monastery: { ...params?.shapes.monastery, ...options.shapes?.monastery },
-            road: { ...params?.shapes.road, ...options.shapes?.road },
+            city: { ...params.shapes.city, ...options.shapes?.city },
+            monastery: { ...params.shapes.monastery, ...options.shapes?.monastery },
+            road: { ...params.shapes.road, ...options.shapes?.road },
         };
         const generated = generateFeatureGeometries(tile.features, { shapes, monasteryModel: options.monasteryModel });
         const features: readonly TileFeature[] = tile.features.map((feature) => {
@@ -85,9 +90,11 @@ export function generateTileGeometry(tile: TileGeometryInput, options: TileGener
 
         const result = processTileGeometry(features, {
             instanceSeed: seed,
-            junctionProps: params?.junctionProps,
+            junctionProps: params.junctionProps,
             noiseSeed: (options.noiseEnabled ?? true) ? seed : undefined,
-            noise: { ...noise, byType: noiseByType },
+            noise,
+            cityNoise: noiseByType.city,
+            roadNoise: noiseByType.road,
             tessellation,
             plaza,
             roadShape: shapes.road,
@@ -103,7 +110,6 @@ export function generateTileGeometry(tile: TileGeometryInput, options: TileGener
             result,
             tessellation,
             spots: spotParams,
-            shieldAnchor: forTile?.shieldAnchor,
             warnings: generated.warnings,
         };
     };

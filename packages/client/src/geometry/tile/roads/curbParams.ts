@@ -1,9 +1,7 @@
 /** Размеры прямоугольных камней и столбиков в долях номинальной ширины дороги. */
-export const DEFAULT_ROAD_CURBS = {
-  enabled: true, blockLengthRatio: 0.4, widthRatio: 0.15, heightRatio: 0.1,
-  gapRatio: 0.03, lengthVariation: 0.1, heightVariation: 0.08,
-};
-export const DEFAULT_ROAD_BOLLARDS = { enabled: true, heightRatio: 0.5, endClearanceRatio: 0.5 };
+import geometryConfig from '../../config/geometryConfig';
+export const DEFAULT_ROAD_CURBS = geometryConfig.roadCurbs;
+export const DEFAULT_ROAD_BOLLARDS = geometryConfig.roadBollards;
 
 export type RoadCurbParams = typeof DEFAULT_ROAD_CURBS;
 export type RoadBollardParams = typeof DEFAULT_ROAD_BOLLARDS;

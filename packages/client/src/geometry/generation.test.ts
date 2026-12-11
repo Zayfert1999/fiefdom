@@ -16,7 +16,6 @@ import { GEOMETRY_PARAMS } from './config/loadedGeometryParams';
 import { auditTile, type AuditTile } from './diagnostics/geometryAudit';
 import { monasteryModel } from './monasteryModel.fixture';
 import { generateFeatureGeometries } from './tile/generators/index.ts';
-import { parseGeometryParams } from './config/geometryParams';
 
 const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
 const OPTIONS = { geometryParams: GEOMETRY_PARAMS, monasteryModel } as const;
@@ -112,32 +111,5 @@ describe('запасной вариант, если генератор не сп
         expect(Math.max(...xs)).toBeCloseTo(30, 3);
         expect(Math.min(...xs)).toBeCloseTo(-30, 3);
         expect(audit.issues.some((i) => i.code === 'generation')).toBe(true);
-    });
-});
-
-describe('старая секция generation', () => {
-    it('overwrite молча игнорируется, roadWidth и roadEndOverlap переезжают в shapes.road', () => {
-        const { params, warnings } = parseGeometryParams({
-            version: 1,
-            generation: { overwrite: true, roadWidth: 22, roadEndOverlap: 9 },
-        });
-        expect(warnings).toEqual([]);
-        expect(params.shapes.road.width).toBe(22);
-        expect(params.shapes.road.endOverlap).toBe(9);
-        expect('generation' in params).toBe(false);
-    });
-
-    it('значение из shapes.road важнее перенесённого из generation', () => {
-        const { params } = parseGeometryParams({
-            version: 1,
-            generation: { roadWidth: 22 },
-            shapes: { road: { width: 16 } },
-        });
-        expect(params.shapes.road.width).toBe(16);
-    });
-
-    it('неизвестный ключ generation попадает в замечания', () => {
-        const { warnings } = parseGeometryParams({ version: 1, generation: { lolwut: 1 } });
-        expect(warnings.some((w) => w.includes('generation.lolwut'))).toBe(true);
     });
 });

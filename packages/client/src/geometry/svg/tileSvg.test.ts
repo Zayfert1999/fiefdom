@@ -24,15 +24,14 @@ describe('2D-модель тайла (tileSvg)', () => {
         }
     });
 
-    it('щит есть ровно у тайлов, где в данных задан shieldSpot, и лежит внутри тайла', () => {
+    it('берёт координаты щита из описания города при любом зерне тайла', () => {
         for (const tile of tiles) {
-            const expected = tile.features.filter((f) => f.shieldSpot).length;
-            const model = buildTileSvgModel(bundleOf(tile), tile);
-
-            expect(model.shields.length).toBe(expected);
-            for (const shield of model.shields) {
-                expect(Math.abs(shield.x)).toBeLessThanOrEqual(50);
-                expect(Math.abs(shield.y)).toBeLessThanOrEqual(50);
+            const expected = tile.features.flatMap(feature => feature.type === 'city' && feature.shieldSpot
+                ? [{ featureId: feature.id, ...feature.shieldSpot }] : []);
+            expect(buildTileSvgModel(bundleOf(tile), tile).shields).toEqual(expected);
+            if (expected.length > 0) {
+                const variant = getTileBundle({ ...tile, geometrySeed: 'shield-variant' }, GEOMETRY_PARAMS, monasteryModel);
+                expect(buildTileSvgModel(variant, tile).shields).toEqual(expected);
             }
         }
     });

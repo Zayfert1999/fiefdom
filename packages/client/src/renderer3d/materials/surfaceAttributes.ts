@@ -9,7 +9,7 @@ const paint = (hex: string, roughness: number, variation: number) => ({
 
 const stone = paint(PAINTERLY_PALETTE.stone, 0.95, 0.04);
 const houseWall = paint(PAINTERLY_PALETTE.houseWall, 0.95, 0.04);
-const roofs = [PAINTERLY_PALETTE.roof, '#995038', '#b16845', '#91513c'].map((hex) => paint(hex, 0.9, 0.06));
+const roofs = [PAINTERLY_PALETTE.roof, ...PAINTERLY_PALETTE.roofVariants].map((hex) => paint(hex, 0.9, 0.06));
 export const structureFinishes = {
   cloth: paint('#ffffff', 1, 0),
   wood: paint(PAINTERLY_PALETTE.wood, 0.95, 0),
@@ -30,7 +30,7 @@ const tilePaint = {
 
 const attributesByMesh = new WeakMap<TileMeshData, Float32Array>();
 
-/** Full linear albedo, roughness, and world-space variation amplitude. */
+/** Линейный цвет, шероховатость и амплитуда вариативности в мировых координатах. */
 export function getSurfaceAttributes(mesh: TileMeshData): Float32Array {
   const cached = attributesByMesh.get(mesh);
   if (cached) return cached;

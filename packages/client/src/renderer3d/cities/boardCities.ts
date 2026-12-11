@@ -1,4 +1,5 @@
 /** Собирает завершённые города один раз для стен, застройки и золотистой волны. */
+import { RENDER_PARAMS } from '../config/renderParams';
 import type { RegionManager } from '@fiefdom/shared/game/regionManager';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
 import { geometryTileId } from '@/geometry/cache/bundleToken';
@@ -62,7 +63,7 @@ export function getBoardCities(board: Board, manager: RegionManager): CityModels
   };
   const models = {
     walls: buildCityWallModels(regions, walls, wallCache).map(assignRoot),
-    towns: buildCityTownModels(regions, town.enabled ? town : { ...town, enabled: true }, townCache, walls).map(assignRoot),
+    towns: buildCityTownModels(regions, town.enabled ? town : { ...town, enabled: true }, RENDER_PARAMS.effects.completion.city.town.buckets, townCache, walls).map(assignRoot),
   };
   boards.set(board, models);
   return models;

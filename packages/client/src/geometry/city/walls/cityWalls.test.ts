@@ -107,13 +107,11 @@ describe('resolveWallParams', () => {
             wall: { width: 999, height: -5 },
             tower: { segments: 3.4 },
             merlon: { depth: 5 },
-            riseFraction: Number.NaN,
         });
         expect(resolved.wall.width).toBe(WALL_PARAM_LIMITS.wall.width.max);
         expect(resolved.wall.height).toBe(WALL_PARAM_LIMITS.wall.height.min);
         expect(resolved.tower.segments).toBe(WALL_PARAM_LIMITS.tower.segments.min);
         expect(resolved.merlon.depth).toBe(WALL_PARAM_LIMITS.merlon.depth.max);
-        expect(resolved.riseFraction).toBe(DEFAULT_WALL_PARAMS.riseFraction);
     });
 
     it('ворота не короче проёма + двух радиусов башни + стойки: башни не перекрывают проход', () => {

@@ -34,9 +34,6 @@ import {
 // ⚙️ ПАРАМЕТРЫ ФОРМЫ
 // ============================================
 // Параметры передаются генератору аргументом (см. shapeParams.ts, geometryParams.json).
-/** @deprecated Значения по умолчанию. Используйте DEFAULT_SHAPE_PARAMS.city или параметры из geometryParams.json */
-export const CITY_PARAMS = DEFAULT_SHAPE_PARAMS.city;
-
 export interface CityResult {
   readonly geometry: AreaGeometry;
   /** Глубина дуг для дорог (side → глубина) */

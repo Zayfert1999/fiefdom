@@ -2,8 +2,8 @@
 import { useState } from 'react';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import {
-  DEFAULT_RENDER_PARAMS, FLAG_LIMITS, parseRenderParams, RENDER_PARAMS, RENDER_PARAMS_FILE,
-  RENDER_PARAMS_ROUTE, resolveRenderParams, serializeRenderParams, type FlagWindParams, type RenderParams,
+  FLAG_LIMITS, parseRenderParams, RENDER_PARAMS, RENDER_PARAMS_FILE,
+  RENDER_PARAMS_ROUTE, serializeRenderParams, type FlagWindParams, type RenderParams,
 } from '@/renderer3d/config/renderParams';
 import { ParamGroup } from '../ParamGroup';
 import { SandboxParamsBar } from '../SandboxParamsBar';
@@ -28,10 +28,10 @@ interface FlagControlsProps {
 
 export function FlagControls({ params, onChange, color, onColorChange }: FlagControlsProps) {
   const [saved, setSaved] = useState(RENDER_PARAMS);
-  const { flags } = params;
+  const { flags } = params.props;
   const dirty = serializeRenderParams(saved) !== serializeRenderParams(params);
-  const changeFlags = (patch: Partial<RenderParams['flags']>) =>
-    onChange(resolveRenderParams({ ...params, flags: { ...flags, ...patch } }));
+  const changeFlags = (patch: Partial<RenderParams['props']['flags']>) =>
+    onChange({ ...params, props: { ...params.props, flags: { ...flags, ...patch } } });
   const changeWind = (patch: Partial<FlagWindParams>) =>
     changeFlags({ wind: { ...flags.wind, ...patch } });
 
@@ -53,7 +53,7 @@ export function FlagControls({ params, onChange, color, onColorChange }: FlagCon
       <SandboxParamsBar params={params} filePath={RENDER_PARAMS_FILE} route={RENDER_PARAMS_ROUTE}
         dirty={dirty} fileWarnings={[]} parse={parseRenderParams} serialize={serializeRenderParams}
         onSaved={setSaved} onLoad={onChange} onRevert={() => onChange(saved)}
-        onResetDefaults={() => onChange(DEFAULT_RENDER_PARAMS)} />
+        onResetDefaults={() => onChange(RENDER_PARAMS)} />
     </ParamGroup>
   );
 }

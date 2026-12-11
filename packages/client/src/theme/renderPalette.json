@@ -1,0 +1,36 @@
+{
+  "grass": "#718d50",
+  "foliage": "#78823d",
+  "conifer": "#405c37",
+  "cityEarth": "#8c704b",
+  "stone": "#ada58e",
+  "roof": "#a45b3d",
+  "roadUnfinished": "#b49a73",
+  "roadCompleted": "#c2b18b",
+  "houseWall": "#c6b99a",
+  "recess": "#493729",
+  "wood": "#76583C",
+  "lightWood": "#B38450",
+  "background": "#30352f",
+  "boardFloor": "#3b473e",
+  "grid": "#434b41",
+  "axis": "#474e45",
+  "boardEdge": "#a66a55",
+  "previewBorder": "#cfb582",
+  "previewBorderHover": "#f0d7a5",
+  "lighting": {
+    "sky": "#e0ecff",
+    "ground": "#998b74",
+    "sun": "#ffe3b5"
+  },
+  "shield": {
+    "rim": "#e0cba3",
+    "face": "#3e676b",
+    "edge": "#937c58"
+  },
+  "roofVariants": [
+    "#995038",
+    "#b16845",
+    "#91513c"
+  ]
+}

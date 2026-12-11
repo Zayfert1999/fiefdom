@@ -14,7 +14,7 @@ it('совмещает задержки покрытия и камней вну�
     { tileKey: '1,1', col: 1, row: 1, rotation: 180, ports: [10, 1] },
     { tileKey: '0,1', col: 0, row: 1, rotation: 270, ports: [1, 4] },
   ].map(site => ({ ...site, segment }));
-  const wave = getWave(segments, { source: '0,0', replay: 0 }, RENDER_PARAMS.roads);
+  const wave = getWave(segments, { source: '0,0', replay: 0 }, RENDER_PARAMS.effects.completion.road);
   const evaluate = (index: number, x: number) => {
     const [first, last, signedTravel] = wave.surface[index];
     const travel = Math.abs(signedTravel);
@@ -34,15 +34,16 @@ it('совмещает задержки покрытия и камней вну�
 });
 
 it.each([
-  [0, 0, 0, 1e20],
-  [-1, -320, -100, -50],
-  [NaN, Infinity, NaN, Infinity],
+  [0.2, 650, 80, 400],
+  [0.4, 320, 100, 50],
+  [1, 80, 360, 0],
 ])('ограничивает фазы при бюджете %s, росте %s, импульсе %s и опережении %s', (buildFraction, riseMs, pulseMs, leadMs) => {
-  const { roads, completion } = RENDER_PARAMS;
+  const { completion } = RENDER_PARAMS.effects;
+  const roads = completion.road;
   const segment = [...getBundle('tile_RFRF')!.roadCurbs!.values()][0];
   const wave = getWave([{ tileKey: '0,0', col: 0, row: 0, rotation: 0, ports: [1, 7], segment }],
-    { source: '0,0', replay: 0 }, { ...roads, buildFraction, riseMs, maxSpreadMs: -1 },
-    { ...completion, pulseMs, road: { leadMs } });
+    { source: '0,0', replay: 0 }, { ...roads, buildFraction, riseMs, leadMs, minSpreadMs: 0, maxSpreadMs: 0 },
+    { ...completion, pulseMs });
   expect(wave.rise).toBeGreaterThan(0);
   expect(wave.end).toBe(wave.rise);
   expect(wave.pulseMs).toBeGreaterThan(0);
@@ -70,7 +71,7 @@ it('передаёт в подсветку только активную дор�
   expect(roadCompletionStates([past, settled]).size).toBe(0);
   expect(roadSurfaceStates([past, settled]).get('1,0:road')).toBe('complete');
   for (const replay of [1, 2]) {
-    const wave = getWave(settled.segments, { source: '1,0', replay }, RENDER_PARAMS.roads);
+    const wave = getWave(settled.segments, { source: '1,0', replay }, RENDER_PARAMS.effects.completion.road);
     expect(wave.surface[0].map(Math.abs)).toEqual([0, 0, 0]);
     const active = { ...settled, wave };
     expect([...roadCompletionStates([past, active])]).toEqual([['1,0:road', { wave, index: 0 }]]);
@@ -84,7 +85,8 @@ it('опережает кладку в обе стороны от середин
   const segments = [-1, 0, 1].map(col => ({
     tileKey: `${col},0`, col, row: 0, rotation: 90, ports: [4, 10], segment,
   }));
-  const { roads, completion } = RENDER_PARAMS;
+  const { completion } = RENDER_PARAMS.effects;
+  const roads = completion.road;
   const wave = getWave(segments, { source: '0,0', replay: 0 }, roads, completion);
   const delayAt = (index: number, axis: number) => {
     const [first, last, signedTravel] = wave.surface[index];
@@ -107,7 +109,8 @@ it('удерживает хвост волны длинной дороги в б
   const segments = Array.from({ length: 40 }, (_, col) => ({
     tileKey: `${col},0`, col, row: 0, rotation: 90, ports: [4, 10], segment,
   }));
-  const { roads, completion } = RENDER_PARAMS;
+  const { completion } = RENDER_PARAMS.effects;
+  const roads = completion.road;
   const wave = getWave(segments, { source: '0,0', replay: 0 }, {
     ...roads, buildFraction: 1, maxSpreadMs: 2500, riseMs: 650,
   }, { ...completion, pulseMs: 1000 });

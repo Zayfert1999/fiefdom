@@ -36,10 +36,6 @@ export interface TownSdfPlane {
     readonly texelSize: number;
     /** Половина диапазона кодирования расстояния, мировых единиц */
     readonly band: number;
-    /** Ширина размытия края, мировых единиц */
-    readonly softness: number;
-    /** Высота плейна над поверхностью города */
-    readonly lift: number;
     /** Мировая область, покрытая текстурой: [minX, minZ, maxX, maxZ] */
     readonly bounds: readonly [number, number, number, number];
     /** Четырёхугольник плейна: позиции, uv, нормали и индексы (лицом вверх, y = 0) */
@@ -156,8 +152,6 @@ export function buildTownSdf(layout: TownLayout, params: TownParams): TownSdfPla
         height,
         texelSize,
         band,
-        softness: Z.softness,
-        lift: Z.lift,
         bounds: [minX, minZ, maxX, maxZ],
         quad,
     };
@@ -167,7 +161,7 @@ export function buildTownSdf(layout: TownLayout, params: TownParams): TownSdfPla
  * Покрытие слоя в мировой точке — то же, что считает шейдер, но на CPU (для тестов и отладки).
  * `channel`: 0 — главные улицы, 1 — второстепенные, 2 — площадь. Билинейная выборка по центрам текселей.
  */
-export function sampleTownSdf(plane: TownSdfPlane, x: number, z: number, channel: 0 | 1 | 2): { distance: number; coverage: number } {
+export function sampleTownSdf(plane: TownSdfPlane, x: number, z: number, channel: 0 | 1 | 2, softness: number): { distance: number; coverage: number } {
     const [minX, minZ] = plane.bounds;
     const fx = (x - minX) / plane.texelSize - 0.5;
     const fz = (z - minZ) / plane.texelSize - 0.5;
@@ -182,5 +176,5 @@ export function sampleTownSdf(plane: TownSdfPlane, x: number, z: number, channel
     };
     const v = (at(i0, j0) * (1 - tx) + at(i0 + 1, j0) * tx) * (1 - tz) + (at(i0, j0 + 1) * (1 - tx) + at(i0 + 1, j0 + 1) * tx) * tz;
     const distance = (v - 0.5) * 2 * plane.band;
-    return { distance, coverage: Math.min(1, Math.max(0, 0.5 - distance / plane.softness)) };
+    return { distance, coverage: Math.min(1, Math.max(0, 0.5 - distance / softness)) };
 }

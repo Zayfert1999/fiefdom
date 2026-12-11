@@ -22,6 +22,10 @@
 //
 // Кладка и золотистая подсветка используют игровой фронт и общий бюджет завершения.
 // ============================================
+import type { TileFeature } from '@fiefdom/shared/game/types';
+import { TileShields } from '@/renderer3d/props/shield/ShieldsLayer3D';
+import { useShieldResources } from '@/renderer3d/props/shield/ShieldModel';
+import { TileTransform } from '@/renderer3d/tiles/TileTransform';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { BoardCanvas } from '@/renderer3d/board/BoardCanvas';
@@ -42,7 +46,7 @@ import { wallGrowthAt, type WallParams } from '@/geometry/city/walls/wallParams'
 import { townProgressAt, type TownParams } from '@/geometry/city/town/townParams';
 import { CityWallMeshObject } from '@/renderer3d/cities/walls/CityWallMeshObject';
 import { CityFlags, CityFlagScene } from '@/renderer3d/cities/walls/CityFlags';
-import type { CompletionRenderParams, FlagParams } from '@/renderer3d/config/renderParams';
+import { RENDER_PARAMS, type CompletionRenderParams, type FlagParams, type RenderParams } from '@/renderer3d/config/renderParams';
 import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { BoardCompletionOverlay } from '@/renderer3d/overlays/CompletionOverlay3D';
 import {
@@ -63,6 +67,7 @@ import type { RoadPreview } from '../params/controls/RoadControls';
 export interface BoardPlacement extends TilePlacement {
   /** id бандла (TileBundle.tileId) */
   readonly tileId: string;
+  readonly features: readonly TileFeature[];
 }
 
 /** Что сейчас под курсором */
@@ -99,6 +104,7 @@ interface Board3DProps {
   natureParams: GeometryParams;
   flagParams: FlagParams;
   completionParams: CompletionRenderParams;
+  townRoadStyle?: RenderParams['materials']['townRoads'];
   flagColor: string;
   roadPreview: Omit<RoadPreview, 'completed'>;
   roadRegions: readonly BoardRoad[];
@@ -172,6 +178,7 @@ export const Board3D = memo(({
   natureParams,
   flagParams,
   completionParams,
+  townRoadStyle = RENDER_PARAMS.materials.townRoads,
   flagColor,
   roadPreview,
   roadRegions,
@@ -199,6 +206,7 @@ export const Board3D = memo(({
   const townCache = useRef(new CityTownCache());
   const roadModel = useRoadBollard(roadRegions.length > 0 && roadPreview.render.enabled &&
     roadPreview.render.bollards && roadPreview.bollards.enabled && roadPreview.colors.length > 0);
+  const shields = useShieldResources();
   const roadRender = roadPreview.render;
   const roadPlaybacks = useMemo(() => roadRegions.map(({ rootKey, segments }) => {
     const source = roadAnimation?.sources.get(rootKey);
@@ -215,7 +223,8 @@ export const Board3D = memo(({
   }, [roadPlaybacks]);
 
   const townParams = town?.params;
-  const townTiming = useMemo(() => townParams && townCompletionTiming(townParams.animation), [townParams]);
+  const townAnimation = completionParams.city.town;
+  const townTiming = useMemo(() => townCompletionTiming(townAnimation), [townAnimation]);
   const replayEnd = ANIMATION_TIMING.regionMs;
   const replay = useMemo(() => roadAnimation && createCompletionClock(undefined, replayEnd), [roadAnimation, replayEnd]);
   const placementsByKey = useMemo(() => new Map(placements.map(placement => [placement.key, placement])), [placements]);
@@ -276,7 +285,7 @@ export const Board3D = memo(({
   const regions = useMemo(() => {
     if (!regionTiles) return [];
     const first = bundles.get(placements[0].tileId);
-    return buildFieldRegionMeshes(regionTiles, first?.meshParams, regionCache.current);
+    return first ? buildFieldRegionMeshes(regionTiles, first.meshParams, regionCache.current) : [];
   }, [regionTiles, bundles, placements]);
   const natureTerrain = useMemo(() => ({ tiles: regionTiles, regions }), [regionTiles, regions]);
   const natureTiles = useMemo(() => placements.flatMap(placement => {
@@ -317,23 +326,22 @@ export const Board3D = memo(({
   // Застройка замкнутых городов: площадь, улицы, дома (так же кэшируется)
   const townModels = useMemo(() => {
     if (!townParams) return [];
-    return buildCityTownModels(cityRegions, townParams.enabled ? townParams : { ...townParams, enabled: true }, townCache.current, wallParams);
-  }, [cityRegions, townParams, wallParams]);
+    return buildCityTownModels(cityRegions, townParams.enabled ? townParams : { ...townParams, enabled: true }, townAnimation.buckets, townCache.current, wallParams);
+  }, [cityRegions, townParams, townAnimation.buckets, wallParams]);
 
   const cityPulses = useMemo(() => {
     const cities = new Map<string, CitySurfacePulse>();
     const city = townModels.find(model => model.wave);
     if (replay && city?.wave && townParams) {
       const { center, distance } = city.wave;
-      const wave = { center, ...cityPulseTiming(townParams.animation, completionParams, distance), clock: replay };
+      const wave = { center, ...cityPulseTiming(completionParams.city.town, completionParams, distance), clock: replay };
       for (const key of city.featureKeys) cities.set(key, wave);
     }
     return cities;
   }, [replay, townModels, townParams, completionParams]);
 
-  const growth = () => wallGrowthAt(replay?.readElapsed() ?? 0, ANIMATION_TIMING.regionMs * (wallParams?.riseFraction ?? 1));
+  const growth = () => wallGrowthAt(replay?.readElapsed() ?? 0, ANIMATION_TIMING.regionMs * completionParams.city.walls.riseFraction);
   const readTownProgress = () => {
-    if (!townTiming) return 1;
     return townProgressAt((replay?.readElapsed() ?? 0) - townTiming.delay, townTiming.rise);
   };
   const reportProgress = () => onReplayProgress?.(growth(), readTownProgress());
@@ -452,6 +460,15 @@ export const Board3D = memo(({
         </mesh>
 
         <group position={[-centerX, 0, -centerZ]}>
+          {placements.map(({ key, tileId, col, row, rotation, features }) => {
+            const bundle = bundles.get(tileId);
+            if (!bundle || !features.some(feature => feature.type === 'city' && feature.shieldSpot)) return null;
+            return (
+              <TileTransform key={key} x={col} y={row} rotation={rotation}>
+                <TileShields features={features} meshParams={bundle.meshParams} resources={shields} />
+              </TileTransform>
+            );
+          })}
           <NatureProps tiles={natureTiles} params={natureParams} terrain={natureTerrain} wireframe={wireframe} />
           {groups.map(([tileId, list]) => {
             const bundle = bundles.get(tileId);
@@ -499,6 +516,7 @@ export const Board3D = memo(({
             <CityTownMeshObject
               key={model.signature}
               model={model}
+              roadStyle={townRoadStyle}
               baseY={wallBaseY}
               progress={replay ? readTownProgress : town?.progress ?? 1}
               stagger={townTiming?.stagger ?? 0}

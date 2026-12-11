@@ -65,6 +65,7 @@ export class CityTownCache {
 export function buildCityTownModels(
     regions: readonly CityRegion[],
     params: TownParams,
+    bucketCount: number,
     cache?: CityTownCache,
     walls: WallParams = DEFAULT_WALL_PARAMS,
 ): CityTownModel[] {
@@ -73,7 +74,7 @@ export function buildCityTownModels(
         return [];
     }
 
-    const paramsKey = `${townParamsKey(params)}|${cityBoundaryKey(walls)}`;
+    const paramsKey = `${townParamsKey(params)}|${cityBoundaryKey(walls)}|${bucketCount}`;
     const used = new Set<string>();
     const result: CityTownModel[] = [];
 
@@ -86,7 +87,7 @@ export function buildCityTownModels(
         let model = cache?.get(key);
         if (model === undefined) {
             const layout = layoutCityTown(region, params, walls);
-            const meshes = buildTownMeshes(layout, params);
+            const meshes = buildTownMeshes(layout, params, bucketCount);
             model = meshes || layout.wave
                 ? {
                     id: region.id,

@@ -1,52 +1,23 @@
-/** Общий источник значений и допустимых диапазонов рендера игры и песочницы. */
+/** Проверяет полный JSON рендера игры и песочницы. Значения из файла применяются без изменений. */
+import { configColor, configRange, validateConfigShape } from '../../configValidation';
 import rawParams from './renderParams.json';
 
-export interface FlagWindParams {
-  enabled: boolean;
-  directionDegrees: number;
-  amplitude: number;
-  frequency: number;
-  speed: number;
-  secondaryAmplitude: number;
-  secondaryFrequency: number;
-  secondarySpeed: number;
-}
-
-export interface FlagParams {
-  enabled: boolean;
-  scale: number;
-  appearFrom: number;
-  wind: FlagWindParams;
-}
-
-export interface RenderParams {
-  flags: FlagParams;
-  roads: RoadRenderParams;
-  completion: CompletionRenderParams;
-}
-
-export interface CompletionRenderParams {
-  color: string;
-  opacity: number;
-  pulseMs: number;
-  road: { leadMs: number };
-  city: { leadMs: number };
-  monastery: { waveDelayMs: number; tileDurationMs: number };
-}
-
-export interface RoadRenderParams {
-  enabled: boolean;
-  bollards: boolean;
-  wave: boolean;
-  buildFraction: number;
-  minSpreadMs: number;
-  maxSpreadMs: number;
-  riseMs: number;
-}
+export type RenderParams = typeof rawParams;
+export type FlagParams = RenderParams['props']['flags'];
+export type FlagWindParams = FlagParams['wind'];
+export type CompletionRenderParams = RenderParams['effects']['completion'];
+export type RoadRenderParams = CompletionRenderParams['road'];
+export type TownAnimationParams = CompletionRenderParams['city']['town'];
 
 export const ROAD_RENDER_LIMITS = {
   buildFraction: [0.2, 1], minSpreadMs: [0, 1400], maxSpreadMs: [0, 2500], riseMs: [80, 650],
 } as const;
+
+export const CITY_ANIMATION_LIMITS = {
+  riseFraction: [0.1, 1], startDelay: [0, 0.9], stagger: [0, 0.9], buckets: [1, 16],
+} as const;
+
+export const TOWN_ROAD_STYLE_LIMITS = { softness: [0.05, 3], lift: [0.02, 2] } as const;
 
 export const FLAG_LIMITS = {
   scale: [0.25, 2],
@@ -62,107 +33,69 @@ export const FLAG_LIMITS = {
 export const RENDER_PARAMS_FILE = 'src/renderer3d/config/renderParams.json';
 export const RENDER_PARAMS_ROUTE = '__render-params';
 
-export const DEFAULT_RENDER_PARAMS: RenderParams = {
-  completion: rawParams.completion,
-  roads: { enabled: true, bollards: true, wave: true, buildFraction: 0.7, minSpreadMs: 180, maxSpreadMs: 1700, riseMs: 320 },
-  flags: {
-    enabled: true, scale: 1, appearFrom: 0.6667,
-    wind: {
-      enabled: true, directionDegrees: 0,
-      amplitude: 0.13, frequency: 6.7, speed: 3.8,
-      secondaryAmplitude: 0.045, secondaryFrequency: 10.3, secondarySpeed: 6.1,
-    },
-  },
-};
 
-function record(input: unknown): Record<string, unknown> {
-  return typeof input === 'object' && input !== null && !Array.isArray(input)
-    ? input as Record<string, unknown>
-    : {};
-}
-
-function finite(input: unknown, fallback: number): number {
-  return typeof input === 'number' && Number.isFinite(input) ? input : fallback;
-}
-
-function clamp(input: unknown, fallback: number, [min, max]: readonly [number, number]): number {
-  return Math.min(max, Math.max(min, finite(input, fallback)));
-}
-
-export function resolveMonasteryRenderParams(input: unknown): CompletionRenderParams['monastery'] {
-  const monastery = record(input);
-  const defaults = DEFAULT_RENDER_PARAMS.completion.monastery;
-  return {
-    waveDelayMs: clamp(monastery.waveDelayMs, defaults.waveDelayMs, [0, 3000]),
-    tileDurationMs: clamp(monastery.tileDurationMs, defaults.tileDurationMs, [80, 3000]),
-  };
-}
-
-export function resolveCompletionRenderParams(input: unknown): CompletionRenderParams {
-  const completion = record(input);
-  const defaults = DEFAULT_RENDER_PARAMS.completion;
-  return {
-    color: typeof completion.color === 'string' && /^#[\da-f]{6}$/i.test(completion.color)
-      ? completion.color : defaults.color,
-    opacity: clamp(completion.opacity, defaults.opacity, [0, 1]),
-    pulseMs: clamp(completion.pulseMs, defaults.pulseMs, [80, 1000]),
-    road: { leadMs: clamp(record(completion.road).leadMs, defaults.road.leadMs, [0, 400]) },
-    city: { leadMs: clamp(record(completion.city).leadMs, defaults.city.leadMs, [0, 400]) },
-    monastery: resolveMonasteryRenderParams(completion.monastery),
-  };
-}
-
-export function resolveRoadRenderParams(input: unknown): RoadRenderParams {
-  const roads = record(input);
-  const defaults = DEFAULT_RENDER_PARAMS.roads;
-  return {
-    enabled: typeof roads.enabled === 'boolean' ? roads.enabled : defaults.enabled,
-    bollards: typeof roads.bollards === 'boolean' ? roads.bollards : defaults.bollards,
-    wave: typeof roads.wave === 'boolean' ? roads.wave : defaults.wave,
-    buildFraction: clamp(roads.buildFraction, defaults.buildFraction, ROAD_RENDER_LIMITS.buildFraction),
-    minSpreadMs: clamp(roads.minSpreadMs, defaults.minSpreadMs, ROAD_RENDER_LIMITS.minSpreadMs),
-    maxSpreadMs: clamp(roads.maxSpreadMs, defaults.maxSpreadMs, ROAD_RENDER_LIMITS.maxSpreadMs),
-    riseMs: clamp(roads.riseMs, defaults.riseMs, ROAD_RENDER_LIMITS.riseMs),
-  };
-}
-
-export function resolveRenderParams(input: unknown): RenderParams {
-  const data = record(input);
-  const flags = record(data.flags);
-  const wind = record(flags.wind);
-  const defaults = DEFAULT_RENDER_PARAMS.flags;
-  const direction = finite(wind.directionDegrees, defaults.wind.directionDegrees) % 360;
-  return {
-    completion: resolveCompletionRenderParams(data.completion),
-    roads: resolveRoadRenderParams(data.roads),
-    flags: {
-      enabled: typeof flags.enabled === 'boolean' ? flags.enabled : defaults.enabled,
-      scale: clamp(flags.scale, defaults.scale, FLAG_LIMITS.scale),
-      appearFrom: clamp(flags.appearFrom, defaults.appearFrom, FLAG_LIMITS.appearFrom),
-      wind: {
-        enabled: typeof wind.enabled === 'boolean' ? wind.enabled : defaults.wind.enabled,
-        directionDegrees: direction < 0 ? direction + 360 : direction || 0,
-        amplitude: clamp(wind.amplitude, defaults.wind.amplitude, FLAG_LIMITS.amplitude),
-        frequency: clamp(wind.frequency, defaults.wind.frequency, FLAG_LIMITS.frequency),
-        speed: clamp(wind.speed, defaults.wind.speed, FLAG_LIMITS.speed),
-        secondaryAmplitude: clamp(wind.secondaryAmplitude, defaults.wind.secondaryAmplitude, FLAG_LIMITS.secondaryAmplitude),
-        secondaryFrequency: clamp(wind.secondaryFrequency, defaults.wind.secondaryFrequency, FLAG_LIMITS.secondaryFrequency),
-        secondarySpeed: clamp(wind.secondarySpeed, defaults.wind.secondarySpeed, FLAG_LIMITS.secondarySpeed),
-      },
-    },
-  };
-}
-
-export function parseRenderParams(input: unknown) {
-  const flags = record(input).flags;
-  if (typeof flags !== 'object' || flags === null || Array.isArray(flags)) {
-    throw new Error('В renderParams.json отсутствует объект flags');
+export function parseRenderParams(input: unknown): { params: RenderParams; warnings: readonly string[] } {
+  validateConfigShape(input, rawParams, 'renderParams');
+  const params = input as RenderParams;
+  const { renderer, quality, lighting, shadows, materials, props, effects } = params;
+  configRange(renderer.toneMappingExposure, 0, Infinity, 'renderParams.renderer.toneMappingExposure');
+  for (const [name, profile] of Object.entries(quality)) {
+    const path = 'renderParams.quality.' + name;
+    configRange(profile.dpr, 0.1, 4, path + '.dpr');
+    configRange(profile.shadowSize, 1, 16384, path + '.shadowSize');
+    if (!Number.isInteger(profile.shadowSize)) throw new Error(path + '.shadowSize: ожидалось целое число');
   }
-  return { params: resolveRenderParams(input), warnings: [] };
+  configRange(lighting.sun.intensity, 0, Infinity, 'renderParams.lighting.sun.intensity');
+  configRange(lighting.sun.azimuthDeg, -180, 180, 'renderParams.lighting.sun.azimuthDeg');
+  configRange(lighting.sun.altitudeDeg, 0, 90, 'renderParams.lighting.sun.altitudeDeg');
+  configRange(lighting.hemisphere.intensity, 0, Infinity, 'renderParams.lighting.hemisphere.intensity');
+  configRange(shadows.depthOffset, 0, Infinity, 'renderParams.shadows.depthOffset');
+  configRange(shadows.normalBias, 0, Infinity, 'renderParams.shadows.normalBias');
+  configRange(shadows.intensity, 0, 1, 'renderParams.shadows.intensity');
+  configRange(shadows.idleFigureInterval, 0, Infinity, 'renderParams.shadows.idleFigureInterval');
+  configRange(props.shields.lift, 0, Infinity, 'renderParams.props.shields.lift');
+  configRange(props.shields.worldWidth, 0.01, Infinity, 'renderParams.props.shields.worldWidth');
+  configRange(props.shields.minScreenWidth, 0, Infinity, 'renderParams.props.shields.minScreenWidth');
+  configRange(props.shields.maxScale, 1, Infinity, 'renderParams.props.shields.maxScale');
+  configRange(materials.surface.roughness, 0, 1, 'renderParams.materials.surface.roughness');
+  configRange(materials.surface.metalness, 0, 1, 'renderParams.materials.surface.metalness');
+  configRange(materials.townRoads.softness, ...TOWN_ROAD_STYLE_LIMITS.softness, 'renderParams.materials.townRoads.softness');
+  configRange(materials.townRoads.lift, ...TOWN_ROAD_STYLE_LIMITS.lift, 'renderParams.materials.townRoads.lift');
+  const { flags } = props;
+  configRange(flags.scale, ...FLAG_LIMITS.scale, 'renderParams.props.flags.scale');
+  configRange(flags.appearFrom, ...FLAG_LIMITS.appearFrom, 'renderParams.props.flags.appearFrom');
+  configRange(flags.wind.directionDegrees, 0, 360, 'renderParams.props.flags.wind.directionDegrees');
+  for (const key of ['amplitude', 'frequency', 'speed', 'secondaryAmplitude', 'secondaryFrequency', 'secondarySpeed'] as const) {
+    configRange(flags.wind[key], FLAG_LIMITS[key][0], FLAG_LIMITS[key][1], 'renderParams.props.flags.wind.' + key);
+  }
+  const { completion } = effects;
+  const path = 'renderParams.effects.completion';
+  configColor(completion.color, path + '.color');
+  configRange(completion.opacity, 0, 1, path + '.opacity');
+  configRange(completion.pulseMs, 80, 1000, path + '.pulseMs');
+  configRange(completion.road.leadMs, 0, 400, path + '.road.leadMs');
+  configRange(completion.city.leadMs, 0, 400, path + '.city.leadMs');
+  for (const key of ['buildFraction', 'minSpreadMs', 'maxSpreadMs', 'riseMs'] as const) {
+    configRange(completion.road[key], ROAD_RENDER_LIMITS[key][0], ROAD_RENDER_LIMITS[key][1], path + '.road.' + key);
+  }
+  if (completion.road.minSpreadMs > completion.road.maxSpreadMs) {
+    throw new Error(path + '.road.minSpreadMs: минимум превышает максимум');
+  }
+  configRange(completion.city.walls.riseFraction, ...CITY_ANIMATION_LIMITS.riseFraction, path + '.city.walls.riseFraction');
+  configRange(completion.city.town.riseFraction, ...CITY_ANIMATION_LIMITS.riseFraction, path + '.city.town.riseFraction');
+  configRange(completion.city.town.startDelay, ...CITY_ANIMATION_LIMITS.startDelay, path + '.city.town.startDelay');
+  configRange(completion.city.town.stagger, ...CITY_ANIMATION_LIMITS.stagger, path + '.city.town.stagger');
+  configRange(completion.city.town.buckets, ...CITY_ANIMATION_LIMITS.buckets, path + '.city.town.buckets');
+  if (!Number.isInteger(completion.city.town.buckets)) throw new Error(path + '.city.town.buckets: ожидалось целое число');
+  configRange(completion.monastery.waveDelayMs, 0, 3000, path + '.monastery.waveDelayMs');
+  configRange(completion.monastery.tileDurationMs, 80, 3000, path + '.monastery.tileDurationMs');
+  return { params, warnings: [] };
 }
 
 export function serializeRenderParams(params: RenderParams): string {
-  return JSON.stringify(resolveRenderParams(params), null, 2) + '\n';
+  return JSON.stringify(params, null, 2) + '\n';
 }
 
-export const RENDER_PARAMS = resolveRenderParams(rawParams);
+export const RENDER_PARAMS = parseRenderParams(rawParams).params;
+
+if (import.meta.hot) import.meta.hot.accept();

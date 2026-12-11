@@ -5,8 +5,9 @@
 // Подключается в ParamsPanel отдельным блоком <ParamGroup title="⛰️ Рельеф полей">;
 // заголовок и рамку рисует ParamGroup.
 // ============================================
+import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import { memo } from 'react';
-import { DEFAULT_TERRAIN_PARAMS, type TerrainParams } from '@/geometry/terrain/terrain';
+import { type TerrainParams } from '@/geometry/terrain/terrain';
 import { ParamCheckbox, ParamSlider } from './base';
 import { ParamSection } from '../ParamGroup';
 
@@ -92,7 +93,7 @@ export const TerrainControls = memo(({ params, onChange }: TerrainControlsProps)
       <div>
         <button
           type="button"
-          onClick={() => onChange({ ...DEFAULT_TERRAIN_PARAMS })}
+          onClick={() => onChange({ ...GEOMETRY_PARAMS.mesh.terrain })}
           style={{ background: '#111827', color: '#e5e7eb', border: '1px solid #374151', borderRadius: 4, padding: '4px 8px', fontSize: 12, cursor: 'pointer' }}
         >
           ↺ Сбросить рельеф

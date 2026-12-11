@@ -20,7 +20,7 @@ import { MapControls, useCursor } from '@react-three/drei';
 import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
 import { useGameStore } from '@/state/useGameStore';
 import { CAMERA_MAX_DISTANCE, CAMERA_MIN_DISTANCE, CameraRig, DEFAULT_CAMERA_OFFSET } from '../camera/CameraRig';
-import { CAMERA_PRESET, controlsLimits } from '../camera/cameraPreset';
+import { CAMERA_PARAMS, controlsLimits } from '../camera/cameraParams';
 import { FrameOutline } from '../primitives';
 import { useShieldResources } from '../props/shield/ShieldModel';
 import { worldToCell } from './boardMath';
@@ -56,7 +56,7 @@ const WORLD_CENTER_X = ((WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2) * TILE_SIZE
 const WORLD_CENTER_Z = ((WORLD_BOUNDS.minY + WORLD_BOUNDS.maxY) / 2) * TILE_SIZE;
 
 /** Ограничения MapControls из пресета камеры (жёсткие углы или свободное вращение) */
-const LIMITS = controlsLimits(CAMERA_PRESET);
+const LIMITS = controlsLimits(CAMERA_PARAMS.orientation);
 
 /** Без вращения ПКМ и второй палец тоже панорамируют/зумят — вращать всё равно нечего */
 const LOCKED_BUTTONS = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
@@ -176,8 +176,8 @@ const Scene = ({ onGridClick, validCells }: BoardProps) => {
       <MapControls
         makeDefault
         enableDamping
-        dampingFactor={0.08}
-        screenSpacePanning={false}
+        dampingFactor={CAMERA_PARAMS.controls.dampingFactor}
+        screenSpacePanning={CAMERA_PARAMS.controls.screenSpacePanning}
         minDistance={CAMERA_MIN_DISTANCE}
         maxDistance={CAMERA_MAX_DISTANCE}
         enableRotate={LIMITS.enableRotate}
@@ -230,9 +230,7 @@ export const GameBoard3D = ({
         frameloop={frameloop}
         camera={{
           position: [DEFAULT_CAMERA_OFFSET.x, DEFAULT_CAMERA_OFFSET.y, DEFAULT_CAMERA_OFFSET.z],
-          fov: CAMERA_PRESET.fov,
-          near: 10,
-          far: 8000,
+          ...CAMERA_PARAMS.projection,
         }}
       >
         <Scene onGridClick={onGridClick} validCells={validCells} />

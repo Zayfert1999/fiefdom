@@ -15,6 +15,7 @@
 // Любое движение ползунка в левой панели пересчитывает всё сразу —
 // видно, как параметр влияет на ВСЕ тайлы, а не на один.
 // ============================================
+import type { RenderParams } from '@/renderer3d/config/renderParams';
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   auditSeams,
@@ -28,7 +29,7 @@ import {
   type SeamReport,
   type TileAudit,
 } from '@/geometry/diagnostics/geometryAudit';
-import { buildTileBundle, type MeshParamsInput, type TileBundle } from '@/geometry/tile/tileMesh';
+import { buildTileBundle, type MeshParams, type TileBundle } from '@/geometry/tile/tileMesh';
 import { DEFAULT_SPOT_PARAMS } from '@/geometry/tile/spots';
 import { buildCityRegions, getCityRefs, type CityRegionTile } from '@/geometry/city/cityRegions';
 import type { WallParams } from '@/geometry/city/walls/wallParams';
@@ -77,6 +78,7 @@ interface GeometryGalleryProps {
   natureParams: GeometryParams;
   flagParams: FlagParams;
   completionParams: CompletionRenderParams;
+  townRoadStyle?: RenderParams['materials']['townRoads'];
   flagColor: string;
   roadPreview: Omit<RoadPreview, 'completed'>;
   mode: 'gallery' | 'seams' | 'board3d';
@@ -88,7 +90,7 @@ interface GeometryGalleryProps {
   /** Параметры отстают от ползунков (useDeferredValue) */
   isPending?: boolean;
   /** Параметры меша для 3D (высоты, нормали, стены) */
-  meshParams?: MeshParamsInput;
+  meshParams: MeshParams;
   /** Параметры городских стен для 3D-доски */
   wallParams?: WallParams;
   /** Параметры застройки городов для 3D-доски */
@@ -108,6 +110,7 @@ export const GeometryGallery = ({
   wallParams,
   flagParams,
   completionParams,
+  townRoadStyle,
   flagColor,
   roadPreview,
   townParams,
@@ -141,6 +144,7 @@ export const GeometryGallery = ({
           wallParams={wallParams}
           flagParams={flagParams}
           completionParams={completionParams}
+          townRoadStyle={townRoadStyle}
           flagColor={flagColor}
           roadPreview={roadPreview}
           roadCurbs={pipeline.geometryParams?.roadCurbs}
@@ -309,6 +313,7 @@ interface SeamBoardProps {
   natureParams: GeometryParams;
   flagParams: FlagParams;
   completionParams: CompletionRenderParams;
+  townRoadStyle?: RenderParams['materials']['townRoads'];
   flagColor: string;
   roadPreview: Omit<RoadPreview, 'completed'>;
   roadCurbs?: GeometryParams['roadCurbs'];
@@ -317,7 +322,7 @@ interface SeamBoardProps {
   audits: readonly TileAudit[];
   /** Рисовать доску в 3D вместо SVG */
   view3d: boolean;
-  meshParams?: MeshParamsInput;
+  meshParams: MeshParams;
   wallParams?: WallParams;
   townParams?: TownParams;
   onOpenTile: (tileId: string) => void;
@@ -328,7 +333,7 @@ const CITY_SEARCH_LIMIT = 400;
 
 const SeamBoard = ({
   tiles, audits, view3d, meshParams, wallParams, townParams, onOpenTile, flagParams, flagColor,
-  roadPreview, roadCurbs, roadWidth, completionParams, natureParams,
+  roadPreview, roadCurbs, roadWidth, completionParams, townRoadStyle, natureParams,
 }: SeamBoardProps) => {
   const [cols, setCols] = useState(6);
   const [rows, setRows] = useState(4);
@@ -387,6 +392,7 @@ const SeamBoard = ({
       (board ?? []).map((placed) => ({
         key: `${placed.col},${placed.row}`,
         tileId: auditTileKey(placed.tile.id, placed.tile.instanceIndex),
+        features: placed.tile.features,
         col: placed.col,
         row: placed.row,
         rotation: placed.rotation,
@@ -633,6 +639,7 @@ const SeamBoard = ({
                 walls={wallsProp}
                 flagParams={flagParams}
                 completionParams={completionParams}
+                townRoadStyle={townRoadStyle}
                 flagColor={flagColor}
                 roadPreview={roadPreview}
                 roadRegions={roadRegions}

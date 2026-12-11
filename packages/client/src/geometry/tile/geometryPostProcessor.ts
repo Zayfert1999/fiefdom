@@ -1,4 +1,5 @@
 /** Параметры и пространственная выборка Перлина для городов и дорог экземпляра тайла. */
+import geometryConfig from '../config/geometryConfig';
 import type { Point } from '@fiefdom/shared/geometry/types';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import { createNoise2D, type Noise2D } from '../math/perlin';
@@ -25,11 +26,9 @@ export interface RoadNoiseSettings {
     fadeDistance: number;
 }
 
-export const NOISE_PARAMS: Readonly<CommonNoiseSettings> = { useSeedOffset: true, offsetX: 0, offsetY: 0 };
-export const CITY_NOISE_PARAMS: Readonly<CityNoiseSettings> = { areaAmplitude: 15, areaFrequency: 0.01, fadeDistance: 25 };
-export const ROAD_NOISE_PARAMS: Readonly<RoadNoiseSettings> = {
-    lineAmplitude: 18, lineFrequency: 0.025, widthVariation: 0.7, endpointLockLength: 4, fadeDistance: 25,
-};
+export const NOISE_PARAMS: Readonly<CommonNoiseSettings> = geometryConfig.noise;
+export const CITY_NOISE_PARAMS: Readonly<CityNoiseSettings> = geometryConfig.noiseByType.city;
+export const ROAD_NOISE_PARAMS: Readonly<RoadNoiseSettings> = geometryConfig.noiseByType.road;
 
 export interface NoiseByType {
     city?: Partial<CityNoiseSettings>;
@@ -37,10 +36,6 @@ export interface NoiseByType {
 }
 export type NoiseFeatureType = keyof NoiseByType;
 export type NoiseSettings = CommonNoiseSettings & RoadNoiseSettings;
-export interface NoiseOptions extends Partial<NoiseSettings> {
-    readonly enabled?: boolean;
-    readonly byType?: NoiseByType;
-}
 
 const num = (v: number | undefined, d: number, min: number, max: number): number =>
     Math.min(max, Math.max(min, v !== undefined && Number.isFinite(v) ? v : d));

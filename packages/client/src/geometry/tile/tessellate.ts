@@ -18,6 +18,7 @@
 //   • Нормали дороги вынесены в `computeLineNormals` — их использует и
 //     тесселяция, и пост-процессор шума (единый источник истины)
 // ============================================
+import geometryConfig from '../config/geometryConfig';
 import type {
     Point,
     Ring,
@@ -56,22 +57,7 @@ export interface TessellationParams {
     minLinePoints: number;
 }
 
-export const DEFAULT_TESSELLATION_PARAMS: Readonly<TessellationParams> = {
-    curveDensity: 0.3,
-    minCurveSegments: 4,
-    maxCurveSegments: 32,
-    lineDensity: 0.3,
-    citySampleSpacing: 5,
-    roadSampleSpacing: 5,
-    lineSubdivideThreshold: 4,
-    subdivideBoundaryEdges: true,
-    minRingPoints: 12,
-    maxRingPoints: 512,
-    minLinePoints: 4,
-};
-
-/** Совместимость со старым именем. Используйте `DEFAULT_TESSELLATION_PARAMS`. */
-export const TESSELLATION_CONFIG = DEFAULT_TESSELLATION_PARAMS;
+export const DEFAULT_TESSELLATION_PARAMS: Readonly<TessellationParams> = geometryConfig.tessellation;
 
 /** @deprecated Используйте `DEFAULT_TESSELLATION_PARAMS`. Оставлено для совместимости. */
 export const TESSELLATION = 8;
@@ -377,9 +363,9 @@ function subdivideLongestEdges(points: readonly Point[], minCount: number, close
  */
 export function tessellateArea(
     geo: AreaGeometry,
-    params?: Partial<TessellationParams>
+    params: TessellationParams
 ): Ring {
-    const p = resolveTessellationParams(params);
+    const p = params;
     const ring = tessellateClosed(geo.outline, geo.start, p);
     return subdivideLongestEdges(ring, p.minRingPoints, true);
 }
@@ -443,9 +429,9 @@ export function computeLineNormals(points: readonly Point[]): Point[] {
  */
 export function tessellateLine(
     geo: LineGeometry,
-    params?: Partial<TessellationParams>
+    params: TessellationParams
 ): TessellatedLine {
-    const p = resolveTessellationParams(params);
+    const p = params;
     const raw = tessellateSegments(geo.path, geo.start, p, 1, false);
 
     // Дорога не замкнута, но для корректных нормалей нужно достаточно точек
@@ -581,7 +567,7 @@ export function buildLineRibbon(center: Ring, halfWidth: number, widths?: readon
  */
 export function tessellateFeature(
     geometry: AreaGeometry | LineGeometry,
-    params?: Partial<TessellationParams>
+    params: TessellationParams
 ): Ring {
     if (geometry.kind === 'area') {
         return tessellateArea(geometry, params);

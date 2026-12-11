@@ -1,4 +1,5 @@
 /** Общие материалы Painterly, включая покрытие с состояниями дорог и деформируемое полотно. */
+import { RENDER_PARAMS } from '../config/renderParams';
 import { createContext, useContext, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
@@ -9,7 +10,7 @@ type SurfaceMaterial = 'terrain' | 'roadTerrain' | 'structure' | 'slab';
 export function createClothMaterial() {
   // Плоские нормали учитывают форму уже деформированных граней.
   const material = new THREE.MeshStandardMaterial({
-    roughness: 1, metalness: 0, flatShading: true, side: THREE.DoubleSide,
+    ...RENDER_PARAMS.materials.surface, flatShading: true, side: THREE.DoubleSide,
   });
   applySurfaceVariation(material, false);
   material.shadowSide = THREE.DoubleSide;
@@ -20,7 +21,7 @@ function createSurfaceMaterial(kind: SurfaceMaterial, wireframe: boolean) {
   const slab = kind === 'slab';
   const material = new THREE.MeshStandardMaterial({
     color: slab ? PAINTERLY_PALETTE.cityEarth : '#ffffff',
-    roughness: 1,
+    ...RENDER_PARAMS.materials.surface,
     wireframe,
   });
   if (!slab) applySurfaceVariation(material, kind !== 'structure', kind === 'roadTerrain');

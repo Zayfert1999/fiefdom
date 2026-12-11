@@ -192,7 +192,7 @@ export const TileSvgView = memo(({
         {showSpots && tile.features.map((feature) => (
           <g key={`spots-${feature.id}`}>
             <circle cx={feature.meepleSpot.x} cy={feature.meepleSpot.y} r={3} fill={COLORS.meeple} stroke="#000" strokeWidth={0.5} />
-            {feature.shieldSpot && (
+            {feature.type === 'city' && feature.shieldSpot && (
               <rect x={feature.shieldSpot.x - 2.5} y={feature.shieldSpot.y - 2.5} width={5} height={5} fill={COLORS.shield} stroke="#fff" strokeWidth={0.5} rx={1} />
             )}
           </g>
@@ -214,12 +214,6 @@ export const TileSvgView = memo(({
                 fill="rgba(56,189,248,0.15)" stroke="#38bdf8" strokeWidth={0.5} strokeDasharray="1.5 1"
               />
               <circle cx={spot.meeple[0]} cy={spot.meeple[1]} r={1.5} fill="#38bdf8" stroke="#000" strokeWidth={0.3} />
-              {spot.shield && (
-                <rect
-                  x={spot.shield[0] - 2.5} y={spot.shield[1] - 2.5} width={5} height={5} rx={1}
-                  fill="#facc15" stroke="#fff" strokeWidth={0.5}
-                />
-              )}
             </g>
           );
         })}

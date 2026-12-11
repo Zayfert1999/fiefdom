@@ -28,7 +28,7 @@ import { checkRoadRibbon, deformRoad, roadCurvature, roadLocks, roadRing, type R
 import { resolveNoiseSettings, ROAD_NOISE_PARAMS } from '../tile/geometryPostProcessor';
 import { buildLineRibbon, sampleRoad } from '../tile/tessellate';
 import { deformCities, type CityDiagnostic } from '../tile/cities/cityDeformation';
-import { preservesRoadContacts, processTileGeometry } from '../tile/geometryProcessor';
+import { preservesRoadContacts, processTileGeometry as processTile, type ProcessOptions } from '../tile/geometryProcessor';
 import { intersectPolygons } from '../math/booleanOps';
 import { buildTileMesh } from '../tile/tileMesh';
 import {
@@ -79,6 +79,27 @@ const describeIssues = (audit: TileAudit, clipperDependent: boolean): string[] =
 // ============================================
 // 🏷 КОНТУРЫ ТАЙЛОВ
 // ============================================
+// В тестах переопределяем только свойства шума, связанные с конкретным сценарием.
+function processTileGeometry(
+    features: readonly TileFeature[],
+    options: Pick<ProcessOptions, 'noiseSeed' | 'onRoadDiagnostic'> & {
+        noise?: Partial<ProcessOptions['roadNoise']> & { byType?: { city: Partial<ProcessOptions['cityNoise']> } };
+    } = {},
+) {
+    const { noise, ...rest } = options;
+    return processTile(features, {
+        ...rest,
+        junctionProps: GEOMETRY_PARAMS.junctionProps,
+        noise: GEOMETRY_PARAMS.noise,
+        roadNoise: { ...GEOMETRY_PARAMS.noiseByType.road, ...noise },
+        cityNoise: { ...GEOMETRY_PARAMS.noiseByType.city, ...noise?.byType?.city },
+        tessellation: GEOMETRY_PARAMS.tessellation,
+        plaza: GEOMETRY_PARAMS.plaza,
+        monasteryShape: GEOMETRY_PARAMS.shapes.monastery,
+        roadShape: GEOMETRY_PARAMS.shapes.road,
+    });
+}
+
 describe('контуры тайлов (без булевых операций)', () => {
     const audits = auditTiles(tiles, GENERATED);
 

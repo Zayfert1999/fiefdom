@@ -15,6 +15,7 @@
 // 🎚 ЭЛЕВАЦИЯ — безразмерная величина 0..1. Высота в юнитах:
 //    offset = amplitude · elevation · featureFactor(расстояние до дороги/города)
 // ============================================
+import geometryConfig from '../config/geometryConfig';
 import { createFBM, createNoise2D } from '../math/perlin';
 
 // ============================================
@@ -43,19 +44,7 @@ export interface TerrainParams {
     maxVertices: number;
 }
 
-export const DEFAULT_TERRAIN_PARAMS: Readonly<TerrainParams> = {
-    enabled: true,
-    seed: 'fiefdom',
-    amplitude: 5,
-    frequency: 0.03,
-    octaves: 2,
-    lacunarity: 2,
-    gain: 0.5,
-    contrast: 1.2,
-    featureFade: 8,
-    gridStep: 3.5,
-    maxVertices: 6000,
-};
+export const DEFAULT_TERRAIN_PARAMS: Readonly<TerrainParams> = geometryConfig.mesh.terrain;
 
 const finite = (v: unknown, fallback: number): number =>
     typeof v === 'number' && Number.isFinite(v) ? v : fallback;

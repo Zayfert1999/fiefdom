@@ -24,8 +24,6 @@ import { buildContext, type Side } from './sides';
 // ============================================
 // 📤 ЭКСПОРТЫ
 // ============================================
-export { CITY_PARAMS } from '../cities/city';
-export { ROAD_PARAMS } from '../roads/road';
 export {
     DEFAULT_SHAPE_PARAMS,
     SHAPE_PARAM_LIMITS,

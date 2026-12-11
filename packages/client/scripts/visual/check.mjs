@@ -424,7 +424,11 @@ try {
 
   assert.ok(await evaluate('document.body.textContent.includes("Палитра Painterly")'));
   assert.equal(await evaluate('document.querySelectorAll("input[type=color]").length'), 0);
-  const { shapes, tessellation, noiseByType, town } = JSON.parse(await readFile(join(client, 'src/geometry/config/geometryParams.json'), 'utf8'));
+  const geometryJson = await readFile(join(client, 'src/geometry/config/geometryParams.json'), 'utf8');
+  const geometry = JSON.parse(geometryJson);
+  const { shapes, tessellation, noiseByType, town } = geometry;
+  const renderJson = await readFile(join(client, 'src/renderer3d/config/renderParams.json'), 'utf8');
+  const render = JSON.parse(renderJson);
   assert.ok(await evaluate(`(() => {
     const summary = [...document.querySelectorAll("summary")].find(item => item.textContent.trim() === "Монастырь");
     const panel = summary?.parentElement?.textContent ?? "";
@@ -630,9 +634,9 @@ try {
     const panel = ${flagPanel};
     panel.querySelector('summary').click();
     const data = new DataTransfer();
-    data.items.add(new File([JSON.stringify({ flags: {
-      enabled: true, scale: 1.6, wind: { enabled: false, directionDegrees: 450 },
-    } })], 'wind.json', { type: 'application/json' }));
+    data.items.add(new File([JSON.stringify(${JSON.stringify({ ...render, props: { ...render.props, flags: {
+      ...render.props.flags, scale: 1.6, wind: { ...render.props.flags.wind, enabled: false, directionDegrees: 90 },
+    } } })})], 'wind.json', { type: 'application/json' }));
     const input = panel.querySelector('input[type=file]');
     input.files = data.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -673,20 +677,39 @@ try {
 
   await evaluate(`(() => {
     const data = new DataTransfer();
-    data.items.add(new File([JSON.stringify({
-      version: 1, shapes: { monastery: { size: 52 } },
-      mesh: { baseHeight: 9, colors: { field: "#ff00ff" }, terrain: { heightTint: 0.9 } },
-      town: { colors: { roofA: "#00ff00" } },
-    })], "legacy.json", { type: "application/json" }));
+    data.items.add(new File([JSON.stringify({ generation: {} })], "legacy.json", { type: "application/json" }));
     const input = document.querySelector('input[type=file]');
     input.files = data.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
   })()`);
-  await waitFor(() => evaluate('document.body.textContent.includes("Загружено: legacy.json")'), 'legacy sandbox preset');
+  await waitFor(() => evaluate('document.body.textContent.includes("geometryParams.generation")'), 'legacy preset rejected');
+  assert.deepEqual(await monasterySize(), [shapes.monastery.size, shapes.monastery.size]);
+  const updatedGeometry = { ...geometry, shapes: { ...geometry.shapes, monastery: { ...shapes.monastery, size: 52 } },
+    mesh: { ...geometry.mesh, baseHeight: 9 } };
+  await evaluate(`(() => {
+    const data = new DataTransfer();
+    data.items.add(new File([JSON.stringify(${JSON.stringify(updatedGeometry)})], 'geometry.json', { type: 'application/json' }));
+    const input = document.querySelector('input[type=file]');
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await waitFor(() => evaluate('document.body.textContent.includes("Загружено: geometry.json")'), 'sandbox geometry preset');
   assert.deepEqual(await monasterySize(), [52, 52]);
   assert.ok(await evaluate('document.body.textContent.includes("несохранённые изменения")'));
   assert.ok(await evaluate('Array.from(document.querySelectorAll("input[type=range]")).some(input => input.value === "9" && input.parentElement.parentElement.textContent.includes("Подложка"))'));
 
+  const sandboxPageStart = await evaluate('performance.timeOrigin');
+  for (const [route, current, badField] of [['__geometry-params', geometryJson, 'generation'], ['__render-params', renderJson, 'flags']]) {
+    const request = body => fetch(origin + '/' + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    const bad = await request(JSON.stringify({ ...JSON.parse(current), [badField]: {} }));
+    assert.equal(bad.status, 400);
+    assert.match((await bad.json()).error, new RegExp(badField));
+    const valid = await request(current);
+    assert.equal(valid.status, 200, await valid.text());
+  }
+  await delay(500);
+  assert.equal(await evaluate('performance.timeOrigin'), sandboxPageStart, 'Saving presets must not reload the sandbox');
+  assert.ok(await evaluate('document.body.textContent.includes("Загружено: geometry.json")'));
   assert.deepEqual(issues, [], 'Browser reported rendering issues');
   console.log(`Visual check passed. Artifacts: ${output}`);
 } finally {

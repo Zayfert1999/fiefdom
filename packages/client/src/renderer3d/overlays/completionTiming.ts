@@ -1,8 +1,7 @@
 /** Общий временной бюджет строительства и золотистой волны в игре и предпросмотре. */
 import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
-import { resolveTownAnimation, type TownAnimationParams } from '@/geometry/city/town/townParams';
 import { cellKey } from '../board/boardMath';
-import { resolveCompletionRenderParams, resolveMonasteryRenderParams, type CompletionRenderParams } from '../config/renderParams';
+import { type CompletionRenderParams, type TownAnimationParams } from '../config/renderParams';
 
 export function createCompletionClock(startTime?: number, end: number = ANIMATION_TIMING.regionMs) {
   const start = startTime !== undefined && Number.isFinite(startTime) ? startTime : undefined;
@@ -30,7 +29,7 @@ export function createCompletionClock(startTime?: number, end: number = ANIMATIO
 export type CompletionClock = ReturnType<typeof createCompletionClock>;
 
 export function townCompletionTiming(animation: TownAnimationParams) {
-  const { startDelay, riseFraction, stagger } = resolveTownAnimation(animation);
+  const { startDelay, riseFraction, stagger } = animation;
   const budget = ANIMATION_TIMING.regionMs;
   const delay = budget * startDelay;
   // Задержка и рост допустимы по отдельности, но могут выходить за бюджет в сумме.
@@ -41,7 +40,7 @@ export function townCompletionTiming(animation: TownAnimationParams) {
 
 export function cityPulseTiming(animation: TownAnimationParams, params: CompletionRenderParams, distance: number) {
   const { delay, spread } = townCompletionTiming(animation);
-  const { city, pulseMs } = resolveCompletionRenderParams(params);
+  const { city, pulseMs } = params;
   const lead = Math.min(city.leadMs, pulseMs - 1);
   const start = Math.max(0, delay - lead);
   const duration = Math.min(pulseMs, ANIMATION_TIMING.regionMs - start);
@@ -50,7 +49,7 @@ export function cityPulseTiming(animation: TownAnimationParams, params: Completi
 }
 
 export function monasteryPulseTiming(params: CompletionRenderParams['monastery'], budget: number = ANIMATION_TIMING.regionMs) {
-  const { waveDelayMs, tileDurationMs } = resolveMonasteryRenderParams(params);
+  const { waveDelayMs, tileDurationMs } = params;
   const regionMs = ANIMATION_TIMING.regionMs;
   // Даже при нулевом запросе оставляем одну миллисекунду, чтобы импульс сохранял форму.
   const available = Number.isFinite(budget) ? Math.min(regionMs, Math.max(1, budget)) : regionMs;

@@ -1,34 +1,98 @@
 {
-  "completion": {
-    "color": "#edc487",
-    "opacity": 0.48,
-    "pulseMs": 360,
-    "road": { "leadMs": 120 },
-    "city": { "leadMs": 120 },
-    "monastery": { "waveDelayMs": 280, "tileDurationMs": 750 }
+  "renderer": {
+    "toneMappingExposure": 1.15
   },
-  "roads": {
-    "enabled": true,
-    "bollards": true,
-    "wave": true,
-    "buildFraction": 0.7,
-    "minSpreadMs": 180,
-    "maxSpreadMs": 1700,
-    "riseMs": 320
+  "quality": {
+    "desktop": {
+      "dpr": 1.5,
+      "shadowSize": 2048
+    },
+    "mobile": {
+      "dpr": 1.25,
+      "shadowSize": 1024
+    }
   },
-  "flags": {
-    "enabled": true,
-    "scale": 0.7,
-    "appearFrom": 0.6667,
-    "wind": {
+  "lighting": {
+    "sun": {
+      "intensity": 1.8,
+      "azimuthDeg": -51.63251461513847,
+      "altitudeDeg": 49.62580396311585
+    },
+    "hemisphere": {
+      "intensity": 1.05
+    }
+  },
+  "shadows": {
+    "depthOffset": 0.025,
+    "normalBias": 0.035,
+    "intensity": 0.87,
+    "idleFigureInterval": 0.06666666666666667
+  },
+  "props": {
+    "flags": {
       "enabled": true,
-      "directionDegrees": 45,
-      "amplitude": 0.13,
-      "frequency": 6.7,
-      "speed": 3.8,
-      "secondaryAmplitude": 0.045,
-      "secondaryFrequency": 10.3,
-      "secondarySpeed": 6.1
+      "scale": 0.7,
+      "appearFrom": 0.6667,
+      "wind": {
+        "enabled": true,
+        "directionDegrees": 45,
+        "amplitude": 0.13,
+        "frequency": 6.7,
+        "speed": 3.8,
+        "secondaryAmplitude": 0.045,
+        "secondaryFrequency": 10.3,
+        "secondarySpeed": 6.1
+      }
+    },
+    "shields": {
+      "lift": 16,
+      "faceCamera": true,
+      "worldWidth": 15,
+      "minScreenWidth": 10,
+      "maxScale": 2.5
+    }
+  },
+  "effects": {
+    "completion": {
+      "color": "#edc487",
+      "opacity": 0.48,
+      "pulseMs": 360,
+      "road": {
+        "leadMs": 120,
+        "enabled": true,
+        "bollards": true,
+        "wave": true,
+        "buildFraction": 0.7,
+        "minSpreadMs": 180,
+        "maxSpreadMs": 1700,
+        "riseMs": 320
+      },
+      "city": {
+        "leadMs": 120,
+        "walls": {
+          "riseFraction": 0.7
+        },
+        "town": {
+          "riseFraction": 0.7,
+          "startDelay": 0.15,
+          "stagger": 0.35,
+          "buckets": 8
+        }
+      },
+      "monastery": {
+        "waveDelayMs": 280,
+        "tileDurationMs": 750
+      }
+    }
+  },
+  "materials": {
+    "surface": {
+      "roughness": 1,
+      "metalness": 0
+    },
+    "townRoads": {
+      "softness": 0.3,
+      "lift": 0.3
     }
   }
 }

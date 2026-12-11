@@ -71,11 +71,8 @@ export interface ShapeParamsInput {
     road?: Partial<RoadShapeParams>;
 }
 
-export const DEFAULT_SHAPE_PARAMS: Readonly<ShapeParams> = {
-    city: { capDepth: 20, roadArcDepth: 30, diagBulge: 20 },
-    monastery: { size: 40, groundLevel: 0.3, flattenStrength: 0.7, flattenFade: 18 },
-    road: { width: 20, cornerRadius: 25, cornerTension: 0.6, endOverlap: 14, entranceWidthRatio: 0.5, entranceTaperLength: 20 },
-};
+import geometryConfig from '../../config/geometryConfig';
+export const DEFAULT_SHAPE_PARAMS: Readonly<ShapeParams> = geometryConfig.shapes;
 
 /** [минимум, максимум] каждого параметра */
 export const SHAPE_PARAM_LIMITS: Readonly<{

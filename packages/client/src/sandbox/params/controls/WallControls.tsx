@@ -1,4 +1,5 @@
 /** Контролы стен, башен и ворот в песочнице. */
+import { CITY_ANIMATION_LIMITS } from '@/renderer3d/config/renderParams';
 import { memo } from 'react';
 import { ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
@@ -10,12 +11,14 @@ import { WALL_PARAM_LIMITS, type WallParams, type WallParamsInput } from '@/geom
 
 interface WallControlsProps {
   params: WallParams;
+  riseFraction: number;
+  onRiseFraction: (value: number) => void;
   onChange: (patch: WallParamsInput) => void;
   onReset: () => void;
 }
 
 /** Параметры стен не пересобирают тайлы: смотреть результат — во вкладке «3D доска» */
-export const WallControls = memo(({ params, onChange, onReset }: WallControlsProps) => {
+export const WallControls = memo(({ params, riseFraction, onRiseFraction, onChange, onReset }: WallControlsProps) => {
   const L = WALL_PARAM_LIMITS;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -31,10 +34,10 @@ export const WallControls = memo(({ params, onChange, onReset }: WallControlsPro
           onChange={(v) => onChange({ innerRings: v })}
         />
         <ParamSlider
-          label="Рост из земли (доля анимации)" value={params.riseFraction}
-          min={L.riseFraction.min} max={L.riseFraction.max} step={0.05}
+          label="Рост из земли (доля анимации)" value={riseFraction}
+          min={CITY_ANIMATION_LIMITS.riseFraction[0]} max={CITY_ANIMATION_LIMITS.riseFraction[1]} step={0.05}
           hint="За какую часть анимации завершения региона стены вырастают на полную высоту."
-          onChange={(v) => onChange({ riseFraction: v })}
+          onChange={onRiseFraction}
         />
       </ParamSection>
 

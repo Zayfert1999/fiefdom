@@ -15,7 +15,7 @@ import { ActionPanel } from '@/ui/game/ActionPanel';
 import { GameHUD } from '@/ui/game/GameHUD';
 import { syncCssVariables } from '@/theme/cssVariables';
 import { GameBoard3D } from '@/renderer3d/board/GameBoard3D';
-import { DEFAULT_OFFSET } from '@/renderer3d/camera/cameraPreset';
+import { DEFAULT_OFFSET } from '@/renderer3d/camera/cameraParams';
 import { parseFeatureKey } from '@/renderer3d/board/boardMath';
 import { tileYaw } from '@/geometry/tile/tileMesh';
 import { fieldSurfaceY, getBoardFieldTerrain } from '@/renderer3d/terrain/fieldTerrain';
@@ -726,7 +726,7 @@ Object.assign(window, {
 });
 
 // Тестовая сцена также должна получить метаданные GLB до первого бандла.
-await Promise.all([loadTileModels(), RENDER_PARAMS.flags.enabled && loadCityFlagModel(), loadRoadBollardModel()]);
+await Promise.all([loadTileModels(), RENDER_PARAMS.props.flags.enabled && loadCityFlagModel(), loadRoadBollardModel()]);
 createRoot(document.getElementById('root')!).render(
   <>
     <GameHUD />

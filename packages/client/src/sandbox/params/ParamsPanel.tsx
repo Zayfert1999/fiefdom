@@ -5,12 +5,12 @@
 // Сворачиваемые блоки для геометрии, природных пропсов и слоёв доски.
 // Панель отображает параметры и зовёт `actions` из useSandboxParams.
 // ============================================
+import type { RenderParams } from '@/renderer3d/config/renderParams';
 import { useCallback, useMemo, type ReactNode } from 'react';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
 import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
-import type { ShieldAnchor } from '@/geometry/index.ts';
 import { parseGeometryParams, serializeGeometryParams, type GeometryParams } from '@/geometry/config/geometryParams';
-import { GEOMETRY_PARAMS_FILE, GEOMETRY_PARAMS_WARNINGS } from '@/geometry/config/loadedGeometryParams';
+import { GEOMETRY_PARAMS_FILE } from '@/geometry/config/loadedGeometryParams';
 import type { SandboxParamsActions } from '../state/useSandboxParams';
 import type { SandboxTile, SandboxTileInstance } from '../types';
 import { ParamCategory, ParamGroup, collapseAllParamGroups, paramsDiffer } from './ParamGroup';
@@ -37,6 +37,8 @@ interface ParamsPanelProps {
   flagControls: ReactNode;
   roadControls: ReactNode;
   params: GeometryParams;
+  renderParams: RenderParams;
+  onRender: (update: (params: RenderParams) => RenderParams) => void;
   /** Что лежит в файле сейчас (для жёлтых точек «изменено») */
   savedParams: GeometryParams;
   dirty: boolean;
@@ -56,6 +58,8 @@ export const ParamsPanel = ({
   flagControls,
   roadControls,
   params,
+  renderParams,
+  onRender,
   savedParams,
   dirty,
   actions,
@@ -106,6 +110,12 @@ export const ParamsPanel = ({
     };
   }, [params, savedParams]);
 
+  const city = renderParams.effects.completion.city;
+  const changeCity = (patch: Partial<typeof city>) => onRender(current => ({
+    ...current,
+    effects: { completion: { ...current.effects.completion, city: { ...current.effects.completion.city, ...patch } } },
+  }));
+
   // ============================================
   // 📌 НАСТРОЙКИ ВЫБРАННОГО ТАЙЛА
   // ============================================
@@ -127,17 +137,6 @@ export const ParamsPanel = ({
   const handleClearPin = useCallback(() => {
     if (selectedTileId) actions.clearPin(selectedTileId);
   }, [actions, selectedTileId]);
-
-  const handleShieldAnchor = useCallback(
-    (anchor: ShieldAnchor | undefined) => {
-      if (selectedTileId) actions.setShieldAnchor(selectedTileId, anchor);
-    },
-    [actions, selectedTileId]
-  );
-
-  const selectedHasShield = selectedTile
-    ? selectedTile.features.some((f) => f.type === 'city' && f.shieldSpot !== undefined)
-    : false;
 
   // ============================================
   // 📊 СТАТИСТИКА
@@ -184,7 +183,7 @@ export const ParamsPanel = ({
           serialize={serializeGeometryParams}
           params={params}
           dirty={dirty}
-          fileWarnings={GEOMETRY_PARAMS_WARNINGS}
+          fileWarnings={[]}
           onSaved={handleSaved}
           onLoad={handleLoaded}
           onRevert={handleRevert}
@@ -223,7 +222,7 @@ export const ParamsPanel = ({
           <PlazaControls params={plazaParams} onChange={patchPlaza} onReset={resetPlaza} />
         </ParamGroup>
 
-        <ParamGroup id="spots" title="📍 Споты мипла и щита" changed={changed.spots}>
+        <ParamGroup id="spots" title="📍 Споты миплов" changed={changed.spots}>
           <SpotControls params={params.spots} onChange={patchSpots} onReset={resetSpots} />
         </ParamGroup>
       </ParamCategory>
@@ -279,8 +278,6 @@ export const ParamsPanel = ({
               noiseByType={params.noiseByType}
               onNoiseByType={next => actions.setTileNoiseByType(selectedTileId, next)}
               noiseEnabled={noiseEnabled}
-              hasShield={selectedHasShield}
-              onShieldAnchor={handleShieldAnchor}
               previewSeed={seedOverride}
               onPreviewSeedChange={setSeedOverride}
               overriddenCount={Object.keys(params.tiles).length}
@@ -337,7 +334,9 @@ export const ParamsPanel = ({
           <div style={{ fontSize: 10.5, color: '#888', lineHeight: 1.3 }}>
             Смотреть: вкладка «3D доска». Кнопка «🏰 Найти доску с городом» подберёт доску с замкнутым городом.
           </div>
-          <WallControls params={params.walls} onChange={patchWalls} onReset={resetWalls} />
+          <WallControls params={params.walls} riseFraction={city.walls.riseFraction}
+            onRiseFraction={riseFraction => changeCity({ walls: { riseFraction } })}
+            onChange={patchWalls} onReset={resetWalls} />
         </ParamGroup>
 
         <ParamGroup
@@ -349,7 +348,10 @@ export const ParamsPanel = ({
           <div style={{ fontSize: 10.5, color: '#888', lineHeight: 1.3 }}>
             Площадь, улицы и дома внутри замкнутых городов. Смотреть: вкладка «3D доска».
           </div>
-          <TownControls params={params.town} onChange={patchTown} onReset={resetTown} />
+          <TownControls params={params.town} animation={city.town} onAnimation={patch => changeCity({ town: { ...city.town, ...patch } })}
+            roadStyle={renderParams.materials.townRoads} onRoadStyle={patch => onRender(current => ({
+              ...current, materials: { ...current.materials, townRoads: { ...current.materials.townRoads, ...patch } },
+            }))} onChange={patchTown} onReset={resetTown} />
         </ParamGroup>
       </ParamCategory>
 

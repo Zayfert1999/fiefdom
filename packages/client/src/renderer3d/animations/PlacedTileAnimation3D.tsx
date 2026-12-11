@@ -80,7 +80,7 @@ const DroppingTile = memo(({ bundle, templateId, seed, x, y, rotation, shields }
       <group ref={group} scale={0.0001}>
         <TileMeshObject name="placing-tile" mesh={mesh} />
         <TileNatureProps bundle={bundle} seed={seed} solidMesh={mesh} />
-        <TileShields templateId={templateId} bundle={bundle} resources={shields} />
+        <TileShields templateId={templateId} resources={shields} />
       </group>
     </group>
   );

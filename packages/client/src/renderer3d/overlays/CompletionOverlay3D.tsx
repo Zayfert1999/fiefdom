@@ -13,7 +13,6 @@ import type { RoadCompletionStates } from '../roads/roadPlayback';
 import { TileTransform } from '../tiles/TileTransform';
 import { useFieldTerrain } from '../terrain/useFieldTerrain';
 import { useCityTown } from '../cities/town/useCityTown';
-import { TOWN_PARAMS } from '../cities/town/cityTown';
 import {
   cityPulseTiming, createCompletionClock, monasteryCompletionArea, monasteryPulseTiming, type CompletionClock,
 } from './completionTiming';
@@ -157,7 +156,7 @@ export const CompletionOverlay3D = memo(({ roads }: { roads: RoadCompletionState
   const board = useGameStore(s => s.board);
   const towns = useCityTown();
   const terrain = useFieldTerrain();
-  const params = RENDER_PARAMS.completion;
+  const params = RENDER_PARAMS.effects.completion;
 
   const detail = useMemo(() => {
     const cities = new Map<string, CitySurfacePulse>();
@@ -168,7 +167,7 @@ export const CompletionOverlay3D = memo(({ roads }: { roads: RoadCompletionState
         const model = towns.find(town => town.rootKey === region.rootKey)?.model;
         if (!model?.wave) continue;
         const { center, distance } = model.wave;
-        const wave = { center, ...cityPulseTiming(TOWN_PARAMS.animation, params, distance), clock: createCompletionClock(startTime) };
+        const wave = { center, ...cityPulseTiming(params.city.town, params, distance), clock: createCompletionClock(startTime) };
         for (const key of model.featureKeys) cities.set(key, wave);
       } else if (region.type === 'monastery') {
         let area = confirmedAreas.get(event);

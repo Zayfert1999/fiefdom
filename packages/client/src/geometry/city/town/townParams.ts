@@ -16,6 +16,7 @@
 // Параметры застройки НЕ входят в хэш бандлов тайлов (см. hashGeometryParams): ползунок
 // не пересобирает геометрию тайлов.
 // ============================================
+import geometryConfig from '../../config/geometryConfig';
 import { easeOutBack } from '../walls/wallParams';
 
 export interface TownSquareParams {
@@ -114,21 +115,7 @@ export interface TownSdfParams {
     texelsPerUnit: number;
     /** Предел стороны текстуры: у очень больших городов тексель укрупняется, чтобы уложиться */
     maxSize: number;
-    /** Ширина размытия края дорог, мировых единиц (в далёком масштабе край всегда сглаживается по пикселям) */
-    softness: number;
-    /** Насколько плейн дорог приподнят над поверхностью города */
-    lift: number;
-}
 
-export interface TownAnimationParams {
-    /** Доля анимации завершения региона, за которую застройка вырастает */
-    riseFraction: number;
-    /** Через какую долю анимации региона застройка начинает расти (после стен) */
-    startDelay: number;
-    /** 0 — все дома растут разом, как стены; 1 — волна от площади занимает весь рост */
-    stagger: number;
-    /** На сколько частей делится рост домов (каждая часть — отдельный меш) */
-    buckets: number;
 }
 
 export interface TownParams {
@@ -143,7 +130,6 @@ export interface TownParams {
     houses: TownHouseParams;
     /** Отрисовка площади и улиц: плоскость с текстурой расстояний (одна на город), чёткий край при любом зуме */
     sdf: TownSdfParams;
-    animation: TownAnimationParams;
 }
 
 /** Любая часть параметров: недостающее достраивается значениями по умолчанию */
@@ -155,61 +141,9 @@ export interface TownParamsInput {
     streets?: Partial<TownStreetParams>;
     houses?: Partial<TownHouseParams>;
     sdf?: Partial<TownSdfParams>;
-    animation?: Partial<TownAnimationParams>;
 }
 
-export const DEFAULT_TOWN_PARAMS: Readonly<TownParams> = {
-    enabled: true,
-    seed: '',
-    edgeInset: 9,
-    square: {
-        minCityArea: 0.6,
-        fullSizeArea: 4,
-        minRadius: 6,
-        maxRadius: 22,
-        gap: 2.5,
-        approachRatio: 0.6,
-        approachMin: 5,
-        approachMax: 14,
-        passWidth: 12,
-    },
-    streets: {
-        blockSize: 24,
-        keepFraction: 0.5,
-        mainSmoothing: 16,
-        sideSmoothing: 5,
-        archRun: 6,
-        entranceMinSep: 40,
-        maxRays: 3,
-        raySep: 45,
-        wobble: 1.5,
-        mainWidth: 8,
-        sideWidth: 4,
-        minLength: 18,
-    },
-    houses: {
-        fill: 0.85,
-        scale: 1,
-        widthMin: 6,
-        widthMax: 9,
-        depthMin: 5,
-        depthMax: 8,
-        wallHeightMin: 3.4,
-        wallHeightMax: 5.6,
-        roofHeightMin: 2.8,
-        roofHeightMax: 5.2,
-        setback: 1.2,
-        gapMin: 1,
-        gapMax: 2.6,
-        yawJitter: 4,
-        apexJitter: 0.18,
-        roofOverhang: 0.12,
-        sink: 0.5,
-        squareRing: true,
-    },
-    sdf: { texelsPerUnit: 1, maxSize: 2048, softness: 0.3, lift: 0.3 },
-    animation: { riseFraction: 0.7, startDelay: 0.15, stagger: 0.35, buckets: 8 },
-};
+export const DEFAULT_TOWN_PARAMS: Readonly<TownParams> = geometryConfig.town;
 
 /** Допустимые диапазоны (для ползунков песочницы и приведения значений) */
 export const TOWN_PARAM_LIMITS = {
@@ -254,14 +188,6 @@ export const TOWN_PARAM_LIMITS = {
     sdf: {
         texelsPerUnit: { min: 0.5, max: 8 },
         maxSize: { min: 256, max: 4096 },
-        softness: { min: 0.05, max: 3 },
-        lift: { min: 0.05, max: 2 },
-    },
-    animation: {
-        riseFraction: { min: 0.1, max: 1 },
-        startDelay: { min: 0, max: 0.9 },
-        stagger: { min: 0, max: 0.9 },
-        buckets: { min: 1, max: 16 },
     },
 } as const;
 
@@ -276,17 +202,6 @@ const clampInt = (value: unknown, fallback: number, min: number, max: number): n
 const bool = (value: unknown, fallback: boolean): boolean => (typeof value === 'boolean' ? value : fallback);
 
 /** Достраивает любой ввод до полного набора параметров застройки, значения приводятся к диапазонам */
-export function resolveTownAnimation(input?: Partial<TownAnimationParams>): TownAnimationParams {
-    const A = TOWN_PARAM_LIMITS.animation;
-    const d = DEFAULT_TOWN_PARAMS.animation;
-    return {
-        riseFraction: clamp(input?.riseFraction, d.riseFraction, A.riseFraction.min, A.riseFraction.max),
-        startDelay: clamp(input?.startDelay, d.startDelay, A.startDelay.min, A.startDelay.max),
-        stagger: clamp(input?.stagger, d.stagger, A.stagger.min, A.stagger.max),
-        buckets: clampInt(input?.buckets, d.buckets, A.buckets.min, A.buckets.max),
-    };
-}
-
 export function resolveTownParams(input: TownParamsInput = {}): TownParams {
     const d = DEFAULT_TOWN_PARAMS;
     const L = TOWN_PARAM_LIMITS;
@@ -397,24 +312,20 @@ export function resolveTownParams(input: TownParamsInput = {}): TownParams {
         sdf: {
             texelsPerUnit: clamp(input.sdf?.texelsPerUnit, d.sdf.texelsPerUnit, Z.texelsPerUnit.min, Z.texelsPerUnit.max),
             maxSize: clampInt(input.sdf?.maxSize, d.sdf.maxSize, Z.maxSize.min, Z.maxSize.max),
-            softness: clamp(input.sdf?.softness, d.sdf.softness, Z.softness.min, Z.softness.max),
-            lift: clamp(input.sdf?.lift, d.sdf.lift, Z.lift.min, Z.lift.max),
         },
-        animation: resolveTownAnimation(input.animation),
     };
 }
 
 /** Слияние поправки с текущими параметрами: вложенные группы дополняются, а не заменяются */
 export function mergeTownParams(current: TownParams, patch: TownParamsInput): TownParams {
-    return resolveTownParams({
+    return {
         ...current,
         ...patch,
         square: { ...current.square, ...patch.square },
         streets: { ...current.streets, ...patch.streets },
         houses: { ...current.houses, ...patch.houses },
         sdf: { ...current.sdf, ...patch.sdf },
-        animation: { ...current.animation, ...patch.animation },
-    });
+    };
 }
 
 /**
@@ -422,7 +333,7 @@ export function mergeTownParams(current: TownParams, patch: TownParamsInput): To
  * а число частей роста (`buckets`) добавлено отдельно — от него зависит разбиение мешей.
  */
 export const townParamsKey = (params: TownParams): string =>
-    JSON.stringify({ ...params, animation: { buckets: params.animation.buckets } });
+    JSON.stringify(params);
 
 // ============================================
 // 🌱 РОСТ ИЗ ЗЕМЛИ

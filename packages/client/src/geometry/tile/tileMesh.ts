@@ -40,6 +40,7 @@
 //
 // 📦 ЗАВИСИМОСТЬ: пакет `earcut` (+ `@types/earcut`)
 // ============================================
+import geometryConfig from '../config/geometryConfig';
 import earcut from 'earcut';
 import type { JunctionKind } from './roads/junctionPlacement';
 import type { Point, Polygon, Ring } from '@fiefdom/shared/geometry/types';
@@ -48,7 +49,6 @@ import { flattenTerrainHeight, terrainGroundY, tileTerrainFlatten, type TerrainF
 import { HALF } from './generators/sides';
 import type { FeatureSpot } from './spots';
 import {
-    DEFAULT_TERRAIN_PARAMS,
     terrainFieldFor,
     featureFactor,
     resolveTerrainParams,
@@ -82,14 +82,8 @@ export interface MeshParams {
     terrain: TerrainParams;
 }
 
-/** Значения повторяют прежний Tile3DView: подложка 4, поля 4, дороги/площади/города 2, монастырь 4 */
-export const DEFAULT_MESH_PARAMS: Readonly<MeshParams> = {
-    baseHeight: 4,
-    heights: { field: 4, road: 2, plaza: 2, city: 2 },
-    wallCreaseAngle: 35,
-    boundaryWalls: false,
-    terrain: DEFAULT_TERRAIN_PARAMS,
-};
+/** Штатные параметры построения тайла из конфигурации геометрии. */
+export const DEFAULT_MESH_PARAMS: Readonly<MeshParams> = geometryConfig.mesh;
 
 const finite = (v: unknown, fallback: number): number =>
     typeof v === 'number' && Number.isFinite(v) ? v : fallback;
@@ -671,10 +665,10 @@ export interface TileMeshOptions {
 export function buildTileMesh(
     geometry: TileGeometryResult,
     features: readonly MeshFeature[],
-    params?: MeshParamsInput,
+    params: MeshParams,
     options: TileMeshOptions = {}
 ): TileMeshData {
-    const p = resolveMeshParams(params);
+    const p = params;
     const builder = new MeshBuilder(p);
     const typeOf = new Map<string, FeatureType>(features.map((f) => [f.id, f.type]));
     const top = (surface: keyof MeshParams['heights']): number => p.baseHeight + p.heights[surface];
@@ -772,10 +766,10 @@ export function buildTileMesh(
 export function buildFieldRegionMesh(
     polygons: readonly Polygon[],
     regionId: string,
-    params?: MeshParamsInput,
+    params: MeshParams,
     flattenAreas: readonly TerrainFlatten[] = []
 ): TileMeshData {
-    const p = resolveMeshParams(params);
+    const p = params;
     const builder = new MeshBuilder(p);
     const top = p.baseHeight + p.heights.field;
     const tp = p.terrain;
@@ -901,7 +895,7 @@ export interface TileBundle {
     readonly features: readonly MeshFeature[];
     readonly geometry: TileGeometryResult;
     readonly mesh: TileMeshData;
-    /** Споты мипла и щита по featureId (локальные координаты тайла без поворота) */
+    /** Споты миплов по featureId (локальные координаты тайла без поворота) */
     readonly spots: ReadonlyMap<string, FeatureSpot>;
     /** Полигоны полей с владельцем — вход для сборки регионов (fieldRegions.ts) */
     readonly fieldPolygons: readonly FieldPolygonRef[];
@@ -920,10 +914,10 @@ export function buildTileBundle(
         readonly geometry: TileGeometryResult;
         readonly spots?: ReadonlyMap<string, FeatureSpot>;
     },
-    params?: MeshParamsInput,
+    params: MeshParams,
     roadDetails?: { readonly width: number; readonly curbs: RoadCurbParams },
 ): TileBundle {
-    const meshParams = resolveMeshParams(params);
+    const meshParams = params;
     // Рельеф включён — поля строятся общими мешами регионов, в тайле их быть не должно
     const fieldsOmitted = meshParams.terrain.enabled && meshParams.terrain.amplitude > 0;
 

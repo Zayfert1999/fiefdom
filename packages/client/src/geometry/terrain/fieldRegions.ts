@@ -40,9 +40,8 @@ import {
 } from '../regions/regionStitch';
 import {
     buildFieldRegionMesh,
-    resolveMeshParams,
     type FieldPolygonRef,
-    type MeshParamsInput,
+    type MeshParams,
     type TileMeshData,
 } from '../tile/tileMesh';
 
@@ -158,11 +157,10 @@ export class FieldRegionMeshCache {
  */
 export function buildFieldRegionMeshes(
     tiles: readonly FieldRegionTile[],
-    params?: MeshParamsInput,
+    params: MeshParams,
     cache?: FieldRegionMeshCache
 ): FieldRegionMesh[] {
-    const resolved = resolveMeshParams(params);
-    const paramsKey = JSON.stringify(resolved);
+    const paramsKey = JSON.stringify(params);
     const areas = tiles.flatMap(tile => tile.flatten ? [tile.flatten] : []);
     const used = new Set<string>();
     const result: FieldRegionMesh[] = [];
@@ -186,7 +184,7 @@ export function buildFieldRegionMeshes(
                 id: region.id,
                 featureKeys: region.featureKeys,
                 signature: region.signature,
-                mesh: buildFieldRegionMesh(region.polygons, region.id, resolved, nearby),
+                mesh: buildFieldRegionMesh(region.polygons, region.id, params, nearby),
             };
             cache?.set(key, entry);
         }

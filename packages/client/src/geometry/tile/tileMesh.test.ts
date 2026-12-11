@@ -25,6 +25,8 @@ import { getSolidMesh } from '@/renderer3d/tiles/solidTileMesh';
 import { intersectPolygons } from '../math/booleanOps';
 import {
     buildTileMesh,
+    resolveMeshParams,
+    type MeshParamsInput,
     findMeshGroup,
     tileYaw,
     type TileMeshData,
@@ -35,9 +37,9 @@ const GENERATED = { geometryParams: GEOMETRY_PARAMS, monasteryModel } as const;
 const MESH = GEOMETRY_PARAMS.mesh;
 
 const audits = new Map<string, TileAudit>(tiles.map((t) => [t.id, auditTile(t, GENERATED)]));
-const meshOf = (id: string, params?: Parameters<typeof buildTileMesh>[2]): TileMeshData => {
+const meshOf = (id: string, params?: MeshParamsInput): TileMeshData => {
     const audit = audits.get(id)!;
-    return buildTileMesh(audit.geometry, audit.features, params ?? MESH);
+    return buildTileMesh(audit.geometry, audit.features, params ? resolveMeshParams(params) : MESH);
 };
 
 describe('Модели на принятых площадях базовой колоды', () => {
@@ -65,7 +67,7 @@ describe('Модели на принятых площадях базовой к�
         const withNoise = auditTile(tile, GENERATED);
         const flat = auditTile(tile, { ...GENERATED, noiseEnabled: false });
         expect(flat.geometry.junctionProps).toEqual(withNoise.geometry.junctionProps);
-        const raised = buildTileMesh(flat.geometry, flat.features, { baseHeight: 6, heights: { plaza: 3 } });
+        const raised = buildTileMesh(flat.geometry, flat.features, resolveMeshParams({ baseHeight: 6, heights: { plaza: 3 } }));
         expect(raised.modelSites?.[0].y).toBe(9);
         const off = auditTile(tile, { geometryParams: { ...GEOMETRY_PARAMS,
             junctionProps: { ...GEOMETRY_PARAMS.junctionProps, enabled: false } } });

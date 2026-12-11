@@ -11,7 +11,7 @@
 //   • хоткеи: + / = / − (зум), 0 (сброс), стрелки (панорама);
 //   • границы мира (WORLD_BOUNDS).
 //
-// Углы обзора (pitch/yaw), жёсткая или свободная камера — в cameraPreset.json.
+// Углы обзора (pitch/yaw), жёсткая или свободная камера — в cameraParams.json.
 // Плавность — экспоненциальное сглаживание цели (target) и смещения камеры
 // относительно цели (offset): так камера сохраняет угол обзора, который
 // игрок выставил вращением. Любое ручное действие отменяет анимацию.
@@ -19,24 +19,24 @@
 import { useCallback, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { CAMERA_CONFIG, TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
+import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
 import { HOTKEY_DEFINITIONS } from '../../ui/hotkeys/hotkeys';
 import type { CompletedRegion } from '@fiefdom/shared/game/scoring';
 import { useHotkeys } from '@/ui/hotkeys/useHotkeys';
 import { useGameStore } from '@/state/useGameStore';
 import { parseFeatureKey } from '../board/boardMath';
-import { CAMERA_PRESET, DEFAULT_OFFSET } from './cameraPreset';
+import { CAMERA_PARAMS, DEFAULT_OFFSET } from './cameraParams';
 
-// Углы, расстояния и скорость камеры задаёт пресет (cameraPreset.json)
+// Углы, расстояния и скорость камеры задаёт пресет (cameraParams.json)
 /** Смещение камеры от цели по умолчанию: старт и сброс по хоткею */
 export const DEFAULT_CAMERA_OFFSET = new THREE.Vector3(DEFAULT_OFFSET.x, DEFAULT_OFFSET.y, DEFAULT_OFFSET.z);
 /** Расстояние до цели при выборе мипла (аналог zoom ×2) */
-const MEEPLE_DISTANCE = CAMERA_PRESET.meepleDistance;
+const MEEPLE_DISTANCE = CAMERA_PARAMS.focus.meepleDistance;
 /** Скорость сглаживания, 1/с */
-const SMOOTHING = CAMERA_PRESET.smoothing;
+const SMOOTHING = CAMERA_PARAMS.focus.smoothing;
 
-export const CAMERA_MIN_DISTANCE = CAMERA_PRESET.minDistance;
-export const CAMERA_MAX_DISTANCE = CAMERA_PRESET.maxDistance;
+export const CAMERA_MIN_DISTANCE = CAMERA_PARAMS.zoom.minDistance;
+export const CAMERA_MAX_DISTANCE = CAMERA_PARAMS.zoom.maxDistance;
 
 /** Минимальный интерфейс OrbitControls/MapControls, который нужен ригу */
 interface ControlsLike {
@@ -225,11 +225,11 @@ export const CameraRig = () => {
     moveTo(x, z, DEFAULT_CAMERA_OFFSET.clone());
   }, [lastTileCenter, moveTo]);
 
-  const pan = TILE_SIZE;
+  const pan = TILE_SIZE * CAMERA_PARAMS.controls.keyboardPanTiles;
   useHotkeys([
-    { ...HOTKEY_DEFINITIONS.ZOOM_IN, action: () => zoomBy(1 / CAMERA_CONFIG.ZOOM_STEP), enabled },
-    { ...HOTKEY_DEFINITIONS.ZOOM_IN_ALT, action: () => zoomBy(1 / CAMERA_CONFIG.ZOOM_STEP), enabled },
-    { ...HOTKEY_DEFINITIONS.ZOOM_OUT, action: () => zoomBy(CAMERA_CONFIG.ZOOM_STEP), enabled },
+    { ...HOTKEY_DEFINITIONS.ZOOM_IN, action: () => zoomBy(1 / CAMERA_PARAMS.controls.keyboardZoomFactor), enabled },
+    { ...HOTKEY_DEFINITIONS.ZOOM_IN_ALT, action: () => zoomBy(1 / CAMERA_PARAMS.controls.keyboardZoomFactor), enabled },
+    { ...HOTKEY_DEFINITIONS.ZOOM_OUT, action: () => zoomBy(CAMERA_PARAMS.controls.keyboardZoomFactor), enabled },
     { ...HOTKEY_DEFINITIONS.RESET_CAMERA, action: reset, enabled },
     { ...HOTKEY_DEFINITIONS.PAN_UP, action: () => panBy(pan, 0), enabled },
     { ...HOTKEY_DEFINITIONS.PAN_DOWN, action: () => panBy(-pan, 0), enabled },
@@ -271,4 +271,4 @@ export const CameraRig = () => {
   });
 
   return null;
-};
+};

@@ -33,9 +33,6 @@ import {
 // ============================================
 // ⚙️ ПАРАМЕТРЫ ФОРМЫ
 // ============================================
-/** @deprecated Значения по умолчанию. Используйте DEFAULT_SHAPE_PARAMS.road или параметры из geometryParams.json */
-export const ROAD_PARAMS = DEFAULT_SHAPE_PARAMS.road;
-
 export interface RoadResult {
   readonly geometry: LineGeometry;
 }

@@ -1,5 +1,4 @@
 {
-  "version": 1,
   "shapes": {
     "city": {
       "capDepth": 30,
@@ -80,10 +79,6 @@
   },
   "spots": {
     "meepleRadius": 8,
-    "shieldRadius": 5,
-    "shieldMargin": 2,
-    "shieldInset": 16,
-    "shieldEdgePenalty": 12,
     "centerBias": 0.05,
     "precision": 0.25,
     "roadSampleStep": 1
@@ -155,7 +150,6 @@
   "walls": {
     "enabled": true,
     "innerRings": true,
-    "riseFraction": 0.7,
     "wall": {
       "width": 5,
       "height": 14,
@@ -236,15 +230,7 @@
     },
     "sdf": {
       "texelsPerUnit": 1,
-      "maxSize": 2048,
-      "softness": 0.3,
-      "lift": 0.3
-    },
-    "animation": {
-      "riseFraction": 0.7,
-      "startDelay": 0.15,
-      "stagger": 0.35,
-      "buckets": 8
+      "maxSize": 2048
     }
   },
   "tiles": {}

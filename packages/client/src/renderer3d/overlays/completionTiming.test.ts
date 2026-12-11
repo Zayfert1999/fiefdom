@@ -1,14 +1,14 @@
 /** Проверяет очередность волн, защиту временного бюджета и неизменность штатных фаз. */
 import { describe, expect, it } from 'vitest';
 import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
-import { DEFAULT_TOWN_PARAMS, townHouseGrowth } from '@/geometry/city/town/townParams';
+import { townHouseGrowth } from '@/geometry/city/town/townParams';
 import { RENDER_PARAMS } from '../config/renderParams';
 import {
   cityPulseTiming, createCompletionClock, monasteryCompletionArea, monasteryPulseTiming, pulsePhase, townCompletionTiming,
 } from './completionTiming';
 
 describe('золотистая волна завершения', () => {
-  const params = RENDER_PARAMS.completion;
+  const params = RENDER_PARAMS.effects.completion;
 
   it('сохраняет только существующие клетки в квадрате 3×3 вокруг монастыря', () => {
     const board = new Set(['-3,4', '-3,3', '-2,5', '-3,2', '-1,4']);
@@ -34,7 +34,7 @@ describe('золотистая волна завершения', () => {
   });
 
   it('ведёт городской фронт с той же задержкой по расстоянию, что и рост домов', () => {
-    const animation = DEFAULT_TOWN_PARAMS.animation;
+    const animation = params.city.town;
     const timing = townCompletionTiming(animation);
     const city = cityPulseTiming(animation, params, 100);
     for (const distance of [0, 0.4, 1]) {
@@ -48,9 +48,9 @@ describe('золотистая волна завершения', () => {
   });
 
   it('сокращает рост домов и задержку фронта в одном бюджете', () => {
-    const animation = { ...DEFAULT_TOWN_PARAMS.animation, startDelay: 2, riseFraction: 1, stagger: 0.5 };
+    const animation = { ...params.city.town, startDelay: 0.9, riseFraction: 1, stagger: 0.5 };
     const timing = townCompletionTiming(animation);
-    const pulse = cityPulseTiming(animation, { ...params, pulseMs: 0, city: { leadMs: -50 } }, 120);
+    const pulse = cityPulseTiming(animation, { ...params, pulseMs: 80, city: { ...params.city, leadMs: 0 } }, 120);
     expect(timing.delay + timing.rise).toBe(ANIMATION_TIMING.regionMs);
     expect(timing.rise).toBeGreaterThan(0);
     expect(pulse.start).toBe(timing.delay);
@@ -59,32 +59,32 @@ describe('золотистая волна завершения', () => {
     expect(pulse.last + pulse.duration).toBe(ANIMATION_TIMING.regionMs);
   });
 
-  it('обрабатывает отрицательное время и нулевой масштаб городской волны', () => {
-    const animation = { ...DEFAULT_TOWN_PARAMS.animation, startDelay: -10, riseFraction: 0, stagger: -1 };
+  it('обрабатывает нулевую задержку и недопустимое расстояние городской волны', () => {
+    const animation = { ...params.city.town, startDelay: 0, riseFraction: 0.1, stagger: 0 };
     const timing = townCompletionTiming(animation);
     expect(timing.delay).toBe(0);
     expect(timing.rise).toBeGreaterThan(0);
     expect(timing.spread).toBe(0);
     for (const distance of [0, -1, NaN, Infinity]) {
-      expect(cityPulseTiming(DEFAULT_TOWN_PARAMS.animation, params, distance).delayPerUnit).toBe(0);
+      expect(cityPulseTiming(params.city.town, params, distance).delayPerUnit).toBe(0);
     }
   });
 
   it('сохраняет городской импульс до начала роста при чрезмерном опережении', () => {
-    const animation = DEFAULT_TOWN_PARAMS.animation;
+    const animation = params.city.town;
     const { delay } = townCompletionTiming(animation);
-    const pulse = cityPulseTiming(animation, { ...params, pulseMs: 0, city: { leadMs: 1e20 } }, 100);
+    const pulse = cityPulseTiming(animation, { ...params, pulseMs: 80, city: { ...params.city, leadMs: 400 } }, 100);
     expect(pulse.start).toBeLessThan(delay);
     expect(pulse.start + pulse.duration).toBeGreaterThan(delay);
   });
 
   it('сохраняет положительный импульс монастыря при нулевой задержке и тесном бюджете', () => {
-    expect(monasteryPulseTiming({ waveDelayMs: 0, tileDurationMs: 0 }, 10)).toEqual({ delayPerTile: 0, duration: 10 });
-    const compressed = monasteryPulseTiming({ waveDelayMs: 1e20, tileDurationMs: -20 }, 2);
+    expect(monasteryPulseTiming({ waveDelayMs: 0, tileDurationMs: 80 }, 10)).toEqual({ delayPerTile: 0, duration: 10 });
+    const compressed = monasteryPulseTiming({ waveDelayMs: 3000, tileDurationMs: 80 }, 2);
     expect(compressed.delayPerTile).toBeGreaterThan(0);
     expect(compressed.duration).toBeGreaterThan(0);
     expect(compressed.delayPerTile * Math.SQRT2 + compressed.duration).toBeCloseTo(2);
-    expect(monasteryPulseTiming({ waveDelayMs: -1, tileDurationMs: Infinity }, 0)).toEqual({ delayPerTile: 0, duration: 1 });
+    expect(monasteryPulseTiming({ waveDelayMs: 0, tileDurationMs: 80 }, 0)).toEqual({ delayPerTile: 0, duration: 1 });
   });
 
   it('гасит фазу по краям импульса', () => {

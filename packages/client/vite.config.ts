@@ -12,14 +12,10 @@ import { fileURLToPath, URL } from 'node:url';
 //
 // Защита: пути заданы в конфиге, тело ограничено,
 // запросы с чужого Origin отклоняются, содержимое должно быть валидным JSON
-// ожидаемой формы. Значения нормализует клиент при чтении и экспорте.
+// и пройти тот же валидатор, что при загрузке в игре или песочнице.
 const PARAMS_MAX_BYTES = 256 * 1024;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function paramsSavePlugin(route: string, file: string, validate: (data: unknown) => boolean): Plugin {
+function paramsSavePlugin(route: string, file: string, modulePath: string, parser: string): Plugin {
   const filePath = fileURLToPath(new URL(`./${file}`, import.meta.url));
   return {
     name: `fiefdom-save-${route.slice(3)}`,
@@ -55,13 +51,14 @@ function paramsSavePlugin(route: string, file: string, validate: (data: unknown)
           chunks.push(chunk);
         });
 
-        req.on('end', () => {
+        req.on('end', async () => {
           if (rejected) return;
           try {
             const text = Buffer.concat(chunks).toString('utf-8');
             const data: unknown = JSON.parse(text);
 
-            if (!validate(data)) return reply(400, { error: 'Неожиданная структура JSON' });
+            const config = await server.ssrLoadModule(modulePath);
+            config[parser](data);
 
             // Сохраняем перевод строк, который уже используется в файле (в репозитории CRLF)
             const existing = fs.existsSync(filePath)
@@ -97,13 +94,10 @@ export default defineConfig({
   plugins: [
     react(),
     svgr(),
-    paramsSavePlugin('/__geometry-params', 'src/geometry/config/geometryParams.json', data =>
-      isRecord(data) && data.version === 1 &&
-      [data.shapes ? 'shapes' : 'generation', 'tessellation', 'noise', 'plaza', 'mesh'].every(key => isRecord(data[key]))
-    ),
-    paramsSavePlugin('/__render-params', 'src/renderer3d/config/renderParams.json', data =>
-      isRecord(data) && isRecord(data.flags)
-    ),
+    paramsSavePlugin('/__geometry-params', 'src/geometry/config/geometryParams.json',
+      '/src/geometry/config/geometryParams.ts', 'parseGeometryParams'),
+    paramsSavePlugin('/__render-params', 'src/renderer3d/config/renderParams.json',
+      '/src/renderer3d/config/renderParams.ts', 'parseRenderParams'),
   ],
   resolve: {
     alias: {

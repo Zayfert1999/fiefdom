@@ -8,7 +8,7 @@
 ![React](https://img.shields.io/badge/React-19-61dafb)
 ![Vite](https://img.shields.io/badge/Vite-8-646cff)
 ![Socket.IO](https://img.shields.io/badge/Socket.IO-4-black)
-![pnpm](https://img.shields.io/badge/pnpm-9-f69220)
+![pnpm](https://img.shields.io/badge/pnpm-11-f69220)
 
 ## ✨ Возможности
 
@@ -63,8 +63,8 @@
 
 ### Требования
 
-- **Node.js** ≥ 20
-- **pnpm** ≥ 9 (установка: `npm install -g pnpm`)
+- **Node.js** 24 LTS (как в CI) или Node.js 22 начиная с 22.13
+- **pnpm** 11.20.0 (установка: `npm install -g pnpm@11.20.0`)
 
 ### Установка
 

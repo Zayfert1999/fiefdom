@@ -12,7 +12,8 @@ const sandboxImport = {
 }
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // Кэш Turbo и результаты визуальных прогонов могут содержать копии исходников.
+  globalIgnores(['dist', '**/.turbo/', '**/*.turbo/']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

@@ -1,2 +1,16 @@
 packages:
   - 'packages/*'
+
+# Настройки разрешения зависимостей, используемые при установке workspace.
+autoInstallPeers: true
+strictPeerDependencies: false
+
+# Разрешены установочные скрипты нативных зависимостей инструментов сборки.
+allowBuilds:
+  '@parcel/watcher': true
+  esbuild: true
+
+# Локальные команды сообщают о несовпадениях версии и состояния зависимостей.
+# Установка запускается явно через pnpm install.
+pmOnFail: warn
+verifyDepsBeforeRun: warn

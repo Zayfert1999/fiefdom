@@ -1,11 +1,8 @@
 // packages/server/src/rooms/RoomPlayerManager.ts
-// 🌟 Управление игроками в комнате.
-// Отделён от Room для чёткого разделения ответственности.
+// Управляет подключениями и цветами игроков для серверной комнаты.
 
 import type { GameSocket } from '../types';
-import type { Player } from '@fiefdom/shared/game/types';
-import type { RoomSettings, LobbyPlayer } from '@fiefdom/shared/protocol/events';
-import type { SerializedGameState } from '@fiefdom/shared/serialization/serialization';
+import type { RoomSettings } from '@fiefdom/shared/protocol/events';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import type { PlayerConnection } from '../state/PlayerConnection';
 import type { ServerGameState } from '../state/ServerGameState';

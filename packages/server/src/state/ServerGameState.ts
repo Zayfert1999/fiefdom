@@ -1,6 +1,5 @@
 // packages/server/src/state/ServerGameState.ts
-// 🌟 Авторитарное состояние игры на сервере.
-// Переиспользует чистую логику из @fiefdom/shared.
+// Авторитарное состояние игры на сервере. Обрабатывает ходы и расчёт очков по правилам @fiefdom/shared.
 // Тайл в руке видит только текущий игрок, зерно колоды остаётся на сервере.
 
 import { createHmac } from 'node:crypto';
@@ -13,7 +12,6 @@ import { toSvg } from '@fiefdom/shared/utils/coordUtils';
 import {
   applyTileToBoardAndRM,
   getTilePorts,
-  getValidPlacementCells,
   rotateFeatures,      // 🌟 НОВОЕ: для валидации
   isValidPlacement,    // 🌟 НОВОЕ: для валидации
 } from '@fiefdom/shared/game/tileUtils';

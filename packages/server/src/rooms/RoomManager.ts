@@ -1,7 +1,6 @@
 // packages/server/src/rooms/RoomManager.ts
-// 🌟 Реестр всех активных комнат. Создание, поиск, удаление.
-// Также отвечает за список публичных комнат (браузер комнат) и уведомление
-// подписчиков об изменениях.
+// Реестр серверных комнат. Управляет списком публичных комнат, уведомлениями
+// подписчиков и поиском последней игры при переподключении.
 
 import type { RoomInfo } from '@fiefdom/shared/protocol/events';
 import type { Room } from './Room';
@@ -16,6 +15,15 @@ const NOTIFY_DEBOUNCE_MS = 300;
 /** Можно ли сейчас войти в комнату из списка */
 const isJoinable = (info: RoomInfo): boolean =>
   !info.isPlaying && info.playerCount < info.maxPlayers;
+
+interface ActiveGameInfo {
+  roomId: string;
+  playerName: string;
+  playerColor: string;
+  isHost: boolean;
+  gameStarted: boolean;
+  playerCount: number;
+}
 
 export class RoomManager {
   private rooms = new Map<string, Room>();
@@ -39,7 +47,7 @@ export class RoomManager {
   generateRoomId(): string {
     // Исключаем похожие символы (0/O, 1/I) для удобства ввода
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let id = '';
+    let id: string;
     do {
       id = '';
       for (let i = 0; i < 6; i++) {
@@ -192,23 +200,10 @@ export class RoomManager {
    * Находим последнюю активную игру игрока.
    * Возвращаем имя и цвет из данных сервера.
    */
-  findLastActiveGameForPlayer(playerId: string, sessionToken: string): {
-    roomId: string;
-    playerName: string;
-    playerColor: string;
-    isHost: boolean;
-    gameStarted: boolean;
-    playerCount: number;
-  } | null {
-    let lastGame: {
-      roomId: string;
-      playerName: string;
-      playerColor: string;
-      isHost: boolean;
-      gameStarted: boolean;
-      playerCount: number;
-      disconnectedAt: number;
-    } | null = null;
+  findLastActiveGameForPlayer(playerId: string, sessionToken: string): ActiveGameInfo | null {
+    let lastGame: ActiveGameInfo | null = null;
+    // Время отключения нужно только для выбора комнаты. Клиенту возвращаем данные для восстановления игры.
+    let latestDisconnect = 0;
 
     for (const [roomId, room] of this.rooms) {
       const conn = room.players.get(playerId);
@@ -219,7 +214,8 @@ export class RoomManager {
 
       const disconnectedAt = conn.disconnectedAt ?? 0;
 
-      if (!lastGame || disconnectedAt > lastGame.disconnectedAt) {
+      if (!lastGame || disconnectedAt > latestDisconnect) {
+        latestDisconnect = disconnectedAt;
         lastGame = {
           roomId,
           playerName: conn.player.name,
@@ -228,17 +224,11 @@ export class RoomManager {
           gameStarted: room.isGameStarted,
           playerCount: Array.from(room.players.values())
             .filter(p => !p.isDisconnected).length,
-          disconnectedAt,
         };
       }
     }
 
-    if (lastGame) {
-      const { disconnectedAt, ...result } = lastGame;
-      return result;
-    }
-
-    return null;
+    return lastGame;
   }
 
 }

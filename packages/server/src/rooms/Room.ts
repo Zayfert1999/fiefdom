@@ -1,10 +1,8 @@
 // packages/server/src/rooms/Room.ts
-// 🌟 Комната: фасад для лобби и игры.
-// Делегирует работу специализированным модулям.
+// Фасад серверной комнаты координирует лобби и игру через менеджер игроков, рассылку и игровой цикл.
 
 import type { GameSocket, ServerEventName, ServerEventArgs } from '../types';
-import type { RoomSettings, RoomInfo, LobbyPlayer } from '@fiefdom/shared/protocol/events';
-import type { SerializedGameState } from '@fiefdom/shared/serialization/serialization';
+import type { RoomSettings, RoomInfo } from '@fiefdom/shared/protocol/events';
 import type { PlayerConnection } from '../state/PlayerConnection';
 import { ServerGameState } from '../state/ServerGameState';
 import { RoomPlayerManager } from './RoomPlayerManager';

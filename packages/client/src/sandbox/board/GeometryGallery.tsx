@@ -9,6 +9,7 @@
 //               места, где тип поверхности на стыке не сходится,
 //               подсвечены красным
 //   • board3d — та же доска в 3D (Board3D): тени, пикинг клеток и предпросмотр флагов;
+//   • настройки размещения природных пропсов поступают отдельно от аудита контуров;
 //               одна кнопка запускает рост стен, застройки и преобразование каждой замкнутой дороги
 //
 // Любое движение ползунка в левой панели пересчитывает всё сразу —
@@ -73,6 +74,7 @@ const copyText = (text: string): void => {
 // 🧩 ГЛАВНЫЙ КОМПОНЕНТ
 // ============================================
 interface GeometryGalleryProps {
+  natureParams: GeometryParams;
   flagParams: FlagParams;
   completionParams: CompletionRenderParams;
   flagColor: string;
@@ -95,6 +97,7 @@ interface GeometryGalleryProps {
 }
 
 export const GeometryGallery = ({
+  natureParams,
   mode,
   tiles,
   pipeline,
@@ -130,6 +133,7 @@ export const GeometryGallery = ({
         />
       ) : (
         <SeamBoard
+          natureParams={natureParams}
           tiles={tiles}
           audits={audits}
           view3d={mode === 'board3d'}
@@ -302,6 +306,7 @@ GalleryCell.displayName = 'GalleryCell';
 // 🧵 ДОСКА ШВОВ
 // ============================================
 interface SeamBoardProps {
+  natureParams: GeometryParams;
   flagParams: FlagParams;
   completionParams: CompletionRenderParams;
   flagColor: string;
@@ -323,7 +328,7 @@ const CITY_SEARCH_LIMIT = 400;
 
 const SeamBoard = ({
   tiles, audits, view3d, meshParams, wallParams, townParams, onOpenTile, flagParams, flagColor,
-  roadPreview, roadCurbs, roadWidth, completionParams,
+  roadPreview, roadCurbs, roadWidth, completionParams, natureParams,
 }: SeamBoardProps) => {
   const [cols, setCols] = useState(6);
   const [rows, setRows] = useState(4);
@@ -617,6 +622,7 @@ const SeamBoard = ({
           {view3d ? (
             <>
               <Board3D
+                natureParams={natureParams}
                 placements={placements}
                 bundles={bundles}
                 cols={cols}

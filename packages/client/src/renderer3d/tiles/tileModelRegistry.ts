@@ -1,8 +1,39 @@
-/** Сопоставляет материалы моделей тайлов с палитрой и передаёт геометрии габариты и якоря монастыря. */
+/** Загружает модели тайлов и природных пропсов, сопоставляя слоты GLB с общей палитрой. */
 import { setMonasteryModelMetadata } from '@/assets/tileGeometry';
 import { loadModelScene, prepareModel, type ModelDefinition } from '../models/modelLoader';
 
+const nature = (name: string, slots: ModelDefinition['slots']): ModelDefinition => ({
+  url: `${import.meta.env.BASE_URL}models/nature/${name}.glb`, slots,
+});
+const leafy = { foliage: 'foliage', wood: 'wood' } as const;
+const foliage = { foliage: 'foliage' } as const;
+const stone = { stone: 'stone' } as const;
+
+export const natureModels = {
+  trees: {
+    tree_oak: nature('tree_oak', leafy),
+    tree_poplar: nature('tree_poplar', leafy),
+    tree_pine: nature('tree_pine', { conifer: 'conifer', wood: 'wood' }),
+    tree_branching: nature('tree_branching', leafy),
+  },
+  bushes: {
+    bush_01: nature('bush_01', foliage),
+    bush_02: nature('bush_02', foliage),
+    bush_03: nature('bush_03', foliage),
+    bush_04: nature('bush_04', foliage),
+  },
+  rocks: {
+    rock_01: nature('rock_01', stone),
+    rock_02: nature('rock_02', stone),
+    rock_03: nature('rock_03', stone),
+    rock_04: nature('rock_04', stone),
+  },
+};
+
 export const tileModels = {
+  ...natureModels.trees,
+  ...natureModels.bushes,
+  ...natureModels.rocks,
   well_open: { url: `${import.meta.env.BASE_URL}models/well_open.glb`, slots: { Stone: 'stone', Recess: 'recess' } },
   well_bucket: {
     url: `${import.meta.env.BASE_URL}models/well_bucket.glb`,
@@ -20,7 +51,7 @@ export const tileModels = {
       'Burnt terracotta': 'roof',
       'Recess shadow': 'recess',
     },
-  },
+  } satisfies ModelDefinition,
 } satisfies Record<string, ModelDefinition>;
 
 type TileModelKind = keyof typeof tileModels;

@@ -8,7 +8,7 @@
 //   {
 //     version, shapes, tessellation, noise,
 //     noiseByType: { city?, road? },   ← свои настройки шума для типа фичи
-//     plaza, junctionProps, roadCurbs (без фасок), roadBollards, spots, mesh,
+//     plaza, junctionProps, roadCurbs (без фасок), roadBollards, spots, nature, mesh,
 //     walls,                                        ← городские стены (не влияют на геометрию тайлов)
 //     town,                                         ← застройка городов: площадь, улицы, дома (тоже не влияет)
 //     tiles: { "<tileId>": { seed?, noise? } }      ← настройки конкретного тайла
@@ -81,6 +81,7 @@ import {
     DEFAULT_ROAD_CURBS, DEFAULT_ROAD_BOLLARDS, ROAD_CURB_LIMITS, ROAD_BOLLARD_LIMITS,
     resolveRoadDetails, type RoadCurbParams, type RoadBollardParams,
 } from '../tile/roads/curbParams';
+import { DEFAULT_NATURE_PARAMS, resolveNatureParams, type NatureParams, type NatureParamsInput } from '../tile/naturePlacement';
 
 export const GEOMETRY_PARAMS_VERSION = 1;
 
@@ -110,6 +111,7 @@ export interface GeometryParams {
     junctionProps: JunctionProps;
     roadCurbs: RoadCurbParams;
     roadBollards: RoadBollardParams;
+    nature: NatureParams;
     spots: SpotParams;
     mesh: MeshParams;
     /** Городские стены: башни, ворота, зубцы. В хэш бандлов тайлов не входят */
@@ -130,6 +132,7 @@ export interface GeometryParamsInput {
     junctionProps?: Partial<JunctionProps>;
     roadCurbs?: Partial<RoadCurbParams>;
     roadBollards?: Partial<RoadBollardParams>;
+    nature?: NatureParamsInput;
     spots?: Partial<SpotParams>;
     mesh?: MeshParamsInput;
     walls?: WallParamsInput;
@@ -208,6 +211,7 @@ export function resolveGeometryParams(input: GeometryParamsInput = {}): Geometry
         },
         roadCurbs: resolveRoadDetails(DEFAULT_ROAD_CURBS, ROAD_CURB_LIMITS, input.roadCurbs),
         roadBollards: resolveRoadDetails(DEFAULT_ROAD_BOLLARDS, ROAD_BOLLARD_LIMITS, input.roadBollards),
+        nature: resolveNatureParams(input.nature),
         spots: resolveSpotParams(input.spots),
         mesh: resolveMeshParams(input.mesh),
         walls: resolveWallParams(input.walls),
@@ -277,6 +281,12 @@ function sanitizeSection(
             continue;
         }
         const expected = defaultsRecord[key];
+        if (Array.isArray(expected)) {
+            if (Array.isArray(value) && value.length === expected.length &&
+                value.every(item => typeof item === 'number' && Number.isFinite(item))) result[key] = value;
+            else warnings.push(`${path}.${key}: ожидался массив из ${expected.length} чисел`);
+            continue;
+        }
         if (isRecord(expected)) {
             const nested = sanitizeSection(`${path}.${key}`, value, expected, warnings);
             if (nested) result[key] = nested;
@@ -351,7 +361,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     }
 
     const topLevel = new Set([
-        'version', 'shapes', 'generation', 'tessellation', 'noise', 'noiseByType', 'plaza', 'junctionProps', 'roadCurbs', 'roadBollards', 'spots', 'mesh', 'walls', 'town', 'tiles',
+        'version', 'shapes', 'generation', 'tessellation', 'noise', 'noiseByType', 'plaza', 'junctionProps', 'roadCurbs', 'roadBollards', 'nature', 'spots', 'mesh', 'walls', 'town', 'tiles',
     ]);
     for (const key of Object.keys(raw)) {
         if (!topLevel.has(key)) warnings.push(`${key}: неизвестная секция, проигнорирована`);
@@ -364,6 +374,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
         ...readNoise('', raw.noise, raw.noiseByType, warnings),
         junctionProps: sanitizeSection('junctionProps', raw.junctionProps, DEFAULT_JUNCTION_PROPS, warnings),
         roadCurbs: sanitizeSection('roadCurbs', raw.roadCurbs, DEFAULT_ROAD_CURBS, warnings),
+        nature: sanitizeSection('nature', raw.nature, DEFAULT_NATURE_PARAMS, warnings) as NatureParamsInput | undefined,
         roadBollards: sanitizeSection('roadBollards', raw.roadBollards, DEFAULT_ROAD_BOLLARDS, warnings),
         plaza: sanitizeSection('plaza', raw.plaza, DEFAULT_PLAZA_PARAMS, warnings) as GeometryParamsInput['plaza'],
         spots: sanitizeSection('spots', raw.spots, DEFAULT_SPOT_PARAMS, warnings) as GeometryParamsInput['spots'],
@@ -499,6 +510,7 @@ function canonicalObject(
         roadCurbs: params.roadCurbs,
         ...(includeWalls ? { roadBollards: params.roadBollards } : {}),
         spots: params.spots,
+        ...(includeWalls ? { nature: params.nature } : {}),
         mesh: params.mesh,
         // Стены, застройка и столбики строятся поверх бандла. Их параметры
         // входят в пресет, но не должны инвалидировать меш тайла.

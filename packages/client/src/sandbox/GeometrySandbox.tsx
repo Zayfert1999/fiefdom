@@ -5,7 +5,7 @@
 // ============================================
 // Оболочка песочницы. Разворачивает определения в экземпляры для всех режимов просмотра.
 // Логика живёт рядом:
-//   • state/useSandboxParams.ts — параметры (geometryParams.json), операции над ними
+//   • state/useSandboxParams.ts — параметры геометрии и природных пропсов, операции над ними
 //   • На доске дороги проверяются автоматически, принудительное завершение доступно при просмотре тайла
 //   • params/ParamsPanel.tsx    — левая панель: сворачиваемые блоки параметров
 //   • view/                     — вкладка «Тайл»: 2D схема, 3D, диагностика, слои
@@ -223,6 +223,7 @@ export const GeometrySandbox = () => {
 
             {viewMode !== 'tile' ? (
               <GeometryGallery
+                natureParams={deferredParams}
                 mode={viewMode}
                 tiles={tiles}
                 pipeline={pipeline}
@@ -242,6 +243,7 @@ export const GeometrySandbox = () => {
               <>
                 <div key={version} style={{ display: 'flex', justifyContent: 'center' }}>
                   <SandboxTileView
+                    natureParams={deferredParams}
                     tile={selectedTile}
                     size={360}
                     layers={layers}

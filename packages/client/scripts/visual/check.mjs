@@ -1,4 +1,4 @@
-/** Браузерная проверка трёх волн завершения, строительства и жизненного цикла GPU-ресурсов. */
+/** Браузерная проверка игрового рендера, волн завершения и ресурсов природных пропсов. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -171,6 +171,24 @@ try {
     await call('Page.navigate', { url: `${origin}/scripts/visual/scene.html` });
     await waitFor(() => evaluate('window.visualCheck?.ready()'), 'game board renderer');
     await waitFor(() => evaluate('window.visualCheck.inspect().monasteryReady'), 'monastery GLB with structure shader');
+    let activeNature;
+    for (const enabled of [false, true]) {
+      const name = `${viewport.name}-nature-${enabled ? 'on' : 'off'}`;
+      const state = await evaluate(`window.visualCheck.natureFrame(${enabled})`);
+      assert.equal(state.tiles, 58);
+      assert.equal(state.models.length, enabled ? 12 : 0);
+      const { data } = await call('Page.captureScreenshot', { format: 'png' });
+      await writeFile(join(output, `${name}.png`), Buffer.from(data, 'base64'));
+      captures.push({ name, ...state });
+      console.log(`${name}: ${state.calls} draw calls, ${state.triangles} triangles, ${state.sceneGeometries} scene geometries, ${state.programs} programs`);
+      if (enabled) activeNature = state;
+    }
+    const restoredNature = await evaluate('window.visualCheck.natureFrame(true)');
+    assert.deepEqual(restoredNature.models, activeNature.models);
+    for (const key of ['materials', 'programs', 'gpuGeometries']) assert.equal(restoredNature[key], activeNature[key]);
+    const composition = await evaluate('window.visualCheck.checkNaturePlacement()');
+    assert.deepEqual(composition.preview, composition.stay);
+    assert.deepEqual(composition.falling, composition.stay);
     for (const view of views) {
       const frame = await capture(`${viewport.name}-${view}`, view);
       assert.ok(frame.flags > 0);
@@ -532,6 +550,12 @@ try {
   await setCheckbox('🏰 Стены', false);
   await setCheckbox('🏘 Застройка', false);
   await captureSandbox('sandbox-board-completed-roads');
+  const withNature = await sandboxCanvasFrame();
+  await setCheckbox('Природные пропсы', false);
+  await waitFor(async () => await sandboxCanvasFrame() !== withNature, 'hide sandbox nature props');
+  await captureSandbox('sandbox-board-nature-off');
+  await setCheckbox('Природные пропсы', true);
+  await waitFor(async () => await sandboxCanvasFrame() === withNature, 'restore sandbox nature props');
   const finishedRoads = await sandboxCanvasFrame();
   const playRoads = (value) => evaluate(`(() => {
     const play = [...document.querySelectorAll('button')].find(button => button.textContent.includes('Проиграть появление'));

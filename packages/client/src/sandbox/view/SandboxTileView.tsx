@@ -5,13 +5,13 @@
 // Генерирует геометрию экземпляра по текущим параметрам (фичи → тесселяция + шум →
 // аудит), передаёт зерно моделям независимо от шума, собирает диагностику дороги по запросу и передаёт результат в представления:
 //   • TileSvgView     — 2D схема
-//   • Tile3DView      — 3D меш, каркас и предпросмотр дорожной кладки
+//   • Tile3DView      — 3D меш, кладка и природные пропсы
 //   • TileDiagnostics — метрики, споты, проблемы
 // ============================================
 import { memo, useMemo, useState } from 'react';
 import { generateFeatureGeometries, processTileGeometry } from '@/geometry/index.ts';
 import { getTileModel } from '@/renderer3d/tiles/tileModelRegistry';
-import { auditGeometry } from '@/geometry/diagnostics/geometryAudit';
+import { auditGeometry, auditTileKey } from '@/geometry/diagnostics/geometryAudit';
 import type { RoadDiagnostic } from '@/geometry/tile/roads/roadDeformation';
 import type { CityDiagnostic } from '@/geometry/tile/cities/cityDeformation';
 import { resolveTileParams, resolveTileSeed, type GeometryParams } from '@/geometry/config/geometryParams';
@@ -24,6 +24,7 @@ import { TileSvgView } from './TileSvgView';
 import type { RoadPreview } from '../params/controls/RoadControls';
 
 interface SandboxTileViewProps {
+  natureParams: GeometryParams;
   tile: SandboxTileInstance;
   size: number;
   layers: TileLayers;
@@ -36,6 +37,7 @@ interface SandboxTileViewProps {
 }
 
 export const SandboxTileView = memo(({
+  natureParams,
   tile,
   size,
   layers,
@@ -173,6 +175,7 @@ export const SandboxTileView = memo(({
             Каркас
           </label>
           <Tile3DView result={result} size={size} features={generation.features} meshParams={params.mesh} wireframe={wireframe}
+            spots={audit.spots} natureParams={natureParams} natureSeed={`${seed}:${auditTileKey(tile.id, tile.instanceIndex)}`}
             seed={seed} roadWidth={shapes.road.width} roadCurbs={params.roadCurbs} roadPreview={roadPreview} />
         </div>
       </div>

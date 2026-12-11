@@ -1,5 +1,5 @@
 // packages/client/src/renderer3d/animations/PlacedTileAnimation3D.tsx
-// Анимация использует бандл того же экземпляра, который остаётся на доске.
+// Анимация использует бандл и природные пропсы экземпляра, который останется на доске.
 // ============================================
 // 🎬 АНИМАЦИЯ УСТАНОВКИ ТАЙЛА
 // ============================================
@@ -21,6 +21,7 @@ import type { ShieldResources } from '../props/shield/ShieldModel';
 import { getBundle } from '@/assets/tileGeometry';
 import { getSolidMesh } from '../tiles/solidTileMesh';
 import { TileShields } from '../props/shield/ShieldsLayer3D';
+import { TileNatureProps } from '../tiles/NatureProps';
 
 const DURATION = 0.5;
 const DROP_HEIGHT = 30;
@@ -28,13 +29,14 @@ const DROP_HEIGHT = 30;
 interface DroppingTileProps {
   bundle: TileBundle;
   templateId: string;
+  seed?: string;
   x: number;
   y: number;
   rotation: number;
   shields: ShieldResources;
 }
 
-const DroppingTile = memo(({ bundle, templateId, x, y, rotation, shields }: DroppingTileProps) => {
+const DroppingTile = memo(({ bundle, templateId, seed, x, y, rotation, shields }: DroppingTileProps) => {
   const clock = useThree((s) => s.clock);
   // Тот же бандл, что и у превью: анимация двигает группу целиком.
   const mesh = getSolidMesh(bundle);
@@ -77,6 +79,7 @@ const DroppingTile = memo(({ bundle, templateId, x, y, rotation, shields }: Drop
     <group position={[x * TILE_SIZE, 0, y * TILE_SIZE]}>
       <group ref={group} scale={0.0001}>
         <TileMeshObject name="placing-tile" mesh={mesh} />
+        <TileNatureProps bundle={bundle} seed={seed} solidMesh={mesh} />
         <TileShields templateId={templateId} bundle={bundle} resources={shields} />
       </group>
     </group>
@@ -94,6 +97,7 @@ export const PlacedTileAnimation3D = memo(({ shields }: { shields: ShieldResourc
     <DroppingTile
       key={`${tile.x},${tile.y},${animation.startTime}`}
       bundle={bundle}
+      seed={tile.geometrySeed}
       templateId={tile.templateId}
       x={tile.x}
       y={tile.y}

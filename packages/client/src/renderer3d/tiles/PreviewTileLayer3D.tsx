@@ -1,5 +1,5 @@
 // packages/client/src/renderer3d/tiles/PreviewTileLayer3D.tsx
-// Предпросмотр поворачивает бандл экземпляра из руки в выбранной клетке.
+// Предпросмотр поворачивает тайл из руки вместе с природными пропсами.
 // ============================================
 // 👁️ ПРИМЕРКА ТАЙЛА
 // ============================================
@@ -20,6 +20,7 @@ import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
 import { useRegionHighlights } from '../overlays/useRegionHighlights';
 import { getBundle } from '@/assets/tileGeometry';
 import { getSolidMesh } from './solidTileMesh';
+import { TileNatureProps } from './NatureProps';
 import type { ShieldResources } from '../props/shield/ShieldModel';
 import { TileShields } from '../props/shield/ShieldsLayer3D';
 
@@ -34,6 +35,7 @@ const REGION_OPACITY = 0.7;
 interface PreviewBodyProps {
   bundle: TileBundle;
   templateId: string;
+  seed?: string;
   x: number;
   y: number;
   displayRotation: number;
@@ -41,7 +43,7 @@ interface PreviewBodyProps {
   onRotate: () => void;
 }
 
-const PreviewBody = memo(({ bundle, templateId, x, y, displayRotation, shields, onRotate }: PreviewBodyProps) => {
+const PreviewBody = memo(({ bundle, templateId, seed, x, y, displayRotation, shields, onRotate }: PreviewBodyProps) => {
   // При смене клетки и повороте меняется только трансформация превью.
   const mesh = getSolidMesh(bundle);
   const showRegions = useGameStore((s) => s.showRegions);
@@ -90,6 +92,7 @@ const PreviewBody = memo(({ bundle, templateId, x, y, displayRotation, shields, 
         onPointerOut={() => setHovered(false)}
       >
         <TileMeshObject name="preview-tile" mesh={mesh} />
+        <TileNatureProps bundle={bundle} seed={seed} solidMesh={mesh} />
 
         {preview.map((highlight) => (
           <FeatureOverlay
@@ -120,6 +123,7 @@ export const PreviewTileLayer3D = memo(({ shields }: { shields: ShieldResources 
       // Новая клетка — новое «появление» тайла
       key={`${previewTile.x},${previewTile.y}`}
       bundle={bundle}
+      seed={previewTile.tile.geometrySeed}
       templateId={previewTile.tile.id}
       x={previewTile.x}
       y={previewTile.y}

@@ -10,6 +10,7 @@
 //     и тайл был перевёрнут по оси север-юг относительно 2D.
 //     Теперь (x, y) → (x, высота, y): юг = низ экрана, как в SVG.
 //   • Предпросмотр синхронно меняет покрытие и кладку дороги на этом тайле.
+//   • Природные пропсы получают споты из аудита и высоту из того же меша поля.
 //   • Рельеф полей (mesh.terrain): поля тайла строятся тем же путём, что и на доске —
 //     общим мешем региона (здесь регион из одного тайла в клетке 0,0). Шум мировой,
 //     поэтому одиночный тайл выглядит как кусок той же местности, что и на доске.
@@ -33,11 +34,17 @@ import type { RoadCurbParams } from '@/geometry/tile/roads/curbParams';
 import { RoadRegion3D, useRoadBollard } from '@/renderer3d/roads/CompletedRoadsLayer3D';
 import type { RoadPreview } from '../params/controls/RoadControls';
 import { getWave, roadSurfaceStates } from '@/renderer3d/roads/roadPlayback';
+import { TileNatureProps } from '@/renderer3d/tiles/NatureProps';
+import type { GeometryParams } from '@/geometry/config/geometryParams';
+import type { FeatureSpot } from '@/geometry/tile/spots';
 
 const ROAD_PREVIEW_ANIMATION = { source: '0,0', replay: 0 };
 const SINGLE_TILE = [{ key: '0,0', col: 0, row: 0, rotation: 0 }];
 
 interface Tile3DViewProps {
+  natureParams: GeometryParams;
+  natureSeed: string;
+  spots: ReadonlyMap<string, FeatureSpot>;
   result: TileGeometryResult;
   size: number;
   /** Фичи тайла, которым принадлежат поверхности. */
@@ -52,8 +59,9 @@ interface Tile3DViewProps {
 
 export const Tile3DView = memo(({
   result, size, features, meshParams, wireframe = false, seed, roadWidth, roadCurbs, roadPreview,
+  natureParams, natureSeed, spots,
 }: Tile3DViewProps) => {
-  const { mesh, regions, roads, roadSegments } = useMemo(() => {
+  const { bundle, terrain, roads, roadSegments } = useMemo(() => {
     // Одиночный тайл показываем сплошным блоком: стены по периметру нужны,
     // иначе при взгляде сбоку видно «пустоту» под поверхностями
     const params: MeshParamsInput = { ...meshParams, boundaryWalls: true };
@@ -61,25 +69,19 @@ export const Tile3DView = memo(({
     const terrainOn = resolved.terrain.enabled && resolved.terrain.amplitude > 0;
 
     const location = { col: 0, row: 0, rotation: 0 };
-    const bundle = buildTileBundle({ tileId: 'sandbox', geometrySeed: seed, geometry: result, features }, params,
+    const bundle = buildTileBundle({ tileId: 'sandbox', geometrySeed: seed, geometry: result, features, spots }, params,
       { width: roadWidth, curbs: roadCurbs });
     const roads = features.flatMap(({ id, ports }) => {
       const segment = bundle.roadCurbs?.get(id);
       return segment ? [{ id, segments: [{ tileKey: '0,0', featureId: id, ...location, ports, segment }] }] : [];
     });
-    return {
-      mesh: bundle.mesh, roads, roadSegments: bundle.roadCurbs,
-      regions: terrainOn
-        ? buildFieldRegionMeshes(
-            [{
-              key: '0,0', ...location, tileId: 'sandbox', fields: collectFieldPolygons(result),
-              flatten: tileTerrainFlatten(result, resolved),
-            }],
-            params
-          )
-        : [],
-    };
-  }, [result, features, meshParams, seed, roadWidth, roadCurbs]);
+    const tiles = terrainOn ? [{
+      key: '0,0', ...location, tileId: 'sandbox', fields: collectFieldPolygons(result),
+      flatten: tileTerrainFlatten(result, resolved),
+    }] : null;
+    return { bundle, roads, roadSegments: bundle.roadCurbs,
+      terrain: { tiles, regions: tiles ? buildFieldRegionMeshes(tiles, params) : [] } };
+  }, [result, features, meshParams, seed, roadWidth, roadCurbs, spots]);
   const model = useRoadBollard(roadPreview.completed && roadPreview.render.bollards && roadPreview.bollards.enabled && roadPreview.colors.length > 0);
   const roadRender = roadPreview.render;
   const playbacks = useMemo(() => roadPreview.completed && roadRender.enabled ? roads.map(road => ({
@@ -105,13 +107,14 @@ export const Tile3DView = memo(({
         }}
         shadowBounds={{ width: TILE_SIZE, depth: TILE_SIZE }}
       >
-        <TileInstances mesh={mesh} placements={SINGLE_TILE} wireframe={wireframe}
+        <TileInstances mesh={bundle.mesh} placements={SINGLE_TILE} wireframe={wireframe}
           roadSegments={roadSegments} roadStates={roadStates} showRoadDetails={roadRender.enabled} />
+        <TileNatureProps bundle={bundle} seed={natureSeed} params={natureParams} terrain={terrain} wireframe={wireframe} />
         {playbacks.map(({ id, segments, wave }) =>
           <RoadRegion3D key={id} segments={segments} colors={roadPreview.colors} bollards={roadPreview.bollards}
             params={roadPreview.render} model={model} wireframe={wireframe}
             wave={wave} />)}
-        {regions.map((region) => (
+        {terrain.regions.map((region) => (
           <TileMeshObject key={region.signature} mesh={region.mesh} wireframe={wireframe} />
         ))}
 

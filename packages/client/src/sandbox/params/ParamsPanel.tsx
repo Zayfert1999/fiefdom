@@ -2,9 +2,8 @@
 // ============================================
 // 🎛 ЛЕВАЯ ПАНЕЛЬ ПАРАМЕТРОВ
 // ============================================
-// Сворачиваемые блоки (ParamGroup) в три категории: «Геометрия тайла»,
-// «Шум», «3D». Панель только отображает параметры и зовёт `actions`
-// из useSandboxParams, включая настройки перекрёстков и дорожной кладки.
+// Сворачиваемые блоки для геометрии, природных пропсов и слоёв доски.
+// Панель отображает параметры и зовёт `actions` из useSandboxParams.
 // ============================================
 import { useCallback, useMemo, type ReactNode } from 'react';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
@@ -193,6 +192,7 @@ export const ParamsPanel = ({
         />
       </ParamGroup>
       {flagControls}
+      <ParamCheckbox label="Природные пропсы" checked={params.nature.enabled} onChange={actions.setNatureEnabled} />
       <CurbControls curbs={params.roadCurbs} bollards={params.roadBollards} saved={savedParams}
         onCurbs={actions.patchRoadCurbs} onBollards={actions.patchRoadBollards} />
       {roadControls}

@@ -2,7 +2,7 @@
 // ============================================
 // 🎛 СОСТОЯНИЕ ПАРАМЕТРОВ ПЕСОЧНИЦЫ
 // ============================================
-// Хранит GeometryParams (включая дорожную кладку), копию «как в файле»
+// Хранит GeometryParams, включая природные пропсы и дорожную кладку, копию «как в файле»
 // для индикации несохранённых изменений, общие и индивидуальные профили шума.
 // Раздел площадей управляет и размерами дорожных декораций.
 // Вьюхи и панели получают значения и `actions`, сами состояние не держат.
@@ -91,6 +91,8 @@ export const useSandboxParams = () => {
     (patch: Partial<SpotParams>) => setParams((prev) => ({ ...prev, spots: { ...prev.spots, ...patch } })),
     []
   );
+  const setNatureEnabled = useCallback((enabled: boolean) =>
+    setParams(prev => ({ ...prev, nature: { ...prev.nature, enabled } })), []);
   const patchMesh = useCallback(
     (patch: MeshParamsInput) =>
       setParams((prev) => ({
@@ -226,7 +228,7 @@ export const useSandboxParams = () => {
       patchShapes,
       patchNoise,
       patchTess,
-      patchJunctionProps, patchPlaza, patchRoadCurbs, patchRoadBollards,
+      patchJunctionProps, patchPlaza, patchRoadCurbs, patchRoadBollards, setNatureEnabled,
       patchSpots,
       patchMesh,
       setNoiseByType,
@@ -253,7 +255,7 @@ export const useSandboxParams = () => {
       patchShapes,
       patchNoise,
       patchTess,
-      patchJunctionProps, patchPlaza, patchRoadCurbs, patchRoadBollards,
+      patchJunctionProps, patchPlaza, patchRoadCurbs, patchRoadBollards, setNatureEnabled,
       patchSpots,
       patchMesh,
       setNoiseByType,

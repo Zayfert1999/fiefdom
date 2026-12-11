@@ -1,11 +1,12 @@
-/** Игровая сцена с управляемым временем и измерением ресурсов волн завершения. */
+/** Игровая сцена с управляемым временем и измерением ресурсов завершения и природных пропсов. */
 import { createRoot } from 'react-dom/client';
 import { getTileModel, loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import { loadCityFlagModel, loadRoadBollardModel } from '@/renderer3d/models/propModelRegistry';
 import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
+import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import type { RootState } from '@react-three/fiber';
 import {
-  Color, Matrix4, Quaternion, Vector3, type BufferGeometry, type Camera, type InstancedMesh, type Mesh,
+  Color, InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type Camera, type Mesh,
   type MeshBasicMaterial, type MeshStandardMaterial, type Scene, type ShaderMaterial,
 } from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
@@ -16,6 +17,7 @@ import { syncCssVariables } from '@/theme/cssVariables';
 import { GameBoard3D } from '@/renderer3d/board/GameBoard3D';
 import { DEFAULT_OFFSET } from '@/renderer3d/camera/cameraPreset';
 import { parseFeatureKey } from '@/renderer3d/board/boardMath';
+import { tileYaw } from '@/geometry/tile/tileMesh';
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { useGameStore } from '@/state/useGameStore';
 import '@/theme/base.css';
@@ -446,6 +448,85 @@ async function benchmarkCompletion(kind: 'city' | 'road') {
 Object.assign(window, {
   visualCheck: {
     frame, inspect, roadFrame, monasteryFrame, resetMonasteryFrame, benchmarkCompletion, ready: () => Boolean(root?.get().controls),
+    natureFrame: async (enabled: boolean) => {
+      GEOMETRY_PARAMS.nature.enabled = enabled;
+      const { board } = useGameStore.getState();
+      useGameStore.setState({ board: new Map(board) });
+      await frame('wide');
+      const { gl, scene, camera } = root!.get();
+      const batches: InstancedMesh[] = [];
+      const geometryIds = new Set<number>();
+      const materialIds = new Set<number>();
+      scene.traverseVisible(object => {
+        if (!('isMesh' in object)) return;
+        const mesh = object as Mesh<BufferGeometry, MeshStandardMaterial>;
+        geometryIds.add(mesh.geometry.id);
+        for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materialIds.add(material.id);
+        if (object instanceof InstancedMesh && object.name.startsWith('nature:')) batches.push(object);
+      });
+      // Тот же кадр с тенями для обоих вариантов, вне зависимости от того,
+      // инвалидировал ли свет свою карту при обновлении состояния.
+      scene.traverse(object => {
+        if ('isDirectionalLight' in object) (object as import('three').DirectionalLight).shadow.needsUpdate = true;
+      });
+      gl.render(scene, camera);
+      return {
+        tiles: board.size, calls: gl.info.render.calls, triangles: gl.info.render.triangles,
+        gpuGeometries: gl.info.memory.geometries, sceneGeometries: geometryIds.size,
+        materials: materialIds.size, programs: gl.info.programs?.length ?? 0,
+        models: batches.map(batch => ({ name: batch.name, count: batch.count, geometry: batch.geometry.id })).sort(
+          (a, b) => a.name.localeCompare(b.name)),
+      };
+    },
+    checkNaturePlacement: async () => {
+      const { scene, advance } = root!.get();
+      const board = useGameStore.getState().board;
+      const signature = (root: import('three').Object3D, transform: Matrix4, filter: (m: Matrix4) => boolean) => {
+        const values: string[] = [];
+        const matrix = new Matrix4();
+        root.traverse(object => {
+          if (!(object instanceof InstancedMesh) || !object.name.startsWith('nature:')) return;
+          for (let i = 0; i < object.count; i++) {
+            object.getMatrixAt(i, matrix);
+            matrix.premultiply(transform);
+            if (!filter(matrix)) continue;
+            // Сравниваем XZ, ориентацию и масштаб. Поверхность одиночного
+            // превью и сшитого региона доски имеют разную триангуляцию.
+            const fields = [0, 2, 8, 10, 12, 14].map(index => Math.round(matrix.elements[index] * 1000));
+            values.push(`${object.name}:${fields.join(',')}`);
+          }
+        });
+        return values.sort();
+      };
+      for (const tile of [...board.values()].sort((a, b) => b.rotation - a.rotation)) {
+        const x = tile.x * TILE_SIZE, z = tile.y * TILE_SIZE;
+        const stay = signature(scene, new Matrix4(), matrix =>
+          Math.abs(matrix.elements[12] - x) < TILE_SIZE / 2 && Math.abs(matrix.elements[14] - z) < TILE_SIZE / 2);
+        if (stay.length === 0) continue;
+        const toBoard = new Matrix4().makeRotationY(tileYaw(tile.rotation)).setPosition(x, 0, z);
+        const read = (name: string) => {
+          const group = scene.getObjectByName(name)?.parent;
+          return group ? signature(group, toBoard, () => true) : [];
+        };
+        useGameStore.setState({
+          previewTile: {
+            tile: { ...getTileDefinition(tile.templateId)!, geometrySeed: tile.geometrySeed },
+            x: tile.x, y: tile.y, rotation: tile.rotation, displayRotation: tile.rotation,
+            validRotations: [tile.rotation], currentRotationIndex: 0,
+          },
+        });
+        await settle();
+        const preview = read('preview-tile');
+        useGameStore.setState({ previewTile: null, placementAnimation: { tile, meeple: null, startTime: EPOCH } });
+        await settle();
+        advance(0.2);
+        const falling = read('placing-tile');
+        useGameStore.setState({ placementAnimation: null });
+        await settle();
+        return { stay, preview, falling };
+      }
+      throw new Error('В тестовой партии нет природных пропсов');
+    },
     flagWindFrame: async (time: number) => {
       if (!root) throw new Error('Сцена ещё не готова');
       const { scene, camera, gl, advance } = root.get();

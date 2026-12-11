@@ -3,6 +3,7 @@
 // 🧱 3D-ДОСКА: СКЕЛЕТ
 // ============================================
 // Показывает набор расставленных тайлов (PlacedTile → TilePlacement) в 3D:
+//   • природные пропсы используют те же контуры, рельеф и инстансинг, что и в игре;
 //   • один InstancedMesh на каждый тип тайла (меш и вершинные цвета общие)
 //   • поля с рельефом — ОБЩИЕ меши регионов (fieldRegions.ts): поля соседних тайлов сшиты
 //     в один меш без швов, высота — мировой шум. Включаются сами, когда бандлы построены без полей
@@ -51,6 +52,8 @@ import type { CitySurfacePulse } from '@/renderer3d/overlays/CompletionSurface';
 import { CityTownMeshObject } from '@/renderer3d/cities/town/CityTownMeshObject';
 import { tileTerrainFlatten } from '@/geometry/terrain/terrainFlatten';
 import { RegionMeshObject, TILE_SIZE, TileInstances, type RegionHit, type TilePlacement } from '@/renderer3d/tiles/TileMeshObjects';
+import { NatureProps } from '@/renderer3d/tiles/NatureProps';
+import type { GeometryParams } from '@/geometry/config/geometryParams';
 import { RoadRegion3D, useRoadBollard } from '@/renderer3d/roads/CompletedRoadsLayer3D';
 import type { BoardRoad } from '@/renderer3d/roads/boardRoads';
 import { getWave, roadCompletionStates, roadSurfaceStates } from '@/renderer3d/roads/roadPlayback';
@@ -93,6 +96,7 @@ export interface BoardTownInfo {
 }
 
 interface Board3DProps {
+  natureParams: GeometryParams;
   flagParams: FlagParams;
   completionParams: CompletionRenderParams;
   flagColor: string;
@@ -165,6 +169,7 @@ CellHighlight.displayName = 'CellHighlight';
 // 🌍 СЦЕНА
 // ============================================
 export const Board3D = memo(({
+  natureParams,
   flagParams,
   completionParams,
   flagColor,
@@ -273,6 +278,11 @@ export const Board3D = memo(({
     const first = bundles.get(placements[0].tileId);
     return buildFieldRegionMeshes(regionTiles, first?.meshParams, regionCache.current);
   }, [regionTiles, bundles, placements]);
+  const natureTerrain = useMemo(() => ({ tiles: regionTiles, regions }), [regionTiles, regions]);
+  const natureTiles = useMemo(() => placements.flatMap(placement => {
+    const bundle = bundles.get(placement.tileId);
+    return bundle ? [{ ...placement, bundle, seed: `${bundle.geometrySeed}:${placement.tileId}` }] : [];
+  }), [bundles, placements]);
 
   // Тайлы с городами: общий вход для стен и застройки
   const cityRegions = useMemo(() => {
@@ -442,6 +452,7 @@ export const Board3D = memo(({
         </mesh>
 
         <group position={[-centerX, 0, -centerZ]}>
+          <NatureProps tiles={natureTiles} params={natureParams} terrain={natureTerrain} wireframe={wireframe} />
           {groups.map(([tileId, list]) => {
             const bundle = bundles.get(tileId);
             if (!bundle) return null;

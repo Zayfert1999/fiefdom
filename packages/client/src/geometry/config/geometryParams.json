@@ -88,6 +88,46 @@
     "precision": 0.25,
     "roadSampleStep": 1
   },
+  "nature": {
+    "enabled": true,
+    "trees": {
+      "count": [
+        0,
+        4
+      ],
+      "scale": [
+        0.85,
+        1.15
+      ]
+    },
+    "bushes": {
+      "count": [
+        0,
+        3
+      ],
+      "scale": [
+        0.8,
+        1.2
+      ]
+    },
+    "rocks": {
+      "count": [
+        0,
+        2
+      ],
+      "scale": [
+        0.8,
+        1.2
+      ]
+    },
+    "clearance": {
+      "road": 0.025,
+      "city": 0.035,
+      "monastery": 0.04,
+      "tileEdge": 0.04,
+      "meeple": 0.05
+    }
+  },
   "mesh": {
     "baseHeight": 4,
     "heights": {

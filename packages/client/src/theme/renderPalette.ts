@@ -1,8 +1,10 @@
-/** Общая палитра Painterly для доски, пропсов и карточек, включая два состояния дорог. */
+/** Общая палитра Painterly для доски, природных пропсов и карточек. */
 import type { MeshSurface } from '@/geometry/tile/tileMesh';
 
 export const PAINTERLY_PALETTE = {
   grass: '#718d50',
+  foliage: '#78823d',
+  conifer: '#405c37',
   cityEarth: '#8c704b',
   stone: '#ada58e',
   roof: '#a45b3d',

@@ -3,7 +3,7 @@
 // 🧱 МЕШ ТАЙЛА: ДОРОЖНЫЕ ЛЕНТЫ И ПОЛИГОНАЛЬНЫЕ ПОВЕРХНОСТИ
 // ============================================
 // Превращает результат процессора (полигоны фич) в готовые буферы
-// для three: positions / normals / indices, группы фич и позиции моделей на поверхности.
+// для three: буферы поверхностей, позиции моделей и выборка высоты для установки пропсов.
 //
 // Модуль чистый: без three и React, поэтому его можно тестировать
 // в node и кэшировать как данные.
@@ -824,7 +824,8 @@ export function findMeshGroup(mesh: TileMeshData, faceIndex: number): MeshGroup 
 /**
  * Высота верхней поверхности в точке (x, z) локальных координат тайла (без поворота) —
  * например, чтобы поставить мипл на холм. Берётся самая высокая верхняя грань над точкой;
- * null — под точкой нет верха (вне тайла). Перебор линейный: звать для единиц точек, не для тысяч.
+ * null — под точкой нет верха (вне тайла). Большие меши регионов индексируются по клеткам,
+ * чтобы посадка природных пропсов не сканировала весь регион для каждого экземпляра.
  */
 export function sampleMeshHeight(mesh: TileMeshData, x: number, z: number): number | null {
     const P = mesh.positions;
@@ -832,7 +833,9 @@ export function sampleMeshHeight(mesh: TileMeshData, x: number, z: number): numb
     const I = mesh.indices;
     let best: number | null = null;
 
-    for (let t = 0; t < I.length; t += 3) {
+    const candidates = I.length > 3000 ? meshHeightTriangles(mesh, x, z) : undefined;
+    for (let index = 0; index < (candidates?.length ?? I.length / 3); index++) {
+        const t = candidates ? candidates[index] : index * 3;
         const a = I[t], b = I[t + 1], c = I[t + 2];
         // Верхние грани — те, у которых нормали вершин смотрят вверх (у стен ny = 0)
         if (N[a * 3 + 1] <= 0.01 || N[b * 3 + 1] <= 0.01 || N[c * 3 + 1] <= 0.01) continue;
@@ -853,6 +856,37 @@ export function sampleMeshHeight(mesh: TileMeshData, x: number, z: number): numb
         if (best === null || y > best) best = y;
     }
     return best;
+}
+
+const heightCells = new WeakMap<TileMeshData, Map<string, number[]>>();
+const HEIGHT_CELL = HALF;
+const heightCell = (value: number) => Math.floor(value / HEIGHT_CELL);
+const EMPTY_TRIANGLES: readonly number[] = [];
+
+function meshHeightTriangles(mesh: TileMeshData, x: number, z: number): readonly number[] {
+    let cells = heightCells.get(mesh);
+    if (!cells) {
+        cells = new Map();
+        const { indices, positions, normals } = mesh;
+        for (let t = 0; t < indices.length; t += 3) {
+            const a = 3 * indices[t], b = 3 * indices[t + 1], c = 3 * indices[t + 2];
+            if (normals[a + 1] <= 0.01 || normals[b + 1] <= 0.01 || normals[c + 1] <= 0.01) continue;
+            // Сохраняем треугольник во всех ячейках его габарита,
+            // включая край на стыке. Высоту по-прежнему даёт барицентрическая выборка.
+            const minX = heightCell(Math.min(positions[a], positions[b], positions[c]) - 1e-4);
+            const maxX = heightCell(Math.max(positions[a], positions[b], positions[c]) + 1e-4);
+            const minZ = heightCell(Math.min(positions[a + 2], positions[b + 2], positions[c + 2]) - 1e-4);
+            const maxZ = heightCell(Math.max(positions[a + 2], positions[b + 2], positions[c + 2]) + 1e-4);
+            for (let col = minX; col <= maxX; col++) for (let row = minZ; row <= maxZ; row++) {
+                const key = `${col},${row}`;
+                const offsets = cells.get(key);
+                if (offsets) offsets.push(t);
+                else cells.set(key, [t]);
+            }
+        }
+        heightCells.set(mesh, cells);
+    }
+    return cells.get(`${heightCell(x)},${heightCell(z)}`) ?? EMPTY_TRIANGLES;
 }
 
 // ============================================

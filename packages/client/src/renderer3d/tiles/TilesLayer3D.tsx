@@ -7,6 +7,7 @@
 // • тайл, который сейчас падает (placementAnimation), в инстансы не входит —
 //   его рисует PlacedTileAnimation3D;
 // • поля с рельефом рисует FieldRegionsLayer3D (общие меши регионов), а не меши тайлов;
+// • природные пропсы собираются по всей карте независимо от бандлов поверхностей;
 // • под каждым тайлом — подложка (слой baseHeight), но только если у мешей тайлов нет
 //   стен по периметру (boundaryWalls: false): стены на стыках скрыты соседями, снизу
 //   тайл — тонкий лист, а подложка делает край кластера цельным. С boundaryWalls: true
@@ -25,6 +26,8 @@ import { getBundle } from '@/assets/tileGeometry';
 import { useSurfaceMaterial } from '../materials/surfaceMaterials';
 import { FieldRegionsLayer3D } from '../terrain/FieldRegionsLayer3D';
 import type { RoadSurfaceStates } from '../roads/roadPlayback';
+import { NatureProps } from './NatureProps';
+import { useFieldTerrain } from '../terrain/useFieldTerrain';
 
 interface TilesLayer3DProps {
   roadStates: RoadSurfaceStates;
@@ -80,13 +83,15 @@ Slabs.displayName = 'Slabs';
 // ============================================
 export const TilesLayer3D = memo(({ onTileClick, roadStates }: TilesLayer3DProps) => {
   const board = useGameStore((s) => s.board);
+  const terrain = useFieldTerrain();
   const skipKey = useGameStore((s) => {
     const tile = s.placementAnimation?.tile;
     return tile ? `${tile.x},${tile.y}` : null;
   });
 
-  const { placements, groups } = useMemo(() => {
+  const { placements, groups, natureTiles } = useMemo(() => {
     const all: TilePlacement[] = [];
+    const natureTiles: (TilePlacement & { bundle: TileBundle; seed?: string })[] = [];
     const byBundle = new Map<TileBundle, TilePlacement[]>();
 
     for (const tile of board.values()) {
@@ -102,6 +107,7 @@ export const TilesLayer3D = memo(({ onTileClick, roadStates }: TilesLayer3DProps
         rotation: tile.rotation,
       };
       all.push(placement);
+      natureTiles.push({ ...placement, bundle, seed: tile.geometrySeed });
       const list = byBundle.get(bundle);
       if (list) list.push(placement);
       else byBundle.set(bundle, [placement]);
@@ -109,6 +115,7 @@ export const TilesLayer3D = memo(({ onTileClick, roadStates }: TilesLayer3DProps
 
     return {
       placements: all,
+      natureTiles,
       groups: [...byBundle].map(([bundle, placements]) => ({
         key: bundleToken(bundle), mesh: bundle.mesh, roads: bundle.roadCurbs, placements,
       })),
@@ -119,6 +126,7 @@ export const TilesLayer3D = memo(({ onTileClick, roadStates }: TilesLayer3DProps
     <>
       {!BOARD_MESH_PARAMS.boundaryWalls && <Slabs placements={placements} />}
       <FieldRegionsLayer3D />
+      <NatureProps tiles={natureTiles} terrain={terrain} />
       {groups.map(({ key, mesh, roads, placements: tiles }) => (
         <TileInstances
           key={key}

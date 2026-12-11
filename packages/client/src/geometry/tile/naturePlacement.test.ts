@@ -1,15 +1,41 @@
-/** Проверяет повторяемость и отступы природных пропсов на базовой колоде. */
+/** Проверяет размещение природных пропсов на базовой колоде с геометрией из игровых GLB. */
+/// <reference types="node" />
+import { readFile } from 'node:fs/promises';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { TILE_DEFINITIONS } from '@fiefdom/shared/content/tileData';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { getTileBundle } from '../cache/geometryBundleCache';
-import { parseGeometryParams, resolveGeometryParams, serializeGeometryParams } from '../config/geometryParams';
+import { parseGeometryParams, serializeGeometryParams } from '../config/geometryParams';
 import { GEOMETRY_PARAMS } from '../config/loadedGeometryParams';
 import { monasteryModel } from '../monasteryModel.fixture';
 import { placeNature } from './naturePlacement';
 import { signedDistanceToPolygon } from './spots';
+import { prepareModel, type ModelDefinition } from '@/renderer3d/models/modelLoader';
+import { junctionModelScale, modelFootprintRadius, natureModels, tileModels } from '@/renderer3d/tiles/tileModelRegistry';
+import { localToWorld } from '@/renderer3d/board/boardMath';
+import { tileYaw } from './tileMesh';
 
-const models = { trees: [{ radius: 0.1 }], bushes: [{ radius: 0.06 }], rocks: [{ radius: 0.04 }] };
+const loader = new GLTFLoader();
+async function load(model: ModelDefinition) {
+    const file = await readFile(new URL(`../../../public/${model.url.slice(model.url.indexOf('models/'))}`, import.meta.url));
+    const { scene } = await loader.parseAsync(Uint8Array.from(file).buffer, '');
+    const prepared = prepareModel(scene, model);
+    return { ...prepared, radius: modelFootprintRadius(prepared.metadata.bounds) };
+}
+const loadCategory = (definitions: Record<string, ModelDefinition>) =>
+    Promise.all(Object.entries(definitions).map(async ([name, definition]) => ({ name, ...await load(definition) })));
+const models = {
+    trees: await loadCategory(natureModels.trees),
+    bushes: await loadCategory(natureModels.bushes),
+    rocks: await loadCategory(natureModels.rocks),
+};
+const bundleFor = (id: string) => {
+    const tile = TILE_DEFINITIONS.find(tile => tile.id === id);
+    if (!tile) throw new Error(id);
+    return getTileBundle(tile, GEOMETRY_PARAMS, monasteryModel);
+};
 
 describe('природные пропсы', () => {
     it('восстанавливает композицию из зерна и оставляет зазор вокруг реальных контуров колоды', () => {
@@ -60,14 +86,103 @@ describe('природные пропсы', () => {
     });
 
     it('сохраняет диапазоны в пресете и позволяет скрыть все пропсы', () => {
-        const params = resolveGeometryParams({
-            ...GEOMETRY_PARAMS, nature: { enabled: false, trees: { count: [5, 2], scale: [0.7, 1.1] } },
-        });
+        const nature = { ...GEOMETRY_PARAMS.nature, enabled: false, trees: { count: [2, 20], scale: [0.1, 4] } };
+        const params = parseGeometryParams({ nature }).params;
         const restored = parseGeometryParams(JSON.parse(serializeGeometryParams(params)));
         expect(restored.warnings).toEqual([]);
         expect(restored.params.nature).toEqual(params.nature);
-        expect(params.nature.trees.count).toEqual([2, 5]);
-        const bundle = getTileBundle(TILE_DEFINITIONS[0], params, monasteryModel);
-        expect(placeNature(bundle, params, models)).toEqual([]);
+        expect(params.nature).toEqual(nature);
+        expect(placeNature(bundleFor('tile_FFFF-M'), params, models)).toEqual([]);
+    });
+
+    it('отклоняет неполные и некорректные секции с путём до поля', () => {
+        const { nature } = GEOMETRY_PARAMS;
+        for (const count of [[5, 2], [-1, 2], [1.5, 3], [0, Infinity], undefined]) {
+            expect(() => parseGeometryParams({ nature: { ...nature, trees: { ...nature.trees, count } } }))
+                .toThrow('nature.trees.count');
+        }
+        expect(() => parseGeometryParams({ nature: { ...nature, rocks: { count: [0, 0], scale: [0, 1] } } }))
+            .toThrow('nature.rocks.scale');
+        expect(() => parseGeometryParams({ nature: { ...nature, clearance: { ...nature.clearance, road: -1 } } }))
+            .toThrow('nature.clearance.road');
+    });
+
+    it('читает масштаб и атрибуты Painterly всех 12 моделей', () => {
+        const treeHeights = { tree_oak: 0.22, tree_poplar: 0.26, tree_pine: 0.24, tree_branching: 0.20 };
+        expect(Object.values(models).flat()).toHaveLength(12);
+        for (const [category, entries] of Object.entries(models)) for (const { name, geometry, metadata: { bounds } } of entries) {
+            const dimensions = bounds.max.map((value, i) => value - bounds.min[i]);
+            expect(dimensions.every(value => Number.isFinite(value) && value > 0 && value < 1)).toBe(true);
+            expect(bounds.min[1]).toBeCloseTo(0, 6);
+            const [low, high] = category === 'bushes' ? [0.035, 0.065] : [0.02, 0.07];
+            if (category === 'trees') expect(dimensions[1]).toBeCloseTo(treeHeights[name as keyof typeof treeHeights], 6);
+            else {
+                expect(dimensions[1]).toBeGreaterThanOrEqual(low - 1e-6);
+                expect(dimensions[1]).toBeLessThanOrEqual(high + 1e-6);
+            }
+            const count = geometry.getAttribute('position').count;
+            expect(geometry.getAttribute('normal').count).toBe(count);
+            expect(geometry.getAttribute('aPaintColor').count).toBe(count);
+            expect(geometry.getAttribute('aPaintSurface').count).toBe(count);
+        }
+    });
+
+    it('оставляет зазор вокруг реальных габаритов четырёх моделей перекрёстка', async () => {
+        const kinds = ['well_open', 'well_bucket', 'well_roof', 'signpost'] as const;
+        const assets = new Map(await Promise.all(kinds.map(async kind => [kind, await load(tileModels[kind])] as const)));
+        const params = GEOMETRY_PARAMS;
+        const crossroads = bundleFor('tile_RRRR');
+        const open = bundleFor('tile_FFFF-M');
+        for (const kind of kinds) {
+            const junction = (kind === 'signpost' ? bundleFor('tile_FRRR') : crossroads).geometry.junctionProps?.[0];
+            if (!junction) throw new Error(`Нет перекрёстка для ${kind}`);
+            const model = assets.get(kind)!;
+            const getScale = (size: number) => junctionModelScale(kind, size, reference => assets.get(reference)!);
+            const scale = getScale(junction.size);
+            const reference = assets.get(kind === 'signpost' ? 'signpost' : 'well_open')!;
+            expect(scale * (reference.metadata.bounds.max[0] - reference.metadata.bounds.min[0])).toBeCloseTo(junction.size);
+            const radius = model.radius * scale;
+            const positions = model.geometry.getAttribute('position');
+            for (let i = 0; i < positions.count; i++) {
+                expect(Math.hypot(positions.getX(i), positions.getZ(i)) * scale).toBeLessThanOrEqual(radius + 1e-6);
+            }
+            // Свободное поле изолирует влияние GLB: на исходном узком перекрёстке
+            // часть вариантов отсеивается уже контурами дорог и площадей.
+            const tile = { ...open, spots: new Map(),
+                geometry: { ...open.geometry, monastery: undefined, junctionProps: [{ ...junction, kind }] } };
+            const seeds = Array.from({ length: 32 }, (_, i) => String(i));
+            const sites = seeds.flatMap(i =>
+                placeNature(tile, params, models, i, site => model.radius * getScale(site.size)));
+            expect(seeds.some(seed => placeNature(tile, params, models, seed, () => 0).some(site =>
+                Math.hypot(site.x - junction.x, site.z - junction.z) < radius + site.radius))).toBe(true);
+            expect(sites.length).toBeGreaterThan(0);
+            for (const site of sites) {
+                expect(Math.hypot(site.x - junction.x, site.z - junction.z)).toBeGreaterThanOrEqual(radius + site.radius);
+            }
+        }
+    });
+
+    it('поворачивает локальные позиции так же, как матрица тайла, на всех четырёх углах', () => {
+        const sites = placeNature(bundleFor('tile_FFFF-M'), GEOMETRY_PARAMS, models, 'rotation');
+        expect(sites.length).toBeGreaterThan(0);
+        for (const rotation of [0, 90, 180, 270]) for (const site of sites) {
+            const world = localToWorld(2, -3, rotation, { x: site.x, y: site.z });
+            const matrix = new Matrix4().makeRotationY(tileYaw(rotation)).setPosition(2 * TILE_SIZE, 0, -3 * TILE_SIZE);
+            const rotated = new Vector3(site.x, 0, site.z).applyMatrix4(matrix);
+            expect(world.x).toBeCloseTo(rotated.x, 9);
+            expect(world.z).toBeCloseTo(rotated.z, 9);
+        }
+    });
+
+    it('завершает размещение на полностью городском тайле, при нуле и при слишком большом габарите', () => {
+        const params = GEOMETRY_PARAMS;
+        const bundle = bundleFor('tile_FFFF-M');
+        expect(placeNature(bundleFor('tile_CCCC-S'), params, models, 'city')).toEqual([]);
+        expect(placeNature(bundleFor('tile_RRRR'), params, models, 'narrow').every(site => site.category !== 'trees')).toBe(true);
+        const zero = { count: [0, 0] as const, scale: [1, 1] as const };
+        const empty = { ...params, nature: { ...params.nature, trees: zero, bushes: zero, rocks: zero } };
+        expect(placeNature(bundle, empty, models)).toEqual([]);
+        const large = { ...empty, nature: { ...empty.nature, trees: { count: [1, 1] as const, scale: [100, 100] as const } } };
+        expect(placeNature(bundle, large, models)).toEqual([]);
     });
 });

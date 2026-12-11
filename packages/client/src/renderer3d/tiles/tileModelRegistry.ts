@@ -1,5 +1,7 @@
-/** Загружает модели тайлов и природных пропсов, сопоставляя слоты GLB с общей палитрой. */
+/** Загружает модели тайлов, сопоставляет слоты GLB с палитрой и даёт размеры для размещения. */
 import { setMonasteryModelMetadata } from '@/assets/tileGeometry';
+import type { JunctionKind } from '@/geometry/tile/roads/junctionPlacement';
+import type { ModelMetadata } from '@/geometry/tile/types';
 import { loadModelScene, prepareModel, type ModelDefinition } from '../models/modelLoader';
 
 const nature = (name: string, slots: ModelDefinition['slots']): ModelDefinition => ({
@@ -80,4 +82,16 @@ export function getTileModel(kind: TileModelKind): PreparedTileModel {
   const model = prepared.get(kind);
   if (!model) throw new Error(`Модель ${kind} ещё не загружена`);
   return model;
+}
+
+/** Все колодцы масштабируются по общему диаметру основания, указатель — по своему размаху. */
+export function junctionModelScale(kind: JunctionKind, size: number,
+  lookup: (reference: 'signpost' | 'well_open') => PreparedTileModel = getTileModel): number {
+  const { bounds } = lookup(kind === 'signpost' ? 'signpost' : 'well_open').metadata;
+  return size / (bounds.max[0] - bounds.min[0]);
+}
+
+/** Радиус описанной окружности горизонтальных габаритов относительно опоры. */
+export function modelFootprintRadius({ min, max }: ModelMetadata['bounds']): number {
+  return Math.hypot(Math.max(-min[0], max[0]), Math.max(-min[2], max[2]));
 }

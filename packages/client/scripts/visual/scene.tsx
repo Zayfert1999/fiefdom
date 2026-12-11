@@ -1,4 +1,4 @@
-/** Игровая сцена с управляемым временем и измерением ресурсов завершения и природных пропсов. */
+/** Игровая сцена для проверки завершения, посадки и жизненного цикла батчей природных пропсов. */
 import { createRoot } from 'react-dom/client';
 import { getTileModel, loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import { loadCityFlagModel, loadRoadBollardModel } from '@/renderer3d/models/propModelRegistry';
@@ -18,6 +18,7 @@ import { GameBoard3D } from '@/renderer3d/board/GameBoard3D';
 import { DEFAULT_OFFSET } from '@/renderer3d/camera/cameraPreset';
 import { parseFeatureKey } from '@/renderer3d/board/boardMath';
 import { tileYaw } from '@/geometry/tile/tileMesh';
+import { fieldSurfaceY, getBoardFieldTerrain } from '@/renderer3d/terrain/fieldTerrain';
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { useGameStore } from '@/state/useGameStore';
 import '@/theme/base.css';
@@ -481,11 +482,12 @@ Object.assign(window, {
     checkNaturePlacement: async () => {
       const { scene, advance } = root!.get();
       const board = useGameStore.getState().board;
-      const signature = (root: import('three').Object3D, transform: Matrix4, filter: (m: Matrix4) => boolean) => {
+      const signature = (root: import('three').Object3D, transform: Matrix4, filter: (m: Matrix4) => boolean,
+        skip?: import('three').Object3D | null) => {
         const values: string[] = [];
         const matrix = new Matrix4();
         root.traverse(object => {
-          if (!(object instanceof InstancedMesh) || !object.name.startsWith('nature:')) return;
+          if (!(object instanceof InstancedMesh) || !object.name.startsWith('nature:') || object.parent === skip) return;
           for (let i = 0; i < object.count; i++) {
             object.getMatrixAt(i, matrix);
             matrix.premultiply(transform);
@@ -500,8 +502,9 @@ Object.assign(window, {
       };
       for (const tile of [...board.values()].sort((a, b) => b.rotation - a.rotation)) {
         const x = tile.x * TILE_SIZE, z = tile.y * TILE_SIZE;
-        const stay = signature(scene, new Matrix4(), matrix =>
-          Math.abs(matrix.elements[12] - x) < TILE_SIZE / 2 && Math.abs(matrix.elements[14] - z) < TILE_SIZE / 2);
+        const inCell = ({ elements }: Matrix4) =>
+          Math.abs(elements[12] - x) < TILE_SIZE / 2 && Math.abs(elements[14] - z) < TILE_SIZE / 2;
+        const stay = signature(scene, new Matrix4(), inCell);
         if (stay.length === 0) continue;
         const toBoard = new Matrix4().makeRotationY(tileYaw(tile.rotation)).setPosition(x, 0, z);
         const read = (name: string) => {
@@ -521,11 +524,86 @@ Object.assign(window, {
         await settle();
         advance(0.2);
         const falling = read('placing-tile');
+        const duplicated = signature(scene, new Matrix4(), inCell, scene.getObjectByName('placing-tile')?.parent).length;
         useGameStore.setState({ placementAnimation: null });
         await settle();
-        return { stay, preview, falling };
+        return { stay, preview, falling, duplicated };
       }
       throw new Error('В тестовой партии нет природных пропсов');
+    },
+    checkNatureBatchLifecycle: async () => {
+      const { scene, gl } = root!.get();
+      const { board } = useGameStore.getState();
+      const batches = () => {
+        const result = new Map<string, InstancedMesh>();
+        scene.traverse(object => {
+          if (object instanceof InstancedMesh && object.name.startsWith('nature:')) result.set(object.name, object);
+        });
+        return result;
+      };
+      const read = () => [...batches()].flatMap(([name, batch]) => {
+        const matrix = new Matrix4();
+        return Array.from({ length: batch.count }, (_, i) => {
+          batch.getMatrixAt(i, matrix);
+          const [x, y, z] = matrix.elements.slice(12, 15);
+          const cell = `${Math.round(x / TILE_SIZE)},${Math.round(z / TILE_SIZE)}`;
+          const pose = `${name}:${[0, 2, 8, 10, 12, 14].map(index => matrix.elements[index]).join(',')}`;
+          return { cell, pose, x, y, z, batch, matrix: matrix.clone() };
+        });
+      });
+      const original = read();
+      const candidates = [...new Set(original.map(item => item.cell))]
+        .filter(key => board.get(key)?.features.every(feature => feature.type === 'field' || feature.type === 'road'))
+        .slice(0, 3);
+      if (candidates.length < 3) throw new Error('В тестовой партии мало подходящих тайлов');
+      const placed = new Map(board);
+      for (const key of candidates) placed.delete(key);
+      const checked = new Set<InstancedMesh>();
+      const retired = new Set<InstancedMesh>();
+      const disposed = new Set<InstancedMesh>();
+      const shared = batches();
+      const steps: { instances: number; batches: number }[] = [];
+      let matrices = true, bounds = true, resources = true, maxError = 0;
+      try {
+        for (const key of [null, ...candidates]) {
+          if (key !== null) placed.set(key, board.get(key)!);
+          const previous = batches();
+          for (const mesh of previous.values()) {
+            if (checked.has(mesh)) continue;
+            checked.add(mesh);
+            mesh.addEventListener('dispose', () => disposed.add(mesh));
+          }
+          const currentBoard = new Map(placed);
+          useGameStore.setState({ board: currentBoard });
+          await settle();
+          const current = batches();
+          for (const [name, mesh] of previous) if (current.get(name) !== mesh) retired.add(mesh);
+          for (const [name, mesh] of current) {
+            const initial = shared.get(name);
+            resources &&= mesh.geometry === initial?.geometry && mesh.material === initial?.material;
+          }
+          const samples = read();
+          const expected = original.filter(item => placed.has(item.cell)).map(item => item.pose).sort();
+          matrices &&= JSON.stringify(samples.map(item => item.pose).sort()) === JSON.stringify(expected);
+          const terrain = getBoardFieldTerrain(currentBoard, null);
+          for (const { batch, matrix, x, y, z } of samples) {
+            const sphere = batch.geometry.boundingSphere?.clone().applyMatrix4(matrix);
+            const outer = batch.boundingSphere;
+            bounds &&= !!sphere && !!outer && sphere.center.distanceTo(outer.center) + sphere.radius <= outer.radius + 1e-4;
+            const ground = fieldSurfaceY(terrain, x, z);
+            const scale = new Vector3().setFromMatrixScale(matrix).x / TILE_SIZE;
+            const sink = (batch.name.startsWith('nature:tree_') ? 0.3 : 0.65) * scale;
+            maxError = Math.max(maxError, ground === null ? Infinity : Math.abs(y + sink - ground));
+          }
+          steps.push({ instances: samples.length, batches: current.size });
+        }
+        await settle();
+        return { steps, matrices, bounds, resources, maxError, retired: retired.size,
+          disposed: [...retired].filter(mesh => disposed.has(mesh)).length, programs: gl.info.programs?.length ?? 0 };
+      } finally {
+        useGameStore.setState({ board });
+        await settle();
+      }
     },
     flagWindFrame: async (time: number) => {
       if (!root) throw new Error('Сцена ещё не готова');

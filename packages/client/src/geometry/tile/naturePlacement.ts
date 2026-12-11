@@ -1,4 +1,4 @@
-/** Выбирает локальные позиции природных пропсов по готовым контурам тайла. */
+/** Выбирает локальные позиции природных пропсов по контурам тайла и проверенному пресету. */
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import type { GeometryParams } from '../config/geometryParams';
@@ -14,41 +14,8 @@ export interface NatureParams {
     rocks: Distribution;
     clearance: { road: number; city: number; monastery: number; tileEdge: number; meeple: number };
 }
-export type NatureParamsInput = Partial<{
-    [Key in keyof NatureParams]: NatureParams[Key] extends object ? Partial<NatureParams[Key]> : NatureParams[Key]
-}>;
 export const NATURE_CATEGORIES = ['trees', 'bushes', 'rocks'] as const;
 export type NatureCategory = typeof NATURE_CATEGORIES[number];
-
-export const DEFAULT_NATURE_PARAMS: Readonly<NatureParams> = {
-    enabled: true,
-    trees: { count: [0, 4], scale: [0.85, 1.15] },
-    bushes: { count: [0, 3], scale: [0.8, 1.2] },
-    rocks: { count: [0, 2], scale: [0.8, 1.2] },
-    clearance: { road: 0.025, city: 0.035, monastery: 0.04, tileEdge: 0.04, meeple: 0.05 },
-};
-
-export function resolveNatureParams(input?: NatureParamsInput): NatureParams {
-    const defaults = DEFAULT_NATURE_PARAMS;
-    const range = (value: Range | undefined, fallback: Range, low: number, high: number, integer = false): Range => {
-        if (!value || value.length !== 2 || !value.every(Number.isFinite)) return fallback;
-        const clamp = (n: number) => Math.min(high, Math.max(low, integer ? Math.round(n) : n));
-        return [clamp(Math.min(...value)), clamp(Math.max(...value))];
-    };
-    const distribution = (key: NatureCategory): Distribution => ({
-        count: range(input?.[key]?.count, defaults[key].count, 0, 12, true),
-        scale: range(input?.[key]?.scale, defaults[key].scale, 0.1, 3),
-    });
-    const clearance = { ...defaults.clearance };
-    for (const key of Object.keys(clearance) as (keyof typeof clearance)[]) {
-        const value = input?.clearance?.[key];
-        if (typeof value === 'number' && Number.isFinite(value)) clearance[key] = Math.min(0.5, Math.max(0, value));
-    }
-    return {
-        enabled: input?.enabled ?? defaults.enabled,
-        trees: distribution('trees'), bushes: distribution('bushes'), rocks: distribution('rocks'), clearance,
-    };
-}
 
 interface ModelFootprint { readonly radius: number }
 export interface NatureSite<Model> {

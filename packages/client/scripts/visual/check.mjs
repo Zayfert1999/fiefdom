@@ -1,4 +1,4 @@
-/** Браузерная проверка игрового рендера, волн завершения и ресурсов природных пропсов. */
+/** Браузерная проверка игрового рендера, волн завершения и пересоздания батчей пропсов. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -189,6 +189,20 @@ try {
     const composition = await evaluate('window.visualCheck.checkNaturePlacement()');
     assert.deepEqual(composition.preview, composition.stay);
     assert.deepEqual(composition.falling, composition.stay);
+    assert.equal(composition.duplicated, 0);
+    if (viewport.name === 'desktop') {
+      const lifecycle = await evaluate('window.visualCheck.checkNatureBatchLifecycle()');
+      assert.equal(lifecycle.steps.length, 4);
+      assert.ok(lifecycle.steps.every((step, index) => !index || step.instances > lifecycle.steps[index - 1].instances));
+      assert.equal(lifecycle.steps.at(-1).instances, activeNature.models.reduce((count, batch) => count + batch.count, 0));
+      assert.ok(lifecycle.matrices && lifecycle.bounds && lifecycle.resources);
+      assert.ok(lifecycle.maxError < 0.0001);
+      assert.ok(lifecycle.retired > 0);
+      assert.equal(lifecycle.disposed, lifecycle.retired);
+      assert.equal(lifecycle.programs, activeNature.programs);
+      captures.push({ name: 'desktop-nature-lifecycle', ...lifecycle });
+      console.log(`nature lifecycle: ${JSON.stringify(lifecycle)}`);
+    }
     for (const view of views) {
       const frame = await capture(`${viewport.name}-${view}`, view);
       assert.ok(frame.flags > 0);

@@ -1,6 +1,7 @@
 /**
  * Инстансы монастырей и неинтерактивных моделей дорожных перекрёстков. Каждый шаблон тайла задаёт локальное
  * положение модели, а матрицы экземпляров добавляют поворот и клетку доски.
+ * Масштаб перекрёстка общий с расчётом его отступа для растительности.
  */
 import { useLayoutEffect, useRef } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -9,7 +10,7 @@ import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { tileYaw, type TileMeshData, type TileModelSite } from '@/geometry/tile/tileMesh';
 import type { TilePlacement, InstanceHit } from '@/renderer3d/tiles/TileMeshObjects';
 import { useSurfaceMaterial } from '../materials/surfaceMaterials';
-import { getTileModel } from './tileModelRegistry';
+import { getTileModel, junctionModelScale } from './tileModelRegistry';
 
 const skipRaycast = () => {};
 const origin: readonly TilePlacement[] = [{ key: 'origin', col: 0, row: 0, rotation: 0 }];
@@ -31,13 +32,7 @@ function ModelBatch({ site, wireframe, placements = origin, onHover, onClick }: 
     const batch = ref.current;
     if (!batch) return;
     const tile = new THREE.Object3D();
-    // Для всех колодцев эталоном служит диаметр открытого основания:
-    // свес крыши не должен менять масштаб каменной части.
-    let scale = site.size;
-    if (site.kind !== 'monastery') {
-      const { bounds } = getTileModel(site.kind === 'signpost' ? 'signpost' : 'well_open').metadata;
-      scale /= bounds.max[0] - bounds.min[0];
-    }
+    const scale = site.kind === 'monastery' ? site.size : junctionModelScale(site.kind, site.size);
     const local = new THREE.Matrix4().makeScale(scale, scale, scale);
     local.premultiply(new THREE.Matrix4().makeRotationY(tileYaw(site.rotation)));
     local.setPosition(site.x, site.y, site.z);

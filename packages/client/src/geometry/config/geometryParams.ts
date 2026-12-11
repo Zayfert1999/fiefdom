@@ -17,7 +17,7 @@
 // Общие параметры выборки и профили деформации разделены. Профиль тайла
 // переопределяет профиль секции, старые значения переносятся при чтении JSON.
 //
-// Модуль чистый: без React и без three. Умеет:
+// Модуль проверяет полную секцию nature из JSON, работает без React и three:
 //   • parseGeometryParams — толерантный разбор с понятными предупреждениями
 //   • serializeGeometryParams — канонический текст (стабильный порядок ключей)
 //   • hashGeometryParams — хэш для ключей кэша (можно по одному тайлу)
@@ -81,7 +81,8 @@ import {
     DEFAULT_ROAD_CURBS, DEFAULT_ROAD_BOLLARDS, ROAD_CURB_LIMITS, ROAD_BOLLARD_LIMITS,
     resolveRoadDetails, type RoadCurbParams, type RoadBollardParams,
 } from '../tile/roads/curbParams';
-import { DEFAULT_NATURE_PARAMS, resolveNatureParams, type NatureParams, type NatureParamsInput } from '../tile/naturePlacement';
+import type { NatureCategory, NatureParams } from '../tile/naturePlacement';
+import geometryPreset from './geometryParams.json';
 
 export const GEOMETRY_PARAMS_VERSION = 1;
 
@@ -132,7 +133,7 @@ export interface GeometryParamsInput {
     junctionProps?: Partial<JunctionProps>;
     roadCurbs?: Partial<RoadCurbParams>;
     roadBollards?: Partial<RoadBollardParams>;
-    nature?: NatureParamsInput;
+    nature?: NatureParams;
     spots?: Partial<SpotParams>;
     mesh?: MeshParamsInput;
     walls?: WallParamsInput;
@@ -148,6 +149,49 @@ export const NOISE_FEATURE_TYPES: readonly NoiseFeatureType[] = ['city', 'road']
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Проверяет полную секцию перед применением пресета, сохраняя исходные значения. */
+function readNature(input: unknown): NatureParams {
+    if (!isRecord(input)) throw new Error('nature: ожидался объект.');
+    if (typeof input.enabled !== 'boolean') throw new Error('nature.enabled: ожидалось true или false.');
+    const clearance = input.clearance;
+    if (!isRecord(clearance)) throw new Error('nature.clearance: ожидался объект.');
+    const gap = (key: keyof NatureParams['clearance']) => {
+        const value = clearance[key];
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+            throw new Error(`nature.clearance.${key}: ожидалось конечное неотрицательное число.`);
+        }
+        return value;
+    };
+    const distribution = (category: NatureCategory): NatureParams[NatureCategory] => {
+        const value = input[category];
+        if (!isRecord(value)) throw new Error(`nature.${category}: ожидался объект.`);
+        const range = (key: 'count' | 'scale'): readonly [number, number] => {
+            const pair = value[key];
+            const path = `nature.${category}.${key}`;
+            if (!Array.isArray(pair) || pair.length !== 2) throw new Error(`${path}: ожидался диапазон [минимум, максимум].`);
+            const [min, max] = pair;
+            if (typeof min !== 'number' || typeof max !== 'number' || !Number.isFinite(min) || !Number.isFinite(max)) {
+                throw new Error(`${path}: значения должны быть конечными числами.`);
+            }
+            if (min > max) throw new Error(`${path}: минимум превышает максимум.`);
+            if (key === 'count' && (min < 0 || !Number.isSafeInteger(min) || !Number.isSafeInteger(max))) {
+                throw new Error(`${path}: количество должно быть неотрицательным безопасным целым числом.`);
+            }
+            if (key === 'scale' && min <= 0) throw new Error(`${path}: масштаб должен быть положительным.`);
+            return [min, max];
+        };
+        return { count: range('count'), scale: range('scale') };
+    };
+    return {
+        enabled: input.enabled,
+        trees: distribution('trees'), bushes: distribution('bushes'), rocks: distribution('rocks'),
+        clearance: { road: gap('road'), city: gap('city'), monastery: gap('monastery'), tileEdge: gap('tileEdge'), meeple: gap('meeple') },
+    };
+}
+
+// Старые пресеты без секции nature используют целую штатную секцию из JSON.
+const shippedNature = readNature(geometryPreset.nature);
 
 /**
  * Приводит частичные настройки шума к допустимым диапазонам,
@@ -211,7 +255,7 @@ export function resolveGeometryParams(input: GeometryParamsInput = {}): Geometry
         },
         roadCurbs: resolveRoadDetails(DEFAULT_ROAD_CURBS, ROAD_CURB_LIMITS, input.roadCurbs),
         roadBollards: resolveRoadDetails(DEFAULT_ROAD_BOLLARDS, ROAD_BOLLARD_LIMITS, input.roadBollards),
-        nature: resolveNatureParams(input.nature),
+        nature: input.nature ?? structuredClone(shippedNature),
         spots: resolveSpotParams(input.spots),
         mesh: resolveMeshParams(input.mesh),
         walls: resolveWallParams(input.walls),
@@ -281,12 +325,6 @@ function sanitizeSection(
             continue;
         }
         const expected = defaultsRecord[key];
-        if (Array.isArray(expected)) {
-            if (Array.isArray(value) && value.length === expected.length &&
-                value.every(item => typeof item === 'number' && Number.isFinite(item))) result[key] = value;
-            else warnings.push(`${path}.${key}: ожидался массив из ${expected.length} чисел`);
-            continue;
-        }
         if (isRecord(expected)) {
             const nested = sanitizeSection(`${path}.${key}`, value, expected, warnings);
             if (nested) result[key] = nested;
@@ -374,7 +412,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
         ...readNoise('', raw.noise, raw.noiseByType, warnings),
         junctionProps: sanitizeSection('junctionProps', raw.junctionProps, DEFAULT_JUNCTION_PROPS, warnings),
         roadCurbs: sanitizeSection('roadCurbs', raw.roadCurbs, DEFAULT_ROAD_CURBS, warnings),
-        nature: sanitizeSection('nature', raw.nature, DEFAULT_NATURE_PARAMS, warnings) as NatureParamsInput | undefined,
+        nature: 'nature' in raw ? readNature(raw.nature) : undefined,
         roadBollards: sanitizeSection('roadBollards', raw.roadBollards, DEFAULT_ROAD_BOLLARDS, warnings),
         plaza: sanitizeSection('plaza', raw.plaza, DEFAULT_PLAZA_PARAMS, warnings) as GeometryParamsInput['plaza'],
         spots: sanitizeSection('spots', raw.spots, DEFAULT_SPOT_PARAMS, warnings) as GeometryParamsInput['spots'],

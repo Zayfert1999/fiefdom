@@ -1,6 +1,7 @@
-/** Собирает локальные природные пропсы в один инстансированный меш на модель сцены. */
+/** Ставит природные пропсы на рельеф и собирает один инстансированный меш на модель сцены. */
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { Matrix4, InstancedMesh, Object3D } from 'three';
+import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import type { GeometryParams } from '@/geometry/config/geometryParams';
 import { placeNature } from '@/geometry/tile/naturePlacement';
@@ -8,15 +9,14 @@ import { sampleMeshHeight, tileYaw, type TileBundle, type TileMeshData } from '@
 import { localToWorld } from '../board/boardMath';
 import { useSurfaceMaterial } from '../materials/surfaceMaterials';
 import { fieldSurfaceY, type BoardFieldTerrain } from '../terrain/fieldTerrain';
-import { getTileModel, natureModels } from './tileModelRegistry';
+import { getTileModel, junctionModelScale, modelFootprintRadius, natureModels } from './tileModelRegistry';
 
 type NatureModels = typeof natureModels;
 type Name = { [K in keyof NatureModels]: keyof NatureModels[K] }[keyof NatureModels];
 const noRaycast = () => undefined;
 
 function footprint(name: Parameters<typeof getTileModel>[0]): number {
-  const { min, max } = getTileModel(name).metadata.bounds;
-  return Math.hypot(Math.max(-min[0], max[0]), Math.max(-min[2], max[2]));
+  return modelFootprintRadius(getTileModel(name).metadata.bounds);
 }
 
 const model = (name: Name) => ({ name, radius: footprint(name) });
@@ -31,10 +31,8 @@ function makeCatalog() {
   };
 }
 
-const junction = ({ kind, size }: NonNullable<TileBundle['geometry']['junctionProps']>[number]) => {
-  const { bounds } = getTileModel(kind === 'signpost' ? 'signpost' : 'well_open').metadata;
-  return footprint(kind) * size / (bounds.max[0] - bounds.min[0]);
-};
+const junction = ({ kind, size }: NonNullable<TileBundle['geometry']['junctionProps']>[number]) =>
+  footprint(kind) * junctionModelScale(kind, size);
 
 interface NatureTile {
   readonly bundle: TileBundle;
@@ -99,9 +97,9 @@ export const NatureProps = memo(({ tiles, params = GEOMETRY_PARAMS, terrain, sol
         const { x, z } = localToWorld(col, row, rotation, { x: site.x, y: site.z });
         const y = (terrain && fieldSurfaceY(terrain, x, z)) ??
           (solidMesh && sampleMeshHeight(solidMesh, site.x, site.z)) ?? baseHeight + heights.field;
-        // Низкие широкие модели заглубляем чуть сильнее, чтобы скрыть
-        // зазор между плоской опорой и наклонными треугольниками поля.
-        transform.position.set(x, y - (site.category === 'trees' ? 0.3 : 0.65), z);
+        // Сохраняем долю погружения плоской опоры при изменении масштаба модели.
+        const sink = (site.category === 'trees' ? 0.3 : 0.65) * site.scale / TILE_SIZE;
+        transform.position.set(x, y - sink, z);
         transform.rotation.y = site.yaw + tileYaw(rotation);
         transform.scale.setScalar(site.scale);
         transform.updateMatrix();

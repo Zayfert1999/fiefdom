@@ -1,6 +1,6 @@
 /** Проверки строгой загрузки, проекции и допустимых углов камеры. */
 import { describe, expect, it } from 'vitest';
-import { CAMERA_PARAMS, controlsLimits, offsetFromAngles, parseCameraParams } from './cameraParams';
+import { CAMERA_PARAMS, controlsLimits, DEFAULT_OFFSET, distanceToFrame, offsetFromAngles, parseCameraParams } from './cameraParams';
 
 describe('parseCameraParams', () => {
   it('сохраняет значения после записи и чтения', () => {
@@ -55,5 +55,21 @@ describe('controlsLimits', () => {
     expect(limits.minPolarAngle).toBeCloseTo((10 * Math.PI) / 180, 9);
     expect(limits.maxPolarAngle).toBeCloseTo((70 * Math.PI) / 180, 9);
     expect(limits.minAzimuthAngle).toBe(-Infinity);
+  });
+});
+
+describe('distanceToFrame', () => {
+  it('сохраняет штатный широкий ракурс, для портрета увеличивает дистанцию', () => {
+    const half = 100 * (CAMERA_PARAMS.focus.startupRadiusTiles + 0.5);
+    const start = { halfWidth: half, halfDepth: half, height: 11 };
+    expect(distanceToFrame(DEFAULT_OFFSET, 16 / 9, start)).toBeLessThan(CAMERA_PARAMS.zoom.distance);
+    expect(distanceToFrame(DEFAULT_OFFSET, 9 / 16, start)).toBeGreaterThan(CAMERA_PARAMS.zoom.distance);
+  });
+
+  it('учитывает высоту и протяжённость региона и ограничивает дистанцию', () => {
+    const small = { halfWidth: 50, halfDepth: 50, height: 11 };
+    const large = { halfWidth: 250, halfDepth: 700, height: 35 };
+    expect(distanceToFrame(DEFAULT_OFFSET, 1, large)).toBeGreaterThan(distanceToFrame(DEFAULT_OFFSET, 1, small));
+    expect(distanceToFrame(DEFAULT_OFFSET, 1, { ...large, halfWidth: 1e4 })).toBe(CAMERA_PARAMS.zoom.maxDistance);
   });
 });

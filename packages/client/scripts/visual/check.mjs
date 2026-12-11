@@ -171,6 +171,14 @@ try {
     await call('Page.navigate', { url: `${origin}/scripts/visual/scene.html` });
     await waitFor(() => evaluate('window.visualCheck?.ready()'), 'game board renderer');
     await waitFor(() => evaluate('window.visualCheck.inspect().monasteryReady'), 'monastery GLB with structure shader');
+    const initialDistance = await evaluate('window.visualCheck.cameraDistance()');
+    assert.ok(viewport.name === 'desktop' ? Math.abs(initialDistance - 520) < 1 : initialDistance > 520);
+    const cameraMetrics = { width: viewport.width, height: viewport.height, deviceScaleFactor: viewport.dpr, mobile: false };
+    await call('Emulation.setDeviceMetricsOverride', { ...cameraMetrics, width: Math.round(viewport.width * 0.8) });
+    await waitFor(() => evaluate('window.innerWidth === ' + Math.round(viewport.width * 0.8)), 'camera viewport resize');
+    assert.ok(Math.abs((await evaluate('window.visualCheck.cameraDistance()')) - initialDistance) < 1);
+    await call('Emulation.setDeviceMetricsOverride', cameraMetrics);
+    await waitFor(() => evaluate('window.innerWidth === ' + viewport.width), 'restore camera viewport');
     let activeNature;
     for (const enabled of [false, true]) {
       const name = `${viewport.name}-nature-${enabled ? 'on' : 'off'}`;

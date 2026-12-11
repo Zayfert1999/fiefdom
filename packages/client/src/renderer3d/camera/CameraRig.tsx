@@ -5,8 +5,8 @@
 // Ручное управление отдаёт MapControls (ЛКМ — панорама, ПКМ — вращение,
 // колесо — зум, на тач-экране — один палец / два). Этот компонент добавляет
 // то, что в SVG-версии делал useBoardCamera:
-//   • стартовое центрирование на последнем тайле;
-//   • плавное центрирование на превью-тайле и на завершённом регионе;
+//   • стартовое центрирование на последнем тайле с учётом пропорций окна;
+//   • плавное центрирование на превью-тайле и кадрирование завершённого региона;
 //   • приближение к тайлу в фазе placeMeeple и возврат после неё;
 //   • хоткеи: + / = / − (зум), 0 (сброс), стрелки (панорама);
 //   • границы мира (WORLD_BOUNDS).
@@ -16,7 +16,7 @@
 // относительно цели (offset): так камера сохраняет угол обзора, который
 // игрок выставил вращением. Любое ручное действие отменяет анимацию.
 // ============================================
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
@@ -25,7 +25,9 @@ import type { CompletedRegion } from '@fiefdom/shared/game/scoring';
 import { useHotkeys } from '@/ui/hotkeys/useHotkeys';
 import { useGameStore } from '@/state/useGameStore';
 import { parseFeatureKey } from '../board/boardMath';
-import { CAMERA_PARAMS, DEFAULT_OFFSET } from './cameraParams';
+import { CAMERA_PARAMS, DEFAULT_OFFSET, distanceToFrame } from './cameraParams';
+import { BOARD_TOP_Y } from '../board/boardRenderSettings';
+import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 
 // Углы, расстояния и скорость камеры задаёт пресет (cameraParams.json)
 /** Смещение камеры от цели по умолчанию: старт и сброс по хоткею */
@@ -58,24 +60,40 @@ const WORLD_MAX_Z = WORLD_BOUNDS.maxY * TILE_SIZE + TILE_SIZE / 2;
 
 const scratch = new THREE.Vector3();
 
-/** Центр региона в клетках (среднее по тайлам его фич) */
-function getRegionCenter(region: CompletedRegion): { x: number; y: number } | null {
-  let sumX = 0;
-  let sumY = 0;
-  let count = 0;
+/** Габариты клеток региона, включая высоту городских башен или область монастыря. */
+function getRegionBounds(region: CompletedRegion) {
+  let minX = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxZ = -Infinity;
   for (const key of region.featureKeys) {
     const parts = parseFeatureKey(key);
     if (!parts) continue;
-    sumX += parts.x;
-    sumY += parts.y;
-    count++;
+    minX = Math.min(minX, parts.x);
+    minZ = Math.min(minZ, parts.y);
+    maxX = Math.max(maxX, parts.x);
+    maxZ = Math.max(maxZ, parts.y);
   }
-  return count > 0 ? { x: sumX / count, y: sumY / count } : null;
+  if (!Number.isFinite(minX)) return null;
+
+  // Монастырь представлен одной фичей, но эффект завершения виден на всей области 3×3.
+  const margin = region.type === 'monastery' ? 1.5 : 0.5;
+  const { walls } = GEOMETRY_PARAMS;
+  const extraHeight = region.type === 'city' && walls.enabled
+    ? Math.max(walls.tower.height, walls.gate.towerHeight) : 0;
+  return {
+    x: (minX + maxX) * TILE_SIZE / 2,
+    z: (minZ + maxZ) * TILE_SIZE / 2,
+    halfWidth: (maxX - minX) * TILE_SIZE / 2 + margin * TILE_SIZE,
+    halfDepth: (maxZ - minZ) * TILE_SIZE / 2 + margin * TILE_SIZE,
+    height: BOARD_TOP_Y + extraHeight,
+  };
 }
 
 export const CameraRig = () => {
   const controls = useThree((s) => s.controls) as unknown as ControlsLike | null;
   const camera = useThree((s) => s.camera);
+  const aspect = useThree(s => s.size.height > 0 ? s.size.width / s.size.height : 1);
 
   const phase = useGameStore((s) => s.phase);
   const board = useGameStore((s) => s.board);
@@ -120,14 +138,19 @@ export const CameraRig = () => {
   // 🚀 СТАРТ: мгновенно встаём на последний тайл
   // ============================================
   const initialised = useRef(false);
+  const startupOffset = useMemo(() => {
+    const half = TILE_SIZE * (CAMERA_PARAMS.focus.startupRadiusTiles + 0.5);
+    const distance = distanceToFrame(DEFAULT_OFFSET, aspect, { halfWidth: half, halfDepth: half, height: BOARD_TOP_Y });
+    return DEFAULT_CAMERA_OFFSET.clone().setLength(Math.max(CAMERA_PARAMS.zoom.distance, distance));
+  }, [aspect]);
   useEffect(() => {
     if (!controls || initialised.current) return;
     initialised.current = true;
 
     const { x, z } = lastTileCenter();
     controls.target.set(x, 0, z);
-    camera.position.set(x + DEFAULT_CAMERA_OFFSET.x, DEFAULT_CAMERA_OFFSET.y, z + DEFAULT_CAMERA_OFFSET.z);
-  }, [controls, camera, lastTileCenter]);
+    camera.position.set(x + startupOffset.x, startupOffset.y, z + startupOffset.z);
+  }, [controls, camera, lastTileCenter, startupOffset]);
 
   // Ручное управление отменяет анимацию
   useEffect(() => {
@@ -170,17 +193,21 @@ export const CameraRig = () => {
     prevPhase.current = phase;
   }, [phase, board, lastTileCenter, currentOffset, moveTo, withDistance]);
 
-  // 4. Появилась анимация завершения региона → центрируем на нём (без зума)
+  // 4. При завершении отодвигаем камеру только если регион не помещается при текущем зуме.
   const prevCompletions = useRef(0);
   useEffect(() => {
     const before = prevCompletions.current;
     const now = completionAnimations.length;
     if (before === 0 && now > 0) {
-      const center = getRegionCenter(completionAnimations[now - 1].region);
-      if (center) moveTo(center.x * TILE_SIZE, center.y * TILE_SIZE);
+      const bounds = getRegionBounds(completionAnimations[now - 1].region);
+      if (bounds) {
+        const offset = currentOffset();
+        const fitted = distanceToFrame(offset, aspect, bounds);
+        moveTo(bounds.x, bounds.z, offset.setLength(Math.max(offset.length(), fitted)));
+      }
     }
     prevCompletions.current = now;
-  }, [completionAnimations, moveTo]);
+  }, [completionAnimations, moveTo, currentOffset, aspect]);
 
   // ============================================
   // ⌨️ ХОТКЕИ
@@ -222,8 +249,8 @@ export const CameraRig = () => {
 
   const reset = useCallback((): void => {
     const { x, z } = lastTileCenter();
-    moveTo(x, z, DEFAULT_CAMERA_OFFSET.clone());
-  }, [lastTileCenter, moveTo]);
+    moveTo(x, z, startupOffset.clone());
+  }, [lastTileCenter, moveTo, startupOffset]);
 
   const pan = TILE_SIZE * CAMERA_PARAMS.controls.keyboardPanTiles;
   useHotkeys([

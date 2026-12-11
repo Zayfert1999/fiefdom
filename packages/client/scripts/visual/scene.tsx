@@ -449,6 +449,10 @@ async function benchmarkCompletion(kind: 'city' | 'road') {
 Object.assign(window, {
   visualCheck: {
     frame, inspect, roadFrame, monasteryFrame, resetMonasteryFrame, benchmarkCompletion, ready: () => Boolean(root?.get().controls),
+    cameraDistance: () => {
+      const { camera, controls } = root!.get();
+      return camera.position.distanceTo((controls as unknown as Controls).target);
+    },
     natureFrame: async (enabled: boolean) => {
       GEOMETRY_PARAMS.nature.enabled = enabled;
       const { board } = useGameStore.getState();

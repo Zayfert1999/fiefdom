@@ -24,6 +24,8 @@
   },
   "focus": {
     "smoothing": 7,
-    "meepleDistance": 300
+    "meepleDistance": 300,
+    "startupRadiusTiles": 0.5,
+    "frameFill": 0.9
   }
 }

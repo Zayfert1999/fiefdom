@@ -26,6 +26,8 @@ export function parseCameraParams(input: unknown): CameraParams {
   configRange(controls.keyboardZoomFactor, 1, Infinity, 'cameraParams.controls.keyboardZoomFactor');
   configRange(focus.smoothing, 1, 30, 'cameraParams.focus.smoothing');
   configRange(focus.meepleDistance, zoom.minDistance, zoom.maxDistance, 'cameraParams.focus.meepleDistance');
+  configRange(focus.startupRadiusTiles, 0, 5, 'cameraParams.focus.startupRadiusTiles');
+  configRange(focus.frameFill, 0.1, 1, 'cameraParams.focus.frameFill');
   return params;
 }
 
@@ -83,4 +85,44 @@ export function controlsLimits(orientation: CameraParams['orientation']): Contro
     minAzimuthAngle: -Infinity,
     maxAzimuthAngle: Infinity,
   };
+}
+
+interface FrameBounds {
+  readonly halfWidth: number;
+  readonly halfDepth: number;
+  readonly height: number;
+}
+
+/** Расстояние, при котором объём над плоскостью доски целиком помещается в перспективную камеру. */
+export function distanceToFrame(
+  offset: { x: number; y: number; z: number },
+  aspect: number,
+  bounds: FrameBounds,
+  params = CAMERA_PARAMS,
+): number {
+  const horizontal = Math.hypot(offset.x, offset.z);
+  const length = Math.hypot(horizontal, offset.y);
+  if (!(aspect > 0 && horizontal > 0)) return params.zoom.distance;
+
+  // Оси камеры в мировых координатах. У ближнего угла объём видимости уже:
+  // к расстоянию, нужному по горизонтальному и вертикальному FOV, добавляем его глубину.
+  const rightX = offset.z / horizontal;
+  const rightZ = -offset.x / horizontal;
+  const upX = offset.y * rightZ / length;
+  const upY = horizontal / length;
+  const upZ = -offset.y * rightX / length;
+  const tanV = Math.tan(toRadians(params.projection.fov / 2)) * params.focus.frameFill;
+  const tanH = tanV * aspect;
+  let distance = params.zoom.minDistance;
+  for (const x of [-bounds.halfWidth, bounds.halfWidth]) {
+    for (const z of [-bounds.halfDepth, bounds.halfDepth]) {
+      for (const y of [0, bounds.height]) {
+        const depth = (x * offset.x + y * offset.y + z * offset.z) / length;
+        const widthDistance = Math.abs(x * rightX + z * rightZ) / tanH;
+        const heightDistance = Math.abs(x * upX + y * upY + z * upZ) / tanV;
+        distance = Math.max(distance, depth + Math.max(widthDistance, heightDistance, params.projection.near));
+      }
+    }
+  }
+  return Math.min(params.zoom.maxDistance, distance);
 }

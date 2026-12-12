@@ -2,10 +2,27 @@
 import { configRange, validateConfigShape } from '../../configValidation';
 import rawParams from './cameraParams.json';
 
-export type CameraParams = typeof rawParams;
+const numeric = 0;
+const flag = false;
+
+const cameraShape = {
+  projection: { fov: numeric, near: numeric, far: numeric },
+  orientation: {
+    pitchDeg: numeric,
+    yawDeg: numeric,
+    lockRotation: flag,
+    pitchMinDeg: numeric,
+    pitchMaxDeg: numeric
+  },
+  zoom: { distance: numeric, minDistance: numeric, maxDistance: numeric },
+  controls: { dampingFactor: numeric, screenSpacePanning: flag, keyboardPanTiles: numeric, keyboardZoomFactor: numeric },
+  focus: { smoothing: numeric, meepleDistance: numeric, startupRadiusTiles: numeric, frameFill: numeric }
+};
+
+export type CameraParams = typeof cameraShape;
 
 export function parseCameraParams(input: unknown): CameraParams {
-  validateConfigShape(input, rawParams, 'cameraParams');
+  validateConfigShape(input, cameraShape, 'cameraParams');
   const params = input as CameraParams;
   const { projection, orientation, zoom, controls, focus } = params;
   configRange(projection.fov, 10, 100, 'cameraParams.projection.fov');

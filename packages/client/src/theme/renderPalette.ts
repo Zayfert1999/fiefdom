@@ -4,8 +4,37 @@ import type { MeshSurface } from '@/geometry/tile/tileMesh';
 import rawPalette from './renderPalette.json';
 import { configColor, configRecord, validateConfigShape } from '../configValidation';
 
-export function parseRenderPalette(input: unknown): typeof rawPalette {
-  validateConfigShape(input, rawPalette, 'renderPalette');
+const label = '';
+
+const paletteShape = {
+  grass: label,
+  foliage: label,
+  conifer: label,
+  cityEarth: label,
+  stone: label,
+  roof: label,
+  roadUnfinished: label,
+  roadCompleted: label,
+  houseWall: label,
+  recess: label,
+  wood: label,
+  lightWood: label,
+  background: label,
+  boardFloor: label,
+  grid: label,
+  axis: label,
+  boardEdge: label,
+  previewBorder: label,
+  previewBorderHover: label,
+  lighting: { sky: label, ground: label, sun: label },
+  shield: { rim: label, face: label, edge: label },
+  roofVariants: [label, label, label]
+};
+
+type RenderPalette = typeof paletteShape;
+
+export function parseRenderPalette(input: unknown): RenderPalette {
+  validateConfigShape(input, paletteShape, 'renderPalette');
   function validateColors(section: unknown, path: string): void {
     if (configRecord(section)) {
       for (const [key, value] of Object.entries(section)) validateColors(value, path + '.' + key);
@@ -16,7 +45,7 @@ export function parseRenderPalette(input: unknown): typeof rawPalette {
     }
   }
   validateColors(input, 'renderPalette');
-  return input as typeof rawPalette;
+  return input as RenderPalette;
 }
 
 export const PAINTERLY_PALETTE = parseRenderPalette(rawPalette);

@@ -3,7 +3,7 @@ export function configRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Штатный JSON задаёт обязательную форму. Опциональные профили проверяются отдельно. */
+/** Проверяет обязательную форму по контракту. Числа, строки и булевы значения в контракте задают тип поля. */
 export function validateConfigShape(input: unknown, shape: unknown, path: string, partial = false): void {
   if (configRecord(shape)) {
     if (!configRecord(input)) throw new Error(path + ': ожидался объект');

@@ -45,7 +45,8 @@ import {
 } from '../tile/roads/curbParams';
 import type { NatureCategory, NatureParams } from '../tile/naturePlacement';
 import geometryPreset from './geometryConfig';
-import { configRecord, validateConfigShape } from '../../configValidation';
+import { HALF } from '../tile/generators/sides';
+import { configRange, configRecord, validateConfigShape } from '../../configValidation';
 
 // ============================================
 // 📦 ТИПЫ
@@ -225,39 +226,291 @@ export interface ParseGeometryParamsResult {
     readonly warnings: string[];
 }
 
-function rejectNormalized(path: string, input: unknown, normalized: unknown): void {
-    if (configRecord(input) && configRecord(normalized)) {
-        for (const [key, value] of Object.entries(input)) rejectNormalized(path + '.' + key, value, normalized[key]);
-    } else if (input !== normalized && !Array.isArray(input)) {
-        throw new Error(path + ': недопустимое значение ' + JSON.stringify(input));
+const numeric = 0;
+const flag = false;
+const label = '';
+
+const geometryShape = {
+  shapes: {
+    city: { capDepth: numeric, roadArcDepth: numeric, diagBulge: numeric },
+    monastery: { size: numeric, groundLevel: numeric, flattenStrength: numeric, flattenFade: numeric },
+    road: {
+      width: numeric,
+      cornerRadius: numeric,
+      cornerTension: numeric,
+      endOverlap: numeric,
+      entranceWidthRatio: numeric,
+      entranceTaperLength: numeric,
+    }
+  },
+  tessellation: {
+    curveDensity: numeric,
+    minCurveSegments: numeric,
+    maxCurveSegments: numeric,
+    lineDensity: numeric,
+    citySampleSpacing: numeric,
+    roadSampleSpacing: numeric,
+    lineSubdivideThreshold: numeric,
+    subdivideBoundaryEdges: flag,
+    minRingPoints: numeric,
+    maxRingPoints: numeric,
+    minLinePoints: numeric,
+  },
+  noise: { useSeedOffset: flag, offsetX: numeric, offsetY: numeric },
+  noiseByType: {
+    city: { areaAmplitude: numeric, areaFrequency: numeric, fadeDistance: numeric },
+    road: {
+      lineAmplitude: numeric,
+      lineFrequency: numeric,
+      widthVariation: numeric,
+      endpointLockLength: numeric,
+      fadeDistance: numeric,
+    }
+  },
+  plaza: { depth: numeric, cornerRadius: numeric, cornerRoundness: numeric, clusterTolerance: numeric },
+  junctionProps: { enabled: flag, wellSizeRatio: numeric, signpostSizeRatio: numeric },
+  roadCurbs: {
+    enabled: flag,
+    blockLengthRatio: numeric,
+    widthRatio: numeric,
+    heightRatio: numeric,
+    gapRatio: numeric,
+    lengthVariation: numeric,
+    heightVariation: numeric,
+  },
+  roadBollards: { enabled: flag, heightRatio: numeric, endClearanceRatio: numeric },
+  spots: { meepleRadius: numeric, centerBias: numeric, precision: numeric, roadSampleStep: numeric },
+  nature: {
+    enabled: flag,
+    trees: { count: [numeric, numeric], scale: [numeric, numeric] },
+    bushes: { count: [numeric, numeric], scale: [numeric, numeric] },
+    rocks: { count: [numeric, numeric], scale: [numeric, numeric] },
+    clearance: {
+      road: numeric,
+      city: numeric,
+      monastery: numeric,
+      tileEdge: numeric,
+      meeple: numeric,
+    }
+  },
+  mesh: {
+    baseHeight: numeric,
+    heights: { field: numeric, road: numeric, plaza: numeric, city: numeric },
+    wallCreaseAngle: numeric,
+    boundaryWalls: flag,
+    terrain: {
+      enabled: flag,
+      seed: label,
+      amplitude: numeric,
+      frequency: numeric,
+      octaves: numeric,
+      lacunarity: numeric,
+      gain: numeric,
+      contrast: numeric,
+      featureFade: numeric,
+      gridStep: numeric,
+      maxVertices: numeric,
+    }
+  },
+  walls: {
+    enabled: flag,
+    innerRings: flag,
+    wall: { width: numeric, height: numeric, sink: numeric, creaseAngle: numeric },
+    tower: { radius: numeric, height: numeric, segments: numeric },
+    gate: {
+      width: numeric,
+      height: numeric,
+      archWidth: numeric,
+      archHeight: numeric,
+      archSegments: numeric,
+      extraDepth: numeric,
+      towerRadius: numeric,
+      towerHeight: numeric,
+    },
+    merlon: {
+      enabled: flag,
+      width: numeric,
+      gap: numeric,
+      height: numeric,
+      depth: numeric,
+    }
+  },
+  town: {
+    enabled: flag,
+    seed: label,
+    edgeInset: numeric,
+    square: {
+      minCityArea: numeric,
+      fullSizeArea: numeric,
+      minRadius: numeric,
+      maxRadius: numeric,
+      gap: numeric,
+      approachRatio: numeric,
+      approachMin: numeric,
+      approachMax: numeric,
+      passWidth: numeric,
+    },
+    streets: {
+      blockSize: numeric,
+      keepFraction: numeric,
+      mainSmoothing: numeric,
+      sideSmoothing: numeric,
+      archRun: numeric,
+      entranceMinSep: numeric,
+      maxRays: numeric,
+      raySep: numeric,
+      wobble: numeric,
+      mainWidth: numeric,
+      sideWidth: numeric,
+      minLength: numeric,
+    },
+    houses: {
+      fill: numeric,
+      scale: numeric,
+      widthMin: numeric,
+      widthMax: numeric,
+      depthMin: numeric,
+      depthMax: numeric,
+      wallHeightMin: numeric,
+      wallHeightMax: numeric,
+      roofHeightMin: numeric,
+      roofHeightMax: numeric,
+      setback: numeric,
+      gapMin: numeric,
+      gapMax: numeric,
+      yawJitter: numeric,
+      apexJitter: numeric,
+      roofOverhang: numeric,
+      sink: numeric,
+      squareRing: flag,
+    },
+    sdf: { texelsPerUnit: numeric, maxSize: numeric }
+  }
+} satisfies Omit<GeometryParams, 'tiles'>;
+
+function configInteger(value: number, min: number, max: number, path: string): void {
+    if (!Number.isSafeInteger(value)) throw new Error(path + ': ожидалось безопасное целое число');
+    configRange(value, min, max, path);
+}
+
+function validateNumbers<T extends object>(
+    section: T, path: string, rules: { [K in keyof T]?: readonly [number, number] },
+): void {
+    for (const [key, value] of Object.entries(section)) {
+        if (typeof value !== 'number') continue;
+        const [min, max] = rules[key as keyof T] ?? [0, Infinity];
+        configRange(value, min, max, path + '.' + key);
     }
 }
 
-/** Принимает только полную актуальную схему и возвращает исходные значения. */
+function validateNoiseByType(profile: GeometryParams['noiseByType'], path: string): void {
+    validateNumbers(profile.city, path + '.city', { areaFrequency: [Number.MIN_VALUE, Infinity] });
+    validateNumbers(profile.road, path + '.road', {
+        lineFrequency: [Number.MIN_VALUE, Infinity], widthVariation: [0, HALF],
+        endpointLockLength: [0, HALF], fadeDistance: [Number.MIN_VALUE, Infinity],
+    });
+}
+
+/** Принимает полную конфигурацию и возвращает её без изменения значений. */
 export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     const path = 'geometryParams';
     if (!configRecord(raw)) throw new Error(path + ': ожидался объект');
     const { tiles, ...rest } = raw;
-    const { tiles: tileEntries, ...shape } = geometryPreset;
-    validateConfigShape({ ...rest, tiles: tileEntries }, geometryPreset, path);
+    validateConfigShape(rest, geometryShape, path);
     if (!configRecord(tiles)) throw new Error(path + '.tiles: ожидался объект');
-    const tileShape = { seed: '', noise: shape.noise, noiseByType: shape.noiseByType };
-    for (const [id, override] of Object.entries(tiles)) {
+    const tileShape = { seed: label, noise: geometryShape.noise, noiseByType: geometryShape.noiseByType };
+    const params = raw as unknown as GeometryParams;
+    for (const [id, override] of Object.entries(params.tiles)) {
         const tilePath = path + '.tiles.' + id;
         if (['__proto__', 'constructor', 'prototype'].includes(id)) throw new Error(tilePath + ': недопустимый ключ');
         validateConfigShape(override, tileShape, tilePath, true);
+        if (override.seed !== undefined && (!override.seed || override.seed !== override.seed.trim())) {
+            throw new Error(tilePath + '.seed: ожидалось непустое зерно без крайних пробелов');
+        }
+        validateNoiseByType({
+            city: { ...params.noiseByType.city, ...override.noiseByType?.city },
+            road: { ...params.noiseByType.road, ...override.noiseByType?.road },
+        }, tilePath + '.noiseByType');
     }
-    // Форма всех секций уже проверена. readNature уточняет тип пар и порядок границ.
-    const params: GeometryParams = {
-        ...rest as typeof shape,
-        nature: readNature(rest.nature),
-        tiles: tiles as GeometryParams['tiles'],
-    };
-    const normalized = resolveGeometryParams(params);
-    rejectNormalized(path, { ...rest, nature: params.nature }, normalized);
-    for (const [id, override] of Object.entries(params.tiles)) {
-        rejectNormalized(path + '.tiles.' + id, override, normalized.tiles[id] ?? {});
+
+    const { shapes, tessellation, noiseByType, plaza, junctionProps, roadCurbs, roadBollards, nature, spots, mesh, walls, town } = params;
+    const positive = [Number.MIN_VALUE, Infinity] as const;
+    const fraction = [0, 1] as const;
+    validateNumbers(shapes.city, path + '.shapes.city', { capDepth: [0, 2 * HALF], roadArcDepth: [0, 2 * HALF] });
+    validateNumbers(shapes.monastery, path + '.shapes.monastery', { size: [Number.MIN_VALUE, 2 * HALF], flattenStrength: fraction });
+    validateNumbers(shapes.road, path + '.shapes.road', {
+        width: [Number.MIN_VALUE, 2 * HALF], endOverlap: [0, HALF], cornerTension: fraction,
+        entranceWidthRatio: [Number.MIN_VALUE, 1],
+    });
+    validateNumbers(tessellation, path + '.tessellation', {
+        curveDensity: [0.01, 100], lineDensity: [0.01, 100], citySampleSpacing: [0.1, Infinity], roadSampleSpacing: [0.1, Infinity],
+    });
+    // Ограничение рабочего бюджета: тесселяция выделяет массивы по числу вершин.
+    const tessPath = path + '.tessellation';
+    configInteger(tessellation.minCurveSegments, 1, 16384, tessPath + '.minCurveSegments');
+    configInteger(tessellation.maxCurveSegments, tessellation.minCurveSegments, 16384, tessPath + '.maxCurveSegments');
+    configInteger(tessellation.minRingPoints, 3, 16384, tessPath + '.minRingPoints');
+    configInteger(tessellation.maxRingPoints, tessellation.minRingPoints, 16384, tessPath + '.maxRingPoints');
+    configInteger(tessellation.minLinePoints, 2, 16384, tessPath + '.minLinePoints');
+
+    validateNoiseByType(noiseByType, path + '.noiseByType');
+    validateNumbers(plaza, path + '.plaza', { depth: positive, cornerRoundness: fraction });
+    validateNumbers(junctionProps, path + '.junctionProps', { wellSizeRatio: positive, signpostSizeRatio: positive });
+    validateNumbers(roadCurbs, path + '.roadCurbs', {
+        blockLengthRatio: positive, widthRatio: positive, heightRatio: positive,
+        lengthVariation: [0, 1 - Number.EPSILON], heightVariation: [0, 1 - Number.EPSILON],
+    });
+    validateNumbers(roadBollards, path + '.roadBollards', { heightRatio: positive });
+    validateNumbers(spots, path + '.spots', { precision: [0.01, Infinity], roadSampleStep: [0.1, Infinity], centerBias: fraction });
+
+    validateNumbers(nature.clearance, path + '.nature.clearance', {});
+    for (const category of ['trees', 'bushes', 'rocks'] as const) {
+        const base = path + '.nature.' + category;
+        const { count, scale } = nature[category];
+        configInteger(count[0], 0, Number.MAX_SAFE_INTEGER, base + '.count.0');
+        configInteger(count[1], count[0], Number.MAX_SAFE_INTEGER, base + '.count.1');
+        configRange(scale[0], Number.MIN_VALUE, Infinity, base + '.scale.0');
+        configRange(scale[1], scale[0], Infinity, base + '.scale.1');
     }
+
+    validateNumbers(mesh, path + '.mesh', { baseHeight: positive, wallCreaseAngle: [0, 180] });
+    // Отметки поверхностей отсчитываются от верха базы и могут лежать ниже него.
+    validateNumbers(mesh.terrain, path + '.mesh.terrain', {
+        frequency: positive, lacunarity: positive, gain: fraction, contrast: positive, gridStep: [0.1, Infinity],
+    });
+    configInteger(mesh.terrain.octaves, 1, 6, path + '.mesh.terrain.octaves');
+    configInteger(mesh.terrain.maxVertices, 3, 30000, path + '.mesh.terrain.maxVertices');
+
+    validateNumbers(walls.wall, path + '.walls.wall', { width: positive, height: positive, creaseAngle: [0, 180] });
+    validateNumbers(walls.tower, path + '.walls.tower', { radius: positive, height: positive });
+    configInteger(walls.tower.segments, 3, 1024, path + '.walls.tower.segments');
+    const gate = walls.gate;
+    validateNumbers(gate, path + '.walls.gate', {
+        width: [gate.archWidth + 2 * gate.towerRadius + 1, Infinity],
+        height: positive, archWidth: positive, archHeight: [gate.archWidth / 2, gate.height],
+        towerRadius: positive, towerHeight: positive,
+    });
+    configInteger(gate.archSegments, 2, 1024, path + '.walls.gate.archSegments');
+    validateNumbers(walls.merlon, path + '.walls.merlon', { width: positive, height: positive, depth: positive });
+
+    validateNumbers(town, path + '.town', {});
+    validateNumbers(town.square, path + '.town.square', {
+        fullSizeArea: [town.square.minCityArea, Infinity], maxRadius: [town.square.minRadius, Infinity],
+        approachMax: [town.square.approachMin, Infinity], passWidth: positive,
+    });
+    validateNumbers(town.streets, path + '.town.streets', {
+        blockSize: [1, Infinity], keepFraction: fraction, mainWidth: positive, sideWidth: positive,
+    });
+    configInteger(town.streets.maxRays, 0, Number.MAX_SAFE_INTEGER, path + '.town.streets.maxRays');
+    validateNumbers(town.houses, path + '.town.houses', {
+        fill: fraction, scale: positive, widthMin: positive, widthMax: [town.houses.widthMin, Infinity],
+        depthMin: positive, depthMax: [town.houses.depthMin, Infinity],
+        wallHeightMin: positive, wallHeightMax: [town.houses.wallHeightMin, Infinity],
+        roofHeightMin: positive, roofHeightMax: [town.houses.roofHeightMin, Infinity],
+        gapMax: [town.houses.gapMin, Infinity],
+    });
+    configRange(town.sdf.texelsPerUnit, ...positive, path + '.town.sdf.texelsPerUnit');
+    configInteger(town.sdf.maxSize, 1, 4096, path + '.town.sdf.maxSize');
     return { params, warnings: [] };
 }
 

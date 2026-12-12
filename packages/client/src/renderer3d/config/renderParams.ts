@@ -2,7 +2,75 @@
 import { configColor, configRange, validateConfigShape } from '../../configValidation';
 import rawParams from './renderParams.json';
 
-export type RenderParams = typeof rawParams;
+const numeric = 0;
+const label = '';
+const flag = false;
+
+const renderShape = {
+  renderer: { toneMappingExposure: numeric },
+  quality: {
+    desktop: { dpr: numeric, shadowSize: numeric },
+    mobile: { dpr: numeric, shadowSize: numeric }
+  },
+  lighting: {
+    sun: { intensity: numeric, azimuthDeg: numeric, altitudeDeg: numeric },
+    hemisphere: { intensity: numeric }
+  },
+  shadows: { depthOffset: numeric, normalBias: numeric, intensity: numeric, idleFigureInterval: numeric },
+  props: {
+    flags: {
+      enabled: flag,
+      scale: numeric,
+      appearFrom: numeric,
+      wind: {
+        enabled: flag,
+        directionDegrees: numeric,
+        amplitude: numeric,
+        frequency: numeric,
+        speed: numeric,
+        secondaryAmplitude: numeric,
+        secondaryFrequency: numeric,
+        secondarySpeed: numeric
+      }
+    },
+    shields: {
+      lift: numeric,
+      faceCamera: flag,
+      worldWidth: numeric,
+      minScreenWidth: numeric,
+      maxScale: numeric
+    }
+  },
+  effects: {
+    completion: {
+      color: label,
+      opacity: numeric,
+      pulseMs: numeric,
+      road: {
+        leadMs: numeric,
+        enabled: flag,
+        bollards: flag,
+        wave: flag,
+        buildFraction: numeric,
+        minSpreadMs: numeric,
+        maxSpreadMs: numeric,
+        riseMs: numeric
+      },
+      city: {
+        leadMs: numeric,
+        walls: { riseFraction: numeric },
+        town: { riseFraction: numeric, startDelay: numeric, stagger: numeric, buckets: numeric }
+      },
+      monastery: { waveDelayMs: numeric, tileDurationMs: numeric }
+    }
+  },
+  materials: {
+    surface: { roughness: numeric, metalness: numeric },
+    townRoads: { softness: numeric, lift: numeric }
+  }
+};
+
+export type RenderParams = typeof renderShape;
 export type FlagParams = RenderParams['props']['flags'];
 export type FlagWindParams = FlagParams['wind'];
 export type CompletionRenderParams = RenderParams['effects']['completion'];
@@ -35,7 +103,7 @@ export const RENDER_PARAMS_ROUTE = '__render-params';
 
 
 export function parseRenderParams(input: unknown): { params: RenderParams; warnings: readonly string[] } {
-  validateConfigShape(input, rawParams, 'renderParams');
+  validateConfigShape(input, renderShape, 'renderParams');
   const params = input as RenderParams;
   const { renderer, quality, lighting, shadows, materials, props, effects } = params;
   configRange(renderer.toneMappingExposure, 0, Infinity, 'renderParams.renderer.toneMappingExposure');

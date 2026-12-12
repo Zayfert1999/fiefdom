@@ -10,7 +10,7 @@ import { placeHouses } from './townHouses';
 import { buildTownStreets } from './townStreets';
 import type { TownParams, TownSquareParams } from './townParams';
 import { getCityBoundary } from '../walls/wallLayout';
-import { DEFAULT_WALL_PARAMS, type WallParams } from '../walls/wallParams';
+import type { WallParams } from '../walls/wallParams';
 
 export interface TownSquare {
     readonly x: number;
@@ -82,7 +82,7 @@ function squareRadius(area: number, clearance: number, params: TownSquareParams)
 }
 
 /** Раскладка в локальных координатах исключает зависимость точности от положения на доске. */
-export function layoutCityTown(region: CityRegion, params: TownParams, walls: WallParams = DEFAULT_WALL_PARAMS): TownLayout {
+export function layoutCityTown(region: CityRegion, params: TownParams, walls: WallParams): TownLayout {
     const squares: TownSquare[] = [];
     const streets: TownStreet[] = [];
     const houses: TownHouse[] = [];

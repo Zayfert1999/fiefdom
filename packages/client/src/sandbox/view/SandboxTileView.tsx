@@ -14,7 +14,7 @@ import { getTileModel } from '@/renderer3d/tiles/tileModelRegistry';
 import { auditGeometry, auditTileKey } from '@/geometry/diagnostics/geometryAudit';
 import type { RoadDiagnostic } from '@/geometry/tile/roads/roadDeformation';
 import type { CityDiagnostic } from '@/geometry/tile/cities/cityDeformation';
-import { resolveTileParams, resolveTileSeed, type GeometryParams } from '@/geometry/config/geometryParams';
+import type { GeometryParams } from '@/geometry/config/geometryParams';
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import type { SandboxTileInstance, TileLayers } from '../types';
 import { getFeatureLayer } from './colors';
@@ -31,7 +31,7 @@ interface SandboxTileViewProps {
   // Генеративная геометрия
   seedOverride?: string;
   noiseEnabled: boolean;
-  /** Все параметры геометрии (тесселяция, шум, площади, меш, настройки тайлов) */
+  /** Все параметры геометрии (тесселяция, шум, площади и меш) */
   params: GeometryParams;
   roadPreview: RoadPreview;
 }
@@ -50,12 +50,7 @@ export const SandboxTileView = memo(({
   // ============================================
   // 🔑 SEED (для шума, не для генераторов)
   // ============================================
-  // Настройки шаблона применяются и к его экземплярам.
-  const tileParams = useMemo(
-    () => resolveTileParams(params, tile.id),
-    [params, tile.id]
-  );
-  const seed = resolveTileSeed(tile, params, seedOverride);
+  const seed = seedOverride?.trim() || tile.geometrySeed;
   const { shapes } = params;
 
   // ============================================
@@ -94,9 +89,9 @@ export const SandboxTileView = memo(({
       instanceSeed: seed,
       junctionProps: params.junctionProps,
       noiseSeed: noiseEnabled ? seed : undefined,
-      noise: tileParams.noise,
-      cityNoise: tileParams.noiseByType.city,
-      roadNoise: tileParams.noiseByType.road,
+      noise: params.noise,
+      cityNoise: params.noiseByType.city,
+      roadNoise: params.noiseByType.road,
       tessellation: params.tessellation,
       plaza: params.plaza,
       roadShape: shapes.road,
@@ -106,7 +101,7 @@ export const SandboxTileView = memo(({
       onCityDiagnostic: info => { cityDiagnostic = info; },
     });
     return { result, roadDiagnostics, cityDiagnostic };
-  }, [generation.features, tile.id, seed, noiseEnabled, tileParams, params.tessellation, params.plaza, params.junctionProps, shapes, layers.roadDiagnostics]);
+  }, [generation.features, tile.id, seed, noiseEnabled, params.noise, params.noiseByType, params.tessellation, params.plaza, params.junctionProps, shapes, layers.roadDiagnostics]);
 
   // ============================================
   // 🧱 ПОРЯДОК ОТРИСОВКИ

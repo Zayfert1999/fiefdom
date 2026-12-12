@@ -5,6 +5,7 @@
 // Города — те же синтетические тайлы, что и в тестах стен (wallTestFixtures.ts): проверяем саму
 // застройку, геометрию полос и свесов и совместимость со стенами.
 // ============================================
+import { GEOMETRY_PARAMS } from '../../config/loadedGeometryParams';
 import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
 import { describe, it, expect } from 'vitest';
 import type { Polygon } from '@fiefdom/shared/geometry/types';
@@ -14,23 +15,18 @@ import { layoutCityTown, townSquareRadius, type TownHouse, type TownLayout } fro
 import { buildTownMeshes } from './townMesh';
 import { buildTownSdf, sampleTownSdf, TOWN_SDF_BAND } from './townSdf';
 import {
-    DEFAULT_TOWN_PARAMS,
-    TOWN_PARAM_LIMITS,
-    mergeTownParams,
-    resolveTownParams,
     townHouseGrowth,
     townParamsKey,
     townProgressAt,
 } from './townParams';
 import { signedDistanceToPolygon } from '../../tile/spots';
 import { getCityBoundary } from '../walls/wallLayout';
-import { resolveWallParams } from '../walls/wallParams';
 import { insideStrip, polygonEdges, segmentHit } from './townSpatial';
 import type { TileMeshData } from '../../tile/tileMesh';
 import { crossTiles, lensTiles, ringTiles } from '../walls/wallTestFixtures';
 
 // Для геометрических фикстур площадь должна помещаться даже в компактном городе.
-const params = resolveTownParams({ square: { minCityArea: 0.6 } });
+const params = { ...GEOMETRY_PARAMS.town, square: { ...GEOMETRY_PARAMS.town.square, minCityArea: 0.6 } };
 const buckets = RENDER_PARAMS.effects.completion.city.town.buckets;
 const { softness } = RENDER_PARAMS.materials.townRoads;
 const regionOf = (tiles = crossTiles()): CityRegion => buildCityRegions(tiles)[0];
@@ -174,47 +170,9 @@ function rimEntrances(layout: TownLayout): { kind: 'main' | 'side'; angle: numbe
 }
 
 describe('townParams', () => {
-    it('значения по умолчанию проходят через resolve без изменений', () => {
-        expect(resolveTownParams()).toEqual(DEFAULT_TOWN_PARAMS);
-        expect(resolveTownParams(DEFAULT_TOWN_PARAMS)).toEqual(DEFAULT_TOWN_PARAMS);
-    });
-
-    it('значения приводятся к диапазонам, максимум не меньше минимума, мусор заменяется умолчанием', () => {
-        const p = resolveTownParams({
-            edgeInset: 1000,
-            square: { minRadius: 30, maxRadius: 5, minCityArea: Number.NaN, fullSizeArea: 0 },
-            houses: { widthMin: 12, widthMax: 6, fill: 5 },
-        });
-        expect(p.edgeInset).toBe(TOWN_PARAM_LIMITS.edgeInset.max);
-        expect(p.square.maxRadius).toBeGreaterThanOrEqual(p.square.minRadius);
-        expect(p.square.minCityArea).toBe(DEFAULT_TOWN_PARAMS.square.minCityArea);
-        expect(p.square.fullSizeArea).toBeGreaterThanOrEqual(p.square.minCityArea + 0.1);
-        expect(p.houses.widthMax).toBeGreaterThanOrEqual(p.houses.widthMin);
-        expect(p.houses.fill).toBe(1);
-    });
-
-    it('параметры подъезда и лучей приводятся к диапазонам', () => {
-        const p = resolveTownParams({
-            square: { approachMin: 20, approachMax: 3, approachRatio: -1, passWidth: 500 },
-            streets: { maxRays: 2.6, entranceMinSep: -5, raySep: 999 },
-        });
-        expect(p.square.approachMax).toBeGreaterThanOrEqual(p.square.approachMin);
-        expect(p.square.approachRatio).toBe(TOWN_PARAM_LIMITS.square.approachRatio.min);
-        expect(p.square.passWidth).toBe(TOWN_PARAM_LIMITS.square.passWidth.max);
-        expect(p.streets.maxRays).toBe(3);
-        expect(p.streets.entranceMinSep).toBe(0);
-        expect(p.streets.raySep).toBe(TOWN_PARAM_LIMITS.streets.raySep.max);
-    });
-
-    it('mergeTownParams дополняет вложенные группы, а не заменяет их', () => {
-        const merged = mergeTownParams(params, { streets: { mainWidth: 12 } });
-        expect(merged.streets.mainWidth).toBe(12);
-        expect(merged.streets.sideWidth).toBe(params.streets.sideWidth);
-    });
-
     it('ключ кэша не зависит от анимации (кроме числа частей роста)', () => {
         const base = townParamsKey(params);
-        expect(townParamsKey(mergeTownParams(params, { houses: { fill: 0.4 } }))).not.toBe(base);
+        expect(townParamsKey({ ...params, houses: { ...params.houses, fill: 0.4 } })).not.toBe(base);
     });
 
     it('рост домов: от нуля до единицы, дальние дома стартуют позже, без волны — одновременно', () => {
@@ -253,15 +211,15 @@ describe('townSquareRadius', () => {
 describe('layoutCityTown', () => {
     it('раскладка детерминирована; seed и подпись города меняют результат', () => {
         const region = plainRegion('same');
-        const a = layoutCityTown(region, params);
-        expect(layoutCityTown(region, params)).toEqual(a);
-        expect(layoutCityTown(region, mergeTownParams(params, { seed: 'другой' }))).not.toEqual(a);
-        expect(layoutCityTown(plainRegion('other'), params)).not.toEqual(a);
+        const a = layoutCityTown(region, params, GEOMETRY_PARAMS.walls);
+        expect(layoutCityTown(region, params, GEOMETRY_PARAMS.walls)).toEqual(a);
+        expect(layoutCityTown(region, { ...params, seed: 'другой' }, GEOMETRY_PARAMS.walls)).not.toEqual(a);
+        expect(layoutCityTown(plainRegion('other'), params, GEOMETRY_PARAMS.walls)).not.toEqual(a);
     });
 
     it('площадь стоит в самой удалённой от границ точке (polylabel) и умещается в город', () => {
         const region = plainRegion('square');
-        const layout = layoutCityTown(region, params);
+        const layout = layoutCityTown(region, params, GEOMETRY_PARAMS.walls);
         expect(layout.squares).toHaveLength(1);
         const [sq] = layout.squares;
         const clearance = signedDistanceToPolygon(sq.x, sq.z, region.polygons[0]);
@@ -277,7 +235,7 @@ describe('layoutCityTown', () => {
         const hole = [[75, 75], [115, 75], [115, 115], [75, 115]] as const;
         const polygon = [outer, hole] as unknown as Polygon;
         const region = plainRegion('hole', [polygon]);
-        const layout = layoutCityTown(region, params);
+        const layout = layoutCityTown(region, params, GEOMETRY_PARAMS.walls);
         const [sq] = layout.squares;
         expect(sq).toBeTruthy();
         expect(signedDistanceToPolygon(sq.x, sq.z, polygon)).toBeGreaterThanOrEqual(sq.radius + params.edgeInset - 1e-6);
@@ -288,7 +246,7 @@ describe('layoutCityTown', () => {
 
     it('дома целиком внутри города с отступом, не на площади и не пересекаются', () => {
         for (const region of [plainRegion('inv'), regionOf(), regionOf(ringTiles())]) {
-            const layout = layoutCityTown(region, params);
+            const layout = layoutCityTown(region, params, GEOMETRY_PARAMS.walls);
             expect(layout.houses.length).toBeGreaterThan(0);
             for (const h of layout.houses) {
                 for (const [x, z] of footprint(h)) {
@@ -307,7 +265,7 @@ describe('layoutCityTown', () => {
 
     it('улицы целиком внутри города; ворота соединены с площадью главными улицами', () => {
         const region = plainRegion('streets');
-        const layout = layoutCityTown(region, params);
+        const layout = layoutCityTown(region, params, GEOMETRY_PARAMS.walls);
         for (const street of layout.streets) {
             for (const [x, z] of street.points) expect(signedDistanceToPolygon(x, z, region.polygons[0])).toBeGreaterThanOrEqual(0);
         }
@@ -322,45 +280,45 @@ describe('layoutCityTown', () => {
 
     it('город без ворот: главных улиц нет, площадь и остальное на месте', () => {
         const region = { ...plainRegion('nogate'), gates: [] } as CityRegion;
-        const layout = layoutCityTown(region, params);
+        const layout = layoutCityTown(region, params, GEOMETRY_PARAMS.walls);
         expect(layout.squares).toHaveLength(1);
         expect(layout.streets.filter((s) => s.kind === 'main')).toHaveLength(0);
     });
 
     it('тесный город: без падений, без площади, предупреждение вместо застройки', () => {
         const sliver = [[[0, 0], [80, 0], [80, 12], [0, 12]]] as unknown as Polygon;
-        const layout = layoutCityTown(plainRegion('sliver', [sliver]), params);
+        const layout = layoutCityTown(plainRegion('sliver', [sliver]), params, GEOMETRY_PARAMS.walls);
         expect(layout.squares).toHaveLength(0);
         expect(layout.houses).toHaveLength(0);
         expect(layout.warnings.length).toBeGreaterThan(0);
     });
 
     it('реальные фикстуры: «глаз» из двух шапок и крест с воротами раскладываются без предупреждений', () => {
-        for (const tiles of [lensTiles(), crossTiles()]) expect(layoutCityTown(regionOf(tiles), params).warnings).toEqual([]);
-        expect(layoutCityTown(regionOf(crossTiles()), params).squares).toHaveLength(1);
-        expect(layoutCityTown(regionOf(crossTiles()), params).streets.some((s) => s.kind === 'main')).toBe(true);
+        for (const tiles of [lensTiles(), crossTiles()]) expect(layoutCityTown(regionOf(tiles), params, GEOMETRY_PARAMS.walls).warnings).toEqual([]);
+        expect(layoutCityTown(regionOf(crossTiles()), params, GEOMETRY_PARAMS.walls).squares).toHaveLength(1);
+        expect(layoutCityTown(regionOf(crossTiles()), params, GEOMETRY_PARAMS.walls).streets.some((s) => s.kind === 'main')).toBe(true);
     });
 
     it('совсем маленький город (меньше порога) без главной площади; порог настраивается', () => {
         // «Глаз» из двух шапок — около 0.4 площади тайла: меньше порога по умолчанию (0.6)
         const lens = regionOf(lensTiles());
-        const small = layoutCityTown(lens, params);
+        const small = layoutCityTown(lens, params, GEOMETRY_PARAMS.walls);
         expect(small.squares).toHaveLength(0);
         expect(small.warnings).toEqual([]);
         // Без площади город остаётся застроенным: улицы и дома на месте
         expect(small.streets.length).toBeGreaterThan(0);
         // Порог 0 — площадь появляется даже в самом маленьком городе, если влезает
-        const lowered = layoutCityTown(lens, mergeTownParams(params, { square: { minCityArea: 0, minRadius: 4 } }));
+        const lowered = layoutCityTown(lens, { ...params, square: { ...params.square, minCityArea: 0, minRadius: 4 } }, GEOMETRY_PARAMS.walls);
         expect(lowered.squares.length).toBeLessThanOrEqual(1);
         // Порог выше размера большого города — площади нет и там
         const big = plainRegion('threshold');
-        expect(layoutCityTown(big, params).squares).toHaveLength(1);
-        expect(layoutCityTown(big, mergeTownParams(params, { square: { minCityArea: 4, fullSizeArea: 8 } })).squares).toHaveLength(0);
+        expect(layoutCityTown(big, params, GEOMETRY_PARAMS.walls).squares).toHaveLength(1);
+        expect(layoutCityTown(big, { ...params, square: { ...params.square, minCityArea: 4, fullSizeArea: 8 } }, GEOMETRY_PARAMS.walls).squares).toHaveLength(0);
     });
 
     it('город без площади: ворота всё равно соединены главными улицами с центром', () => {
         const region = plainRegion('nosquare');
-        const layout = layoutCityTown(region, mergeTownParams(params, { square: { minCityArea: 4, fullSizeArea: 8 } }));
+        const layout = layoutCityTown(region, { ...params, square: { ...params.square, minCityArea: 4, fullSizeArea: 8 } }, GEOMETRY_PARAMS.walls);
         expect(layout.squares).toHaveLength(0);
         expect(layout.streets.some((s) => s.kind === 'main')).toBe(true);
         expect(layout.warnings).toEqual([]);
@@ -386,9 +344,9 @@ describe('layoutCityTown', () => {
             return sum / Math.max(n, 1);
         };
         const region = plainRegion('smooth');
-        const raw = layoutCityTown(region, mergeTownParams(params, { streets: { mainSmoothing: 0, sideSmoothing: 0 } }));
-        const mainOnly = layoutCityTown(region, mergeTownParams(params, { streets: { mainSmoothing: 20, sideSmoothing: 0 } }));
-        const sideOnly = layoutCityTown(region, mergeTownParams(params, { streets: { mainSmoothing: 0, sideSmoothing: 20 } }));
+        const raw = layoutCityTown(region, { ...params, streets: { ...params.streets, mainSmoothing: 0, sideSmoothing: 0 } }, GEOMETRY_PARAMS.walls);
+        const mainOnly = layoutCityTown(region, { ...params, streets: { ...params.streets, mainSmoothing: 20, sideSmoothing: 0 } }, GEOMETRY_PARAMS.walls);
+        const sideOnly = layoutCityTown(region, { ...params, streets: { ...params.streets, mainSmoothing: 0, sideSmoothing: 20 } }, GEOMETRY_PARAMS.walls);
         // Главное сглаживание выпрямляет главные дороги и не трогает второстепенные (их точки только «следуют» за концами)
         expect(meanTurn(mainOnly, 'main')).toBeLessThan(meanTurn(raw, 'main') * 0.8);
         expect(meanTurn(sideOnly, 'side')).toBeLessThan(meanTurn(raw, 'side') * 0.8);
@@ -396,7 +354,7 @@ describe('layoutCityTown', () => {
     });
 
     it('прямой участок от арки: главная дорога выходит из ворот перпендикулярно стене', () => {
-        const layout = layoutCityTown(plainRegion('arch'), mergeTownParams(params, { streets: { mainSmoothing: 40, archRun: 12 } }));
+        const layout = layoutCityTown(plainRegion('arch'), { ...params, streets: { ...params.streets, mainSmoothing: 40, archRun: 12 } }, GEOMETRY_PARAMS.walls);
         // Ворота с юга (x = 70, z = 110): первые точки главной дороги идут строго вверх по x = 70
         const first = layout.streets
             .filter((s) => s.kind === 'main')
@@ -408,11 +366,11 @@ describe('layoutCityTown', () => {
 
     it('параметры работают: меньше заполнение — меньше домов; крупнее квартал — реже улицы', () => {
         const region = plainRegion('knobs');
-        const full = layoutCityTown(region, mergeTownParams(params, { houses: { fill: 1 } }));
-        const sparse = layoutCityTown(region, mergeTownParams(params, { houses: { fill: 0.3 } }));
+        const full = layoutCityTown(region, { ...params, houses: { ...params.houses, fill: 1 } }, GEOMETRY_PARAMS.walls);
+        const sparse = layoutCityTown(region, { ...params, houses: { ...params.houses, fill: 0.3 } }, GEOMETRY_PARAMS.walls);
         expect(sparse.houses.length).toBeLessThan(full.houses.length);
-        const dense = layoutCityTown(region, mergeTownParams(params, { streets: { blockSize: 16 } }));
-        const coarse = layoutCityTown(region, mergeTownParams(params, { streets: { blockSize: 50 } }));
+        const dense = layoutCityTown(region, { ...params, streets: { ...params.streets, blockSize: 16 } }, GEOMETRY_PARAMS.walls);
+        const coarse = layoutCityTown(region, { ...params, streets: { ...params.streets, blockSize: 50 } }, GEOMETRY_PARAMS.walls);
         expect(dense.streets.length).toBeGreaterThan(coarse.streets.length);
     });
 });
@@ -420,7 +378,7 @@ describe('layoutCityTown', () => {
 describe('площадь как место назначения', () => {
     it('каждые ворота получают свой въезд, и подход к кромке строго радиальный', () => {
         for (const signature of ['a', 'b', 'c', 'd']) {
-            const layout = layoutCityTown(threeGateRegion(signature), params);
+            const layout = layoutCityTown(threeGateRegion(signature), params, GEOMETRY_PARAMS.walls);
             const entrances = rimEntrances(layout).filter((e) => e.kind === 'main');
             // Три ворот — не меньше трёх разных въездов, и они разведены по кромке
             expect(entrances.length).toBeGreaterThanOrEqual(3);
@@ -438,8 +396,8 @@ describe('площадь как место назначения', () => {
 
     it('внутри кольца «радиус + подъезд» улицы только радиальные', () => {
         for (const approachRatio of [0.3, 0.6, 1]) {
-            const p = mergeTownParams(params, { square: { approachRatio } });
-            const layout = layoutCityTown(threeGateRegion('ring'), p);
+            const p = { ...params, square: { ...params.square, approachRatio } };
+            const layout = layoutCityTown(threeGateRegion('ring'), p, GEOMETRY_PARAMS.walls);
             const sq = layout.squares[0];
             const approach = Math.min(p.square.approachMax, Math.max(p.square.approachMin, sq.radius * p.square.approachRatio));
             for (const street of layout.streets) {
@@ -457,13 +415,13 @@ describe('площадь как место назначения', () => {
     it('вторичных лучей к площади не больше maxRays; 0 — ни одного; без ворот — не меньше 4', () => {
         const region = threeGateRegion('rays');
         for (const maxRays of [0, 1, 3]) {
-            const layout = layoutCityTown(region, mergeTownParams(params, { streets: { maxRays } }));
+            const layout = layoutCityTown(region, { ...params, streets: { ...params.streets, maxRays } }, GEOMETRY_PARAMS.walls);
             const rays = rimEntrances(layout).filter((e) => e.kind === 'side');
             // Сверх лимита бывают только «лучи связности» для кварталов, отрезанных площадью; на этом городе их нет
             expect(rays.length).toBeLessThanOrEqual(maxRays);
         }
         const nogate = { ...plainRegion('nogate-rays'), gates: [] } as CityRegion;
-        const spokes = rimEntrances(layoutCityTown(nogate, mergeTownParams(params, { streets: { maxRays: 0 } })));
+        const spokes = rimEntrances(layoutCityTown(nogate, { ...params, streets: { ...params.streets, maxRays: 0 } }, GEOMETRY_PARAMS.walls));
         expect(spokes.length).toBeGreaterThanOrEqual(2);
         for (const s of spokes) expect(s.angle).toBeLessThan(6);
     });
@@ -472,8 +430,8 @@ describe('площадь как место назначения', () => {
         const regions = [plainRegion('pass-a'), threeGateRegion('pass-b'), regionOf(crossTiles()), regionOf(ringTiles())];
         for (const region of regions) {
             for (const passWidth of [0, 12, 24]) {
-                const p = mergeTownParams(params, { square: { passWidth } });
-                const layout = layoutCityTown(region, p);
+                const p = { ...params, square: { ...params.square, passWidth } };
+                const layout = layoutCityTown(region, p, GEOMETRY_PARAMS.walls);
                 for (const sq of layout.squares) {
                     const approach = Math.min(p.square.approachMax, Math.max(p.square.approachMin, sq.radius * p.square.approachRatio));
                     const clearance = Math.max(...region.polygons.map((poly) => signedDistanceToPolygon(sq.x, sq.z, poly))) - p.edgeInset;
@@ -491,8 +449,8 @@ describe('охват города улицами', () => {
             ...plainRegion('u-shape', [polygon]),
             gates: [{ x: 165, z: 147, dirX: 0, dirZ: -1, path: [[165, 147], [165, 180]] }],
         };
-        const config = mergeTownParams(params, { square: { minCityArea: 10 } });
-        const layout = layoutCityTown(region, config);
+        const config = { ...params, square: { ...params.square, minCityArea: 10 } };
+        const layout = layoutCityTown(region, config, GEOMETRY_PARAMS.walls);
         const main = layout.streets.filter(street => street.kind === 'main');
         expect(main.some(street => street.points.some(([x, z]) => x < 82 && z > 23)), layout.warnings.join('; ')).toBe(true);
         expect(main.some(street => street.points.some(([x, z]) => x > 138 && z === 160))).toBe(true);
@@ -511,8 +469,8 @@ describe('охват города улицами', () => {
 
     it('свесы крыш в городе с внутренним кольцом целиком остаются в области застройки', () => {
         const region = regionOf(ringTiles());
-        const config = mergeTownParams(params, { houses: { roofOverhang: 0.3 } });
-        const { houses } = layoutCityTown(region, config);
+        const config = { ...params, houses: { ...params.houses, roofOverhang: 0.3 } };
+        const { houses } = layoutCityTown(region, config, GEOMETRY_PARAMS.walls);
         expect(houses.length).toBeGreaterThan(0);
         const polygon = region.polygons[0];
         const edges = polygonEdges(polygon);
@@ -526,7 +484,7 @@ describe('охват города улицами', () => {
 
     it('скрытие стен сохраняет положение и ширину прохода и раскладку города', () => {
         const region = regionOf();
-        const walls = resolveWallParams({ gate: { archWidth: 5 } });
+        const walls = { ...GEOMETRY_PARAMS.walls, gate: { ...GEOMETRY_PARAMS.walls.gate, archWidth: 5 } };
         const layout = layoutCityTown(region, params, walls);
         const [gate] = getCityBoundary(region, walls).passages;
         const throat = layout.streets.find(s => s.kind === 'main' && s.points.some(([x, z]) =>
@@ -544,7 +502,7 @@ describe('охват города улицами', () => {
         const seeds = [2, 7, 8, 10, 15, 18, 20, 24];
         for (const i of seeds) {
             const region = { ...base, layoutSeed: `cross-${i}` } as CityRegion;
-            const cover = streetCoverage(region, layoutCityTown(region, params));
+            const cover = streetCoverage(region, layoutCityTown(region, params, GEOMETRY_PARAMS.walls));
             expect(cover).toBeGreaterThan(0.7);
             if (i === 18) expect(cover).toBeGreaterThan(0.85);
             sum += cover;
@@ -554,14 +512,14 @@ describe('охват города улицами', () => {
 
     it('охват простых городов — выше 85%', () => {
         for (const region of [plainRegion('cover-a'), threeGateRegion('cover-b'), regionOf(ringTiles())]) {
-            expect(streetCoverage(region, layoutCityTown(region, params))).toBeGreaterThan(0.85);
+            expect(streetCoverage(region, layoutCityTown(region, params, GEOMETRY_PARAMS.walls))).toBeGreaterThan(0.85);
         }
     });
 
     it('второстепенные улицы достигают дальнего рукава вытянутого города', () => {
         const polygon: Polygon = [[[0, 0], [300, 0], [300, 80], [115, 80], [115, 170], [0, 170]]];
         const region = plainRegion('far', [polygon]);
-        const on = layoutCityTown(region, params);
+        const on = layoutCityTown(region, params, GEOMETRY_PARAMS.walls);
         expect(on.streets.some(s => s.kind === 'side' && s.points.some(([x]) => x > 250))).toBe(true);
         expect(streetCoverage(region, on)).toBeGreaterThan(0.7);
         for (const h of on.houses) {
@@ -592,7 +550,7 @@ describe('SDF-плейн площади и улиц', () => {
     }
 
     const region = plainRegion('sdf');
-    const layout = layoutCityTown(region, params);
+    const layout = layoutCityTown(region, params, GEOMETRY_PARAMS.walls);
 
     it('площадь и улицы рисует один SDF-плейн: отдельных мешей для дорог нет', () => {
         const meshes = buildTownMeshes(layout, params, buckets)!;
@@ -674,11 +632,11 @@ describe('SDF-плейн площади и улиц', () => {
     });
 
     it('разрешение: texelsPerUnit задаёт тексель, maxSize ограничивает сторону текстуры', () => {
-        const fine = buildTownSdf(layout, mergeTownParams(params, { sdf: { texelsPerUnit: 4 } }))!;
-        const coarse = buildTownSdf(layout, mergeTownParams(params, { sdf: { texelsPerUnit: 1 } }))!;
+        const fine = buildTownSdf(layout, { ...params, sdf: { ...params.sdf, texelsPerUnit: 4 } })!;
+        const coarse = buildTownSdf(layout, { ...params, sdf: { ...params.sdf, texelsPerUnit: 1 } })!;
         expect(fine.texelSize).toBeCloseTo(0.25, 6);
         expect(coarse.width).toBeLessThan(fine.width);
-        const capped = buildTownSdf(layout, mergeTownParams(params, { sdf: { texelsPerUnit: 8, maxSize: 256 } }))!;
+        const capped = buildTownSdf(layout, { ...params, sdf: { ...params.sdf, texelsPerUnit: 8, maxSize: 256 } })!;
         expect(Math.max(capped.width, capped.height)).toBeLessThanOrEqual(257);
         expect(capped.texelSize).toBeGreaterThan(1 / 8);
     });
@@ -686,7 +644,7 @@ describe('SDF-плейн площади и улиц', () => {
     it('нечего рисовать — null; квартал без улиц SDF-плейна не имеет, дома остаются', () => {
         expect(buildTownSdf({ squares: [], streets: [], houses: [], warnings: [] }, params)).toBeNull();
         const lens = { ...plainRegion('sdf-lens'), gates: [] } as CityRegion;
-        const small = layoutCityTown({ ...lens, polygons: [[[[0, 0], [60, 0], [100, 20], [60, 40], [0, 40], [-10, 20]]]] } as unknown as CityRegion, params);
+        const small = layoutCityTown({ ...lens, polygons: [[[[0, 0], [60, 0], [100, 20], [60, 40], [0, 40], [-10, 20]]]] } as unknown as CityRegion, params, GEOMETRY_PARAMS.walls);
         if (small.streets.length === 0 && small.squares.length === 0) {
             const meshes = buildTownMeshes(small, params, buckets);
             if (meshes) {
@@ -697,7 +655,7 @@ describe('SDF-плейн площади и улиц', () => {
 });
 
 describe('buildTownMeshes', () => {
-    const layoutOf = (region: CityRegion): TownLayout => layoutCityTown(region, params);
+    const layoutOf = (region: CityRegion): TownLayout => layoutCityTown(region, params, GEOMETRY_PARAMS.walls);
 
     it('меши валидны: индексы, группы, нормали; дома разбиты на части по расстоянию от площади', () => {
         const meshes = buildTownMeshes(layoutOf(plainRegion('mesh')), params, buckets)!;
@@ -733,7 +691,7 @@ describe('buildTownMeshes', () => {
 
 describe('buildCityTownModels', () => {
     it('берёт источник с главной площади и использует тот же масштаб, что и дома', () => {
-        const layout = layoutCityTown(plainRegion('completion-square'), params);
+        const layout = layoutCityTown(plainRegion('completion-square'), params, GEOMETRY_PARAMS.walls);
         const square = layout.squares[0];
         const wave = layout.wave!;
         expect(wave.center).toEqual([square.x, square.z]);
@@ -745,7 +703,7 @@ describe('buildCityTownModels', () => {
 
     it('сохраняет центр волны у тесного города без площади, улиц и домов', () => {
         const region = plainRegion('completion-small', [[[[0, 0], [8, 0], [8, 8], [0, 8]]]]);
-        const [model] = buildCityTownModels([region], params, buckets);
+        const [model] = buildCityTownModels([region], params, buckets, GEOMETRY_PARAMS.walls);
         expect(model.meshes).toEqual({ roads: null, buckets: [] });
         expect(model.wave?.center).toEqual([4, 4]);
         expect(model.wave?.distance).toBeCloseTo(Math.hypot(4, 4));
@@ -754,23 +712,23 @@ describe('buildCityTownModels', () => {
     it('строит модель для замкнутого города; повторный вызов берёт её из кэша, смена параметров — перестраивает', () => {
         const cache = new CityTownCache();
         const tiles = lensTiles();
-        const first = buildCityTownModels(buildCityRegions(tiles), params, buckets, cache);
+        const first = buildCityTownModels(buildCityRegions(tiles), params, buckets, GEOMETRY_PARAMS.walls, cache);
         expect(first).toHaveLength(1);
         expect(first[0].stats.houses).toBeGreaterThan(0);
-        expect(buildCityTownModels(buildCityRegions(tiles), params, buckets, cache)[0]).toBe(first[0]);
-        const changed = buildCityTownModels(buildCityRegions(tiles), mergeTownParams(params, { houses: { fill: 0.5 } }), buckets, cache);
+        expect(buildCityTownModels(buildCityRegions(tiles), params, buckets, GEOMETRY_PARAMS.walls, cache)[0]).toBe(first[0]);
+        const changed = buildCityTownModels(buildCityRegions(tiles), { ...params, houses: { ...params.houses, fill: 0.5 } }, buckets, GEOMETRY_PARAMS.walls, cache);
         expect(changed[0]).not.toBe(first[0]);
         expect(cache.size).toBe(1);
     });
 
     it('выключенная застройка даёт пустой список и очищает кэш', () => {
         const cache = new CityTownCache();
-        buildCityTownModels(buildCityRegions(lensTiles()), params, buckets, cache);
-        expect(buildCityTownModels(buildCityRegions(lensTiles()), mergeTownParams(params, { enabled: false }), buckets, cache)).toEqual([]);
+        buildCityTownModels(buildCityRegions(lensTiles()), params, buckets, GEOMETRY_PARAMS.walls, cache);
+        expect(buildCityTownModels(buildCityRegions(lensTiles()), { ...params, enabled: false }, buckets, GEOMETRY_PARAMS.walls, cache)).toEqual([]);
         expect(cache.size).toBe(0);
     });
 
     it('onlyFeatureKeys: города вне списка не застраиваются', () => {
-        expect(buildCityTownModels(buildCityRegions(lensTiles(), new Set()), params, buckets)).toEqual([]);
+        expect(buildCityTownModels(buildCityRegions(lensTiles(), new Set()), params, buckets, GEOMETRY_PARAMS.walls)).toEqual([]);
     });
 });

@@ -1,6 +1,8 @@
-/** Профили городских контуров и дорожных лент в пресете и у выбранного тайла. */
+/** Профили городских контуров и дорожных лент в общей конфигурации песочницы. */
 import { memo } from 'react';
-import { CITY_NOISE_PARAMS, ROAD_NOISE_PARAMS, type CityNoiseSettings, type RoadNoiseSettings, type NoiseByType } from '@/geometry/index.ts';
+import type { CityNoiseSettings, RoadNoiseSettings } from '@/geometry/index.ts';
+import type { GeometryParams } from '@/geometry/config/geometryParams';
+import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import { ParamSlider, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
 
@@ -26,27 +28,26 @@ const ROAD_FIELDS: readonly Field<keyof RoadNoiseSettings>[] = [
 ];
 
 interface NoiseByTypeControlsProps {
-  byType: NoiseByType;
-  base?: NoiseByType;
-  onChange: (next: NoiseByType) => void;
+  byType: GeometryParams['noiseByType'];
+  onChange: (next: GeometryParams['noiseByType']) => void;
   disabled?: boolean;
 }
 
-export const NoiseByTypeControls = memo(({ byType, base, onChange, disabled }: NoiseByTypeControlsProps) => (
+export const NoiseByTypeControls = memo(({ byType, onChange, disabled }: NoiseByTypeControlsProps) => (
   <ParamSection title="Настройки по типу фичи" defaultOpen={false}>
     <ParamSection title="Города">
       {CITY_FIELDS.map(({ key, ...field }) => (
-        <ParamSlider key={key} {...field} value={byType.city?.[key] ?? base?.city?.[key] ?? CITY_NOISE_PARAMS[key]}
+        <ParamSlider key={key} {...field} value={byType.city[key]}
           disabled={disabled} onChange={(v) => onChange({ ...byType, city: { ...byType.city, [key]: v } })} />
       ))}
-      {byType.city && <ResetButton onClick={() => onChange({ ...byType, city: undefined })} label="↺ Сбросить города" />}
+      <ResetButton onClick={() => onChange({ ...byType, city: GEOMETRY_PARAMS.noiseByType.city })} label="↺ Сбросить города" />
     </ParamSection>
     <ParamSection title="Дороги">
       {ROAD_FIELDS.map(({ key, ...field }) => (
-        <ParamSlider key={key} {...field} value={byType.road?.[key] ?? base?.road?.[key] ?? ROAD_NOISE_PARAMS[key]}
+        <ParamSlider key={key} {...field} value={byType.road[key]}
           disabled={disabled} onChange={(v) => onChange({ ...byType, road: { ...byType.road, [key]: v } })} />
       ))}
-      {byType.road && <ResetButton onClick={() => onChange({ ...byType, road: undefined })} label="↺ Сбросить дороги" />}
+      <ResetButton onClick={() => onChange({ ...byType, road: GEOMETRY_PARAMS.noiseByType.road })} label="↺ Сбросить дороги" />
     </ParamSection>
   </ParamSection>
 ));

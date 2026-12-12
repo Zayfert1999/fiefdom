@@ -15,7 +15,6 @@
 // 🎚 ЭЛЕВАЦИЯ — безразмерная величина 0..1. Высота в юнитах:
 //    offset = amplitude · elevation · featureFactor(расстояние до дороги/города)
 // ============================================
-import geometryConfig from '../config/geometryConfig';
 import { createFBM, createNoise2D } from '../math/perlin';
 
 // ============================================
@@ -44,31 +43,7 @@ export interface TerrainParams {
     maxVertices: number;
 }
 
-export const DEFAULT_TERRAIN_PARAMS: Readonly<TerrainParams> = geometryConfig.mesh.terrain;
-
-const finite = (v: unknown, fallback: number): number =>
-    typeof v === 'number' && Number.isFinite(v) ? v : fallback;
-
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
-
-export function resolveTerrainParams(partial?: Partial<TerrainParams>): TerrainParams {
-    const d = DEFAULT_TERRAIN_PARAMS;
-    const seed = typeof partial?.seed === 'string' ? partial.seed.trim() : '';
-
-    return {
-        enabled: typeof partial?.enabled === 'boolean' ? partial.enabled : d.enabled,
-        seed: seed || d.seed,
-        amplitude: clamp(finite(partial?.amplitude, d.amplitude), 0, 40),
-        frequency: clamp(finite(partial?.frequency, d.frequency), 0.002, 0.3),
-        octaves: Math.round(clamp(finite(partial?.octaves, d.octaves), 1, 6)),
-        lacunarity: clamp(finite(partial?.lacunarity, d.lacunarity), 1, 4),
-        gain: clamp(finite(partial?.gain, d.gain), 0.1, 0.9),
-        contrast: clamp(finite(partial?.contrast, d.contrast), 0.3, 4),
-        featureFade: clamp(finite(partial?.featureFade, d.featureFade), 0, 30),
-        gridStep: clamp(finite(partial?.gridStep, d.gridStep), 1.5, 25),
-        maxVertices: Math.round(clamp(finite(partial?.maxVertices, d.maxVertices), 500, 30000)),
-    };
-}
 
 // ============================================
 // 🌊 ПОЛЕ ВЫСОТЫ

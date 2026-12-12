@@ -7,15 +7,16 @@ import { settleRegions } from '@fiefdom/shared/game/applyRegions';
 import { applyTileToBoardAndRM } from '@fiefdom/shared/game/tileUtils';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
-import { getBundle } from '@/assets/tileGeometry';
+import { getBundle, getTemplateBundle } from '@/assets/tileGeometry';
 import { getBoardRoads, buildRoadRegionVisuals, collectRoadRegions } from './boardRoads';
 
 const preview = (board: Map<string, PlacedTile>, manager: RegionManager) =>
   collectRoadRegions(board, manager, tile => getBundle(tile.templateId, tile.geometrySeed), { preview: true });
 
 function roadBoard() {
-  const junction = getTileDefinition('tile_FRRR')!;
-  const straight = getTileDefinition('tile_RFRF')!;
+  const junctionDefinition = getTileDefinition('tile_FRRR')!;
+  const junction = { ...junctionDefinition, geometrySeed: 'tile_FRRR' };
+  const straight = { ...getTileDefinition('tile_RFRF')!, geometrySeed: 'tile_RFRF' };
   const first = applyTileToBoardAndRM(new Map<string, PlacedTile>(), new RegionManager(), junction, 0, -1, 0);
   const second = applyTileToBoardAndRM(first.newBoard, first.newRM, junction, 0, 1, 180);
   const { newBoard: board, newRM: manager } = applyTileToBoardAndRM(second.newBoard, second.newRM, straight, 0, 0, 0);
@@ -29,7 +30,7 @@ describe('слой завершённых дорог', () => {
     const junction = getTileDefinition('tile_FRRR')!;
     const { newBoard, newRM } = applyTileToBoardAndRM(new Map(), new RegionManager(), junction, 0, 0, 0);
     expect(preview(newBoard, newRM)).toEqual([]);
-    expect(getBundle(junction.id)?.mesh.plazaCurbs?.stats.triangles).toBeGreaterThan(0);
+    expect(getTemplateBundle(junction.id)?.mesh.plazaCurbs?.stats.triangles).toBeGreaterThan(0);
   });
 
   it('в песочнице показывает замкнутый подход без подсчёта очков отдельно от открытых дорог тайла', () => {
@@ -43,7 +44,7 @@ describe('слой завершённых дорог', () => {
   });
 
   it('считает кольцевую дорогу замкнутой в песочнице', () => {
-    const bend = getTileDefinition('tile_FRRF')!;
+    const bend = { ...getTileDefinition('tile_FRRF')!, geometrySeed: 'tile_FRRF' };
     let board = new Map<string, PlacedTile>();
     let manager = new RegionManager();
     for (const [x, y, rotation] of [[0, 0, 0], [1, 0, 90], [1, 1, 180], [0, 1, 270]] as const) {
@@ -101,7 +102,7 @@ describe('слой завершённых дорог', () => {
   });
 
   it('сохраняет отдельные события для трёх дорожных регионов, замкнутых одним тайлом', () => {
-    const junction = getTileDefinition('tile_RRRR')!;
+    const junction = { ...getTileDefinition('tile_RRRR')!, geometrySeed: 'tile_RRRR' };
     let board = new Map<string, PlacedTile>();
     let manager = new RegionManager();
     for (const [x, y] of [[-1, 0], [1, 0], [0, 1], [0, 0]]) {

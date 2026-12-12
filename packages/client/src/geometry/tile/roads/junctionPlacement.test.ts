@@ -6,7 +6,8 @@ import { generateTileGeometry } from '../generateTileGeometry';
 import { ALL_SIDES } from '../generators/sides';
 import { junctionPlacement } from './junctionPlacement';
 
-const { features, result } = generateTileGeometry(getTileDefinition('tile_RRRR')!, { geometryParams: GEOMETRY_PARAMS });
+const tile = getTileDefinition('tile_RRRR')!;
+const { features, result } = generateTileGeometry({ ...tile, geometrySeed: tile.id }, GEOMETRY_PARAMS);
 const junction = result.decorations.junctions[0];
 const placement = (cuts: typeof junction.cuts, seed = 'instance') =>
     junctionPlacement({ ...junction, cuts }, features, seed, 10, GEOMETRY_PARAMS.junctionProps);

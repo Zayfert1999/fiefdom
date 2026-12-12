@@ -3,22 +3,20 @@
 // 🎛 СОСТОЯНИЕ ПАРАМЕТРОВ ПЕСОЧНИЦЫ
 // ============================================
 // Хранит GeometryParams, включая природные пропсы и дорожную кладку, копию «как в файле»
-// для индикации несохранённых изменений, общие и индивидуальные профили шума.
+// для индикации несохранённых изменений, общие профили шума.
 // Раздел площадей управляет и размерами дорожных декораций.
 // Вьюхи и панели получают значения и `actions`, сами состояние не держат.
 // ============================================
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import type {
-  NoiseByType,
   CommonNoiseSettings,
   PlazaParams,
   ShapeParams,
   SpotParams,
   TessellationParams,
 } from '@/geometry/index.ts';
-import { type MeshParamsInput } from '@/geometry/tile/tileMesh';
-import { mergeWallParams, type WallParamsInput } from '@/geometry/city/walls/wallParams';
-import { mergeTownParams, type TownParamsInput } from '@/geometry/city/town/townParams';
+import type { WallParams, WallBodyParams, TowerParams, GateParams, MerlonParams } from '@/geometry/city/walls/wallParams';
+import type { TownParams, TownSquareParams, TownStreetParams, TownHouseParams, TownSdfParams } from '@/geometry/city/town/townParams';
 import {
   cloneGeometryParams,
   hashGeometryParams,
@@ -26,6 +24,52 @@ import {
   type GeometryParams,
 } from '@/geometry/config/geometryParams';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
+
+export interface WallParamsPatch {
+    enabled?: boolean;
+    innerRings?: boolean;
+    wall?: Partial<WallBodyParams>;
+    tower?: Partial<TowerParams>;
+    gate?: Partial<GateParams>;
+    merlon?: Partial<MerlonParams>;
+}
+
+function mergeWallParams(current: WallParams, patch: WallParamsPatch): WallParams {
+    return {
+        ...current,
+        ...patch,
+        wall: { ...current.wall, ...patch.wall },
+        tower: { ...current.tower, ...patch.tower },
+        gate: { ...current.gate, ...patch.gate },
+        merlon: { ...current.merlon, ...patch.merlon },
+    };
+}
+
+export interface TownParamsPatch {
+    enabled?: boolean;
+    seed?: string;
+    edgeInset?: number;
+    square?: Partial<TownSquareParams>;
+    streets?: Partial<TownStreetParams>;
+    houses?: Partial<TownHouseParams>;
+    sdf?: Partial<TownSdfParams>;
+}
+
+function mergeTownParams(current: TownParams, patch: TownParamsPatch): TownParams {
+    return {
+        ...current,
+        ...patch,
+        square: { ...current.square, ...patch.square },
+        streets: { ...current.streets, ...patch.streets },
+        houses: { ...current.houses, ...patch.houses },
+        sdf: { ...current.sdf, ...patch.sdf },
+    };
+}
+
+export type MeshParamsPatch = Partial<Omit<GeometryParams['mesh'], 'heights' | 'terrain'>> & {
+  heights?: Partial<GeometryParams['mesh']['heights']>;
+  terrain?: Partial<GeometryParams['mesh']['terrain']>;
+};
 
 export const useSandboxParams = () => {
   const [{ params, error }, setState] = useState(() => ({ params: cloneGeometryParams(GEOMETRY_PARAMS), error: '' }));
@@ -91,7 +135,7 @@ export const useSandboxParams = () => {
   const setNatureEnabled = useCallback((enabled: boolean) =>
     setParams(prev => ({ ...prev, nature: { ...prev.nature, enabled } })), [setParams]);
   const patchMesh = useCallback(
-    (patch: MeshParamsInput) =>
+    (patch: MeshParamsPatch) =>
       setParams((prev) => ({
         ...prev,
         mesh: {
@@ -104,10 +148,7 @@ export const useSandboxParams = () => {
     [setParams]
   );
   const setNoiseByType = useCallback(
-    (next: NoiseByType) => setParams((prev) => ({ ...prev, noiseByType: {
-      city: { ...(next.city ? prev.noiseByType.city : GEOMETRY_PARAMS.noiseByType.city), ...next.city },
-      road: { ...(next.road ? prev.noiseByType.road : GEOMETRY_PARAMS.noiseByType.road), ...next.road },
-    } })),
+    (noiseByType: GeometryParams['noiseByType']) => setParams((prev) => ({ ...prev, noiseByType })),
     [setParams]
   );
 
@@ -151,12 +192,12 @@ export const useSandboxParams = () => {
   );
   const resetMesh = useCallback(() => setParams((prev) => ({ ...prev, mesh: cloneGeometryParams(GEOMETRY_PARAMS).mesh })), [setParams]);
   const patchWalls = useCallback(
-    (patch: WallParamsInput) => setParams((prev) => ({ ...prev, walls: mergeWallParams(prev.walls, patch) })),
+    (patch: WallParamsPatch) => setParams((prev) => ({ ...prev, walls: mergeWallParams(prev.walls, patch) })),
     [setParams]
   );
   const resetWalls = useCallback(() => setParams((prev) => ({ ...prev, walls: cloneGeometryParams(GEOMETRY_PARAMS).walls })), [setParams]);
   const patchTown = useCallback(
-    (patch: TownParamsInput) => setParams((prev) => ({ ...prev, town: mergeTownParams(prev.town, patch) })),
+    (patch: TownParamsPatch) => setParams((prev) => ({ ...prev, town: mergeTownParams(prev.town, patch) })),
     [setParams]
   );
   const resetTown = useCallback(() => setParams((prev) => ({ ...prev, town: cloneGeometryParams(GEOMETRY_PARAMS).town })), [setParams]);
@@ -167,54 +208,13 @@ export const useSandboxParams = () => {
   const handleRevert = useCallback(() => setParams(cloneGeometryParams(savedParams)), [savedParams, setParams]);
   const handleResetDefaults = useCallback(() => setParams(cloneGeometryParams(GEOMETRY_PARAMS)), [setParams]);
 
-  // 📌 Настройки конкретного тайла (по id)
-
-  /** Закрепляет seed за тайлом */
-  const pinSeed = useCallback(
-    (tileId: string, seed: string) =>
-      setParams((prev) =>
-        ({ ...prev, tiles: { ...prev.tiles, [tileId]: { ...prev.tiles[tileId], seed: seed.trim() } } })
-      ),
-    [setParams]
-  );
-
-  /** Снимает закрепление seed, сохраняя остальные настройки тайла */
-  const clearPin = useCallback(
-    (tileId: string) =>
-      setParams((prev) => {
-        const current = prev.tiles[tileId];
-        if (!current) return prev;
-        const tiles = { ...prev.tiles };
-        delete tiles[tileId];
-        if (current.noise || current.noiseByType) {
-          tiles[tileId] = { ...(current.noise && { noise: current.noise }), ...(current.noiseByType && { noiseByType: current.noiseByType }) };
-        }
-        return { ...prev, tiles };
-      }),
-    [setParams]
-  );
-
-  const setTileNoiseByType = useCallback(
-    (tileId: string, { city, road }: NoiseByType) => setParams(prev => {
-      const tiles = { ...prev.tiles };
-      const current = tiles[tileId];
-      const override = {
-        ...(current?.seed && { seed: current.seed }), ...(current?.noise && { noise: current.noise }),
-        ...((city || road) && { noiseByType: { ...(city && { city }), ...(road && { road }) } }),
-      };
-      if (Object.keys(override).length > 0) tiles[tileId] = override;
-      else delete tiles[tileId];
-      return { ...prev, tiles };
-    }), [setParams],
-  );
-
   // Геометрию тайлов пересчитываем только когда правится то, что на неё влияет: городские стены
   // строятся поверх готовых бандлов, и ползунок стены не должен гонять аудит всех тайлов
   const tileParamsKey = useMemo(
-    () => hashGeometryParams(deferredParams, undefined, { includeWalls: false }),
+    () => hashGeometryParams(deferredParams, 'tile'),
     [deferredParams]
   );
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- осознанно: идентичность держится по хэшу без стен
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- осознанно: идентичность держится по хэшу бандла
   const tileParams = useMemo(() => deferredParams, [tileParamsKey]);
 
   const actions = useMemo(
@@ -240,9 +240,6 @@ export const useSandboxParams = () => {
       handleLoaded,
       handleRevert,
       handleResetDefaults,
-      pinSeed,
-      clearPin,
-      setTileNoiseByType,
     }),
     [
       patchShapes,
@@ -266,9 +263,6 @@ export const useSandboxParams = () => {
       handleLoaded,
       handleRevert,
       handleResetDefaults,
-      pinSeed,
-      clearPin,
-      setTileNoiseByType,
     ]
   );
 

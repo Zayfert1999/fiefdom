@@ -29,7 +29,7 @@ import {
   SpotControls,
   TerrainControls,
   TessellationControls,
-  TileOverrideControls,
+  TileSeedControls,
   TownControls,
   WallControls,
 } from './controls';
@@ -103,7 +103,6 @@ export const ParamsPanel = ({
         [params.noise, params.noiseByType.city, params.noiseByType.road],
         [savedParams.noise, savedParams.noiseByType.city, savedParams.noiseByType.road]
       ),
-      tiles: paramsDiffer(params.tiles, savedParams.tiles),
       mesh: paramsDiffer(meshWithoutTerrain(params.mesh), meshWithoutTerrain(savedParams.mesh)),
       terrain: paramsDiffer(params.mesh.terrain, savedParams.mesh.terrain),
       walls: paramsDiffer(params.walls, savedParams.walls),
@@ -120,24 +119,9 @@ export const ParamsPanel = ({
   // ============================================
   // 📌 НАСТРОЙКИ ВЫБРАННОГО ТАЙЛА
   // ============================================
-  const selectedTileId = selectedTile ? selectedTile.id : null;
-
   const handleRandomSeed = useCallback(() => {
     setSeedOverride(generateGameSeed().slice(0, 8));
   }, [setSeedOverride]);
-
-  /** Закрепляет примеряемый seed за выбранным тайлом */
-  const handlePinSeed = useCallback(() => {
-    const seed = seedOverride.trim();
-    if (!selectedTileId || !seed) return;
-    actions.pinSeed(selectedTileId, seed);
-    setSeedOverride('');
-    console.log(`📌 [Sandbox] Seed "${seed}" закреплён за ${selectedTileId}`);
-  }, [actions, seedOverride, selectedTileId, setSeedOverride]);
-
-  const handleClearPin = useCallback(() => {
-    if (selectedTileId) actions.clearPin(selectedTileId);
-  }, [actions, selectedTileId]);
 
   // ============================================
   // 📊 СТАТИСТИКА
@@ -267,24 +251,17 @@ export const ParamsPanel = ({
           />
         </ParamGroup>
 
-        {selectedTileId && (
+        {selectedTile && (
           <ParamGroup
-            id="tile-override"
-            title={`📌 Тайл ${selectedTileId}#${selectedTile?.instanceIndex}`}
-            meta={params.tiles[selectedTileId]?.seed ? 'seed закреплён' : undefined}
-            changed={changed.tiles}
+            id="tile-seed"
+            title={`Зерно тайла ${selectedTile.id}#${selectedTile.instanceIndex}`}
           >
-            <TileOverrideControls
-              override={params.tiles[selectedTileId]}
-              noiseByType={params.noiseByType}
-              onNoiseByType={next => actions.setTileNoiseByType(selectedTileId, next)}
-              noiseEnabled={noiseEnabled}
+            <TileSeedControls
+              originalSeed={selectedTile.geometrySeed}
+              onReset={() => setSeedOverride('')}
               previewSeed={seedOverride}
               onPreviewSeedChange={setSeedOverride}
-              overriddenCount={Object.keys(params.tiles).length}
               onRandomize={handleRandomSeed}
-              onPin={handlePinSeed}
-              onClear={handleClearPin}
             />
           </ParamGroup>
         )}

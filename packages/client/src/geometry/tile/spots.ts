@@ -20,7 +20,6 @@
 //
 // Модуль чистый: без React и без three.
 // ============================================
-import geometryConfig from '../config/geometryConfig';
 import type { MultiPolygon, Point, Polygon } from '@fiefdom/shared/geometry/types';
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import { multiPolygonContainsPoint } from '../math/pointInPolygon';
@@ -45,21 +44,6 @@ export interface SpotParams {
     precision: number;
     /** Шаг выборки оси дороги при поиске видимого участка (юниты) */
     roadSampleStep: number;
-}
-
-export const DEFAULT_SPOT_PARAMS: Readonly<SpotParams> = geometryConfig.spots;
-
-const finite = (v: unknown, fallback: number): number =>
-    typeof v === 'number' && Number.isFinite(v) ? v : fallback;
-
-export function resolveSpotParams(partial?: Partial<SpotParams>): SpotParams {
-    const d = DEFAULT_SPOT_PARAMS;
-    return {
-        meepleRadius: Math.min(30, Math.max(0.5, finite(partial?.meepleRadius, d.meepleRadius))),
-        centerBias: Math.min(0.5, Math.max(0, finite(partial?.centerBias, d.centerBias))),
-        precision: Math.min(5, Math.max(0.01, finite(partial?.precision, d.precision))),
-        roadSampleStep: Math.min(10, Math.max(0.1, finite(partial?.roadSampleStep, d.roadSampleStep))),
-    };
 }
 
 // ============================================

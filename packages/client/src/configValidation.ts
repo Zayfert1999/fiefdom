@@ -4,16 +4,15 @@ export function configRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Проверяет обязательную форму по контракту. Числа, строки и булевы значения в контракте задают тип поля. */
-export function validateConfigShape(input: unknown, shape: unknown, path: string, partial = false): void {
+export function validateConfigShape(input: unknown, shape: unknown, path: string): void {
   if (configRecord(shape)) {
     if (!configRecord(input)) throw new Error(path + ': ожидался объект');
     for (const key of Object.keys(input)) {
       if (!Object.prototype.hasOwnProperty.call(shape, key)) throw new Error(path + '.' + key + ': неизвестное поле');
     }
     for (const [key, value] of Object.entries(shape)) {
-      if (partial && !Object.prototype.hasOwnProperty.call(input, key)) continue;
       if (!Object.prototype.hasOwnProperty.call(input, key)) throw new Error(path + '.' + key + ': обязательное поле отсутствует');
-      validateConfigShape(input[key], value, path + '.' + key, partial);
+      validateConfigShape(input[key], value, path + '.' + key);
     }
     return;
   }

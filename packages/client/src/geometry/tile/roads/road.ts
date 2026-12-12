@@ -20,7 +20,7 @@ import type {
   Point,
 } from '@fiefdom/shared/geometry/types';
 import type { TileFeature } from '@fiefdom/shared/game/types';
-import { DEFAULT_SHAPE_PARAMS, type RoadShapeParams } from '../generators/shapeParams';
+import { roadCornerRadiusFloor, type RoadShapeParams } from '../generators/shapeParams';
 import {
   HALF,
   centerSides,
@@ -108,7 +108,7 @@ function build(
     // Поворот из (0, HALF) в (HALF, 0): прямые хвосты длиной HALF − R у обоих краёв
     // и дуга от (0, R) до (R, 0). Вынос контрольных точек = R·натяжение
     // (≈0.55 даёт круг). При R = 25 и натяжении 0.6 форма как у прежних констант.
-    const R = P.cornerRadius;
+    const R = Math.max(P.cornerRadius, roadCornerRadiusFloor(P.width));
     const ctrl = R * P.cornerTension;
 
     const path: PathSegment[] = [
@@ -168,9 +168,9 @@ export function generateRoad(
   road: TileFeature,
   ctx: TileContext,
   arcDepth: ReadonlyMap<Side, number>,
-  params: RoadShapeParams = DEFAULT_SHAPE_PARAMS.road,
+  params: RoadShapeParams,
   /** Глубина выреза города под дорогу, если города на этой стороне нет в arcDepth (запасное значение) */
-  fallbackArcDepth: number = DEFAULT_SHAPE_PARAMS.city.roadArcDepth,
+  fallbackArcDepth: number,
   approach?: RoadApproach
 ): RoadResult | null {
   const geometry = build(road, ctx, arcDepth, params, fallbackArcDepth, approach);

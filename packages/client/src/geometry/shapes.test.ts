@@ -1,24 +1,12 @@
-// packages/client/src/geometry/shapes.test.ts
-// ============================================
-// 🧪 ПАРАМЕТРЫ ФОРМ: ГОРОД, МОНАСТЫРЬ, ДОРОГА
-// ============================================
-// Раньше числа были зашиты константами в генераторах. Теперь они в geometryParams.json
-// (секция shapes). Тесты проверяют три вещи:
-//   • значения по умолчанию совпадают с прежними константами (форма тайлов не изменилась);
-//   • каждый параметр доходит до геометрии и затрагивает только «свои» тайлы;
-//   • в допустимых диапазонах форма остаётся простой (на краях диапазонов и на случайных комбинациях).
-// ============================================
+/** Проверяет влияние настроек на формы тайлов и устойчивость формы на диапазонах редактора. */
 import { describe, it, expect } from 'vitest';
 import { getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import { GEOMETRY_PARAMS } from './config/loadedGeometryParams';
 import { auditTile, type AuditTile } from './diagnostics/geometryAudit';
-import { hashGeometryParams, resolveGeometryParams } from './config/geometryParams';
+import { hashGeometryParams } from './config/geometryParams';
 import {
-    DEFAULT_SHAPE_PARAMS,
     SHAPE_PARAM_LIMITS,
-    resolveShapeParams,
-    roadCornerRadiusFloor,
-    type ShapeParamsInput,
+    type ShapeParams,
 } from './tile/generators/shapeParams';
 import { generateFeatureGeometries } from './tile/generators/index.ts';
 import { monasteryModel } from './monasteryModel.fixture';
@@ -26,8 +14,15 @@ import { monasteryModel } from './monasteryModel.fixture';
 const tiles = getTileDefinitions();
 const tileById = (id: string): AuditTile => tiles.find((t) => t.id === id)!;
 
-const signature = (id: string, shapes?: ShapeParamsInput): string =>
-    auditTile(tileById(id), { geometryParams: GEOMETRY_PARAMS, shapes, monasteryModel }).signature;
+type ShapeFixture = { [K in keyof ShapeParams]?: Partial<ShapeParams[K]> };
+const fixtureShapes = (patch: ShapeFixture = {}): ShapeParams => ({
+    city: { ...GEOMETRY_PARAMS.shapes.city, ...patch.city },
+    monastery: { ...GEOMETRY_PARAMS.shapes.monastery, ...patch.monastery },
+    road: { ...GEOMETRY_PARAMS.shapes.road, ...patch.road },
+});
+
+const signature = (id: string, shapes?: ShapeFixture): string =>
+    auditTile(tileById(id), { geometryParams: { ...GEOMETRY_PARAMS, shapes: fixtureShapes(shapes) }, monasteryModel }).signature;
 
 const baseline = (id: string): string => signature(id);
 
@@ -39,40 +34,9 @@ const MONASTERY = 'tile_FFRF-M'; // монастырь с тупиковой д�
 const ROAD_CORNER = 'tile_CFRR'; // поворот дороги
 const ROAD_STRAIGHT = 'tile_RFRF'; // прямая дорога
 
-describe('значения по умолчанию', () => {
-    it('берёт исходные значения форм из JSON', () => {
-        expect(DEFAULT_SHAPE_PARAMS).toEqual(GEOMETRY_PARAMS.shapes);
-    });
-
-    it('пустой ввод даёт значения по умолчанию, лишнее и мусор игнорируется', () => {
-        expect(resolveShapeParams()).toEqual(DEFAULT_SHAPE_PARAMS);
-        expect(resolveShapeParams({ city: { capDepth: Number.NaN } }).city.capDepth).toBe(GEOMETRY_PARAMS.shapes.city.capDepth);
-    });
-});
-
-describe('ограничения значений', () => {
-    it('значения обрезаются по диапазонам', () => {
-        const low = resolveShapeParams({ city: { capDepth: -5 }, monastery: { size: 1 } });
-        const high = resolveShapeParams({ city: { capDepth: 999 }, road: { width: 500, endOverlap: 99 } });
-        expect(low.city.capDepth).toBe(SHAPE_PARAM_LIMITS.city.capDepth[0]);
-        expect(low.monastery.size).toBe(SHAPE_PARAM_LIMITS.monastery.size[0]);
-        expect(high.city.capDepth).toBe(SHAPE_PARAM_LIMITS.city.capDepth[1]);
-        expect(high.road.width).toBe(SHAPE_PARAM_LIMITS.road.width[1]);
-        expect(high.road.endOverlap).toBe(SHAPE_PARAM_LIMITS.road.endOverlap[1]);
-    });
-
-    it('радиус поворота дороги подтягивается под ширину', () => {
-        expect(roadCornerRadiusFloor(20)).toBe(25);
-        const widest = SHAPE_PARAM_LIMITS.road.width[1];
-        expect(resolveShapeParams({ road: { width: widest, cornerRadius: 10 } }).road.cornerRadius).toBe(
-            roadCornerRadiusFloor(widest)
-        );
-        // а у тонкой дороги порог ниже
-        expect(resolveShapeParams({ road: { width: 4, cornerRadius: 10 } }).road.cornerRadius).toBe(17);
-    });
-
+describe('ключ кеша форм', () => {
     it('хэш параметров меняется при правке формы', () => {
-        const edited = resolveGeometryParams({ ...GEOMETRY_PARAMS, shapes: { city: { capDepth: 22 } } });
+        const edited = { ...GEOMETRY_PARAMS, shapes: fixtureShapes({ city: { capDepth: 22 } }) };
         expect(hashGeometryParams(edited)).not.toBe(hashGeometryParams(GEOMETRY_PARAMS));
     });
 });
@@ -106,9 +70,8 @@ describe('каждый параметр доходит до геометрии',
     it('проекция GLB масштабируется для 2D-вида и не добавляет область в поле', () => {
         const size = 56;
         const audit = auditTile(tileById(MONASTERY), {
-            geometryParams: GEOMETRY_PARAMS,
+            geometryParams: { ...GEOMETRY_PARAMS, shapes: fixtureShapes({ monastery: { size } }) },
             noiseEnabled: false,
-            shapes: { monastery: { size } },
             monasteryModel,
         });
         const site = audit.geometry.monastery!;
@@ -134,8 +97,8 @@ describe('каждый параметр доходит до геометрии',
 
     it('размер монастыря учитывается в контексте тайла: дорога доходит до его границы', () => {
         const feature = tileById(MONASTERY).features;
-        const small = generateFeatureGeometries(feature, { shapes: { monastery: { size: 20 } }, monasteryModel });
-        const large = generateFeatureGeometries(feature, { shapes: { monastery: { size: 60 } }, monasteryModel });
+        const small = generateFeatureGeometries(feature, { shapes: fixtureShapes({ monastery: { size: 20 } }), monasteryModel });
+        const large = generateFeatureGeometries(feature, { shapes: fixtureShapes({ monastery: { size: 60 } }), monasteryModel });
         const road = feature.find((f) => f.type === 'road')!;
         const length = (g: ReadonlyMap<string, unknown>): number => {
             const geo = g.get(road.id) as { path: Array<{ to: [number, number] }>; start: [number, number] };
@@ -152,10 +115,10 @@ describe('форма остаётся простой в допустимых д�
     // сливаются в один полигон (аудит честно сообщает field-unassigned)
     const SAFE_OVERLAP = 6;
 
-    const errorsFor = (shapes: ShapeParamsInput): string[] => {
+    const errorsFor = (shapes: ShapeFixture): string[] => {
         const problems: string[] = [];
         for (const tile of tiles) {
-            const audit = auditTile(tile, { geometryParams: GEOMETRY_PARAMS, shapes, monasteryModel });
+            const audit = auditTile(tile, { geometryParams: { ...GEOMETRY_PARAMS, shapes: fixtureShapes(shapes) }, monasteryModel });
             for (const issue of audit.issues) {
                 if (issue.severity === 'error') problems.push(`${tile.id}: [${issue.code}] ${issue.message}`);
             }
@@ -173,7 +136,7 @@ describe('форма остаётся простой в допустимых д�
     it.each(cases.map((c) => [`${c.group}.${c.key} = ${c.value}`, c] as const))(
         '%s: нет ошибок аудита ни на одном тайле',
         (_label, { group, key, value }) => {
-            const shapes = { [group]: { [key]: value } } as ShapeParamsInput;
+            const shapes = { [group]: { [key]: value } } as ShapeFixture;
             // Заход ниже безопасного — отдельная и намеренная проверка ниже
             if (group === 'road' && key === 'endOverlap' && value < SAFE_OVERLAP) return;
             expect(errorsFor(shapes)).toEqual([]);
@@ -197,18 +160,19 @@ describe('форма остаётся простой в допустимых д�
                 }
             }
             shapes.road.endOverlap = Math.max(SAFE_OVERLAP, shapes.road.endOverlap);
-            expect(errorsFor(shapes as ShapeParamsInput)).toEqual([]);
+            expect(errorsFor(shapes as ShapeFixture)).toEqual([]);
         }
     });
 
     it('городской шум сохраняет связность полей при нулевом и стандартном заходе дороги', () => {
         const tile = tileById(CITY_ROAD_ARC);
         for (const endOverlap of [0, 14]) {
-            const options = { geometryParams: GEOMETRY_PARAMS, shapes: { road: { endOverlap } } };
+            const geometryParams = { ...GEOMETRY_PARAMS, shapes: fixtureShapes({ road: { endOverlap } }) };
+            const options = { geometryParams };
             const before = auditTile(tile, { ...options, noiseEnabled: false });
             for (let i = 0; i < 20; i++) {
                 const after = auditTile(tile, { ...options, seedOverride: 's' + i,
-                    noiseByType: { city: { areaAmplitude: 30 } } });
+                    geometryParams: { ...geometryParams, noiseByType: { ...geometryParams.noiseByType, city: { ...geometryParams.noiseByType.city, areaAmplitude: 30 } } } });
                 expect(after.geometry.fields.fieldPolygons.map(p => p.length).sort())
                     .toEqual(before.geometry.fields.fieldPolygons.map(p => p.length).sort());
                 expect(after.geometry.assignments.fieldBinding).toEqual(before.geometry.assignments.fieldBinding);

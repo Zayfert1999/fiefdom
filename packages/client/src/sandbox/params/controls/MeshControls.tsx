@@ -2,7 +2,7 @@
 import { memo } from 'react';
 import { ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
-import type { MeshParams, MeshParamsInput } from '@/geometry/tile/tileMesh';
+import type { MeshParams } from '@/geometry/tile/tileMesh';
 
 // ============================================
 // 🧱 МЕШ (3D)
@@ -17,9 +17,11 @@ const SURFACE_LABELS: ReadonlyArray<{ key: keyof MeshParams['heights']; label: s
   { key: 'city', label: 'Города' },
 ];
 
+import type { MeshParamsPatch } from '../../state/useSandboxParams';
+
 interface MeshControlsProps {
   params: MeshParams;
-  onChange: (patch: MeshParamsInput) => void;
+  onChange: (patch: MeshParamsPatch) => void;
   onReset: () => void;
 }
 

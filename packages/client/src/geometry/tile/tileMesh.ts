@@ -40,7 +40,6 @@
 //
 // 📦 ЗАВИСИМОСТЬ: пакет `earcut` (+ `@types/earcut`)
 // ============================================
-import geometryConfig from '../config/geometryConfig';
 import earcut from 'earcut';
 import type { JunctionKind } from './roads/junctionPlacement';
 import type { Point, Polygon, Ring } from '@fiefdom/shared/geometry/types';
@@ -51,7 +50,6 @@ import type { FeatureSpot } from './spots';
 import {
     terrainFieldFor,
     featureFactor,
-    resolveTerrainParams,
     type TerrainField,
     type TerrainParams,
 } from '../terrain/terrain';
@@ -80,35 +78,6 @@ export interface MeshParams {
     boundaryWalls: boolean;
     /** Рельеф полей (карта высот или шум) */
     terrain: TerrainParams;
-}
-
-/** Штатные параметры построения тайла из конфигурации геометрии. */
-export const DEFAULT_MESH_PARAMS: Readonly<MeshParams> = geometryConfig.mesh;
-
-const finite = (v: unknown, fallback: number): number =>
-    typeof v === 'number' && Number.isFinite(v) ? v : fallback;
-
-export interface MeshParamsInput {
-    baseHeight?: number;
-    heights?: Partial<MeshParams['heights']>;
-    wallCreaseAngle?: number;
-    boundaryWalls?: boolean;
-    terrain?: Partial<TerrainParams>;
-}
-
-export function resolveMeshParams(partial?: MeshParamsInput): MeshParams {
-    const d = DEFAULT_MESH_PARAMS;
-    const heights = { ...d.heights };
-    for (const key of Object.keys(heights) as (keyof MeshParams['heights'])[]) {
-        heights[key] = Math.max(0.1, finite(partial?.heights?.[key], d.heights[key]));
-    }
-    return {
-        baseHeight: Math.max(0, finite(partial?.baseHeight, d.baseHeight)),
-        heights,
-        wallCreaseAngle: Math.min(180, Math.max(0, finite(partial?.wallCreaseAngle, d.wallCreaseAngle))),
-        boundaryWalls: partial?.boundaryWalls ?? d.boundaryWalls,
-        terrain: resolveTerrainParams(partial?.terrain),
-    };
 }
 
 // ============================================

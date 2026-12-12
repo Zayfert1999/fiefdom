@@ -16,7 +16,6 @@
 // Параметры застройки НЕ входят в хэш бандлов тайлов (см. hashGeometryParams): ползунок
 // не пересобирает геометрию тайлов.
 // ============================================
-import geometryConfig from '../../config/geometryConfig';
 import { easeOutBack } from '../walls/wallParams';
 
 export interface TownSquareParams {
@@ -132,20 +131,7 @@ export interface TownParams {
     sdf: TownSdfParams;
 }
 
-/** Любая часть параметров: недостающее достраивается значениями по умолчанию */
-export interface TownParamsInput {
-    enabled?: boolean;
-    seed?: string;
-    edgeInset?: number;
-    square?: Partial<TownSquareParams>;
-    streets?: Partial<TownStreetParams>;
-    houses?: Partial<TownHouseParams>;
-    sdf?: Partial<TownSdfParams>;
-}
-
-export const DEFAULT_TOWN_PARAMS: Readonly<TownParams> = geometryConfig.town;
-
-/** Допустимые диапазоны (для ползунков песочницы и приведения значений) */
+/** Допустимые диапазоны (для ползунков песочницы) */
 export const TOWN_PARAM_LIMITS = {
     edgeInset: { min: 2, max: 30 },
     square: {
@@ -190,143 +176,6 @@ export const TOWN_PARAM_LIMITS = {
         maxSize: { min: 256, max: 4096 },
     },
 } as const;
-
-const clamp = (value: unknown, fallback: number, min: number, max: number): number => {
-    const n = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
-    return Math.min(max, Math.max(min, n));
-};
-
-const clampInt = (value: unknown, fallback: number, min: number, max: number): number =>
-    Math.round(clamp(value, fallback, min, max));
-
-const bool = (value: unknown, fallback: boolean): boolean => (typeof value === 'boolean' ? value : fallback);
-
-/** Достраивает любой ввод до полного набора параметров застройки, значения приводятся к диапазонам */
-export function resolveTownParams(input: TownParamsInput = {}): TownParams {
-    const d = DEFAULT_TOWN_PARAMS;
-    const L = TOWN_PARAM_LIMITS;
-
-    const minRadius = clamp(input.square?.minRadius, d.square.minRadius, L.square.minRadius.min, L.square.minRadius.max);
-    const approachMin = clamp(input.square?.approachMin, d.square.approachMin, L.square.approachMin.min, L.square.approachMin.max);
-    const minCityArea = clamp(input.square?.minCityArea, d.square.minCityArea, L.square.minCityArea.min, L.square.minCityArea.max);
-    const square: TownSquareParams = {
-        minCityArea,
-        // Полный размер не меньше порога (с запасом, чтобы рост не вырождался в скачок)
-        fullSizeArea: Math.max(
-            minCityArea + 0.1,
-            clamp(input.square?.fullSizeArea, d.square.fullSizeArea, L.square.fullSizeArea.min, L.square.fullSizeArea.max)
-        ),
-        minRadius,
-        // Максимум не меньше минимума
-        maxRadius: Math.max(
-            minRadius,
-            clamp(input.square?.maxRadius, d.square.maxRadius, L.square.maxRadius.min, L.square.maxRadius.max)
-        ),
-        gap: clamp(input.square?.gap, d.square.gap, L.square.gap.min, L.square.gap.max),
-        approachRatio: clamp(
-            input.square?.approachRatio,
-            d.square.approachRatio,
-            L.square.approachRatio.min,
-            L.square.approachRatio.max
-        ),
-        approachMin,
-        approachMax: Math.max(
-            approachMin,
-            clamp(input.square?.approachMax, d.square.approachMax, L.square.approachMax.min, L.square.approachMax.max)
-        ),
-        passWidth: clamp(input.square?.passWidth, d.square.passWidth, L.square.passWidth.min, L.square.passWidth.max),
-    };
-
-    const streets: TownStreetParams = {
-        blockSize: clamp(input.streets?.blockSize, d.streets.blockSize, L.streets.blockSize.min, L.streets.blockSize.max),
-        keepFraction: clamp(
-            input.streets?.keepFraction,
-            d.streets.keepFraction,
-            L.streets.keepFraction.min,
-            L.streets.keepFraction.max
-        ),
-        mainSmoothing: clampInt(
-            input.streets?.mainSmoothing,
-            d.streets.mainSmoothing,
-            L.streets.mainSmoothing.min,
-            L.streets.mainSmoothing.max
-        ),
-        sideSmoothing: clampInt(
-            input.streets?.sideSmoothing,
-            d.streets.sideSmoothing,
-            L.streets.sideSmoothing.min,
-            L.streets.sideSmoothing.max
-        ),
-        archRun: clamp(input.streets?.archRun, d.streets.archRun, L.streets.archRun.min, L.streets.archRun.max),
-        entranceMinSep: clamp(
-            input.streets?.entranceMinSep,
-            d.streets.entranceMinSep,
-            L.streets.entranceMinSep.min,
-            L.streets.entranceMinSep.max
-        ),
-        maxRays: clampInt(input.streets?.maxRays, d.streets.maxRays, L.streets.maxRays.min, L.streets.maxRays.max),
-        raySep: clamp(input.streets?.raySep, d.streets.raySep, L.streets.raySep.min, L.streets.raySep.max),
-        wobble: clamp(input.streets?.wobble, d.streets.wobble, L.streets.wobble.min, L.streets.wobble.max),
-        mainWidth: clamp(input.streets?.mainWidth, d.streets.mainWidth, L.streets.mainWidth.min, L.streets.mainWidth.max),
-        sideWidth: clamp(input.streets?.sideWidth, d.streets.sideWidth, L.streets.sideWidth.min, L.streets.sideWidth.max),
-        minLength: clamp(input.streets?.minLength, d.streets.minLength, L.streets.minLength.min, L.streets.minLength.max),
-    };
-
-    const h = input.houses;
-    const H = L.houses;
-    const widthMin = clamp(h?.widthMin, d.houses.widthMin, H.size.min, H.size.max);
-    const depthMin = clamp(h?.depthMin, d.houses.depthMin, H.size.min, H.size.max);
-    const wallHeightMin = clamp(h?.wallHeightMin, d.houses.wallHeightMin, H.height.min, H.height.max);
-    const roofHeightMin = clamp(h?.roofHeightMin, d.houses.roofHeightMin, H.height.min, H.height.max);
-    const gapMin = clamp(h?.gapMin, d.houses.gapMin, H.gap.min, H.gap.max);
-    const houses: TownHouseParams = {
-        fill: clamp(h?.fill, d.houses.fill, H.fill.min, H.fill.max),
-        scale: clamp(h?.scale, d.houses.scale, H.scale.min, H.scale.max),
-        // Для каждой пары «максимум не меньше минимума»
-        widthMin,
-        widthMax: Math.max(widthMin, clamp(h?.widthMax, d.houses.widthMax, H.size.min, H.size.max)),
-        depthMin,
-        depthMax: Math.max(depthMin, clamp(h?.depthMax, d.houses.depthMax, H.size.min, H.size.max)),
-        wallHeightMin,
-        wallHeightMax: Math.max(wallHeightMin, clamp(h?.wallHeightMax, d.houses.wallHeightMax, H.height.min, H.height.max)),
-        roofHeightMin,
-        roofHeightMax: Math.max(roofHeightMin, clamp(h?.roofHeightMax, d.houses.roofHeightMax, H.height.min, H.height.max)),
-        setback: clamp(h?.setback, d.houses.setback, H.setback.min, H.setback.max),
-        gapMin,
-        gapMax: Math.max(gapMin, clamp(h?.gapMax, d.houses.gapMax, H.gap.min, H.gap.max)),
-        yawJitter: clamp(h?.yawJitter, d.houses.yawJitter, H.yawJitter.min, H.yawJitter.max),
-        apexJitter: clamp(h?.apexJitter, d.houses.apexJitter, H.apexJitter.min, H.apexJitter.max),
-        roofOverhang: clamp(h?.roofOverhang, d.houses.roofOverhang, H.roofOverhang.min, H.roofOverhang.max),
-        sink: clamp(h?.sink, d.houses.sink, H.sink.min, H.sink.max),
-        squareRing: bool(h?.squareRing, d.houses.squareRing),
-    };
-
-    const Z = L.sdf;
-    return {
-        enabled: bool(input.enabled, d.enabled),
-        seed: typeof input.seed === 'string' ? input.seed.slice(0, 64) : d.seed,
-        edgeInset: clamp(input.edgeInset, d.edgeInset, L.edgeInset.min, L.edgeInset.max),
-        square,
-        streets,
-        houses,
-        sdf: {
-            texelsPerUnit: clamp(input.sdf?.texelsPerUnit, d.sdf.texelsPerUnit, Z.texelsPerUnit.min, Z.texelsPerUnit.max),
-            maxSize: clampInt(input.sdf?.maxSize, d.sdf.maxSize, Z.maxSize.min, Z.maxSize.max),
-        },
-    };
-}
-
-/** Слияние поправки с текущими параметрами: вложенные группы дополняются, а не заменяются */
-export function mergeTownParams(current: TownParams, patch: TownParamsInput): TownParams {
-    return {
-        ...current,
-        ...patch,
-        square: { ...current.square, ...patch.square },
-        streets: { ...current.streets, ...patch.streets },
-        houses: { ...current.houses, ...patch.houses },
-        sdf: { ...current.sdf, ...patch.sdf },
-    };
-}
 
 /**
  * Ключ кэша мешей застройки. Анимация в него не входит: она не меняет геометрию,

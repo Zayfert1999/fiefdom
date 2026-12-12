@@ -1,13 +1,13 @@
 /** Проверяет временной бюджет дорожного фронта и наборы состояний покрытия и подсветки. */
 import { expect, it } from 'vitest';
-import { getBundle } from '@/assets/tileGeometry';
+import { getTemplateBundle } from '@/assets/tileGeometry';
 import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { roadWaveDistances } from '@/geometry/tile/roads/roadWave';
 import { RENDER_PARAMS } from '../config/renderParams';
 import { getWave, roadCompletionStates, roadSurfaceStates } from './roadPlayback';
 
 it('совмещает задержки покрытия и камней внутри сегментов и на стыках кольца', () => {
-  const segment = [...getBundle('tile_FRRF')!.roadCurbs!.values()][0];
+  const segment = [...getTemplateBundle('tile_FRRF')!.roadCurbs!.values()][0];
   const segments = [
     { tileKey: '0,0', col: 0, row: 0, rotation: 0, ports: [4, 7] },
     { tileKey: '1,0', col: 1, row: 0, rotation: 90, ports: [7, 10] },
@@ -40,7 +40,7 @@ it.each([
 ])('ограничивает фазы при бюджете %s, росте %s, импульсе %s и опережении %s', (buildFraction, riseMs, pulseMs, leadMs) => {
   const { completion } = RENDER_PARAMS.effects;
   const roads = completion.road;
-  const segment = [...getBundle('tile_RFRF')!.roadCurbs!.values()][0];
+  const segment = [...getTemplateBundle('tile_RFRF')!.roadCurbs!.values()][0];
   const wave = getWave([{ tileKey: '0,0', col: 0, row: 0, rotation: 0, ports: [1, 7], segment }],
     { source: '0,0', replay: 0 }, { ...roads, buildFraction, riseMs, leadMs, minSpreadMs: 0, maxSpreadMs: 0 },
     { ...completion, pulseMs });
@@ -62,7 +62,7 @@ it.each([
 });
 
 it('передаёт в подсветку только активную дорогу и сохраняет готовое покрытие между повторами', () => {
-  const [straight] = getBundle('tile_RFRF')!.roadCurbs!.values();
+  const [straight] = getTemplateBundle('tile_RFRF')!.roadCurbs!.values();
   const segment = { ...straight, length: 0, blocks: [] };
   const first = { tileKey: '0,0', col: 0, row: 0, rotation: 0, ports: [], featureId: 'road', segment };
   const second = { ...first, tileKey: '1,0', col: 1 };
@@ -81,7 +81,7 @@ it('передаёт в подсветку только активную дор�
 });
 
 it('опережает кладку в обе стороны от середины замыкающего тайла', () => {
-  const segment = [...getBundle('tile_RFRF')!.roadCurbs!.values()][0];
+  const segment = [...getTemplateBundle('tile_RFRF')!.roadCurbs!.values()][0];
   const segments = [-1, 0, 1].map(col => ({
     tileKey: `${col},0`, col, row: 0, rotation: 90, ports: [4, 10], segment,
   }));
@@ -105,7 +105,7 @@ it('опережает кладку в обе стороны от середин
 });
 
 it('удерживает хвост волны длинной дороги в бюджете региона', () => {
-  const segment = [...getBundle('tile_RFRF')!.roadCurbs!.values()][0];
+  const segment = [...getTemplateBundle('tile_RFRF')!.roadCurbs!.values()][0];
   const segments = Array.from({ length: 40 }, (_, col) => ({
     tileKey: `${col},0`, col, row: 0, rotation: 90, ports: [4, 10], segment,
   }));

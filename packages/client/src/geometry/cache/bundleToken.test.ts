@@ -2,12 +2,12 @@
 // ============================================
 // 🧪 ТЕСТЫ ТОКЕНА БАНДЛА И ИНВАЛИДАЦИИ КЭШЕЙ РЕГИОНОВ
 // ============================================
+import { GEOMETRY_PARAMS } from '../config/loadedGeometryParams';
 import { describe, it, expect } from 'vitest';
 import { bundleToken, geometryTileId } from './bundleToken';
 import { buildFieldRegions, type FieldRegionTile } from '../terrain/fieldRegions';
 import { buildCityRegions } from '../city/cityRegions';
 import { CityWallCache, buildCityWallModels } from '../city/walls/cityWalls';
-import { resolveWallParams } from '../city/walls/wallParams';
 import { crossTiles } from '../city/walls/wallTestFixtures';
 
 describe('bundleToken', () => {
@@ -42,7 +42,7 @@ describe('смена геометрии тайла меняет подпись �
     });
 
     it('стены: пересобранный бандл даёт другую подпись и новую модель вместо кэшированной', () => {
-        const params = resolveWallParams();
+        const params = GEOMETRY_PARAMS.walls;
         const cache = new CityWallCache();
         const withToken = (bundle: object) => crossTiles().map((tile) => ({ ...tile, tileId: geometryTileId(tile.tileId, bundle) }));
 

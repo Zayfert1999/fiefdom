@@ -8,7 +8,7 @@ import { buildTileSvgModel } from './tileSvg';
 import { monasteryModel } from '../monasteryModel.fixture';
 
 const tiles = getTileDefinitions();
-const bundleOf = (tile: TileDefinition) => getTileBundle(tile, GEOMETRY_PARAMS, monasteryModel);
+const bundleOf = (tile: TileDefinition) => getTileBundle({ ...tile, geometrySeed: tile.id }, GEOMETRY_PARAMS, monasteryModel);
 
 describe('2D-модель тайла (tileSvg)', () => {
     it.each(tiles.map((tile) => tile.id))('%s: есть контуры, пути не пустые', (id) => {

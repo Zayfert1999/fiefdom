@@ -19,7 +19,7 @@ import type {
   Point,
 } from '@fiefdom/shared/geometry/types';
 import type { TileFeature } from '@fiefdom/shared/game/types';
-import { DEFAULT_SHAPE_PARAMS, type CityShapeParams } from '../generators/shapeParams';
+import type { CityShapeParams } from '../generators/shapeParams';
 import {
   ALL_SIDES,
   HALF,
@@ -205,7 +205,7 @@ function build(
 export function generateCity(
   city: TileFeature,
   ctx: TileContext,
-  params: CityShapeParams = DEFAULT_SHAPE_PARAMS.city
+  params: CityShapeParams
 ): CityResult | null {
   return build(city, ctx, params);
 }

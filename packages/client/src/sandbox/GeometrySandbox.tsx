@@ -21,6 +21,7 @@
 //    (см. vite.config.ts). В прод-сборку песочница не попадает: App.tsx
 //    подключает её только при import.meta.env.DEV.
 // ============================================
+import type { GeometryParams } from '@/geometry/config/geometryParams';
 import { useState, useMemo, useCallback, useEffect, useDeferredValue } from 'react';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import { RENDER_PARAMS, parseRenderParams } from '@/renderer3d/config/renderParams';
@@ -99,7 +100,7 @@ export const GeometrySandbox = () => {
   }), [roadCompleted, roadColors, renderParams.effects.completion.road, deferredParams.roadBollards]);
 
   // Галерея и 2D доска считаются теми же настройками, что и одиночный тайл
-  const pipeline = useMemo<AuditPipelineOptions>(
+  const pipeline = useMemo<AuditPipelineOptions & { geometryParams: GeometryParams }>(
     () => ({ geometryParams: tileParams, noiseEnabled, monasteryModel: getTileModel('monastery').metadata }),
     [tileParams, noiseEnabled]
   );

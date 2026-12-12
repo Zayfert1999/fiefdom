@@ -92,7 +92,7 @@ describe('запасной вариант, если генератор не сп
     } as TileFeature;
 
     it('генератор сообщает о проблеме и не подменяет форму', () => {
-        const result = generateFeatureGeometries([unsupported]);
+        const result = generateFeatureGeometries([unsupported], { shapes: GEOMETRY_PARAMS.shapes });
         expect(result.geometries.has('city_odd')).toBe(false);
         expect(result.warnings.length).toBe(1);
     });

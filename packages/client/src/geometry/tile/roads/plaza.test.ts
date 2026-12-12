@@ -190,11 +190,7 @@ describe('площадь на перекрёстке', () => {
     describe.each(JUNCTIONS)('%s', (id) => {
         it.each([4, 12, 24])('ширина дороги %i: контур площади простой на любом сиде', (width) => {
             for (const seed of SEEDS) {
-                const audit = auditTile(tileById(id), {
-                    geometryParams: GEOMETRY_PARAMS,
-                    seedOverride: seed,
-                    shapes: { road: { width } },
-                });
+                const audit = auditTile(tileById(id), { seedOverride: seed, geometryParams: { ...GEOMETRY_PARAMS, shapes: { ...GEOMETRY_PARAMS.shapes, road: { ...GEOMETRY_PARAMS.shapes.road, width } } } });
                 const rings = audit.geometry.decorations.plazas;
                 expect(rings.length, `площадь есть (сид ${seed})`).toBeGreaterThan(0);
                 for (const ring of rings) {

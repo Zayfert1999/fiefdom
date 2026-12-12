@@ -30,7 +30,6 @@ import {
   type TileAudit,
 } from '@/geometry/diagnostics/geometryAudit';
 import { buildTileBundle, type MeshParams, type TileBundle } from '@/geometry/tile/tileMesh';
-import { DEFAULT_SPOT_PARAMS } from '@/geometry/tile/spots';
 import { buildCityRegions, getCityRefs, type CityRegionTile } from '@/geometry/city/cityRegions';
 import type { WallParams } from '@/geometry/city/walls/wallParams';
 import type { CompletionRenderParams, FlagParams } from '@/renderer3d/config/renderParams';
@@ -84,7 +83,7 @@ interface GeometryGalleryProps {
   mode: 'gallery' | 'seams' | 'board3d';
   tiles: readonly AuditTile[];
   /** Должен быть мемоизирован снаружи, иначе всё пересчитывается каждый рендер */
-  pipeline: AuditPipelineOptions;
+  pipeline: AuditPipelineOptions & { geometryParams: GeometryParams };
   seedOverrides: Readonly<Record<string, string>>;
   selectedTileId?: string;
   /** Параметры отстают от ползунков (useDeferredValue) */
@@ -131,7 +130,7 @@ export const GeometryGallery = ({
         <GalleryGrid
           audits={audits}
           selectedTileId={selectedTileId}
-          spotRadius={pipeline.geometryParams?.spots.meepleRadius ?? DEFAULT_SPOT_PARAMS.meepleRadius}
+          spotRadius={pipeline.geometryParams.spots.meepleRadius}
           onOpenTile={onOpenTile}
         />
       ) : (

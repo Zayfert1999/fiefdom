@@ -63,7 +63,7 @@ export function getBoardCities(board: Board, manager: RegionManager): CityModels
   };
   const models = {
     walls: buildCityWallModels(regions, walls, wallCache).map(assignRoot),
-    towns: buildCityTownModels(regions, town.enabled ? town : { ...town, enabled: true }, RENDER_PARAMS.effects.completion.city.town.buckets, townCache, walls).map(assignRoot),
+    towns: buildCityTownModels(regions, town.enabled ? town : { ...town, enabled: true }, RENDER_PARAMS.effects.completion.city.town.buckets, walls, townCache).map(assignRoot),
   };
   boards.set(board, models);
   return models;

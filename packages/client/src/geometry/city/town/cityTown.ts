@@ -12,7 +12,7 @@ import { layoutCityTown, type TownLayout } from './townGeometry';
 import { buildTownMeshes, type TownMeshes } from './townMesh';
 import { townParamsKey, type TownParams } from './townParams';
 import { cityBoundaryKey } from '../walls/wallLayout';
-import { DEFAULT_WALL_PARAMS, type WallParams } from '../walls/wallParams';
+import type { WallParams } from '../walls/wallParams';
 
 export interface CityTownModel {
     /** Наименьший ключ фичи города */
@@ -66,8 +66,8 @@ export function buildCityTownModels(
     regions: readonly CityRegion[],
     params: TownParams,
     bucketCount: number,
+    walls: WallParams,
     cache?: CityTownCache,
-    walls: WallParams = DEFAULT_WALL_PARAMS,
 ): CityTownModel[] {
     if (!params.enabled) {
         cache?.retain(new Set());

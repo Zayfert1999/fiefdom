@@ -16,7 +16,7 @@ import type {
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import { generateCity } from '../cities/city';
 import { generateRoad } from '../roads/road';
-import { resolveShapeParams, type ShapeParamsInput } from './shapeParams';
+import type { ShapeParams } from './shapeParams';
 import { monasteryEntrance, monasteryRoad, monasteryRoadInset } from '../monastery/monasteryPlacement';
 import type { ModelMetadata } from '../types';
 import { buildContext, type Side } from './sides';
@@ -25,9 +25,7 @@ import { buildContext, type Side } from './sides';
 // 📤 ЭКСПОРТЫ
 // ============================================
 export {
-    DEFAULT_SHAPE_PARAMS,
     SHAPE_PARAM_LIMITS,
-    resolveShapeParams,
     roadCornerRadiusFloor,
 } from './shapeParams';
 export type {
@@ -35,9 +33,8 @@ export type {
     MonasteryShapeParams,
     RoadShapeParams,
     ShapeParams,
-    ShapeParamsInput,
 } from './shapeParams';
-export { generatePlazas, generateJunctions, DEFAULT_PLAZA_PARAMS, resolvePlazaParams } from '../roads/plaza';
+export { generatePlazas, generateJunctions } from '../roads/plaza';
 export type { PlazaCut, Junction } from '../roads/plaza';
 export type { PlazaParams } from '../roads/plaza';
 export { computeFieldPolygons, assignFieldFeatures } from './field';
@@ -48,9 +45,8 @@ export { computeFieldPolygons, assignFieldFeatures } from './field';
 export interface GenerateOptions {
     /**
      * Параметры форм городов, монастырей и дорог (shapes в geometryParams.json).
-     * Недостающее достраивается значениями по умолчанию.
      */
-    readonly shapes?: ShapeParamsInput;
+    readonly shapes: ShapeParams;
     readonly monasteryModel?: ModelMetadata;
 }
 
@@ -68,9 +64,9 @@ export interface GeneratedGeometries {
 // ============================================
 export function generateFeatureGeometries(
     features: readonly TileFeature[],
-    options: GenerateOptions = {},
+    options: GenerateOptions,
 ): GeneratedGeometries {
-    const shapes = resolveShapeParams(options.shapes);
+    const { shapes } = options;
     const ctx = buildContext(features);
     const access = options.monasteryModel && features.some(f => f.type === 'monastery') ? monasteryRoad(features) : undefined;
     // Генератор рисует тупик от северной стороны и затем поворачивает его
@@ -115,7 +111,7 @@ export function generateFeatureGeometries(
  */
 export function withGeneratedGeometry(
     features: readonly TileFeature[],
-    options: GenerateOptions = {},
+    options: GenerateOptions,
     onWarning?: (message: string) => void,
 ): TileFeature[] {
     const { geometries, warnings } = generateFeatureGeometries(features, options);

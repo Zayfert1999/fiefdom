@@ -1,11 +1,11 @@
 /** Проверяет выбор источников общей волны кладки и покрытия в песочнице. */
 import { expect, it, vi } from 'vitest';
-import { getBundle } from '@/assets/tileGeometry';
+import { getTemplateBundle } from '@/assets/tileGeometry';
 import type { BoardRoad } from '@/renderer3d/roads/boardRoads';
 import type { RoadRenderSegment } from '@/renderer3d/roads/roadPlayback';
 import { pickRoadWaveSources } from './roadAnimation';
 
-const straight = [...getBundle('tile_RFRF')!.roadCurbs!.values()][0];
+const straight = [...getTemplateBundle('tile_RFRF')!.roadCurbs!.values()][0];
 const site = (tileKey: string, visible = true): RoadRenderSegment => {
   const [col, row] = tileKey.split(',').map(Number);
   return { tileKey, featureId: 'road', col, row, rotation: 0, ports: [1, 7], segment: visible ? straight : { ...straight, blocks: [] } };

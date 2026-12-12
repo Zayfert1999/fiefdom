@@ -3,17 +3,19 @@ import { CITY_ANIMATION_LIMITS } from '@/renderer3d/config/renderParams';
 import { memo } from 'react';
 import { ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
-import { WALL_PARAM_LIMITS, type WallParams, type WallParamsInput } from '@/geometry/city/walls/wallParams';
+import { WALL_PARAM_LIMITS, type WallParams } from '@/geometry/city/walls/wallParams';
 
 // ============================================
 // 🏰 ГОРОДСКИЕ СТЕНЫ
 // ============================================
 
+import type { WallParamsPatch } from '../../state/useSandboxParams';
+
 interface WallControlsProps {
   params: WallParams;
   riseFraction: number;
   onRiseFraction: (value: number) => void;
-  onChange: (patch: WallParamsInput) => void;
+  onChange: (patch: WallParamsPatch) => void;
   onReset: () => void;
 }
 

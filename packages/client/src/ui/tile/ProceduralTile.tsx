@@ -10,7 +10,7 @@
 // Самодостаточный <svg>: оборачивать в другой <svg> не нужно.
 // ============================================
 import { memo, useMemo } from 'react';
-import { getBundle } from '@/assets/tileGeometry';
+import { getBundle, getTemplateBundle } from '@/assets/tileGeometry';
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { buildTileSvgModel } from '@/geometry/svg/tileSvg';
 import { Shield } from '@/ui/tile/Shield';
@@ -29,7 +29,7 @@ interface ProceduralTileProps {
 
 export const ProceduralTile = memo(({ id, geometrySeed, size = 100 }: ProceduralTileProps) => {
     const model = useMemo(() => {
-        const bundle = getBundle(id, geometrySeed);
+        const bundle = geometrySeed === undefined ? getTemplateBundle(id) : getBundle(id, geometrySeed);
         return bundle ? buildTileSvgModel(bundle, getTileDefinition(id)) : null;
     }, [id, geometrySeed]);
 

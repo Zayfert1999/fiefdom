@@ -21,8 +21,8 @@ export {
     subtractPolygons, subtractOne, unionPolygons, intersectPolygons,
 } from './math/booleanOps';
 export {
-    tessellateArea, sampleCity, tessellateLine, tessellateFeature, TESSELLATION,
-    resolveTessellationParams, computeLineNormals,
+    tessellateArea, sampleCity, tessellateLine, tessellateFeature,
+    computeLineNormals,
 } from './tile/tessellate';
 export type { TessellatedLine, TessellationParams } from './tile/tessellate';
 export {
@@ -35,18 +35,16 @@ export type { Noise2D } from './math/perlin';
 
 // 🔧 Пост-процессор
 export {
-    NOISE_PARAMS, CITY_NOISE_PARAMS, ROAD_NOISE_PARAMS, resolveCityNoise, resolveRoadNoise, measureOutOfTile,
+    measureOutOfTile,
 } from './tile/geometryPostProcessor';
 export type {
-    CommonNoiseSettings, CityNoiseSettings, RoadNoiseSettings, NoiseByType,
+    CommonNoiseSettings, CityNoiseSettings, RoadNoiseSettings,
 } from './tile/geometryPostProcessor';
 export type { CityDiagnostic } from './tile/cities/cityDeformation';
 
 // 📍 Споты миплов (вычисляются из геометрии)
 export type { FeatureSpot, SpotMethod, SpotParams } from './tile/spots';
 export {
-    DEFAULT_SPOT_PARAMS,
-    resolveSpotParams,
     computeTileSpots,
     poleOfInaccessibility,
     bestPole,
@@ -57,18 +55,13 @@ export {
 // 🎛 Единый набор параметров (geometryParams.json)
 export {
     NOISE_FEATURE_TYPES,
-    resolveGeometryParams,
     parseGeometryParams,
     serializeGeometryParams,
     hashGeometryParams,
-    resolveTileParams,
     cloneGeometryParams,
 } from './config/geometryParams';
 export type {
     GeometryParams,
-    GeometryParamsInput,
-    TileParamOverride,
-    ResolvedTileParams,
     ParseGeometryParamsResult,
 } from './config/geometryParams';
 
@@ -77,25 +70,23 @@ export {
     withGeneratedGeometry,
     generateFeatureGeometries,
     SHAPE_PARAM_LIMITS,
-    resolveShapeParams,
     roadCornerRadiusFloor,
     generatePlazas,
-    resolvePlazaParams,
     computeFieldPolygons,
     assignFieldFeatures,
 } from './tile/generators/index.ts';
 export type {
     GenerateOptions, GeneratedGeometries, PlazaParams,
-    CityShapeParams, MonasteryShapeParams, RoadShapeParams, ShapeParams, ShapeParamsInput,
+    CityShapeParams, MonasteryShapeParams, RoadShapeParams, ShapeParams,
 } from './tile/generators/index.ts';
 
 // 🏰 Городские стены
 export {
-    DEFAULT_WALL_PARAMS, WALL_PARAM_LIMITS, resolveWallParams, mergeWallParams, wallParamsKey,
+    WALL_PARAM_LIMITS, wallParamsKey,
     easeOutBack, wallGrowthAt,
 } from './city/walls/wallParams';
 export type {
-    WallParams, WallParamsInput, WallBodyParams, TowerParams, GateParams, MerlonParams,
+    WallParams, WallBodyParams, TowerParams, GateParams, MerlonParams,
 } from './city/walls/wallParams';
 
 // Типы из shared

@@ -18,7 +18,6 @@
 //   • Нормали дороги вынесены в `computeLineNormals` — их использует и
 //     тесселяция, и пост-процессор шума (единый источник истины)
 // ============================================
-import geometryConfig from '../config/geometryConfig';
 import type {
     Point,
     Ring,
@@ -57,49 +56,8 @@ export interface TessellationParams {
     minLinePoints: number;
 }
 
-export const DEFAULT_TESSELLATION_PARAMS: Readonly<TessellationParams> = geometryConfig.tessellation;
-
-/** @deprecated Используйте `DEFAULT_TESSELLATION_PARAMS`. Оставлено для совместимости. */
-export const TESSELLATION = 8;
-
-const finite = (v: unknown, fallback: number): number =>
-    typeof v === 'number' && Number.isFinite(v) ? v : fallback;
-
 export const ROAD_SAMPLE_SPACING_RANGE = { min: 1, max: 6 } as const;
 export const CITY_SAMPLE_SPACING_RANGE = { min: 1, max: 12 } as const;
-
-/**
- * Достраивает частичные параметры значениями по умолчанию
- * и приводит их к допустимым диапазонам.
- */
-export function resolveTessellationParams(
-    partial?: Partial<TessellationParams>
-): TessellationParams {
-    const d = DEFAULT_TESSELLATION_PARAMS;
-
-    const minCurve = Math.max(1, Math.round(finite(partial?.minCurveSegments, d.minCurveSegments)));
-    const maxCurve = Math.max(minCurve, Math.round(finite(partial?.maxCurveSegments, d.maxCurveSegments)));
-    const minRing = Math.max(3, Math.round(finite(partial?.minRingPoints, d.minRingPoints)));
-    const maxRing = Math.max(minRing, Math.round(finite(partial?.maxRingPoints, d.maxRingPoints)));
-
-    return {
-        curveDensity: Math.max(0.01, finite(partial?.curveDensity, d.curveDensity)),
-        minCurveSegments: minCurve,
-        maxCurveSegments: maxCurve,
-        lineDensity: Math.max(0.01, finite(partial?.lineDensity, d.lineDensity)),
-        citySampleSpacing: Math.min(CITY_SAMPLE_SPACING_RANGE.max, Math.max(
-            CITY_SAMPLE_SPACING_RANGE.min, finite(partial?.citySampleSpacing, d.citySampleSpacing),
-        )),
-        roadSampleSpacing: Math.min(ROAD_SAMPLE_SPACING_RANGE.max, Math.max(
-            ROAD_SAMPLE_SPACING_RANGE.min, finite(partial?.roadSampleSpacing, d.roadSampleSpacing),
-        )),
-        lineSubdivideThreshold: Math.max(0, finite(partial?.lineSubdivideThreshold, d.lineSubdivideThreshold)),
-        subdivideBoundaryEdges: partial?.subdivideBoundaryEdges ?? d.subdivideBoundaryEdges,
-        minRingPoints: minRing,
-        maxRingPoints: maxRing,
-        minLinePoints: Math.max(2, Math.round(finite(partial?.minLinePoints, d.minLinePoints))),
-    };
-}
 
 // ============================================
 // 📐 ХЕЛПЕРЫ: ДЛИНА И РАЗБИВКА
@@ -446,7 +404,7 @@ export function tessellateLine(
  * Границы закрепления тоже входят в разбиение. Деформация дополнительно
  * сохраняет первую и последнюю хорды для точной касательной на стыках.
  */
-export function sampleRoad(geo: LineGeometry, lockLength: number, spacing = DEFAULT_TESSELLATION_PARAMS.roadSampleSpacing): {
+export function sampleRoad(geo: LineGeometry, lockLength: number, spacing: number): {
     center: Ring;
     arc: readonly number[];
     lock: number;

@@ -16,7 +16,6 @@ import { monasteryModel } from '../monasteryModel.fixture';
 import {
     maximizeDistance,
     poleOfInaccessibility,
-    resolveSpotParams,
     signedDistanceToPolygon,
 } from './spots';
 import { getPortPoint } from './generators/sides';
@@ -111,15 +110,6 @@ describe('maximizeDistance', () => {
     });
 });
 
-describe('параметры спотов', () => {
-    it('значения вне диапазона обрезаются', () => {
-        const resolved = resolveSpotParams({ meepleRadius: -5, centerBias: 9, precision: 0 });
-        expect(resolved.meepleRadius).toBeGreaterThan(0);
-        expect(resolved.centerBias).toBeLessThan(0.51);
-        expect(resolved.precision).toBeGreaterThan(0);
-    });
-});
-
 // ============================================
 // 🔗 ПОРТЫ
 // ============================================
@@ -181,7 +171,7 @@ describe('споты на тайлах', () => {
 
     it('споты переживают сильный шум', () => {
         for (const tile of tiles) {
-            const audit = auditTile(tile, { ...GENERATED, noise: { lineAmplitude: 8 }, noiseByType: { city: { areaAmplitude: 8 } } });
+            const audit = auditTile(tile, { ...GENERATED, geometryParams: { ...GEOMETRY_PARAMS, noiseByType: { ...GEOMETRY_PARAMS.noiseByType, city: { ...GEOMETRY_PARAMS.noiseByType.city, areaAmplitude: 8 }, road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 8 } } } });
             for (const [featureId, spot] of audit.spots) {
                 expect(spot.clearance).toBeGreaterThan(0);
                 expect(featureId.length).toBeGreaterThan(0);
@@ -197,8 +187,8 @@ describe('споты на тайлах', () => {
 
     it('меньший радиус мипла не создаёт предупреждений, больший ловит узкие фичи', () => {
         const tile = tiles.find((t) => t.id === 'tile_CRRR')!;
-        const roomy = auditTile(tile, { ...GENERATED, spots: { meepleRadius: 4 } });
-        const cramped = auditTile(tile, { ...GENERATED, spots: { meepleRadius: 14 } });
+        const roomy = auditTile(tile, { ...GENERATED, geometryParams: { ...GEOMETRY_PARAMS, spots: { ...GEOMETRY_PARAMS.spots, meepleRadius: 4 } } });
+        const cramped = auditTile(tile, { ...GENERATED, geometryParams: { ...GEOMETRY_PARAMS, spots: { ...GEOMETRY_PARAMS.spots, meepleRadius: 14 } } });
         expect(roomy.issues.some((i) => i.code === 'spot-tight')).toBe(false);
         // у дорог запас около половины ширины (10), для мипла радиусом 14 он мал
         expect(cramped.issues.some((i) => i.code === 'spot-tight')).toBe(true);

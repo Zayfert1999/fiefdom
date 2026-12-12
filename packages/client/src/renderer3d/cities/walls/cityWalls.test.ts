@@ -31,6 +31,7 @@ const definition = (id: string): TileDefinition => {
 
 const placed = (tile: TileDefinition, x: number, y: number, rotation: PlacedTile['rotation']): PlacedTile => ({
   templateId: tile.id,
+  geometrySeed: tile.id,
   x,
   y,
   rotation,

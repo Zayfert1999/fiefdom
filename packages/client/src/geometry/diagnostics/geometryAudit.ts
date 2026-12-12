@@ -30,6 +30,7 @@
 //    (clipper2-ts). Остальные считаются только по тесселяции.
 // ============================================
 import { GEOMETRY_PARAMS } from '../config/loadedGeometryParams';
+import type { GeometryParams } from '../config/geometryParams';
 import type { Point, Ring } from '@fiefdom/shared/geometry/types';
 import type { FeatureType, TileFeature } from '@fiefdom/shared/game/types';
 import { getStitchedPort, rotatePort } from '@fiefdom/shared/game/portUtils';
@@ -48,7 +49,6 @@ import { pointInRing, multiPolygonContainsPoint } from '../math/pointInPolygon';
 import {
     tessellateArea,
     sampleCity,
-    resolveTessellationParams,
     tessellateLine,
     type TessellatedLine,
     type TessellationParams,
@@ -60,7 +60,8 @@ import type { TessellationResult, TileGeometryResult } from '../tile/types';
 // ============================================
 
 /** Описание экземпляра и его позиция в каталоге диагностики. */
-export interface AuditTile extends TileGeometryInput {
+export interface AuditTile extends Omit<TileGeometryInput, 'geometrySeed'> {
+    readonly geometrySeed?: string;
     /** Индекс в исходном наборе песочницы, закреплённый до сортировки и фильтрации. */
     readonly instanceIndex?: number;
 }
@@ -303,9 +304,9 @@ export interface AuditGeometryInput {
     readonly features: readonly TileFeature[];
     readonly result: TileGeometryResult;
     /** Параметры тесселяции — нужны, чтобы посчитать «чистую» форму без шума */
-    readonly tessellation?: TessellationParams;
+    readonly tessellation: TessellationParams;
     /** Параметры расчёта спотов (радиус мипла, точность, притяжение к центру) */
-    readonly spots?: SpotParams;
+    readonly spots: SpotParams;
     readonly warnings?: readonly string[];
     readonly thresholds?: Partial<AuditThresholds>;
     readonly elapsedMs?: number;
@@ -436,14 +437,14 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
             if (!multi) continue;
             areas = [
                 ringArea(feature.type === 'city'
-                    ? sampleCity(geo, resolveTessellationParams(input.tessellation).citySampleSpacing)
-                    : tessellateArea(geo, input.tessellation ?? GEOMETRY_PARAMS.tessellation)),
+                    ? sampleCity(geo, input.tessellation.citySampleSpacing)
+                    : tessellateArea(geo, input.tessellation)),
                 multi.reduce((sum, polygon) => sum + ringArea(polygon[0]), 0),
             ];
         } else if (geo.kind === 'line') {
             const line = tessellation.lines.get(feature.id);
             if (!line) continue;
-            areas = [ringArea(roadRing(tessellateLine(geo, input.tessellation ?? GEOMETRY_PARAMS.tessellation))), ringArea(roadRing(line))];
+            areas = [ringArea(roadRing(tessellateLine(geo, input.tessellation))), ringArea(roadRing(line))];
         } else {
             continue;
         }
@@ -519,7 +520,7 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
     }
 
     // --- Споты: считаются из итоговой геометрии ---
-    const spotParams = input.spots ?? GEOMETRY_PARAMS.spots;
+    const spotParams = input.spots;
     const spots = computeTileSpots(features, result, spotParams);
     const spotDeltas: Record<string, number> = {};
     let minSpotClearance = Infinity;
@@ -621,24 +622,24 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
 // 🏭 АУДИТ ТАЙЛА «С НУЛЯ» (генерация + процессор + метрики)
 // ============================================
 
-/**
- * Те же настройки, что и в песочнице.
- *
- * Приоритет значений: явные поля ниже → `geometryParams` (в нём ещё и настройки
- * конкретного тайла по его id) → значения по умолчанию в коде.
- */
+/** Настройки диагностического запуска для каталога и экземпляров песочницы. */
 export interface AuditPipelineOptions extends TileGenerationOptions {
+    readonly geometryParams?: GeometryParams;
+    readonly seedOverride?: string;
     readonly thresholds?: Partial<AuditThresholds>;
 }
 
 export function auditTile(tile: AuditTile, options: AuditPipelineOptions = {}): TileAudit {
     const started = performance.now();
-    const generated = generateTileGeometry(tile, options);
+    const { geometryParams = GEOMETRY_PARAMS, seedOverride, thresholds, ...generation } = options;
+    // В каталожном аудите вход может быть самим шаблоном, без игрового зерна.
+    const geometrySeed = seedOverride?.trim() || (tile.geometrySeed ?? tile.id);
+    const generated = generateTileGeometry({ ...tile, geometrySeed }, geometryParams, generation);
     return auditGeometry({
         ...generated,
         tileId: tile.id,
         instanceIndex: tile.instanceIndex,
-        thresholds: options.thresholds,
+        thresholds,
         elapsedMs: performance.now() - started,
     });
 }

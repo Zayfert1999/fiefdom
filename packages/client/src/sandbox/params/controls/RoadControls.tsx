@@ -1,10 +1,11 @@
 /** Настройки дорожной кладки, времени волны и ручного предпросмотра одного тайла. */
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import {
-  DEFAULT_ROAD_BOLLARDS, DEFAULT_ROAD_CURBS, ROAD_BOLLARD_LIMITS, ROAD_CURB_LIMITS,
+  ROAD_BOLLARD_LIMITS, ROAD_CURB_LIMITS,
   type RoadBollardParams, type RoadCurbParams,
 } from '@/geometry/tile/roads/curbParams';
 import { ROAD_RENDER_LIMITS, type RoadRenderParams } from '@/renderer3d/config/renderParams';
+import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import { ParamGroup, paramsDiffer } from '../ParamGroup';
 import { ParamCheckbox, ParamSelect, ParamSlider, ResetButton } from './base';
 
@@ -34,7 +35,7 @@ export function CurbControls({ curbs, bollards, saved, onCurbs, onBollards }: {
         return <ParamSlider key={key} label={curbLabels[key]} value={curbs[key]} min={min} max={max}
           step={0.005} onChange={value => onCurbs({ [key]: value })} />;
       })}
-      <ResetButton label="Сбросить бордюры" onClick={() => onCurbs(DEFAULT_ROAD_CURBS)} />
+      <ResetButton label="Сбросить бордюры" onClick={() => onCurbs(GEOMETRY_PARAMS.roadCurbs)} />
     </ParamGroup>
     <ParamGroup id="road-bollards" title="Дорожные столбики" changed={paramsDiffer(bollards, saved.roadBollards)}>
       <ParamCheckbox label="Показывать столбики" checked={bollards.enabled} onChange={enabled => onBollards({ enabled })} />
@@ -42,7 +43,7 @@ export function CurbControls({ curbs, bollards, saved, onCurbs, onBollards }: {
         max={ROAD_BOLLARD_LIMITS.heightRatio[1]} step={0.01} onChange={heightRatio => onBollards({ heightRatio })} />
       <ParamSlider label="Отступ от концов дороги" value={bollards.endClearanceRatio} min={ROAD_BOLLARD_LIMITS.endClearanceRatio[0]}
         max={ROAD_BOLLARD_LIMITS.endClearanceRatio[1]} step={0.01} onChange={endClearanceRatio => onBollards({ endClearanceRatio })} />
-      <ResetButton label="Сбросить столбики" onClick={() => onBollards(DEFAULT_ROAD_BOLLARDS)} />
+      <ResetButton label="Сбросить столбики" onClick={() => onBollards(GEOMETRY_PARAMS.roadBollards)} />
     </ParamGroup>
   </>;
 }

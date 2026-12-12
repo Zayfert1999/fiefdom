@@ -32,7 +32,6 @@
 //   Центр размещения декорации вычисляется по принятым окончаниям осей;
 //   плотность скруглений управляется параметрами тесселяции.
 // ============================================
-import geometryConfig from '../../config/geometryConfig';
 import type { Point, AreaGeometry, OutlineSegment } from '@fiefdom/shared/geometry/types';
 import type { TessellatedLine } from '../tessellate';
 
@@ -51,23 +50,6 @@ export interface PlazaParams {
     cornerRoundness: number;
     /** Концы дорог ближе этого расстояния считаются одним перекрёстком (юниты) */
     clusterTolerance: number;
-}
-
-export const DEFAULT_PLAZA_PARAMS: Readonly<PlazaParams> = geometryConfig.plaza;
-
-const finite = (v: unknown, fallback: number): number =>
-    typeof v === 'number' && Number.isFinite(v) ? v : fallback;
-
-const clampNum = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
-
-export function resolvePlazaParams(partial?: Partial<PlazaParams>): PlazaParams {
-    const d = DEFAULT_PLAZA_PARAMS;
-    return {
-        depth: clampNum(finite(partial?.depth, d.depth), 2, 100),
-        cornerRadius: clampNum(finite(partial?.cornerRadius, d.cornerRadius), 0, 60),
-        cornerRoundness: clampNum(finite(partial?.cornerRoundness, d.cornerRoundness), 0, 1),
-        clusterTolerance: clampNum(finite(partial?.clusterTolerance, d.clusterTolerance), 0.5, 20),
-    };
 }
 
 /** dot(dirA, dirB) ниже порога = дороги почти противоположны (~180°) */

@@ -9,6 +9,6 @@ export { MonasteryControls, ShapeControls } from './ShapeControls';
 export { SpotControls } from './SpotControls';
 export { TerrainControls } from './TerrainControls';
 export { TessellationControls } from './TessellationControls';
-export { TileOverrideControls } from './TileOverrideControls';
+export { TileSeedControls } from './TileSeedControls';
 export { TownControls } from './TownControls';
 export { WallControls } from './WallControls';

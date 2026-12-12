@@ -1,14 +1,14 @@
 /** Проверяет палитру и независимость состояния покрытия при общей геометрии. */
 import { expect, it } from 'vitest';
 import { Color } from 'three';
-import { getBundle } from '@/assets/tileGeometry';
+import { getTemplateBundle } from '@/assets/tileGeometry';
 import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
 import { encodeRoadState, getRoadVertexData } from './roadSurface';
 import { getSurfaceAttributes } from './surfaceAttributes';
 import { roadSurfaceStates } from '../roads/roadPlayback';
 
 it('пишет грунтовый цвет только дорогам, а площади сразу получают цвет тракта', () => {
-  const { mesh, roadCurbs } = getBundle('tile_RRRR')!;
+  const { mesh, roadCurbs } = getTemplateBundle('tile_RRRR')!;
   const data = getRoadVertexData(mesh, roadCurbs)!;
   const colors = getSurfaceAttributes(mesh);
   for (const { surface, start } of mesh.groups) {
@@ -22,7 +22,7 @@ it('пишет грунтовый цвет только дорогам, а пл�
 });
 
 it('состояния двух фич и экземпляров читаются отдельно от общего массива вершин', () => {
-  const { mesh, roadCurbs } = getBundle('tile_RRRR')!;
+  const { mesh, roadCurbs } = getTemplateBundle('tile_RRRR')!;
   const data = getRoadVertexData(mesh, roadCurbs)!;
   const positions = data.coordinates.slice();
   const [featureId, other] = data.slots;

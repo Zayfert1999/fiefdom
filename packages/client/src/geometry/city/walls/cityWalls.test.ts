@@ -4,6 +4,7 @@
 // ============================================
 // Тайлы синтетические (wallTestFixtures.ts): тест проверяет сами стены, а не пайплайн геометрии.
 // ============================================
+import { GEOMETRY_PARAMS } from '../../config/loadedGeometryParams';
 import { describe, it, expect } from 'vitest';
 import { buildCityRegions } from '../cityRegions';
 import { CityWallCache, buildCityWallModels } from './cityWalls';
@@ -11,18 +12,14 @@ import { getCityBoundary, layoutCityWalls } from './wallLayout';
 import { pointGap } from '../town/townSpatial';
 import { buildWallMesh } from './wallMesh';
 import {
-    DEFAULT_WALL_PARAMS,
-    WALL_PARAM_LIMITS,
     easeOutBack,
-    mergeWallParams,
-    resolveWallParams,
     wallGrowthAt,
     wallParamsKey,
 } from './wallParams';
 import type { TileMeshData } from '../../tile/tileMesh';
 import { capCity, cityTile, crossTiles, lensTiles, ringTiles, southRoadEnd, threeSidedCity } from './wallTestFixtures';
 
-const params = resolveWallParams();
+const params = GEOMETRY_PARAMS.walls;
 
 it('два близких прохода оставляют разрыв в стене, а грани башен держат по зубцу', () => {
     const [region] = buildCityRegions(crossTiles());
@@ -97,46 +94,10 @@ function outwardRatio(mesh: TileMeshData): number {
 // ============================================
 // ⚙️ ПАРАМЕТРЫ
 // ============================================
-describe('resolveWallParams', () => {
-    it('без ввода даёт значения по умолчанию', () => {
-        expect(resolveWallParams()).toEqual(DEFAULT_WALL_PARAMS);
-    });
-
-    it('значения вне диапазона обрезаются, мусор заменяется значениями по умолчанию', () => {
-        const resolved = resolveWallParams({
-            wall: { width: 999, height: -5 },
-            tower: { segments: 3.4 },
-            merlon: { depth: 5 },
-        });
-        expect(resolved.wall.width).toBe(WALL_PARAM_LIMITS.wall.width.max);
-        expect(resolved.wall.height).toBe(WALL_PARAM_LIMITS.wall.height.min);
-        expect(resolved.tower.segments).toBe(WALL_PARAM_LIMITS.tower.segments.min);
-        expect(resolved.merlon.depth).toBe(WALL_PARAM_LIMITS.merlon.depth.max);
-    });
-
-    it('ворота не короче проёма + двух радиусов башни + стойки: башни не перекрывают проход', () => {
-        const resolved = resolveWallParams({ gate: { width: 10, archWidth: 12, towerRadius: 8 } });
-        expect(resolved.gate.width).toBe(12 + 2 * 8 + 1);
-    });
-
-    it('высота проёма не меньше радиуса свода и оставляет кладку над сводом', () => {
-        const low = resolveWallParams({ gate: { archWidth: 10, archHeight: 1 } });
-        expect(low.gate.archHeight).toBe(5);
-        const tall = resolveWallParams({ gate: { height: 12, archHeight: 40 } });
-        expect(tall.gate.archHeight).toBe(11);
-    });
-
-    it('mergeWallParams дополняет вложенные группы, а не заменяет их', () => {
-        const merged = mergeWallParams(params, { wall: { height: 20 }, merlon: { enabled: false } });
-        expect(merged.wall.height).toBe(20);
-        expect(merged.wall.width).toBe(params.wall.width);
-        expect(merged.merlon.enabled).toBe(false);
-        expect(merged.merlon.width).toBe(params.merlon.width);
-    });
-
+describe('ключ геометрии стен', () => {
     it('wallParamsKey меняется при любой правке', () => {
-        expect(wallParamsKey(params)).toBe(wallParamsKey(resolveWallParams()));
-        expect(wallParamsKey(mergeWallParams(params, { merlon: { height: 4 } }))).not.toBe(wallParamsKey(params));
+        expect(wallParamsKey(params)).toBe(wallParamsKey(GEOMETRY_PARAMS.walls));
+        expect(wallParamsKey({ ...params, merlon: { ...params.merlon, height: 4 } })).not.toBe(wallParamsKey(params));
     });
 });
 
@@ -248,7 +209,7 @@ describe('layoutCityWalls', () => {
     it('кольцо с дыркой: стена по обоим кольцам, innerRings=false оставляет только внешнее', () => {
         const region = regionOf(ringTiles());
         const both = layoutCityWalls(region, params);
-        const outerOnly = layoutCityWalls(region, resolveWallParams({ innerRings: false }));
+        const outerOnly = layoutCityWalls(region, { ...GEOMETRY_PARAMS.walls, innerRings: false });
         expect(both.runs).toHaveLength(2);
         expect(outerOnly.runs).toHaveLength(1);
         expect(both.towers.length).toBeGreaterThan(outerOnly.towers.length);
@@ -271,7 +232,7 @@ describe('layoutCityWalls', () => {
         expect(parts.has('wall')).toBe(true);
         expect(parts.has('tower')).toBe(true);
         expect(parts.has('gate')).toBe(true);
-        expect(layoutCityWalls(regionOf(), resolveWallParams({ merlon: { enabled: false } })).merlons).toHaveLength(0);
+        expect(layoutCityWalls(regionOf(), { ...GEOMETRY_PARAMS.walls, merlon: { ...GEOMETRY_PARAMS.walls.merlon, enabled: false } }).merlons).toHaveLength(0);
     });
 
     it('зубцы стоят на верхе своей части: стены, башни, ворот', () => {
@@ -301,7 +262,7 @@ describe('layoutCityWalls', () => {
 
     it('башня на углу тайла уступает воротам, если стоит слишком близко', () => {
         const region = regionOf();
-        const wide = resolveWallParams({ gate: { width: 90, archWidth: 8 } });
+        const wide = { ...GEOMETRY_PARAMS.walls, gate: { ...GEOMETRY_PARAMS.walls.gate, width: 90, archWidth: 8 } };
         const layout = layoutCityWalls(region, wide);
         for (const corner of layout.towers.filter((t) => t.kind === 'corner')) {
             for (const gate of layout.gates) {
@@ -367,8 +328,8 @@ describe('buildWallMesh', () => {
     });
 
     it('сглаживание: на плавной дуге нормали стены соседних рёбер совпадают, на изломе — нет', () => {
-        const soft = resolveWallParams({ wall: { creaseAngle: 180 }, merlon: { enabled: false } });
-        const hard = resolveWallParams({ wall: { creaseAngle: 0 }, merlon: { enabled: false } });
+        const soft = { ...GEOMETRY_PARAMS.walls, wall: { ...GEOMETRY_PARAMS.walls.wall, creaseAngle: 180 }, merlon: { ...GEOMETRY_PARAMS.walls.merlon, enabled: false } };
+        const hard = { ...GEOMETRY_PARAMS.walls, wall: { ...GEOMETRY_PARAMS.walls.wall, creaseAngle: 0 }, merlon: { ...GEOMETRY_PARAMS.walls.merlon, enabled: false } };
         const meshSoft = buildWallMesh(layoutCityWalls(regionOf(lensTiles()), soft), soft)!;
         const meshHard = buildWallMesh(layoutCityWalls(regionOf(lensTiles()), hard), hard)!;
         // Число вершин не меняется, а нормали различаются
@@ -399,7 +360,7 @@ describe('buildCityWallModels', () => {
     });
 
     it('enabled=false отключает стены', () => {
-        expect(buildCityWallModels(buildCityRegions(crossTiles()), resolveWallParams({ enabled: false }))).toEqual([]);
+        expect(buildCityWallModels(buildCityRegions(crossTiles()), { ...GEOMETRY_PARAMS.walls, enabled: false })).toEqual([]);
     });
 
     it('кэш возвращает тот же объект, пока не меняются состав города и параметры', () => {
@@ -409,13 +370,13 @@ describe('buildCityWallModels', () => {
         expect(second[0]).toBe(first[0]);
         expect(cache.size).toBe(1);
 
-        const edited = buildCityWallModels(buildCityRegions(crossTiles()), mergeWallParams(params, { wall: { height: 20 } }), cache);
+        const edited = buildCityWallModels(buildCityRegions(crossTiles()), { ...params, wall: { ...params.wall, height: 20 } }, cache);
         expect(edited[0]).not.toBe(first[0]);
         expect(cache.size).toBe(1); // старая запись вытеснена
 
         const rotated = crossTiles();
         rotated[1] = { ...rotated[1], rotation: 180, tileId: 'changed' };
-        const changed = buildCityWallModels(buildCityRegions(rotated), mergeWallParams(params, { wall: { height: 20 } }), cache);
+        const changed = buildCityWallModels(buildCityRegions(rotated), { ...params, wall: { ...params.wall, height: 20 } }, cache);
         expect(changed[0]).not.toBe(edited[0]);
     });
 

@@ -1,10 +1,12 @@
 /** Параметры и пространственная выборка Перлина для городов и дорог экземпляра тайла. */
-import geometryConfig from '../config/geometryConfig';
 import type { Point } from '@fiefdom/shared/geometry/types';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import { createNoise2D, type Noise2D } from '../math/perlin';
 import { HALF } from './generators/sides';
 import type { TessellationResult } from './types';
+
+export type NoiseFeatureType = 'city' | 'road';
+export type NoiseSettings = CommonNoiseSettings & RoadNoiseSettings;
 
 export interface CommonNoiseSettings {
     useSeedOffset: boolean;
@@ -24,50 +26,6 @@ export interface RoadNoiseSettings {
     widthVariation: number;
     endpointLockLength: number;
     fadeDistance: number;
-}
-
-export const NOISE_PARAMS: Readonly<CommonNoiseSettings> = geometryConfig.noise;
-export const CITY_NOISE_PARAMS: Readonly<CityNoiseSettings> = geometryConfig.noiseByType.city;
-export const ROAD_NOISE_PARAMS: Readonly<RoadNoiseSettings> = geometryConfig.noiseByType.road;
-
-export interface NoiseByType {
-    city?: Partial<CityNoiseSettings>;
-    road?: Partial<RoadNoiseSettings>;
-}
-export type NoiseFeatureType = keyof NoiseByType;
-export type NoiseSettings = CommonNoiseSettings & RoadNoiseSettings;
-
-const num = (v: number | undefined, d: number, min: number, max: number): number =>
-    Math.min(max, Math.max(min, v !== undefined && Number.isFinite(v) ? v : d));
-
-export function resolveCommonNoise(o: Partial<CommonNoiseSettings> = {}): CommonNoiseSettings {
-    return {
-        useSeedOffset: o.useSeedOffset ?? NOISE_PARAMS.useSeedOffset,
-        offsetX: num(o.offsetX, NOISE_PARAMS.offsetX, -1000, 1000),
-        offsetY: num(o.offsetY, NOISE_PARAMS.offsetY, -1000, 1000),
-    };
-}
-
-export function resolveCityNoise(o: Partial<CityNoiseSettings> = {}): CityNoiseSettings {
-    return {
-        areaAmplitude: num(o.areaAmplitude, CITY_NOISE_PARAMS.areaAmplitude, 0, 1000),
-        areaFrequency: num(o.areaFrequency, CITY_NOISE_PARAMS.areaFrequency, 1e-4, 10),
-        fadeDistance: num(o.fadeDistance, CITY_NOISE_PARAMS.fadeDistance, 0, HALF * 2),
-    };
-}
-
-export function resolveRoadNoise(o: Partial<RoadNoiseSettings> = {}): RoadNoiseSettings {
-    return {
-        lineAmplitude: num(o.lineAmplitude, ROAD_NOISE_PARAMS.lineAmplitude, 0, 1000),
-        lineFrequency: num(o.lineFrequency, ROAD_NOISE_PARAMS.lineFrequency, 1e-4, 10),
-        widthVariation: num(o.widthVariation, ROAD_NOISE_PARAMS.widthVariation, 0, HALF),
-        endpointLockLength: num(o.endpointLockLength, ROAD_NOISE_PARAMS.endpointLockLength, 0, HALF),
-        fadeDistance: num(o.fadeDistance, ROAD_NOISE_PARAMS.fadeDistance, 1, HALF * 2),
-    };
-}
-
-export function resolveNoiseSettings(o: Partial<NoiseSettings> = {}): NoiseSettings {
-    return { ...resolveCommonNoise(o), ...resolveRoadNoise(o) };
 }
 
 /** Нулевая скорость изменения на обоих концах зоны затухания. */

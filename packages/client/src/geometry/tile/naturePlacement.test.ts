@@ -34,7 +34,7 @@ const models = {
 const bundleFor = (id: string) => {
     const tile = getTileDefinition(id);
     if (!tile) throw new Error(id);
-    return getTileBundle(tile, GEOMETRY_PARAMS, monasteryModel);
+    return getTileBundle({ ...tile, geometrySeed: tile.id }, GEOMETRY_PARAMS, monasteryModel);
 };
 
 describe('природные пропсы', () => {
@@ -47,7 +47,7 @@ describe('природные пропсы', () => {
         const counts = new Set<number>();
         let changed = 0;
         for (const tile of getTileDefinitions()) {
-            const bundle = getTileBundle(tile, params, monasteryModel);
+            const bundle = getTileBundle({ ...tile, geometrySeed: tile.id }, params, monasteryModel);
             const { geometry } = bundle;
             const seed = `test:${tile.id}:1`;
             const sites = placeNature(bundle, params, models, seed);

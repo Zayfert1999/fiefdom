@@ -3,11 +3,13 @@ import { CITY_ANIMATION_LIMITS, TOWN_ROAD_STYLE_LIMITS, type RenderParams, type 
 import { memo } from 'react';
 import { TEXT, FIELD_BG, FIELD_BORDER, ParamSlider, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
-import { TOWN_PARAM_LIMITS, type TownParams, type TownParamsInput } from '@/geometry/city/town/townParams';
+import { TOWN_PARAM_LIMITS, type TownParams } from '@/geometry/city/town/townParams';
 
 // ============================================
 // 🏘 ЗАСТРОЙКА ГОРОДОВ
 // ============================================
+
+import type { TownParamsPatch } from '../../state/useSandboxParams';
 
 interface TownControlsProps {
   params: TownParams;
@@ -15,7 +17,7 @@ interface TownControlsProps {
   onAnimation: (patch: Partial<TownAnimationParams>) => void;
   roadStyle: RenderParams['materials']['townRoads'];
   onRoadStyle: (patch: Partial<RenderParams['materials']['townRoads']>) => void;
-  onChange: (patch: TownParamsInput) => void;
+  onChange: (patch: TownParamsPatch) => void;
   onReset: () => void;
 }
 

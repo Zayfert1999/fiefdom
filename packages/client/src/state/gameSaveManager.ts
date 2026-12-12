@@ -180,8 +180,10 @@ export function deserializeGameState(data: SavedGameInput): Omit<DeserializedGam
         return { id, features, geometrySeed };
     };
     const board = new Map(Object.entries(data.board));
-    for (const tile of board.values()) {
+    for (const [key, tile] of board) {
         if (!allowedTiles.has(tile.templateId)) throw new Error(`Тайл «${tile.templateId}» отсутствует в составе партии`);
+        // Ранее сохранённые доски могли не содержать зерно. Восстанавливаем его до передачи в рендер.
+        if (tile.geometrySeed === undefined) board.set(key, { ...tile, geometrySeed: tile.templateId });
     }
 
     return {

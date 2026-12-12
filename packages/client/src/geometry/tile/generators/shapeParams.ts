@@ -65,15 +65,6 @@ export interface ShapeParams {
     road: RoadShapeParams;
 }
 
-export interface ShapeParamsInput {
-    city?: Partial<CityShapeParams>;
-    monastery?: Partial<MonasteryShapeParams>;
-    road?: Partial<RoadShapeParams>;
-}
-
-import geometryConfig from '../../config/geometryConfig';
-export const DEFAULT_SHAPE_PARAMS: Readonly<ShapeParams> = geometryConfig.shapes;
-
 /** [минимум, максимум] каждого параметра */
 export const SHAPE_PARAM_LIMITS: Readonly<{
     city: Record<keyof CityShapeParams, readonly [number, number]>;
@@ -94,41 +85,4 @@ export const SHAPE_PARAM_LIMITS: Readonly<{
  */
 export function roadCornerRadiusFloor(width: number): number {
     return Math.min(SHAPE_PARAM_LIMITS.road.cornerRadius[1], width / 2 + 15);
-}
-
-const pick = (value: unknown, fallback: number, [min, max]: readonly [number, number]): number =>
-    typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
-
-/** Достраивает частичные параметры значениями по умолчанию и приводит к допустимым диапазонам */
-export function resolveShapeParams(input?: ShapeParamsInput): ShapeParams {
-    const d = DEFAULT_SHAPE_PARAMS;
-    const L = SHAPE_PARAM_LIMITS;
-
-    const roadWidth = pick(input?.road?.width, d.road.width, L.road.width);
-
-    return {
-        city: {
-            capDepth: pick(input?.city?.capDepth, d.city.capDepth, L.city.capDepth),
-            roadArcDepth: pick(input?.city?.roadArcDepth, d.city.roadArcDepth, L.city.roadArcDepth),
-            diagBulge: pick(input?.city?.diagBulge, d.city.diagBulge, L.city.diagBulge),
-        },
-        monastery: {
-            size: pick(input?.monastery?.size, d.monastery.size, L.monastery.size),
-            groundLevel: pick(input?.monastery?.groundLevel, d.monastery.groundLevel, L.monastery.groundLevel),
-            flattenStrength: pick(input?.monastery?.flattenStrength, d.monastery.flattenStrength, L.monastery.flattenStrength),
-            flattenFade: pick(input?.monastery?.flattenFade, d.monastery.flattenFade, L.monastery.flattenFade),
-        },
-        road: {
-            width: roadWidth,
-            // Радиус не меньше порога для текущей ширины (иначе внутренний край поворота самопересекается)
-            cornerRadius: Math.max(
-                roadCornerRadiusFloor(roadWidth),
-                pick(input?.road?.cornerRadius, d.road.cornerRadius, L.road.cornerRadius)
-            ),
-            cornerTension: pick(input?.road?.cornerTension, d.road.cornerTension, L.road.cornerTension),
-            endOverlap: pick(input?.road?.endOverlap, d.road.endOverlap, L.road.endOverlap),
-            entranceWidthRatio: pick(input?.road?.entranceWidthRatio, d.road.entranceWidthRatio, L.road.entranceWidthRatio),
-            entranceTaperLength: pick(input?.road?.entranceTaperLength, d.road.entranceTaperLength, L.road.entranceTaperLength),
-        },
-    };
 }

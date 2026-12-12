@@ -7,7 +7,7 @@
 // применяются к готовой геометрии.
 // ============================================
 import { generateTileGeometry, type TileGeometryInput } from '../tile/generateTileGeometry';
-import { hashGeometryParams, resolveTileSeed, type GeometryParams } from '../config/geometryParams';
+import { hashGeometryParams, type GeometryParams } from '../config/geometryParams';
 import { buildTileBundle, type TileBundle } from '../tile/tileMesh';
 import type { ModelMetadata } from '../tile/types';
 import { computeTileSpots } from '../tile/spots';
@@ -19,7 +19,7 @@ let hits = 0;
 let misses = 0;
 
 export function tileBundleCacheKey(tile: TileGeometryInput, params: GeometryParams): string {
-    return JSON.stringify([tile.id, resolveTileSeed(tile, params), hashGeometryParams(params, tile.id)]);
+    return JSON.stringify([tile.id, tile.geometrySeed, hashGeometryParams(params, 'tile')]);
 }
 
 /** Бандл тайла из кэша или построенный заново */
@@ -36,8 +36,7 @@ export function getTileBundle(tile: TileGeometryInput, params: GeometryParams, m
     }
 
     misses++;
-    const { seed, features, result } = generateTileGeometry(tile, {
-        geometryParams: params,
+    const { seed, features, result } = generateTileGeometry(tile, params, {
         monasteryModel: model,
     });
     const bundle = buildTileBundle(

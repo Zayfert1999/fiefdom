@@ -1,7 +1,6 @@
 /** Общий доступ к геометрии игровых экземпляров для SVG и 3D-доски. */
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { clearTileBundleCache, getTileBundle } from '@/geometry/cache/geometryBundleCache';
-import { resolveTileSeed } from '@/geometry/config/geometryParams';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import type { TileBundle } from '@/geometry/tile/tileMesh';
 import type { ModelMetadata } from '@/geometry/tile/types';
@@ -20,11 +19,12 @@ export function setMonasteryModelMetadata(metadata: ModelMetadata): void {
 }
 
 /** Бандл неповёрнутого тайла с эффективным зерном его экземпляра. */
-export function getBundle(templateId: string, geometrySeed?: string): TileBundle | null {
+export function getBundle(templateId: string, geometrySeed: string | undefined): TileBundle | null {
+  if (!geometrySeed) return null;
   const definition = getTileDefinition(templateId);
   if (!definition) return null;
-  const tile = geometrySeed === undefined ? definition : { ...definition, geometrySeed };
-  const key = JSON.stringify([templateId, resolveTileSeed(tile, GEOMETRY_PARAMS)]);
+  const tile = { ...definition, geometrySeed };
+  const key = JSON.stringify([templateId, geometrySeed]);
   if (failed.has(key)) return null;
 
   try {
@@ -37,6 +37,11 @@ export function getBundle(templateId: string, geometrySeed?: string): TileBundle
     console.error(`❌ [tileGeometry] Не удалось построить геометрию тайла ${templateId}:`, error);
     return null;
   }
+}
+
+/** Каталог показывает шаблон с детерминированным зерном по его ID. */
+export function getTemplateBundle(templateId: string): TileBundle | null {
+  return getBundle(templateId, templateId);
 }
 
 /** Освобождает бандлы партии при выходе с доски. */

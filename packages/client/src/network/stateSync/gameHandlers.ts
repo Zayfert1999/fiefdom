@@ -1,5 +1,5 @@
 // packages/client/src/network/stateSync/gameHandlers.ts
-// 🌟 Обработчики событий игры.
+// События сетевой игры. Старт и обновления применяются после проверки состава партии.
 // started / state-update / your-turn / move-committed / regions / timer / over / error
 
 import type { GameSocket } from '@/network/socket';
@@ -91,9 +91,7 @@ export function registerGameHandlers(socket: GameSocket): void {
     );
 
     // 5. Игровое состояние
-    if (snapshot.gameState) {
-      applyServerState(snapshot.gameState);
-    }
+    if (snapshot.gameState && !applyServerState(snapshot.gameState)) return;
 
     toast.success('🎮 Игра началась!');
   });
@@ -112,7 +110,7 @@ export function registerGameHandlers(socket: GameSocket): void {
   // 🎴 ВАШ ХОД
   // ============================================
   socket.on('game:your-turn', ({ drawnTile }) => {
-    if (!inRoom()) return;
+    if (!inRoom() || !useGameStore.getState().content) return;
     netLog(`🎴 [StateSync] Мой ход! Тайл: ${drawnTile.id}`);
 
     useGameStore.setState({

@@ -1,5 +1,5 @@
 /** Типы клиентских срезов состояния, представления и сетевой сессии. */
-import type { Tile, PlacedTile, PreviewTile, PlacedMeeple, Player } from '@fiefdom/shared/game/types';
+import type { TileInstance, PlacedTile, PreviewTile, PlacedMeeple, Player } from '@fiefdom/shared/game/types';
 import type { RegionManager } from '@fiefdom/shared/game/regionManager';
 import type { CompletedRegion } from '@fiefdom/shared/game/scoring';
 
@@ -21,8 +21,8 @@ export interface LastPlacedTile {
 export interface MoveSnapshot {
     board: Map<string, PlacedTile>;
     regionManager: RegionManager;
-    drawnTile: Tile;
-    deck: Tile[];
+    drawnTile: TileInstance;
+    deck: TileInstance[];
     /** Игроки до хода: временный мипл уменьшает meepleCount, при откате его нужно вернуть */
     players: Player[];
     previewTile: PreviewTile;

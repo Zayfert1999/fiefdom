@@ -5,7 +5,7 @@ import type { GameServer, GameSocket } from '../types';
 import type { RoomManager } from '../rooms/RoomManager';
 import { Room } from '../rooms/Room';
 import { PlayerConnection } from '../state/PlayerConnection';
-import type { Player } from '@fiefdom/shared/game/types';
+import type { PlayerProfile } from '@fiefdom/shared/game/types';
 import {
   CreateRoomSchema,
   JoinRoomSchema,
@@ -43,15 +43,12 @@ function generatePlayerId(): string {
   return `player_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-/** Профиль нового игрока с начальными значениями */
-function createPlayerProfile(name: string): Player {
+/** Профиль для лобби. Игровое состояние создаётся при старте партии. */
+function createPlayerProfile(name: string): PlayerProfile {
   return {
     id: generatePlayerId(),
     name,
     color: '', // назначит Room.addPlayer
-    meepleCount: 8,
-    score: 0,
-    pointsByCategory: { road: 0, city: 0, field: 0, monastery: 0 },
   };
 }
 

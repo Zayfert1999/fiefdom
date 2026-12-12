@@ -14,9 +14,10 @@
 // ============================================
 import { describe, it, expect } from 'vitest';
 import { monasteryModel } from '../monasteryModel.fixture';
-import baseData from '@fiefdom/shared/content/expansions/base.json';
+import { getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import type { MultiPolygon, Point } from '@fiefdom/shared/geometry/types';
 import { createDeck, drawPlayableTile, takeStartTile } from '@fiefdom/shared/game/deck';
+import { resolveGameContent } from '@fiefdom/shared/content/resolveGameContent';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { applyTileToBoardAndRM, rotateFeature } from '@fiefdom/shared/game/tileUtils';
 import { deserializeGameState, serializeGameState } from '@/state/gameSaveManager';
@@ -39,11 +40,10 @@ import {
     auditTiles,
     generateSeamBoard,
     type AuditPipelineOptions,
-    type AuditTile,
     type TileAudit,
 } from './geometryAudit';
 
-const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
+const tiles = getTileDefinitions();
 
 /**
  * Геометрия строго из портов — как в целевом пайплайне — с закоммиченными
@@ -491,9 +491,11 @@ describe('расширенный аудит дорожных лент', () => {
 });
 
 describe('геометрия экземпляров колоды', () => {
+    const content = resolveGameContent({ expansions: [] });
+    const deckForSeed = (seed: string) => createDeck(content.tiles, seed, value => value);
     it('воспроизводит геометрию всей колоды по зерну и различает экземпляры одного типа', () => {
-        const signatures = (seed: string) => createDeck(seed).map(tile => auditTile(tile, GENERATED).signature);
-        const deck = createDeck('party-a');
+        const signatures = (seed: string) => deckForSeed(seed).map(tile => auditTile(tile, GENERATED).signature);
+        const deck = deckForSeed('party-a');
         expect(new Set(deck.map(tile => tile.geometrySeed)).size).toBe(deck.length);
         expect(deck.map(tile => tile.geometrySeed)).toEqual(deck.map((tile, i) => `party-a:${tile.id}:${i}`));
         const first = signatures('party-a');
@@ -501,12 +503,12 @@ describe('геометрия экземпляров колоды', () => {
         expect(signatures('party-b')).not.toEqual(first);
         const straights = deck.flatMap((tile, i) => tile.id === 'tile_RFRF' ? [first[i]] : []);
         expect(new Set(straights).size).toBeGreaterThan(1);
-        const other = createDeck('party-b').find(tile => tile.id === 'tile_RFRF')!;
+        const other = deckForSeed('party-b').find(tile => tile.id === 'tile_RFRF')!;
         expect(auditTile(other, GENERATED).signature).not.toBe(straights[0]);
     });
 
     it('сохраняет зерно при выдаче, размещении с поворотом и чтении сохранения', () => {
-        const { startTile, deck } = takeStartTile(createDeck('party-save'));
+        const { startTile, deck } = takeStartTile(deckForSeed('party-save'), content.startTileId);
         const start = applyTileToBoardAndRM(new Map(), new RegionManager(), startTile, 0, 0, 0);
         const { drawnTile, newDeck } = drawPlayableTile(deck, start.newBoard);
         expect(drawnTile).not.toBeNull();
@@ -514,6 +516,7 @@ describe('геометрия экземпляров колоды', () => {
         expect(deck).toContain(drawn);
         const placed = applyTileToBoardAndRM(start.newBoard, start.newRM, drawn, 1, 0, 90);
         const snapshot = serializeGameState({
+            content,
             board: placed.newBoard, regionManager: placed.newRM, players: [], deck: newDeck, drawnTile: drawn,
             phase: 'placeTile', totalTiles: deck.length + 1, currentTurn: 0, lastPlacedTiles: new Map(),
             showRegions: true, showDeadCells: true, enabledDeckView: true, gameStartTime: null, lobbyPlayers: [],

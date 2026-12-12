@@ -14,7 +14,7 @@
 //      (PlazaCut) и вычитание не нужно.
 // ============================================
 import { describe, it, expect } from 'vitest';
-import baseData from '@fiefdom/shared/content/expansions/base.json';
+import { getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import { GEOMETRY_PARAMS } from '../../config/loadedGeometryParams';
 import { auditTile, type AuditTile } from '../../diagnostics/geometryAudit';
 import { generatePlazas, generateJunctions } from './plaza';
@@ -22,7 +22,7 @@ import { ringsOverlap } from '../../math/ringOverlap';
 import type { AreaGeometry } from '@fiefdom/shared/geometry/types';
 import type { TessellatedLine } from '../tessellate';
 
-const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
+const tiles = getTileDefinitions();
 const tileById = (id: string): AuditTile => tiles.find((t) => t.id === id)!;
 
 /** Тайлы с перекрёстком: три и более дороги сходятся в центре */

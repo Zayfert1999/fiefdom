@@ -1,10 +1,10 @@
 /** Координаты дорожных вершин и общий расчёт момента прихода фронта для покрытия и подсветки. */
-import { TILE_DEFINITIONS } from '@fiefdom/shared/content/tileData';
+import { getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import type { TileMeshData } from '@/geometry/tile/tileMesh';
 import type { RoadCurbSegment } from '@/geometry/tile/roads/roadCurbs';
 import type { RoadSurfaceState } from '../roads/roadPlayback';
 
-export const ROAD_SLOTS = Math.max(...TILE_DEFINITIONS.map(tile => tile.features.filter(feature => feature.type === 'road').length));
+export const ROAD_SLOTS = Math.max(...getTileDefinitions().map(tile => tile.features.filter(feature => feature.type === 'road').length));
 export const ROAD_DELAY_GLSL = /* glsl */ `
   float roadDelay(vec3 state, float axis) {
     // Интерполируется координата оси: место встречи двух фронтов

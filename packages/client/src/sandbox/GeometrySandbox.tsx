@@ -84,8 +84,8 @@ export const GeometrySandbox = () => {
     // построитель доски получают готовые экземпляры с теми же индексами.
     const instances = definitions.flatMap(tile => Array.from({ length: tile.quantity }, () => tile));
     const seed = deferredSeed.trim() || 'sandbox';
-    return instances.map((tile, instanceIndex) => ({
-      ...tile, instanceIndex, geometrySeed: `${seed}:${tile.id}:${instanceIndex}`,
+    return instances.map(({ id, features }, instanceIndex) => ({
+      id, features, instanceIndex, geometrySeed: `${seed}:${id}:${instanceIndex}`,
     }));
   }, [definitions, deferredSeed]);
 

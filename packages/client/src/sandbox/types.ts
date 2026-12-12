@@ -1,20 +1,9 @@
 // packages/client/src/sandbox/types.ts
 // Данные шаблонов, экземпляров и диагностических слоёв песочницы геометрии.
-import type { TileFeature } from '@fiefdom/shared/game/types';
+import type { TileInstance } from '@fiefdom/shared/game/types';
 
-/**
- * Минимальная структурная типизация тайла, чтобы не зависеть
- * от конкретного экспорта Tile в разных версиях проекта.
- */
-export interface SandboxTile {
-  id: string;
-  quantity: number;
-  features: readonly TileFeature[];
-}
-
-export interface SandboxTileInstance extends SandboxTile {
+export interface SandboxTileInstance extends TileInstance {
   readonly instanceIndex: number;
-  readonly geometrySeed: string;
 }
 
 /** Вкладки правой части: тайл, галерея, 2D доска (режим `seams`), 3D доска */

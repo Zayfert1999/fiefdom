@@ -17,7 +17,7 @@
  */
 // ============================================
 
-import type { FeatureType, Tile, TileFeature, Port, Dir } from './types';
+import type { FeatureType, TileFeature, Port, Dir } from './types';
 
 // ============================================
 // 📦 КОНСТАНТЫ
@@ -143,7 +143,7 @@ export const getFeatureByPort = (
  * Незанятые порты = 'field' (поле-заполнитель).
  * Заменяет старый getTileSides из tileUtils.
  */
-export const getTilePorts = (tile: Tile): FeatureType[] => {
+export const getTilePorts = (tile: { features: readonly TileFeature[] }): FeatureType[] => {
   const ports: FeatureType[] = new Array(PORTS_COUNT).fill('field');
   for (const feature of tile.features) {
     if (!feature.ports) continue;

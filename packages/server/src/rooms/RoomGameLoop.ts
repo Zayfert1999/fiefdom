@@ -272,7 +272,7 @@ export class RoomGameLoop {
         const seed = generateGameSeed();
         const playerProfiles = Array.from(this.players.values()).map(c => c.player);
 
-        this.gameState.initialize(playerProfiles, seed);
+        this.gameState.initialize(playerProfiles, this.settings.gameConfig, seed);
         this.gameState.gameStartTime = Date.now();
 
         // 🕐 У каждого игрока — свой банк времени на всю партию (+ инкремент после каждого хода)
@@ -283,7 +283,7 @@ export class RoomGameLoop {
         this.missedTurns.clear();
         this.consecutiveSkips = 0;
 
-        logger.info('[GameLoop]', `🎮 Игра инициализирована, seed=${seed}`);
+        logger.info('[GameLoop]', '🎮 Игра инициализирована');
     }
 
     /**

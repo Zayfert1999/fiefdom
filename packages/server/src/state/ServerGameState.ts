@@ -1,17 +1,19 @@
 // packages/server/src/state/ServerGameState.ts
-// Авторитарное состояние игры на сервере. Обрабатывает ходы и расчёт очков по правилам @fiefdom/shared.
+// Авторитарное состояние партии. Общий инициализатор строит её состав, доску и колоду.
 // Тайл в руке видит только текущий игрок, зерно колоды остаётся на сервере.
 
 import { createHmac } from 'node:crypto';
-import type { Player, PlacedTile, Tile } from '@fiefdom/shared/game/types';
+import type { Player, PlayerProfile, PlacedTile, TileInstance } from '@fiefdom/shared/game/types';
 import type { FeatureKey } from '@fiefdom/shared/game/regionManager';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
-import { createDeck, drawPlayableTile, takeStartTile } from '@fiefdom/shared/game/deck';
+import { drawPlayableTile } from '@fiefdom/shared/game/deck';
+import { initializeGame } from '@fiefdom/shared/game/initializeGame';
+import type { GameConfig } from '@fiefdom/shared/game/gameConfig';
+import type { ResolvedGameContent } from '@fiefdom/shared/content/types';
 import { settleRegions } from '@fiefdom/shared/game/applyRegions';
 import { toSvg } from '@fiefdom/shared/utils/coordUtils';
 import {
   applyTileToBoardAndRM,
-  getTilePorts,
   rotateFeatures,      // 🌟 НОВОЕ: для валидации
   isValidPlacement,    // 🌟 НОВОЕ: для валидации
 } from '@fiefdom/shared/game/tileUtils';
@@ -29,7 +31,7 @@ export class ServerGameState {
   public board = new Map<string, PlacedTile>();
   public regionManager = new RegionManager();
   public players: Player[] = [];
-  public deck: Tile[] = [];
+  public deck: TileInstance[] = [];
   public totalTiles: number = 0;
   public currentTurn = 0;
 
@@ -42,9 +44,10 @@ export class ServerGameState {
 
   /** ⏰ Игроки, у которых закончилось время: зрители (подмножество leftPlayerIds) */
   private timedOutPlayerIds = new Set<string>();
-  public drawnTile: Tile | null = null;
+  public drawnTile: TileInstance | null = null;
   public phase: ServerPhase = 'lobby';
-  public seed: string = '';
+  private seed = '';
+  private content: ResolvedGameContent | null = null;
   public lastPlacedTiles: Record<string, { x: number; y: number; color: string }> = {};
   /** Клетка последнего поставленного тайла (явно, а не «последний в Map») */
   private lastPlacedCoord: { x: number; y: number } | null = null;
@@ -57,45 +60,23 @@ export class ServerGameState {
 
 
   /** Инициализация новой игры */
-  initialize(players: Player[], seed: string): void {
+  initialize(players: readonly PlayerProfile[], config: GameConfig, seed: string): void {
     this.seed = seed;
-    this.players = players.map(p => ({
-      ...p,
-      meepleCount: 8,
-      score: 0,
-      pointsByCategory: { road: 0, city: 0, field: 0, monastery: 0 },
-    }));
-    // 🌟 Стартовый тайл фиксирован (город + дорога), остальная колода — перемешана по seed
-    // Зерно экземпляра передаётся по сети. HMAC сохраняет воспроизводимость
-    // геометрии, не раскрывая зерно перемешивания и порядок колоды.
-    const { startTile: startingTile, deck } = takeStartTile(createDeck(seed, instanceSeed =>
-      createHmac('sha256', seed).update(instanceSeed).digest('hex'),
-    ));
-    this.deck = deck;
-    this.totalTiles = deck.length + 1; // колода + стартовый тайл
-    this.board = new Map();
-    this.regionManager = new RegionManager();
-    this.currentTurn = 0;
+    // HMAC сохраняет воспроизводимость геометрии и защищает зерно перемешивания.
+    const initial = initializeGame({
+      config,
+      players,
+      seed: this.seed,
+      deriveGeometrySeed: instanceSeed => createHmac('sha256', this.seed).update(instanceSeed).digest('hex'),
+    });
+    Object.assign(this, initial);
     this.phase = 'playing';
+    this.gameStartTime = null;
     this.lastPlacedTiles = {};
     this.lastPlacedCoord = null;
     this.leftPlayerIds.clear();
     this.timedOutPlayerIds.clear();
-
-    // 🌟 Стартовый тайл в центре (0,0)
-    if (startingTile) {
-      this.board.set('0,0', {
-        templateId: startingTile.id,
-        geometrySeed: startingTile.geometrySeed,
-        x: 0, y: 0, rotation: 0,
-        features: startingTile.features,
-        derivedPorts: getTilePorts(startingTile),
-      });
-      for (const feature of startingTile.features) {
-        this.regionManager.makeSet(`0,0:${feature.id}`, feature.type, feature.shieldSpot !== undefined);
-      }
-    }
-    logger.info('[GameState]', `Игра инициализирована: ${this.players.length} игроков, колода ${this.deck.length}, seed=${seed}`);
+    logger.info('[GameState]', `Игра инициализирована: ${this.players.length} игроков, колода ${this.deck.length}`);
   }
 
   get currentPlayer(): Player {
@@ -356,6 +337,7 @@ export class ServerGameState {
    * drawnTile виден ТОЛЬКО игроку, чей сейчас ход.
    */
   serializeForPlayer(viewerId: string): SerializedGameState {
+    if (!this.content) throw new Error('Партия ещё не инициализирована');
     const boardRecord: Record<string, PlacedTile> = {};
     this.board.forEach((tile, key) => { boardRecord[key] = tile; });
 
@@ -365,7 +347,7 @@ export class ServerGameState {
       board: boardRecord,
       regionManager: this.regionManager.serialize(),
       players: this.players,
-      deck: [], // 🌟 Колоду НЕ отправляем (секретная информация)
+      expansions: this.content.expansions.map(ref => ({ ...ref })),
       currentTurn: this.currentTurn,
       phase: this.phase,
       drawnTile: isCurrentPlayer ? this.drawnTile : null, // 🌟 приватно

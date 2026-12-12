@@ -6,13 +6,13 @@
 // на реальной геометрии: с шумом, дугами и швами между тайлами.
 // ============================================
 import { describe, it, expect } from 'vitest';
-import baseData from '@fiefdom/shared/content/expansions/base.json';
+import { getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import { GEOMETRY_PARAMS } from '../../config/loadedGeometryParams';
 import { auditTile, type AuditTile } from '../../diagnostics/geometryAudit';
 import { buildCityRegions, collectCityRefs, type CityRegionTile } from '../cityRegions';
 import { buildCityWallModels } from './cityWalls';
 
-const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
+const tiles = getTileDefinitions();
 const tileById = (id: string): AuditTile => {
     const tile = tiles.find((t) => t.id === id);
     if (!tile) throw new Error(`нет тайла ${id}`);

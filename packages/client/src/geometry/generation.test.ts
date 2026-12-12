@@ -10,14 +10,14 @@
 // и проверяют, что результат от неё не зависит.
 // ============================================
 import { describe, it, expect } from 'vitest';
-import baseData from '@fiefdom/shared/content/expansions/base.json';
+import { getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import { GEOMETRY_PARAMS } from './config/loadedGeometryParams';
 import { auditTile, type AuditTile } from './diagnostics/geometryAudit';
 import { monasteryModel } from './monasteryModel.fixture';
 import { generateFeatureGeometries } from './tile/generators/index.ts';
 
-const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
+const tiles = getTileDefinitions();
 const OPTIONS = { geometryParams: GEOMETRY_PARAMS, monasteryModel } as const;
 
 const SHAPED = new Set(['city', 'road', 'monastery']);

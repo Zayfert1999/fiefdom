@@ -1,102 +1,75 @@
-// packages/client/src/sandbox/state/tileDataLoader.ts
-// ============================================
-// 🔄 ДИНАМИЧЕСКАЯ ЗАГРУЗКА ТАЙЛОВ ДЛЯ ПЕСОЧНИЦЫ
-// ============================================
-// Использует ?url импорт + fetch, чтобы:
-//   • Не зависеть от ESM-кеша Vite
-//   • Получать свежий JSON при каждом обновлении
-//   • Не триггерить full page reload
-// ============================================
-import type { Tile } from '@fiefdom/shared/game/types';
-// 🌟 ?url возвращает URL к JSON-файлу, а не его содержимое
-import tilesJsonUrl from '@fiefdom/shared/content/expansions/base.json?url';
+/** Загружает и проверяет JSON-наборы для песочницы независимо от каталога игры. */
+import { createContentRegistry } from '@fiefdom/shared/content/contentRegistry';
+import type { TileDefinition } from '@fiefdom/shared/game/types';
 
-// ============================================
-// 📦 ВНУТРЕННЕЕ СОСТОЯНИЕ
-// ============================================
-let currentTiles: Tile[] = [];
+const urls = import.meta.glob<string>([
+    '../../../../shared/src/content/expansions/*.json',
+    '!../../../../shared/src/content/expansions/*Schema.json',
+], { eager: true, query: '?url', import: 'default' });
+
+interface LoadedFile {
+    etag: string | null;
+    data: unknown;
+}
+
+let files = new Map<string, LoadedFile>();
+let currentTiles: readonly TileDefinition[] = [];
+let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
-let lastEtag: string | null = null;
 
-function notify(): void {
-    for (const listener of listeners) {
-        listener();
+async function fetchFile(url: string): Promise<LoadedFile> {
+    const previous = files.get(url);
+    const response = await fetch(url, {
+        cache: 'no-cache',
+        headers: previous?.etag ? { 'If-None-Match': previous.etag } : {},
+    });
+    if (response.status === 304 && previous) return previous;
+    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+    try {
+        return { etag: response.headers.get('etag'), data: await response.json() };
+    } catch (error) {
+        throw Object.assign(new Error(`${url}: некорректный JSON`), { cause: error });
     }
 }
 
-// ============================================
-// 📥 ЗАГРУЗКА ЧЕРЕЗ FETCH
-// ============================================
 async function loadTiles(): Promise<void> {
     try {
-        // Добавляем cache-buster, чтобы браузер не кешировал
-        const url = `${tilesJsonUrl}?t=${Date.now()}`;
-        const response = await fetch(url, {
-            // Условный запрос: если ETag совпадает — сервер вернёт 304
-            headers: lastEtag ? { 'If-None-Match': lastEtag } : {},
-        });
+        const next = new Map(await Promise.all(Object.values(urls).map(async url =>
+            [url, await fetchFile(url)] as const,
+        )));
+        if (next.size === files.size && [...next].every(([url, file]) => files.get(url) === file)) return;
 
-        if (response.status === 304) {
-            // Данные не изменились — ничего не делаем
-            return;
-        }
-
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-        }
-
-        // Сохраняем новый ETag для условных запросов
-        lastEtag = response.headers.get('etag');
-
-        const data = await response.json();
-        if (data?.tiles) {
-            currentTiles = data.tiles as Tile[];
-            console.log(`🔄 [TileLoader] Загружено ${currentTiles.length} тайлов`);
-            notify();
-        }
-    } catch (err) {
-        console.error('❌ [TileLoader] Ошибка загрузки:', err);
+        // ETag и каталог публикуются одновременно. Ошибка одного набора сохраняет
+        // весь предыдущий снимок, включая индексы экземпляров и их зерна.
+        const registry = createContentRegistry([...next.values()].map(file => file.data));
+        const base = registry.getExpansion('base');
+        if (!base) throw new Error('В песочнице отсутствует базовый набор');
+        currentTiles = [
+            ...base.tiles,
+            ...registry.getExpansions().filter(expansion => expansion !== base).flatMap(expansion => expansion.tiles),
+        ];
+        files = next;
+        for (const listener of listeners) listener();
+    } catch (error) {
+        console.error('Ошибка загрузки наборов песочницы:', error);
     }
 }
 
-// ============================================
-// 🔥 HMR: перезагружаем данные при изменении JSON
-// ============================================
-if (import.meta.hot) {
-    // Слушаем изменения URL ассета
-    import.meta.hot.accept(() => {
-        console.log('🔥 [TileLoader] URL base.json обновлён — перезагрузка данных');
-        loadTiles();
-    });
-}
-
-// ============================================
-// ⏱️ POLLING (страховка на случай, если HMR не сработал)
-// ============================================
-// В dev-режиме опрашиваем файл каждые 2 секунды
-if (import.meta.env.DEV) {
-    setInterval(() => {
-        loadTiles();
-    }, 2000);
-}
-
-// Начальная загрузка
-loadTiles();
-
-// ============================================
-// 📤 PUBLIC API
-// ============================================
-export function getTiles(): Tile[] {
+export function getTiles(): readonly TileDefinition[] {
     return currentTiles;
 }
 
 export function subscribe(listener: () => void): () => void {
     listeners.add(listener);
-    return () => {
-        listeners.delete(listener);
-    };
+    return () => { listeners.delete(listener); };
 }
 
 export function reloadTiles(): void {
-    loadTiles();
+    loading ??= loadTiles().finally(() => { loading = null; });
+}
+
+reloadTiles();
+if (import.meta.env.DEV) {
+    const poll = setInterval(reloadTiles, 2000);
+    import.meta.hot?.dispose(() => clearInterval(poll));
 }

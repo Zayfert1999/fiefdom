@@ -91,15 +91,15 @@ describe('computeRegionHighlights', () => {
   });
 
   it('подсвечивает фичи тайла-превью', () => {
-    const previewTile = {
-      tile: { id: 't', quantity: 1, features: [feature('city1', 'city')] },
+    const previewTile: PreviewTile = {
+      tile: { id: 't', geometrySeed: 'highlight-preview:t:0', features: [feature('city1', 'city')] },
       x: 2,
       y: 0,
       rotation: 90,
       displayRotation: 90,
       validRotations: [90],
       currentRotationIndex: 0,
-    } as PreviewTile;
+    };
     const regionManager = fakeRegions({ '2,0:city1': { b: 1 } });
     const { preview, byTile } = computeRegionHighlights({ ...base, regionManager, previewTile });
     expect(preview).toEqual([{ featureId: 'city1', colors: ['#5555ff'] }]);

@@ -15,10 +15,10 @@
 // они проверяют соответствие меша ПОЛИГОНАМ, которые ему дали.
 // ============================================
 import { describe, it, expect } from 'vitest';
-import baseData from '@fiefdom/shared/content/expansions/base.json';
+import { getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import { rotatePoint } from '@fiefdom/shared/game/tileUtils';
 import { GEOMETRY_PARAMS } from '../config/loadedGeometryParams';
-import { auditTile, type AuditTile, type TileAudit } from '../diagnostics/geometryAudit';
+import { auditTile, type TileAudit } from '../diagnostics/geometryAudit';
 import { monasteryModel } from '../monasteryModel.fixture';
 import { getTileBundle } from '../cache/geometryBundleCache';
 import { getSolidMesh } from '@/renderer3d/tiles/solidTileMesh';
@@ -32,7 +32,7 @@ import {
     type TileMeshData,
 } from './tileMesh';
 
-const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
+const tiles = getTileDefinitions();
 const GENERATED = { geometryParams: GEOMETRY_PARAMS, monasteryModel } as const;
 const MESH = GEOMETRY_PARAMS.mesh;
 

@@ -2,32 +2,27 @@
 // Создание и перемешивание колоды для клиента и сервера.
 // Готовый порядок определяет постоянное зерно геометрии каждого экземпляра.
 
-import type { Tile, PlacedTile } from './types';
-import { TILE_DEFINITIONS } from '../content/tileData';
-import { createDeckRandom, generateGameSeed } from '../prng/seedRandom';
+import type { TileDefinition, TileInstance, PlacedTile } from './types';
+import { createDeckRandom } from '../prng/seedRandom';
 import { hasValidPlacement } from './tileUtils';
 
-/**
- * Стартовый тайл по правилам: город с дорогой насквозь.
- * В колоде таких тайлов 4 — один из них кладётся в центр, остальные 3 остаются.
- */
-export const START_TILE_ID = 'tile_CRFR';
+export type GeometrySeedDeriver = (instanceSeed: string) => string;
 
 /**
- * Создаёт перемешанную колоду из всех тайлов.
+ * Создаёт перемешанную колоду из состава партии.
  *
  * @param seed Строка-зерно для детерминированного перемешивания (sfc32, 128 бит).
- *             Если не передан — создаётся новое зерно для локальной игры.
  * @param deriveGeometrySeed Преобразование зерна экземпляра перед передачей клиентам.
  * @returns Перемешанный массив тайлов (включая тайл, который станет стартовым)
  */
 export function createDeck(
-  seed = generateGameSeed(),
-  deriveGeometrySeed: (instanceSeed: string) => string = instanceSeed => instanceSeed,
-): Tile[] {
-  const deck: Tile[] = [];
+  definitions: readonly TileDefinition[],
+  seed: string,
+  deriveGeometrySeed: GeometrySeedDeriver,
+): TileInstance[] {
+  const deck: TileDefinition[] = [];
 
-  for (const def of TILE_DEFINITIONS) {
+  for (const def of definitions) {
     for (let i = 0; i < def.quantity; i++) {
       deck.push(def);
     }
@@ -44,23 +39,22 @@ export function createDeck(
   // Индекс фиксируется после тасовки, до изъятия стартового тайла. Вычисление
   // зерна геометрии не расходует значения генератора колоды.
   return deck.map((tile, index) => ({
-    ...tile,
+    id: tile.id,
+    features: tile.features,
     geometrySeed: deriveGeometrySeed(`${seed}:${tile.id}:${index}`),
   }));
 }
 
 /**
- * 🏁 Достаёт из колоды стартовый тайл (фиксированного типа START_TILE_ID).
- * Общая функция для локальной и сетевой игры, чтобы старт был одинаковым.
- * Если в наборе нет тайла START_TILE_ID (другой набор) — берётся верхний.
+ * Достаёт из перемешанной колоды первый экземпляр стартового тайла партии.
  *
  * @returns стартовый тайл и колода БЕЗ него (исходный массив не мутируется)
  */
-export function takeStartTile(deck: Tile[]): { startTile: Tile; deck: Tile[] } {
-  const index = deck.findIndex(t => t.id === START_TILE_ID);
-  const pick = index === -1 ? deck.length - 1 : index;
+export function takeStartTile(deck: readonly TileInstance[], startTileId: string): { startTile: TileInstance; deck: TileInstance[] } {
+  const index = deck.findIndex(tile => tile.id === startTileId);
+  if (index < 0) throw new Error(`В колоде нет стартового тайла «${startTileId}»`);
   const rest = deck.slice();
-  const [startTile] = rest.splice(pick, 1);
+  const [startTile] = rest.splice(index, 1);
   return { startTile, deck: rest };
 }
 
@@ -78,9 +72,9 @@ export function takeStartTile(deck: Tile[]): { startTile: Tile; deck: Tile[] } {
  *          в колоде нет ни одного играбельного тайла (→ конец игры)
  */
 export function drawPlayableTile(
-  deck: Tile[],
+  deck: TileInstance[],
   board: Map<string, PlacedTile>
-): { drawnTile: Tile | null; newDeck: Tile[] } {
+): { drawnTile: TileInstance | null; newDeck: TileInstance[] } {
   for (let i = deck.length - 1; i >= 0; i--) {
     if (hasValidPlacement(deck[i], board)) {
       const newDeck = deck.slice();

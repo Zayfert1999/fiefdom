@@ -10,7 +10,7 @@
 // Старые пресеты дополняются значениями по умолчанию. Якорь монастыря проверяется через загрузчик Painterly.
 // ============================================
 import { describe, it, expect } from 'vitest';
-import baseData from '@fiefdom/shared/content/expansions/base.json';
+import { getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import rawParams from './geometryParams.json';
 import { GEOMETRY_PARAMS } from './loadedGeometryParams';
 import {
@@ -39,7 +39,7 @@ import { tileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import { signedDistanceToPolygon } from '../tile/spots';
 import { mergeWallParams } from '../city/walls/wallParams';
 
-const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
+const tiles = getTileDefinitions();
 const tileById = (id: string): AuditTile => tiles.find((t) => t.id === id)!;
 
 it('включает размеры декораций в ключ кеша тайла', () => {

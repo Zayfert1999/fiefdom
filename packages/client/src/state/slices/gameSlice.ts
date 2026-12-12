@@ -1,9 +1,9 @@
-// Локальный цикл партии и восстановление состояния. Хранит зерно экземпляра
-// при переносе тайла из руки на доску и при сохранении снимка партии.
+// Локальный цикл партии, фиксация состава контента и восстановление снимков.
+// Зерно экземпляра переносится из руки на доску и сохраняется вместе с партией.
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
 import type { GamePhase, LastPlacedTile, CompletionAnimation, MoveSnapshot } from '../types';
-import type { Player, PlacedTile, Tile, FeatureType } from '@fiefdom/shared/game/types';
+import type { Player, PlayerProfile, PlacedTile, TileInstance, FeatureType } from '@fiefdom/shared/game/types';
 import { getTilePorts, rotateFeatures } from '@fiefdom/shared/game/tileUtils';
 import {
     SAVE_KEYS,
@@ -16,7 +16,11 @@ import {
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { findCompletedRegionsOnTile, findAllIncompleteRegionsWithMeeples, type CompletedRegion } from '@fiefdom/shared/game/scoring';
 import { CAMERA_CONFIG } from '@fiefdom/shared/game/constants'
-import { createDeck, drawPlayableTile, takeStartTile } from '@fiefdom/shared/game/deck';
+import { drawPlayableTile } from '@fiefdom/shared/game/deck';
+import { initializeGame } from '@fiefdom/shared/game/initializeGame';
+import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
+import type { GameConfig } from '@fiefdom/shared/game/gameConfig';
+import type { ResolvedGameContent } from '@fiefdom/shared/content/types';
 import { settleRegions, applyDeltasToPlayers } from '@fiefdom/shared/game/applyRegions';
 import { toast } from '@/state/useToastStore';
 import { normalizeTimeControl, type TimeControl } from '@fiefdom/shared/game/fischerClock';
@@ -24,14 +28,15 @@ import { normalizeTimeControl, type TimeControl } from '@fiefdom/shared/game/fis
 
 export interface GameSlice {
     //Игра
-    deck: Tile[];
+    content: ResolvedGameContent | null;
+    deck: TileInstance[];
     totalTiles: number;
     /** Сколько тайлов осталось в колоде (локально — deck.length, онлайн — приходит от сервера) */
     deckCount: number;
     board: Map<string, PlacedTile>;
     players: Player[];
     currentTurn: number;
-    drawnTile: Tile | null;
+    drawnTile: TileInstance | null;
     phase: GamePhase;
     regionManager: RegionManager;
     visibleFeatureTypes: FeatureType[];
@@ -40,7 +45,7 @@ export interface GameSlice {
 
 
     //Инициализация игры
-    initGame: (players: Omit<Player, 'score' | 'meepleCount' | 'pointsByCategory'>[]) => void;
+    initGame: (players: readonly PlayerProfile[], config: GameConfig) => void;
 
     //Выдача тайла в начале хода
     drawTile: () => void;
@@ -120,6 +125,7 @@ function restoreClock(saved: SavedClockState | undefined, fallback: TimeControl 
 
 export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set, get) => ({
     // Начальное состояние
+    content: null,
     deck: [],
     totalTiles: 0,
     deckCount: 0,
@@ -138,48 +144,19 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
     // ============================================
     // 🎮 ИНИЦИАЛИЗАЦИЯ ИГРЫ
     // ============================================
-    initGame: (newPlayers) => {
+    initGame: (newPlayers, config) => {
         console.log('🎮 [Store] Инициализация игры...');
-        // 🌟 Стартовый тайл фиксирован (как на сервере): город + дорога насквозь
-        const { startTile: startingTile, deck: fullDeck } = takeStartTile(createDeck());
-        const totalTiles = fullDeck.length + 1; // колода + стартовый тайл
-        const gameBoard = new Map<string, PlacedTile>();
-        const rm = new RegionManager();
-
-        if (startingTile) {
-            gameBoard.set('0,0', {
-                templateId: startingTile.id,
-                geometrySeed: startingTile.geometrySeed,
-                x: 0, y: 0, rotation: 0,
-                features: startingTile.features,
-                derivedPorts: getTilePorts(startingTile),
-            });
-
-            for (const feature of startingTile.features) {
-                rm.makeSet(`0,0:${feature.id}`, feature.type, feature.shieldSpot !== undefined);
-            }
-        }
+        const initial = initializeGame({
+            config,
+            players: newPlayers,
+            seed: generateGameSeed(),
+            deriveGeometrySeed: seed => seed,
+        });
 
         set({
-            players: newPlayers.map(p => ({
-                ...p,
-                meepleCount: 8,
-                pointsByCategory: {
-                    road: 0,
-                    city: 0,
-                    field: 0,
-                    monastery: 0,
-                },
-                score: 0
-            })),
-            deck: fullDeck,
-            deckCount: fullDeck.length,
-            totalTiles,
-            board: gameBoard,
-            currentTurn: 0,
-            drawnTile: null,
+            ...initial,
+            deckCount: initial.deck.length,
             phase: 'startTurn',
-            regionManager: rm,
             debugSelectedTile: null,
             completionAnimations: [],
             lastPlacedTiles: new Map(),
@@ -580,7 +557,9 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         // Не сохраняем лобби или gameOver
         if (state.phase === 'lobby' || state.phase === 'gameOver') return;
 
+        if (!state.content) return;
         const dataForSave: GameStateForSave = {
+            content: state.content,
             board: state.board,
             regionManager: state.regionManager,
             players: state.players,
@@ -617,6 +596,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         const regionManager = RegionManager.deserialize(data.regionManagerData);
 
         set({
+            content: data.content,
             board: data.board,                   
             regionManager,
             players: data.players,
@@ -663,7 +643,9 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             return;
         }
 
+        if (!state.content) return;
         const dataForSave: GameStateForSave = {
+            content: state.content,
             board: state.board,
             regionManager: state.regionManager,
             players: state.players,
@@ -702,6 +684,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         const regionManager = RegionManager.deserialize(loaded.regionManagerData);
 
         set({
+            content: loaded.content,
             board: loaded.board,
             regionManager,
             players: loaded.players,

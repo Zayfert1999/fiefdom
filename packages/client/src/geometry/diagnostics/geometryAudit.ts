@@ -63,7 +63,6 @@ import type { TessellationResult, TileGeometryResult } from '../tile/types';
 export interface AuditTile extends TileGeometryInput {
     /** Индекс в исходном наборе песочницы, закреплённый до сортировки и фильтрации. */
     readonly instanceIndex?: number;
-    readonly quantity?: number;
 }
 
 export type Rotation = 0 | 90 | 180 | 270;

@@ -8,7 +8,7 @@
 //           свои полигоны по портам.
 // ============================================
 import { describe, it, expect } from 'vitest';
-import baseData from '@fiefdom/shared/content/expansions/base.json';
+import { getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import type { Polygon } from '@fiefdom/shared/geometry/types';
 import { GEOMETRY_PARAMS } from '../config/loadedGeometryParams';
 import { auditTile, type AuditTile, type TileAudit } from '../diagnostics/geometryAudit';
@@ -140,7 +140,7 @@ describe('координаты портов', () => {
 // ============================================
 // 🧱 ВСЕ ТАЙЛЫ
 // ============================================
-const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
+const tiles = getTileDefinitions();
 const GENERATED = { geometryParams: GEOMETRY_PARAMS, monasteryModel } as const;
 
 const audits = new Map<string, TileAudit>(tiles.map((t) => [t.id, auditTile(t, GENERATED)]));

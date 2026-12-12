@@ -28,11 +28,17 @@ export interface TileFeature {
   geometry?: FeatureGeometry;
 }
 
-export interface Tile {
+/** Шаблон каталога с числом физических тайлов этого типа. */
+export interface TileDefinition {
+  readonly id: string;
+  readonly quantity: number;
+  readonly features: TileFeature[];
+}
+
+/** Физический тайл партии с зерном, назначенным при создании колоды. */
+export interface TileInstance {
   id: string;
-  /** Зерно экземпляра из колоды. Отсутствует у шаблонов и в старых сохранениях. */
-  readonly geometrySeed?: string;
-  quantity: number;
+  readonly geometrySeed: string;
   features: TileFeature[];
 }
 
@@ -80,7 +86,7 @@ export interface PlacedTile {
 
 // Превью тайла
 export interface PreviewTile {
-  tile: Tile;
+  tile: TileInstance;
   x: number;
   y: number;
   rotation: 0 | 90 | 180 | 270;

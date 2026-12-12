@@ -8,14 +8,14 @@
 import { describe, expect, it } from 'vitest';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { getRegionWinners } from '@fiefdom/shared/game/scoring';
-import { TILE_DEFINITIONS } from '@fiefdom/shared/content/tileData';
-import type { PlacedTile, Tile } from '@fiefdom/shared/game/types';
+import { getTileDefinition, getTileDefinitions } from '@fiefdom/shared/content/tileData';
+import type { PlacedTile, TileDefinition } from '@fiefdom/shared/game/types';
 import { getBoardCityWalls } from './cityWalls';
 import { getBoardCityTowns } from '../town/cityTown';
 
 /** Тайл-«шапка»: город на одной стороне, остальное поля */
-const capDefinition = (): Tile => {
-  const found = TILE_DEFINITIONS.find((t) => {
+const capDefinition = (): TileDefinition => {
+  const found = getTileDefinitions().find((t) => {
     const cities = t.features.filter((f) => f.type === 'city');
     return cities.length === 1 && cities[0].ports.length === 1 && t.features.every((f) => f.type === 'city' || f.type === 'field');
   });
@@ -23,13 +23,13 @@ const capDefinition = (): Tile => {
   return found;
 };
 
-const definition = (id: string): Tile => {
-  const found = TILE_DEFINITIONS.find((t) => t.id === id);
+const definition = (id: string): TileDefinition => {
+  const found = getTileDefinition(id);
   if (!found) throw new Error(`нет тайла ${id}`);
   return found;
 };
 
-const placed = (tile: Tile, x: number, y: number, rotation: PlacedTile['rotation']): PlacedTile => ({
+const placed = (tile: TileDefinition, x: number, y: number, rotation: PlacedTile['rotation']): PlacedTile => ({
   templateId: tile.id,
   x,
   y,
@@ -45,7 +45,7 @@ const crossBoard = (): { board: Map<string, PlacedTile>; cityKeys: string[] } =>
   const tiles = [placed(center, 0, 0, 0), placed(cap, 0, -1, 180), placed(cap, -1, 0, 90), placed(cap, 1, 0, 270)];
   const board = new Map(tiles.map((t) => [`${t.x},${t.y}`, t]));
   const cityKeys = tiles.map((t) => {
-    const city = TILE_DEFINITIONS.find((d) => d.id === t.templateId)!.features.find((f) => f.type === 'city')!;
+    const city = getTileDefinition(t.templateId)!.features.find((f) => f.type === 'city')!;
     return `${t.x},${t.y}:${city.id}`;
   });
   return { board, cityKeys };

@@ -1,14 +1,14 @@
 /** Проверки SVG-карточек тайлов: поверхности, проекция модели и щиты. */
 import { describe, it, expect } from 'vitest';
-import baseData from '@fiefdom/shared/content/expansions/base.json';
-import type { Tile } from '@fiefdom/shared/game/types';
+import { getTileDefinitions } from '@fiefdom/shared/content/tileData';
+import type { TileDefinition } from '@fiefdom/shared/game/types';
 import { GEOMETRY_PARAMS } from '../config/loadedGeometryParams';
 import { getTileBundle } from '../cache/geometryBundleCache';
 import { buildTileSvgModel } from './tileSvg';
 import { monasteryModel } from '../monasteryModel.fixture';
 
-const tiles = (baseData as unknown as { tiles: Tile[] }).tiles;
-const bundleOf = (tile: Tile) => getTileBundle(tile, GEOMETRY_PARAMS, monasteryModel);
+const tiles = getTileDefinitions();
+const bundleOf = (tile: TileDefinition) => getTileBundle(tile, GEOMETRY_PARAMS, monasteryModel);
 
 describe('2D-модель тайла (tileSvg)', () => {
     it.each(tiles.map((tile) => tile.id))('%s: есть контуры, пути не пустые', (id) => {

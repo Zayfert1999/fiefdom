@@ -9,7 +9,7 @@
 // Координаты — локальные логические [-50, 50] без поворота (viewBox "-50 -50 100 100").
 // Порядок слоёв как в песочнице: поля → дороги → города и монастыри → площади.
 // ============================================
-import type { FeatureType, Tile } from '@fiefdom/shared/game/types';
+import type { FeatureType, TileFeature } from '@fiefdom/shared/game/types';
 import type { MultiPolygon } from '@fiefdom/shared/geometry/types';
 import { ringToPathD, toPathD } from './geometryToSvg';
 import type { TileBundle } from '../tile/tileMesh';
@@ -66,7 +66,7 @@ const pushPolygons = (
  * Щит ставится в вычисленный спот (bundle.spots — как на 3D-доске), а если геометрия
  * для спота не построилась — в `shieldSpot` из данных. Фичи без щита щита не получают.
  */
-export function buildTileSvgModel(bundle: TileBundle, definition?: Pick<Tile, 'features'>): TileSvgModel {
+export function buildTileSvgModel(bundle: TileBundle, definition?: { features: readonly TileFeature[] }): TileSvgModel {
     const { tessellation, clipping, assignments, decorations, monastery } = bundle.geometry;
 
     const ordered = bundle.features

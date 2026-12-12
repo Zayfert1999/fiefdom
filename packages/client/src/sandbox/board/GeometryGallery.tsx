@@ -404,7 +404,11 @@ const SeamBoard = ({
     let placed = new Map<string, PlacedTile>();
     let manager = new RegionManager();
     for (const { tile, col, row, rotation } of board) {
-      const template = { ...tile, id: auditTileKey(tile.id, tile.instanceIndex), quantity: tile.quantity ?? 1, features: [...tile.features] };
+      const template = {
+        id: auditTileKey(tile.id, tile.instanceIndex),
+        geometrySeed: tile.geometrySeed,
+        features: [...tile.features],
+      };
       const { newBoard, newRM } = applyTileToBoardAndRM(placed, manager, template, col, row, rotation);
       placed = newBoard;
       manager = newRM;

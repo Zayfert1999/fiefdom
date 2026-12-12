@@ -2,7 +2,8 @@
 // 🌟 Определения всех сетевых событий Client ↔ Server
 // Единый источник истины для обоих сторон
 
-import type { Player, Tile } from '../game/types';
+import type { Player, TileInstance } from '../game/types';
+import type { GameConfig } from '../game/gameConfig';
 import type { SerializedGameState } from '../serialization/serialization';
 import type { CompletedRegion } from '../game/scoring'
 import type { TimeControl } from '../game/fischerClock';
@@ -13,6 +14,7 @@ import type { TimeControl } from '../game/fischerClock';
 
 /** Настройки комнаты (задаются при создании) */
 export interface RoomSettings {
+  gameConfig: GameConfig;
   isPrivate: boolean;       // Приватная (по коду) или публичная
   /** Часы Фишера: основное время + инкремент за ход. Отключить нельзя (онлайн-игра). */
   timeControl: TimeControl;
@@ -98,7 +100,7 @@ export interface RoomSnapshot {
   yourSessionToken: string;
   /** Игроки, у которых закончилось время (зрители). Нужно, чтобы вернувшийся клиент знал, кто не ходит */
   timedOutPlayerIds?: string[];
-  drawnTile?: Tile | null;  // Только если сейчас его ход
+  drawnTile?: TileInstance | null;  // Только если сейчас его ход
 }
 
 // ============================================
@@ -236,7 +238,7 @@ export interface ServerToClientEvents {
   }) => void;
 
   'game:your-turn': (data: {
-    drawnTile: Tile;
+    drawnTile: TileInstance;
   }) => void;
 
   'game:move-committed': (data: {

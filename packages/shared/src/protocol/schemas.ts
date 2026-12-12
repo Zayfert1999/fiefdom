@@ -3,6 +3,7 @@
 // Сервер использует их для проверки клиентских запросов
 
 import { z } from 'zod';
+import { resolveGameContent } from '../content/resolveGameContent';
 import { TIME_CONTROL_LIMITS } from '../game/fischerClock';
 import { WORLD_BOUNDS } from '../game/constants';
 
@@ -10,9 +11,24 @@ import { WORLD_BOUNDS } from '../game/constants';
 // 🏠 Лобби
 // ============================================
 
+const gameConfigSchema = z.strictObject({
+  expansions: z.array(z.string().min(1)),
+}).superRefine((config, ctx) => {
+  try {
+    resolveGameContent(config);
+  } catch (error) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['expansions'],
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
+
 export const CreateRoomSchema = z.object({
   playerName: z.string().min(1).max(20),
   settings: z.object({
+    gameConfig: gameConfigSchema,
     isPrivate: z.boolean(),
     // 🕐 Часы Фишера. Таймер обязателен (отключить нельзя) — границы совпадают
     // с TIME_CONTROL_LIMITS, по которым настроены слайдеры в интерфейсе

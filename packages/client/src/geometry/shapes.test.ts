@@ -9,7 +9,7 @@
 //   • в допустимых диапазонах форма остаётся простой (на краях диапазонов и на случайных комбинациях).
 // ============================================
 import { describe, it, expect } from 'vitest';
-import baseData from '@fiefdom/shared/content/expansions/base.json';
+import { getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import { GEOMETRY_PARAMS } from './config/loadedGeometryParams';
 import { auditTile, type AuditTile } from './diagnostics/geometryAudit';
 import { hashGeometryParams, resolveGeometryParams } from './config/geometryParams';
@@ -23,7 +23,7 @@ import {
 import { generateFeatureGeometries } from './tile/generators/index.ts';
 import { monasteryModel } from './monasteryModel.fixture';
 
-const tiles = (baseData as unknown as { tiles: AuditTile[] }).tiles;
+const tiles = getTileDefinitions();
 const tileById = (id: string): AuditTile => tiles.find((t) => t.id === id)!;
 
 const signature = (id: string, shapes?: ShapeParamsInput): string =>

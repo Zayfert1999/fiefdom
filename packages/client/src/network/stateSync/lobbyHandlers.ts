@@ -18,7 +18,7 @@ import { netLog } from '@/network/netLog';
  * - join-room
  * - game:started
  */
-function applySnapshot(snapshot: RoomSnapshot): void {
+function applySnapshot(snapshot: RoomSnapshot): boolean {
   const store = useGameStore.getState();
 
   // Снапшот — это итоговое состояние: недоигранные анимации подсчёта очков не нужны
@@ -56,7 +56,7 @@ function applySnapshot(snapshot: RoomSnapshot): void {
   // 6. Игровое состояние (если игра началась)
   if (snapshot.gameState) {
     netLog(`🎮 [StateSync] Игра уже началась — восстанавливаем состояние`);
-    applyServerState(snapshot.gameState);
+    if (!applyServerState(snapshot.gameState)) return false;
     // Кто остался без времени (зрители) — иначе вернувшийся клиент не знал бы об этом
     useGameStore.setState({ timedOutPlayerIds: snapshot.timedOutPlayerIds ?? [] });
 
@@ -71,6 +71,7 @@ function applySnapshot(snapshot: RoomSnapshot): void {
   }
 
   useGameStore.setState({ isReconnectingToRoom: false });
+  return true;
 }
 
 /**
@@ -236,7 +237,7 @@ export function registerLobbyHandlers(socket: GameSocket): void {
   // ============================================
   socket.on('lobby:reconnect-success', ({ snapshot }) => {
     netLog(`✅ [StateSync] Успешное восстановление в комнате ${snapshot.roomId}`);
-    applySnapshot(snapshot);
+    if (!applySnapshot(snapshot)) return;
     toast.success('Вы снова в комнате', { dedupeKey: 'session' });
   });
 

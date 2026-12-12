@@ -109,7 +109,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
         }
 
         // Инициализируем игру с игроками из лобби
-        get().initGame(state.lobbyPlayers);
+        get().initGame(state.lobbyPlayers, { expansions: [] });
         // 🕐 Контроль времени фиксируется на старте партии (null — играем без таймера)
         set({
             phase: 'startTurn',
@@ -139,6 +139,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
         get().resetScoreAnimations();
         set({
             lobbyPlayers: [],
+            content: null,
             deck: [],
             totalTiles: 0,
             deckCount: 0,

@@ -3,6 +3,9 @@
 // Используется в gameHandlers при получении game:started / game:state-update.
 
 import { useGameStore } from '@/state/useGameStore';
+import { restoreGameContent } from '@fiefdom/shared/content/resolveGameContent';
+import type { ResolvedGameContent } from '@fiefdom/shared/content/types';
+import { toast } from '@/state/useToastStore';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import type { PlacedTile, PlacedMeeple } from '@fiefdom/shared/game/types';
 import type { SerializedGameState } from '@fiefdom/shared/serialization/serialization';
@@ -23,8 +26,24 @@ import { netLog } from '@/network/netLog';
 export function applyServerState(
   gameState: SerializedGameState,
   options?: { animate?: boolean }
-): void {
+): boolean {
   const animate = options?.animate ?? false;
+  const currentState = useGameStore.getState();
+  let content: ResolvedGameContent;
+  try {
+    content = restoreGameContent(gameState.expansions);
+  } catch (error) {
+    // Сохраняем токен сессии, чтобы совместимый клиент мог вернуться в комнату.
+    // Переподключение без данных комнаты запускает обычную проверку активной сессии.
+    currentState.disconnectFromServer();
+    currentState.exitToLobby();
+    useGameStore.setState({ isReconnectingToRoom: false });
+    const message = error instanceof Error ? error.message : String(error);
+    currentState.setReconnectError(message);
+    toast.error(message, { dedupeKey: 'game-content', duration: 8000 });
+    currentState.connectToServer();
+    return false;
+  }
 
   netLog(`📥 [StateSync] Применение состояния сервера к store`);
 
@@ -50,8 +69,6 @@ export function applyServerState(
   // ============================================
   // 🎬 ПОИСК НОВОГО ТАЙЛА/МИПЛА ЧЕРЕЗ lastPlacedTiles
   // ============================================
-  const currentState = useGameStore.getState();
-
   if (animate) {
     let animatedTile: PlacedTile | null = null;
     let animatedMeeple: PlacedMeeple | null = null;
@@ -96,6 +113,8 @@ export function applyServerState(
   // 💾 ПРИМЕНЕНИЕ К STORE
   // ============================================
   useGameStore.setState({
+    content,
+    deck: [],
     board,
     regionManager,
     players: gameState.players,
@@ -121,4 +140,5 @@ export function applyServerState(
     `phase=${gameState.phase}, ` +
     `drawnTile=${gameState.drawnTile?.id ?? 'null'}`
   );
+  return true;
 }

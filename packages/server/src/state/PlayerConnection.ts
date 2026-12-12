@@ -3,7 +3,7 @@
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { GameSocket, ServerEventName, ServerEventArgs } from '../types';
-import type { Player } from '@fiefdom/shared/game/types';
+import type { PlayerProfile } from '@fiefdom/shared/game/types';
 import type { LobbyPlayer } from '@fiefdom/shared/protocol/events';
 
 /** Сколько после ротации ещё принимается прежний токен */
@@ -24,8 +24,8 @@ interface RawEmitter {
 }
 
 export class PlayerConnection {
-  /** Игровой профиль (id, name, color, score, meeples) */
-  public readonly player: Player;
+  /** Игровой профиль (id, name, color) */
+  public readonly player: PlayerProfile;
   /**
    * 🔐 Секрет сессии (256 бит). Знает только сам игрок: сервер отдаёт его
    * единственный раз — в его собственном снапшоте. playerId, напротив, публичен
@@ -51,7 +51,7 @@ export class PlayerConnection {
   /** Отметка о последнем disconnect (для cleanup) */
   public disconnectedAt: number | null = null;
 
-  constructor(player: Player, socket: GameSocket) {
+  constructor(player: PlayerProfile, socket: GameSocket) {
     this.player = player;
     this.socket = socket;
   }

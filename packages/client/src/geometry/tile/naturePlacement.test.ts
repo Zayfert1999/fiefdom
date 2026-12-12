@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { TILE_DEFINITIONS } from '@fiefdom/shared/content/tileData';
+import { getTileDefinition, getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { getTileBundle } from '../cache/geometryBundleCache';
 import { parseGeometryParams, serializeGeometryParams } from '../config/geometryParams';
@@ -32,7 +32,7 @@ const models = {
     rocks: await loadCategory(natureModels.rocks),
 };
 const bundleFor = (id: string) => {
-    const tile = TILE_DEFINITIONS.find(tile => tile.id === id);
+    const tile = getTileDefinition(id);
     if (!tile) throw new Error(id);
     return getTileBundle(tile, GEOMETRY_PARAMS, monasteryModel);
 };
@@ -46,7 +46,7 @@ describe('природные пропсы', () => {
             params.walls.tower.radius, params.walls.gate.towerRadius);
         const counts = new Set<number>();
         let changed = 0;
-        for (const tile of TILE_DEFINITIONS) {
+        for (const tile of getTileDefinitions()) {
             const bundle = getTileBundle(tile, params, monasteryModel);
             const { geometry } = bundle;
             const seed = `test:${tile.id}:1`;

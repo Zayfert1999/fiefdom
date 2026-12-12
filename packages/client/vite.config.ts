@@ -1,5 +1,5 @@
 /** Сборка клиента, прокси сервера и сохранение отдельных пресетов геометрии и рендера в dev. */
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, normalizePath, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
 import fs from 'node:fs';
@@ -94,6 +94,16 @@ export default defineConfig({
   plugins: [
     react(),
     svgr(),
+    {
+      name: 'fiefdom-live-sandbox-content',
+      apply: 'serve',
+      hotUpdate({ file, type }) {
+        const contentDir = normalizePath(fileURLToPath(new URL('../shared/src/content/expansions/', import.meta.url)));
+        // Песочница сама читает обновлённый JSON через fetch. HMR этого файла
+        // мог бы перезагрузить клиент и прервать партию с уже разрешённым составом.
+        if (type === 'update' && file.startsWith(contentDir) && file.endsWith('.json')) return [];
+      },
+    },
     paramsSavePlugin('/__geometry-params', 'src/geometry/config/geometryParams.json',
       '/src/geometry/config/geometryParams.ts', 'parseGeometryParams'),
     paramsSavePlugin('/__render-params', 'src/renderer3d/config/renderParams.json',

@@ -11,14 +11,14 @@ import type { TileGeometryResult } from '@/geometry/index.ts';
 import type { TileAudit } from '@/geometry/diagnostics/geometryAudit';
 import type { RoadDiagnostic } from '@/geometry/tile/roads/roadDeformation';
 import type { TileFeature } from '@fiefdom/shared/game/types';
-import type { SandboxTile, TileLayers } from '../types';
+import type { TileLayers } from '../types';
 import { CompassLabels } from './CompassLabels';
 import { COLORS, getFeatureFill } from './colors';
 import { getPortPoint, renderMultiPolygon } from './svgHelpers';
 
 interface TileSvgViewProps {
   size: number;
-  tile: SandboxTile;
+  tile: Pick<TileAudit, 'features'>;
   layers: TileLayers;
   /** Фичи в порядке отрисовки (поля снизу, города сверху) */
   orderedFeatures: readonly TileFeature[];

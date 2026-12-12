@@ -505,6 +505,8 @@ Object.assign(window, {
         return values.sort();
       };
       for (const tile of [...board.values()].sort((a, b) => b.rotation - a.rotation)) {
+        const { geometrySeed } = tile;
+        if (!geometrySeed) throw new Error('В визуальном стенде отсутствует зерно экземпляра');
         const x = tile.x * TILE_SIZE, z = tile.y * TILE_SIZE;
         const inCell = ({ elements }: Matrix4) =>
           Math.abs(elements[12] - x) < TILE_SIZE / 2 && Math.abs(elements[14] - z) < TILE_SIZE / 2;
@@ -517,7 +519,7 @@ Object.assign(window, {
         };
         useGameStore.setState({
           previewTile: {
-            tile: { ...getTileDefinition(tile.templateId)!, geometrySeed: tile.geometrySeed },
+            tile: { id: tile.templateId, features: getTileDefinition(tile.templateId)!.features, geometrySeed },
             x: tile.x, y: tile.y, rotation: tile.rotation, displayRotation: tile.rotation,
             validRotations: [tile.rotation], currentRotationIndex: 0,
           },
@@ -671,7 +673,9 @@ Object.assign(window, {
     endMonasterySelection: () => useGameStore.setState(fixture.state),
     checkMonasteryPreviewAndPlacement: async () => {
       const { scene, clock, advance } = root!.get();
-      const tile = { ...getTileDefinition(monasteryTile.templateId)!, geometrySeed: monasteryTile.geometrySeed };
+      const { templateId: id, geometrySeed } = monasteryTile;
+      if (!geometrySeed) throw new Error('В визуальном стенде отсутствует зерно монастыря');
+      const tile = { id, features: getTileDefinition(id)!.features, geometrySeed };
       const { x, y } = fixture.preview;
       const rotation = monasteryTile.rotation;
       const sharedGeometry = getTileModel('monastery').geometry;

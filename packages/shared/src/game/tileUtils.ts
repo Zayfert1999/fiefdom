@@ -10,7 +10,7 @@
 // - Объединение регионов: все 12 портов
 // ============================================
 
-import type { Tile, TileFeature, PlacedTile, Dir, Spot } from './types';
+import type { TileInstance, TileFeature, PlacedTile, Dir, Spot } from './types';
 import { RegionManager, type FeatureKey } from './regionManager';
 import { WORLD_BOUNDS } from './constants';
 import {
@@ -143,7 +143,7 @@ export const isValidPlacement = (
  * хотя бы в одном из 4 поворотов.
  */
 export const getValidPlacementCells = (
-  drawnTile: Tile,
+  drawnTile: Pick<TileInstance, 'features'>,
   board: Map<string, PlacedTile>
 ): Set<string> => {
   const validSet = new Set<string>();
@@ -173,7 +173,7 @@ export const getValidPlacementCells = (
  * В отличие от getValidPlacementCells выходит при первой найденной клетке.
  */
 export const hasValidPlacement = (
-  tile: Tile,
+  tile: Pick<TileInstance, 'features'>,
   board: Map<string, PlacedTile>
 ): boolean => {
   const rotations = ([0, 90, 180, 270] as const).map(rot => rotateFeatures(tile.features, rot));
@@ -199,7 +199,7 @@ export const hasValidPlacement = (
  * Массив валидных поворотов для тайла на конкретной позиции.
  */
 export function getValidRotations(
-  tile: Tile,
+  tile: Pick<TileInstance, 'features'>,
   board: Map<string, PlacedTile>,
   x: number,
   y: number
@@ -222,12 +222,13 @@ export function getValidRotations(
 
 /**
  * Применяет тайл к доске и RegionManager.
- * Объединение регионов идёт по ВСЕМ 12 портам.
+ * Объединение регионов идёт по всем 12 портам. Диагностика может разместить
+ * шаблон до выбора зерна, игровой цикл передаёт экземпляр из колоды.
  */
 export function applyTileToBoardAndRM(
   board: Map<string, PlacedTile>,
   regionManager: RegionManager,
-  tile: Tile,
+  tile: Pick<TileInstance, 'id' | 'features'> & { readonly geometrySeed?: string },
   x: number,
   y: number,
   rotation: 0 | 90 | 180 | 270
@@ -241,7 +242,7 @@ export function applyTileToBoardAndRM(
     geometrySeed: tile.geometrySeed,
     x, y, rotation,
     features: rotatedFeatures,
-    derivedPorts: getTilePorts({ ...tile, features: rotatedFeatures }),
+    derivedPorts: getTilePorts({ features: rotatedFeatures }),
   });
 
   // Новый RM
@@ -287,7 +288,7 @@ export function applyTileToBoardAndRM(
  */
 export function findDeadCells(
   board: Map<string, PlacedTile>,
-  deck: Tile[]
+  deck: readonly Pick<TileInstance, 'features'>[]
 ): Set<string> {
   // Колода пуста — все соседи мёртвые
   if (deck.length === 0) {

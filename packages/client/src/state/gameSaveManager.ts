@@ -3,7 +3,10 @@
 // Инкапсулирует сериализацию/десериализацию состояния
 // и работу с localStorage по ключам.
 
-import type { PlacedTile, Tile, Player } from '@fiefdom/shared/game/types';
+import type { PlacedTile, TileInstance, Player } from '@fiefdom/shared/game/types';
+import type { ExpansionRef, ResolvedGameContent } from '@fiefdom/shared/content/types';
+import { resolveGameContent, restoreGameContent } from '@fiefdom/shared/content/resolveGameContent';
+import { toast } from '@/state/useToastStore';
 import type { RegionManager } from '@fiefdom/shared/game/regionManager';
 import type { SerializedRegionManager } from '@fiefdom/shared/serialization/serialization';
 import type { GamePhase, LastPlacedTile } from '@/state/types';
@@ -41,14 +44,16 @@ export interface SavedClockState {
 // 📦 СТРУКТУРА СОХРАНЕНИЯ
 // ============================================
 export interface SerializedLocalGame {
+    saveVersion: 1;
+    expansions: readonly ExpansionRef[];
     // Игровое состояние
     board: Record<string, PlacedTile>;
     regionManager: SerializedRegionManager;
     players: Player[];
-    deck: Tile[];
+    deck: TileInstance[];
     currentTurn: number;
     phase: GamePhase;
-    drawnTile: Tile | null;
+    drawnTile: TileInstance | null;
     totalTiles: number;
     lastPlacedTiles: Record<string, LastPlacedTile>;
     // Настройки сессии
@@ -69,13 +74,14 @@ export interface SerializedLocalGame {
 // 📥 ДАННЫЕ ДЛЯ СЕРИАЛИЗАЦИИ
 // ============================================
 export interface GameStateForSave {
+    content: ResolvedGameContent;
     board: Map<string, PlacedTile>;
     regionManager: RegionManager;
     players: Player[];
-    deck: Tile[];
+    deck: TileInstance[];
     currentTurn: number;
     phase: GamePhase;
-    drawnTile: Tile | null;
+    drawnTile: TileInstance | null;
     totalTiles: number;
     lastPlacedTiles: Map<string, LastPlacedTile>;
     showRegions: boolean;
@@ -90,13 +96,14 @@ export interface GameStateForSave {
 // 📤 ДАННЫЕ ПОСЛЕ ДЕСЕРИАЛИЗАЦИИ
 // ============================================
 export interface DeserializedGameState {
+    content: ResolvedGameContent;
     board: Map<string, PlacedTile>;
     regionManager: SerializedRegionManager;  // Десериализуется в RegionManager на месте
     players: Player[];
-    deck: Tile[];
+    deck: TileInstance[];
     currentTurn: number;
     phase: GamePhase;
-    drawnTile: Tile | null;
+    drawnTile: TileInstance | null;
     totalTiles: number;
     lastPlacedTiles: Map<string, LastPlacedTile>;
     showRegions: boolean;
@@ -117,6 +124,8 @@ export interface DeserializedGameState {
  */
 export function serializeGameState(state: GameStateForSave): SerializedLocalGame {
     return {
+        saveVersion: 1,
+        expansions: state.content.expansions,
         board: Object.fromEntries(state.board),
         regionManager: state.regionManager.serialize(),
         players: state.players,
@@ -145,15 +154,45 @@ export function serializeGameState(state: GameStateForSave): SerializedLocalGame
  * Возвращает данные в формате, готовом для применения к store.
  * RegionManager десериализуется отдельно (нужен импорт класса).
  */
-export function deserializeGameState(data: SerializedLocalGame): Omit<DeserializedGameState, 'regionManager'> & { regionManagerData: SerializedRegionManager } {
+/** Исторический формат хранил количество шаблона и мог не хранить зерно экземпляра. */
+type LegacyTile = Omit<TileInstance, 'geometrySeed'> & { geometrySeed?: string; quantity?: number };
+type SavedGameInput = Omit<SerializedLocalGame, 'saveVersion' | 'expansions' | 'deck' | 'drawnTile'> & {
+    saveVersion?: number;
+    expansions?: unknown;
+    deck?: LegacyTile[];
+    drawnTile?: LegacyTile | null;
+};
+
+export function deserializeGameState(data: SavedGameInput): Omit<DeserializedGameState, 'regionManager'> & { regionManagerData: SerializedRegionManager } {
+    // Только сохранения до введения версий формата мигрируют к базовому набору.
+    const legacy = data.saveVersion === undefined && !Object.prototype.hasOwnProperty.call(data, 'expansions');
+    if (!legacy && data.saveVersion !== 1) throw new Error('Неизвестный формат сохранения');
+
+    const content = legacy ? resolveGameContent({ expansions: [] }) : restoreGameContent(data.expansions);
+    const allowedTiles = new Set(content.tiles.map(tile => tile.id));
+    const restoreInstance = ({ id, features, geometrySeed }: LegacyTile): TileInstance => {
+        if (!allowedTiles.has(id)) throw new Error(`Тайл «${id}» отсутствует в составе партии`);
+        // До появления зерна геометрия использовала ID шаблона. Сохраняем этот результат.
+        if (legacy && geometrySeed === undefined) return { id, features, geometrySeed: id };
+        if (typeof geometrySeed !== 'string' || geometrySeed.length === 0) {
+            throw new Error(`Тайл «${id}» содержит некорректное зерно геометрии`);
+        }
+        return { id, features, geometrySeed };
+    };
+    const board = new Map(Object.entries(data.board));
+    for (const tile of board.values()) {
+        if (!allowedTiles.has(tile.templateId)) throw new Error(`Тайл «${tile.templateId}» отсутствует в составе партии`);
+    }
+
     return {
-        board: new Map<string, PlacedTile>(Object.entries(data.board)),
+        content,
+        board,
         regionManagerData: data.regionManager,
         players: data.players,
-        deck: data.deck || [],
+        deck: (data.deck ?? []).map(restoreInstance),
         currentTurn: data.currentTurn,
         phase: data.phase as GamePhase,
-        drawnTile: data.drawnTile ?? null,
+        drawnTile: data.drawnTile ? restoreInstance(data.drawnTile) : null,
         totalTiles: data.totalTiles,
         lastPlacedTiles: new Map<string, LastPlacedTile>(
             Object.entries(data.lastPlacedTiles || {})
@@ -196,11 +235,11 @@ export function loadGameState(key: SaveKey): Omit<DeserializedGameState, 'region
             console.warn(`⚠️ [SaveManager] Нет сохранения: ${key}`);
             return null;
         }
-        const data: SerializedLocalGame = JSON.parse(json);
+        const data: SavedGameInput = JSON.parse(json);
         return deserializeGameState(data);
     } catch (e) {
         console.error(`❌ [SaveManager] Ошибка загрузки (${key}):`, e);
-        localStorage.removeItem(key);
+        toast.error(`Не удалось загрузить сохранение. ${e instanceof Error ? e.message : String(e)}`);
         return null;
     }
 }

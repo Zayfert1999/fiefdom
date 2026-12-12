@@ -1,20 +1,20 @@
 /** Проверяет сечения и нормали камней на дорожных шаблонах, швах и срезах площадей. */
 import { describe, expect, it } from 'vitest';
-import { TILE_DEFINITIONS } from '@fiefdom/shared/content/tileData';
+import { getTileDefinition, getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import { GEOMETRY_PARAMS } from '../../config/loadedGeometryParams';
 import { getTileBundle } from '../../cache/geometryBundleCache';
 import { monasteryModel } from '../../monasteryModel.fixture';
 import { tileToWorld } from '../../regions/regionStitch';
 import { buildCurbMesh, type CurbBlock } from './roadCurbs';
 
-const tile = (id: string, seed = 'curbs') => ({ ...TILE_DEFINITIONS.find(tile => tile.id === id)!, geometrySeed: seed });
+const tile = (id: string, seed = 'curbs') => ({ ...getTileDefinition(id)!, geometrySeed: seed });
 const get = (id: string, seed?: string) => getTileBundle(tile(id, seed), GEOMETRY_PARAMS, monasteryModel);
 const makeMesh = (blocks: readonly CurbBlock[]) =>
   buildCurbMesh(blocks.map(block => ({ block, col: 0, row: 0, rotation: 0 })), (_, point) => point).mesh;
 
 describe('каменные бордюры', () => {
   it('строит для всех дорожных шаблонов объёмные камни с корректными треугольниками', () => {
-    const roadTiles = TILE_DEFINITIONS.filter(tile => tile.features.some(feature => feature.type === 'road'));
+    const roadTiles = getTileDefinitions().filter(tile => tile.features.some(feature => feature.type === 'road'));
     for (const { id } of roadTiles) {
       for (const seed of ['curbs', 'short', 'curve', 'long']) {
         const bundle = get(id, seed);

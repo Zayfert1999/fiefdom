@@ -1,27 +1,30 @@
 /** Детерминированные доски для проверки игровых поверхностей, волн и ресурсов рендера. */
-import { TILE_DEFINITIONS } from '@fiefdom/shared/content/tileData';
+import { getTileDefinition } from '@fiefdom/shared/content/tileData';
+import { resolveGameContent } from '@fiefdom/shared/content/resolveGameContent';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { buildCompletedRegion, checkRegionCompleteness } from '@fiefdom/shared/game/scoring';
 import { applyTileToBoardAndRM, getValidPlacementCells, getValidRotations } from '@fiefdom/shared/game/tileUtils';
-import type { PlacedTile, Player, Tile } from '@fiefdom/shared/game/types';
+import type { PlacedTile, Player, TileDefinition, TileInstance } from '@fiefdom/shared/game/types';
 import type { GameStore } from '@/state/useGameStore';
 
 export const SEED = 72183;
 
 export function makeFixture(now: number) {
+  const content = resolveGameContent({ expansions: [] });
+  const definitions = content.tiles;
   let board = new Map<string, PlacedTile>();
   let regions = new RegionManager();
   let seed = SEED;
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
-  const instance = (tile: Tile, index: number): Tile => ({ ...tile, geometrySeed: `${SEED}:${tile.id}:${index}` });
-  const put = (tile: Tile, x: number, y: number, rotation: PlacedTile['rotation']) => {
+  const instance = (tile: TileDefinition, index: number): TileInstance => ({ id: tile.id, features: tile.features, geometrySeed: `${SEED}:${tile.id}:${index}` });
+  const put = (tile: TileDefinition, x: number, y: number, rotation: PlacedTile['rotation']) => {
     const result = applyTileToBoardAndRM(board, regions, instance(tile, board.size), x, y, rotation);
     board = result.newBoard;
     regions = result.newRM;
   };
 
-  const cross = TILE_DEFINITIONS.find((tile) => tile.id === 'tile_CCRC');
-  const cap = TILE_DEFINITIONS.find((tile) => {
+  const cross = definitions.find((tile) => tile.id === 'tile_CCRC');
+  const cap = definitions.find((tile) => {
     const cities = tile.features.filter((feature) => feature.type === 'city');
     return cities.length === 1 && cities[0].ports.length === 1 && cities[0].ports.includes(1)
       && tile.features.every((feature) => feature.type === 'city' || feature.type === 'field');
@@ -35,7 +38,7 @@ export function makeFixture(now: number) {
   const distance = (key: string) => key.split(',').reduce((sum, coord) => sum + Number(coord) ** 2, 0);
   for (let i = 0; i < 54; i++) {
     for (let retry = 0; retry < 30; retry++) {
-      const tile = TILE_DEFINITIONS[Math.floor(random() * TILE_DEFINITIONS.length)];
+      const tile = definitions[Math.floor(random() * definitions.length)];
       const cells = [...getValidPlacementCells(tile, board)].sort((a, b) => distance(a) - distance(b));
       if (cells.length === 0) continue;
       const [x, y] = cells[Math.floor(random() * Math.min(cells.length, 10))].split(',').map(Number);
@@ -85,11 +88,11 @@ export function makeFixture(now: number) {
   const completedRegion = buildCompletedRegion(scoringBoard, regions, regions.find(cityKey) ?? cityKey);
   if (!completedRegion?.points || !completedRegion.meeples.length) throw new Error('Missing scoring fixture winner');
 
-  const drawnTile = TILE_DEFINITIONS.find((tile) => getValidPlacementCells(tile, board).size > 0);
+  const drawnTile = definitions.find((tile) => getValidPlacementCells(tile, board).size > 0);
   if (!drawnTile) throw new Error('Missing legal tile in hand');
   // Give an existing region on the board edge an owner for the preview scenario.
   function findPreview() {
-    for (const tile of TILE_DEFINITIONS) {
+    for (const tile of definitions) {
       const cells = [...getValidPlacementCells(tile, board)].sort((a, b) => distance(a) - distance(b));
       for (const cell of cells) {
         const [x, y] = cell.split(',').map(Number);
@@ -110,10 +113,10 @@ export function makeFixture(now: number) {
     throw new Error('Missing rotatable preview with ownership in the visual fixture');
   }
   const state: Partial<GameStore> = {
-    board, drawnTile: instance(drawnTile, board.size), players,
+    content, board, drawnTile: instance(drawnTile, board.size), players,
     regionManager: regions,
     phase: 'placeTile',
-    totalTiles: TILE_DEFINITIONS.reduce((count, tile) => count + tile.quantity, 0),
+    totalTiles: definitions.reduce((count, tile) => count + tile.quantity, 0),
     deckCount: 13,
     gameStartTime: now,
     enabledDeckView: true,
@@ -161,7 +164,7 @@ export function makeFixture(now: number) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const x = tile.x + dx, y = tile.y + dy;
       if (completedBoard.has(`${x},${y}`)) continue;
-      const candidate = TILE_DEFINITIONS.find(next => !next.features.some(feature => feature.type === 'monastery')
+      const candidate = definitions.find(next => !next.features.some(feature => feature.type === 'monastery')
         && getValidRotations(next, completedBoard, x, y).length > 0);
       if (!candidate) throw new Error('Не удалось замкнуть область монастыря в тестовой доске');
       const rotation = getValidRotations(candidate, completedBoard, x, y)[0];
@@ -187,7 +190,7 @@ export function makeFixture(now: number) {
 
 export function makeCompletionBenchmark() {
   const template = (id: string) => {
-    const tile = TILE_DEFINITIONS.find(entry => entry.id === id);
+    const tile = getTileDefinition(id);
     if (!tile) throw new Error(`Отсутствует тайл ${id}`);
     return tile;
   };
@@ -195,7 +198,7 @@ export function makeCompletionBenchmark() {
   const straight = template('tile_RFRF'), roadCap = template('tile_FFRF-M');
   let board = new Map<string, PlacedTile>();
   let manager = new RegionManager();
-  const put = (tile: Tile, x: number, y: number, rotation: PlacedTile['rotation']) => {
+  const put = (tile: TileDefinition, x: number, y: number, rotation: PlacedTile['rotation']) => {
     const result = applyTileToBoardAndRM(board, manager, { ...tile, geometrySeed: `completion-benchmark:${tile.id}` }, x, y, rotation);
     board = result.newBoard;
     manager = result.newRM;

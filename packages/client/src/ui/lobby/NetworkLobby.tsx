@@ -56,6 +56,7 @@ export const NetworkLobby = () => {
   const handleCreateRoom = () => {
     if (!profileName.trim()) return;
     createRoom(profileName.trim(), {
+      gameConfig: { expansions: [] },
       isPrivate,
       // Слайдеры уже ограничивают диапазон; normalize — страховка (сервер всё равно перепроверит)
       timeControl: normalizeTimeControl(timeControl),

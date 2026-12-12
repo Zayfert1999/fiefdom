@@ -140,9 +140,9 @@ interface CellsLayer3DProps {
 }
 
 export const CellsLayer3D = memo(({ validCells, hoverCell }: CellsLayer3DProps) => {
+  const content = useGameStore((s) => s.content);
   const board = useGameStore((s) => s.board);
   const drawnTile = useGameStore((s) => s.drawnTile);
-  const phase = useGameStore((s) => s.phase);
   const showDeadCells = useGameStore((s) => s.showDeadCells);
   const previewTile = useGameStore((s) => s.previewTile);
 
@@ -156,6 +156,7 @@ export const CellsLayer3D = memo(({ validCells, hoverCell }: CellsLayer3DProps) 
 
   // Мёртвые клетки с учётом превью-тайла
   const allDead = useMemo(() => {
+    if (!content) return new Set<string>();
     let boardToCheck = board;
 
     if (previewTile) {
@@ -173,12 +174,15 @@ export const CellsLayer3D = memo(({ validCells, hoverCell }: CellsLayer3DProps) 
       boardToCheck = virtualBoard;
     }
 
-    const dead = findDeadCells(boardToCheck, getVirtualDeck(boardToCheck));
+    // Тайл в руке остаётся доступным для проверки клеток до установки превью.
+    const available = getVirtualDeck(content.tiles, boardToCheck, previewTile ? null : drawnTile)
+      .filter(entry => entry.remaining > 0)
+      .map(entry => ({ features: entry.definition.features }));
+    if (!previewTile && drawnTile) available.push(drawnTile);
+    const dead = findDeadCells(boardToCheck, available);
     if (previewTile) dead.delete(`${previewTile.x},${previewTile.y}`);
     return dead;
-    // drawnTile и phase влияют на колоду/доску через стор, как в SVG-версии
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [board, drawnTile, phase, previewTile]);
+  }, [content, board, drawnTile, previewTile]);
 
   const { valid, dead, conflicted } = useMemo(() => {
     const conflictedCells = new Set<string>();

@@ -1,6 +1,6 @@
 /** Готовит геометрию экземпляра тайла и передаёт зерно перекрёсткам для производственного кэша и аудита. */
 import { GEOMETRY_PARAMS } from '../config/loadedGeometryParams';
-import type { Tile, TileFeature } from '@fiefdom/shared/game/types';
+import type { TileFeature } from '@fiefdom/shared/game/types';
 import { resolveTileParams, resolveTileSeed, type GeometryParams } from '../config/geometryParams';
 import { generateFeatureGeometries } from './generators';
 import type { ShapeParamsInput } from './generators/shapeParams';
@@ -14,7 +14,9 @@ import type { TessellationParams } from './tessellate';
 import type { ModelMetadata } from './types';
 
 /** Минимальные входные данные экземпляра, достаточные для геометрии. */
-export interface TileGeometryInput extends Pick<Tile, 'id' | 'geometrySeed'> {
+export interface TileGeometryInput {
+    readonly id: string;
+    readonly geometrySeed?: string;
     readonly features: readonly TileFeature[];
 }
 

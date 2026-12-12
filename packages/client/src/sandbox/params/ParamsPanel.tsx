@@ -12,7 +12,8 @@ import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
 import { parseGeometryParams, serializeGeometryParams, type GeometryParams } from '@/geometry/config/geometryParams';
 import { GEOMETRY_PARAMS_FILE } from '@/geometry/config/loadedGeometryParams';
 import type { SandboxParamsActions } from '../state/useSandboxParams';
-import type { SandboxTile, SandboxTileInstance } from '../types';
+import type { TileDefinition } from '@fiefdom/shared/game/types';
+import type { SandboxTileInstance } from '../types';
 import { ParamCategory, ParamGroup, collapseAllParamGroups, paramsDiffer } from './ParamGroup';
 import { SandboxParamsBar } from './SandboxParamsBar';
 import { CurbControls } from './controls/RoadControls';
@@ -43,7 +44,7 @@ interface ParamsPanelProps {
   savedParams: GeometryParams;
   dirty: boolean;
   actions: SandboxParamsActions;
-  tiles: readonly SandboxTile[];
+  tiles: readonly TileDefinition[];
   selectedTile: SandboxTileInstance | null;
   noiseEnabled: boolean;
   onNoiseEnabledChange: (value: boolean) => void;

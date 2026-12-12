@@ -83,12 +83,12 @@ export const Tile3DView = memo(({
     return { bundle, roads, roadSegments: bundle.roadCurbs,
       terrain: { tiles, regions: tiles ? buildFieldRegionMeshes(tiles, params) : [] } };
   }, [result, features, meshParams, seed, roadWidth, roadCurbs, spots]);
-  const model = useRoadBollard(roadPreview.completed && roadPreview.render.bollards && roadPreview.bollards.enabled && roadPreview.colors.length > 0);
+  const model = useRoadBollard(roadPreview.completed && roadCurbs.enabled && roadPreview.bollards.enabled && roadPreview.colors.length > 0);
   const roadRender = roadPreview.render;
-  const playbacks = useMemo(() => roadPreview.completed && roadRender.enabled ? roads.map(road => ({
+  const playbacks = useMemo(() => roadPreview.completed ? roads.map(road => ({
     ...road, wave: roadRender.wave ? getWave(road.segments, ROAD_PREVIEW_ANIMATION, roadRender) : undefined,
   })) : [], [roads, roadPreview.completed, roadRender]);
-  const roadStates = useMemo(() => roadSurfaceStates(playbacks), [playbacks]);
+  const roadStates = useMemo(() => roadSurfaceStates(playbacks, roadRender.wave), [playbacks, roadRender.wave]);
 
   return (
     <div
@@ -109,12 +109,12 @@ export const Tile3DView = memo(({
         shadowBounds={{ width: TILE_SIZE, depth: TILE_SIZE }}
       >
         <TileInstances mesh={bundle.mesh} placements={SINGLE_TILE} wireframe={wireframe}
-          roadSegments={roadSegments} roadStates={roadStates} showRoadDetails={roadRender.enabled} />
+          roadSegments={roadSegments} roadStates={roadStates} />
         <TileShields features={features} meshParams={bundle.meshParams} resources={shields} />
         <TileNatureProps bundle={bundle} seed={natureSeed} params={natureParams} terrain={terrain} wireframe={wireframe} />
         {playbacks.map(({ id, segments, wave }) =>
           <RoadRegion3D key={id} segments={segments} colors={roadPreview.colors} bollards={roadPreview.bollards}
-            params={roadPreview.render} model={model} wireframe={wireframe}
+            model={model} wireframe={wireframe}
             wave={wave} />)}
         {terrain.regions.map((region) => (
           <TileMeshObject key={region.signature} mesh={region.mesh} wireframe={wireframe} />

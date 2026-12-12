@@ -16,7 +16,7 @@ const renderShape = {
     sun: { intensity: numeric, azimuthDeg: numeric, altitudeDeg: numeric },
     hemisphere: { intensity: numeric }
   },
-  shadows: { depthOffset: numeric, normalBias: numeric, intensity: numeric, idleFigureInterval: numeric },
+  shadows: { depthOffset: numeric, normalBias: numeric, intensity: numeric, idleFigureIntervalMs: numeric },
   props: {
     flags: {
       enabled: flag,
@@ -48,8 +48,6 @@ const renderShape = {
       pulseMs: numeric,
       road: {
         leadMs: numeric,
-        enabled: flag,
-        bollards: flag,
         wave: flag,
         buildFraction: numeric,
         minSpreadMs: numeric,
@@ -120,7 +118,7 @@ export function parseRenderParams(input: unknown): { params: RenderParams; warni
   configRange(shadows.depthOffset, 0, Infinity, 'renderParams.shadows.depthOffset');
   configRange(shadows.normalBias, 0, Infinity, 'renderParams.shadows.normalBias');
   configRange(shadows.intensity, 0, 1, 'renderParams.shadows.intensity');
-  configRange(shadows.idleFigureInterval, 0, Infinity, 'renderParams.shadows.idleFigureInterval');
+  configRange(shadows.idleFigureIntervalMs, 0, Infinity, 'renderParams.shadows.idleFigureIntervalMs');
   configRange(props.shields.lift, 0, Infinity, 'renderParams.props.shields.lift');
   configRange(props.shields.worldWidth, 0.01, Infinity, 'renderParams.props.shields.worldWidth');
   configRange(props.shields.minScreenWidth, 0, Infinity, 'renderParams.props.shields.minScreenWidth');

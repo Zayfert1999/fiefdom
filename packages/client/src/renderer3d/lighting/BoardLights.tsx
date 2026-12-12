@@ -57,7 +57,7 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
     maxBoardX: 0,
     maxBoardZ: 0,
   }), []);
-  const casters = useRef({ previous: null as GameStore | null, hasMeeples: false, hasFlags: false, lastUpdate: -Infinity });
+  const casters = useRef({ previous: null as GameStore | null, hasMeeples: false, hasFlags: false, lastUpdateMs: -Infinity });
 
   // R179 allocates the shadow target lazily, so release it when changing resolution.
   useLayoutEffect(() => {
@@ -101,9 +101,10 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
       if (boardChanged || state.regionManager !== previous?.regionManager || state.players !== previous?.players) {
         tracked.hasFlags = RENDER_PARAMS.props.flags.wind.enabled && scene.getObjectByName('city-flag-cloths') !== undefined;
       }
-      if (movingCasters || casterChange || ((tracked.hasMeeples || tracked.hasFlags) && clock.elapsedTime - tracked.lastUpdate >= shadowParams.idleFigureInterval)) {
+      const nowMs = clock.elapsedTime * 1000;
+      if (movingCasters || casterChange || ((tracked.hasMeeples || tracked.hasFlags) && nowMs - tracked.lastUpdateMs >= shadowParams.idleFigureIntervalMs)) {
         shadow.needsUpdate = true;
-        tracked.lastUpdate = clock.elapsedTime;
+        tracked.lastUpdateMs = nowMs;
       }
     }
 

@@ -28,7 +28,7 @@ it('состояния двух фич и экземпляров читаютс�
   const [featureId, other] = data.slots;
   const states = roadSurfaceStates([{ segments: [{
     featureId, tileKey: '0,0', col: 0, row: 0, rotation: 0, ports: [], segment: roadCurbs!.get(featureId)!,
-  }] }]);
+  }] }], true);
   expect(encodeRoadState(states.get(`0,0:${featureId}`))[3]).toBe(-2);
   expect(encodeRoadState(states.get(`0,0:${other}`))[3]).toBe(-1);
   expect(encodeRoadState(states.get(`0,1:${featureId}`))[3]).toBe(-1);

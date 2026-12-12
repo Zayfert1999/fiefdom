@@ -16,8 +16,8 @@ syncCssVariables();
 const root = document.getElementById('root')!;
 // Дороги, 2D-карточки и бандлы доски используют один набор метаданных.
 // Монтируем приложение после загрузки GLB, чтобы первый бандл уже знал якоря.
-const loadBollards = RENDER_PARAMS.effects.completion.road.enabled && RENDER_PARAMS.effects.completion.road.bollards &&
-  GEOMETRY_PARAMS.roadCurbs.enabled && GEOMETRY_PARAMS.roadBollards.enabled;
+// Столбики устанавливаются в камни бордюра.
+const loadBollards = GEOMETRY_PARAMS.roadCurbs.enabled && GEOMETRY_PARAMS.roadBollards.enabled;
 void Promise.all([
   loadTileModels(), RENDER_PARAMS.props.flags.enabled && loadCityFlagModel(),
   loadBollards && loadRoadBollardModel().catch(error => console.error('Ошибка подготовки дорожного столбика', error)),

@@ -6,7 +6,7 @@ import { useGameStore } from '@/state/useGameStore';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import type { RoadWaveSegment } from '@/geometry/tile/roads/roadWave';
 import type { RoadBollardParams } from '@/geometry/tile/roads/curbParams';
-import { RENDER_PARAMS, type RoadRenderParams } from '../config/renderParams';
+import { RENDER_PARAMS } from '../config/renderParams';
 import { getRoadBollardModel, loadRoadBollardModel } from '../models/propModelRegistry';
 import { useSurfaceMaterial } from '../materials/surfaceMaterials';
 import { applySurfaceVariation } from '../materials/surfaceVariation';
@@ -166,13 +166,12 @@ export function useRoadBollard(enabled: boolean) {
   return enabled ? model : undefined;
 }
 
-export const RoadRegion3D = memo(({ segments, colors, bollards, params, model, wave, wireframe = false }: {
+export const RoadRegion3D = memo(({ segments, colors, bollards, model, wave, wireframe = false }: {
   segments: readonly RoadWaveSegment[]; colors: readonly string[]; bollards: RoadBollardParams;
-  params: RoadRenderParams; model?: BollardModel; wave?: Wave; wireframe?: boolean;
+  model?: BollardModel; wave?: Wave; wireframe?: boolean;
 }) => {
-  const effective = model && params.bollards ? colors : NO_COLORS;
+  const effective = model ? colors : NO_COLORS;
   const visuals = useMemo(() => buildRoadRegionVisuals(segments, effective, bollards), [segments, effective, bollards]);
-  if (!params.enabled) return null;
   return <>
     {visuals.stones.length > 0 && <RoadStones visuals={visuals} wave={wave} wireframe={wireframe} />}
     {model && visuals.bollards.length > 0 && <RoadBollards model={model} sites={visuals.bollards} wave={wave} wireframe={wireframe} />}
@@ -186,7 +185,7 @@ const GameRoad = memo(({ road, colorKey, model, wave }: {
   // Очки игрока обновляются на каждом завершении. Геометрия зависит от
   // последовательности цветов победителей, а не от ссылок на объекты игроков.
   const colors = useMemo(() => colorKey ? colorKey.split('|') : NO_COLORS, [colorKey]);
-  return <RoadRegion3D segments={road.segments} colors={colors} params={RENDER_PARAMS.effects.completion.road}
+  return <RoadRegion3D segments={road.segments} colors={colors}
     bollards={GEOMETRY_PARAMS.roadBollards} model={model}
     wave={wave} />;
 });
@@ -199,19 +198,17 @@ export function useGameRoadPlayback() {
   const active = useGameStore(s => s.completionAnimations);
   const params = RENDER_PARAMS.effects.completion.road;
   return useMemo(() => {
-    const playback = params.enabled || active.some(({ region }) => region.type === 'road')
-      ? getBoardRoads(board, manager).flatMap(road => {
-        const running = active.find(({ region }) => region.rootKey === road.rootKey);
-        if (!running && queued.includes(road.rootKey)) return [];
-        const source = running?.region.closingTileKey;
-        const wave = running && source
-          ? getWave(road.segments, { source, start: running.startTime }, params) : undefined;
-        return [{ road, segments: road.segments, wave }];
-      }) : [];
-    const roads = params.enabled ? playback.map(road => params.wave ? road : { ...road, wave: undefined }) : [];
+    const playback = getBoardRoads(board, manager).flatMap(road => {
+      const running = active.find(({ region }) => region.rootKey === road.rootKey);
+      if (!running && queued.includes(road.rootKey)) return [];
+      const source = running?.region.closingTileKey;
+      const wave = running && source
+        ? getWave(road.segments, { source, start: running.startTime }, params) : undefined;
+      return [{ road, segments: road.segments, wave }];
+    });
     return {
-      roads,
-      surfaces: roadSurfaceStates(roads),
+      roads: playback,
+      surfaces: roadSurfaceStates(playback, params.wave),
       completions: roadCompletionStates(playback),
     };
   }, [board, manager, queued, active, params]);
@@ -221,10 +218,10 @@ export const CompletedRoadsLayer3D = memo(({ roads }: { roads: ReturnType<typeof
   const players = useGameStore(s => s.players);
   const bollards = GEOMETRY_PARAMS.roadBollards;
   const playerColors = useMemo(() => new Map(players.map(({ id, color }) => [id, color])), [players]);
-  const model = useRoadBollard(RENDER_PARAMS.effects.completion.road.bollards && bollards.enabled && roads.some(({ road }) => road.winners.length));
+  const model = useRoadBollard(GEOMETRY_PARAMS.roadCurbs.enabled && bollards.enabled && roads.some(({ road }) => road.winners.length));
   return roads.map(({ road, wave }) => {
     const colorKey = road.winners.flatMap(id => playerColors.get(id) ?? []).join('|');
-    return <GameRoad key={road.rootKey} road={road} colorKey={colorKey} model={colorKey ? model : undefined} wave={wave} />;
+    return <GameRoad key={road.rootKey} road={road} colorKey={colorKey} model={colorKey ? model : undefined} wave={RENDER_PARAMS.effects.completion.road.wave ? wave : undefined} />;
   });
 });
 CompletedRoadsLayer3D.displayName = 'CompletedRoadsLayer3D';

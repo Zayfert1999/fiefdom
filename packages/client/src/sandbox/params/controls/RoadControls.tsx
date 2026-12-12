@@ -63,8 +63,6 @@ export function RoadWaveControls({ preview, onRender, onCompleted, onColors }: {
   const first = preview.colors[0] ?? '';
   const second = preview.colors[1] ?? '';
   return <ParamGroup id="road-wave" title="Завершение дорог">
-    <ParamCheckbox label="Показывать благоустройство" checked={render.enabled} onChange={enabled => onRender({ enabled })} />
-    <ParamCheckbox label="Показывать цвет игрока" checked={render.bollards} onChange={bollards => onRender({ bollards })} />
     <ParamCheckbox label="Анимация волны" checked={render.wave} onChange={wave => onRender({ wave })} />
     {waveSliders.map(([key, label, step]) => (
       <ParamSlider key={key} label={label} value={render[key]} min={ROAD_RENDER_LIMITS[key][0]}

@@ -69,13 +69,15 @@ it('передаёт в подсветку только активную дор�
   const past = { segments: [first] };
   const settled = { segments: [second] };
   expect(roadCompletionStates([past, settled]).size).toBe(0);
-  expect(roadSurfaceStates([past, settled]).get('1,0:road')).toBe('complete');
+  expect(roadSurfaceStates([past, settled], true).get('1,0:road')).toBe('complete');
   for (const replay of [1, 2]) {
     const wave = getWave(settled.segments, { source: '1,0', replay }, RENDER_PARAMS.effects.completion.road);
     expect(wave.surface[0].map(Math.abs)).toEqual([0, 0, 0]);
     const active = { ...settled, wave };
     expect([...roadCompletionStates([past, active])]).toEqual([['1,0:road', { wave, index: 0 }]]);
-    expect(roadSurfaceStates([past, active]).get('0,0:road')).toBe('complete');
+    expect(roadSurfaceStates([past, active], true).get('0,0:road')).toBe('complete');
+    expect(roadSurfaceStates([past, active], true).get('1,0:road')).toEqual({ wave, index: 0 });
+    expect([...roadSurfaceStates([past, active], false)]).toEqual([['0,0:road', 'complete'], ['1,0:road', 'complete']]);
     expect(roadCompletionStates([past, settled]).size).toBe(0);
   }
 });

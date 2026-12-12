@@ -15,8 +15,8 @@
   "lighting": {
     "sun": {
       "intensity": 1.8,
-      "azimuthDeg": -51.63251461513847,
-      "altitudeDeg": 49.62580396311585
+      "azimuthDeg": -51.63,
+      "altitudeDeg": 49.63
     },
     "hemisphere": {
       "intensity": 1.05
@@ -26,7 +26,7 @@
     "depthOffset": 0.025,
     "normalBias": 0.035,
     "intensity": 0.87,
-    "idleFigureInterval": 0.06666666666666667
+    "idleFigureIntervalMs": 66.67
   },
   "props": {
     "flags": {
@@ -59,8 +59,6 @@
       "pulseMs": 360,
       "road": {
         "leadMs": 120,
-        "enabled": true,
-        "bollards": true,
         "wave": true,
         "buildFraction": 0.7,
         "minSpreadMs": 180,

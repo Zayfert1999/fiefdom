@@ -68,10 +68,11 @@ export type RoadCompletionStates = ReadonlyMap<string, ActiveRoadSurface>;
 
 type RoadPlayback = { segments: readonly RoadRenderSegment[]; wave?: Wave };
 
-export function roadSurfaceStates(roads: readonly RoadPlayback[]): RoadSurfaceStates {
+/** Покрытие сразу завершено при выключенной волне строительства. Подсветка читает её тайминг отдельно. */
+export function roadSurfaceStates(roads: readonly RoadPlayback[], waveEnabled: boolean): RoadSurfaceStates {
   const states = new Map<string, RoadSurfaceState>();
   for (const { segments, wave } of roads) segments.forEach(({ tileKey, featureId }, index) => {
-    states.set(`${tileKey}:${featureId}`, wave ? { wave, index } : 'complete');
+    states.set(`${tileKey}:${featureId}`, waveEnabled && wave ? { wave, index } : 'complete');
   });
   return states;
 }

@@ -22,7 +22,6 @@ import type { FieldRegionMesh } from '@/geometry/terrain/fieldRegions';
 import { getSurfaceAttributes } from '@/renderer3d/materials/surfaceAttributes';
 import { TileModels } from '@/renderer3d/tiles/TileModels';
 import { useSurfaceMaterial } from '@/renderer3d/materials/surfaceMaterials';
-import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
 import { encodeRoadState, getRoadVertexData, ROAD_SLOTS } from '@/renderer3d/materials/roadSurface';
 import type { RoadCurbSegment } from '@/geometry/tile/roads/roadCurbs';
 import type { RoadSurfaceStates, Wave } from '@/renderer3d/roads/roadPlayback';
@@ -83,7 +82,6 @@ interface TileMeshObjectProps {
   name?: string;
   mesh: TileMeshData;
   wireframe?: boolean;
-  showRoadDetails?: boolean;
 }
 
 const noRaycast: THREE.Object3D['raycast'] = () => undefined;
@@ -105,13 +103,13 @@ function PlazaCurbs({ mesh, wireframe, placements }: {
     : <mesh name="plaza-curbs" geometry={geometry} material={material} castShadow receiveShadow raycast={noRaycast} />;
 }
 
-export const TileMeshObject = memo(({ mesh, wireframe = false, name, showRoadDetails = RENDER_PARAMS.effects.completion.road.enabled }: TileMeshObjectProps) => {
+export const TileMeshObject = memo(({ mesh, wireframe = false, name }: TileMeshObjectProps) => {
   const geometry = useMeshGeometry(mesh);
   const material = useSurfaceMaterial('terrain', wireframe);
   return <>
     <mesh name={name} geometry={geometry} material={material} castShadow receiveShadow />
     <TileModels mesh={mesh} wireframe={wireframe} />
-    {showRoadDetails && mesh.plazaCurbs && <PlazaCurbs mesh={mesh.plazaCurbs} wireframe={wireframe} />}
+    {mesh.plazaCurbs && <PlazaCurbs mesh={mesh.plazaCurbs} wireframe={wireframe} />}
   </>;
 });
 TileMeshObject.displayName = 'TileMeshObject';
@@ -123,7 +121,6 @@ interface TileInstancesProps {
   mesh: TileMeshData;
   placements: readonly TilePlacement[];
   wireframe?: boolean;
-  showRoadDetails?: boolean;
   roadSegments?: ReadonlyMap<string, RoadCurbSegment>;
   roadStates?: RoadSurfaceStates;
   onHover?: (hit: InstanceHit | null) => void;
@@ -161,8 +158,7 @@ function RoadSurfaceFrame({ active }: {
   return null;
 }
 
-export const TileInstances = memo(({ mesh, placements, wireframe = false, onHover, onClick, roadSegments, roadStates,
-  showRoadDetails = RENDER_PARAMS.effects.completion.road.enabled }: TileInstancesProps) => {
+export const TileInstances = memo(({ mesh, placements, wireframe = false, onHover, onClick, roadSegments, roadStates }: TileInstancesProps) => {
   const roadData = useMemo(() => getRoadVertexData(mesh, roadSegments), [mesh, roadSegments]);
   const instanceRoadData = useMemo(() => roadData && { coordinates: roadData.coordinates, instances: placements.length },
     [roadData, placements.length]);
@@ -234,7 +230,7 @@ export const TileInstances = memo(({ mesh, placements, wireframe = false, onHove
       />
       <TileModels mesh={mesh} placements={placements} wireframe={wireframe} onHover={onHover} onClick={onClick} />
       {active.length > 0 && <RoadSurfaceFrame active={active} />}
-      {showRoadDetails && mesh.plazaCurbs && <PlazaCurbs mesh={mesh.plazaCurbs} placements={placements} wireframe={wireframe} />}
+      {mesh.plazaCurbs && <PlazaCurbs mesh={mesh.plazaCurbs} placements={placements} wireframe={wireframe} />}
     </>
   );
 });

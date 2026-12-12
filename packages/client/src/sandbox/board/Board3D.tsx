@@ -204,8 +204,7 @@ export const Board3D = memo(({
   const regionCache = useRef(new FieldRegionMeshCache());
   const wallCache = useRef(new CityWallCache());
   const townCache = useRef(new CityTownCache());
-  const roadModel = useRoadBollard(roadRegions.length > 0 && roadPreview.render.enabled &&
-    roadPreview.render.bollards && roadPreview.bollards.enabled && roadPreview.colors.length > 0);
+  const roadModel = useRoadBollard(roadRegions.length > 0 && natureParams.roadCurbs.enabled && roadPreview.bollards.enabled && roadPreview.colors.length > 0);
   const shields = useShieldResources();
   const roadRender = roadPreview.render;
   const roadPlaybacks = useMemo(() => roadRegions.map(({ rootKey, segments }) => {
@@ -214,9 +213,7 @@ export const Board3D = memo(({
       ? getWave(segments, { source, replay: roadAnimation.replay }, roadRender, completionParams) : undefined;
     return { rootKey, segments, wave };
   }), [roadRegions, roadAnimation, roadRender, completionParams]);
-  const roadStates = useMemo(() => roadSurfaceStates(roadRender.enabled
-    ? roadPlaybacks.map(road => roadRender.wave ? road : { ...road, wave: undefined })
-    : []), [roadPlaybacks, roadRender]);
+  const roadStates = useMemo(() => roadSurfaceStates(roadPlaybacks, roadRender.wave), [roadPlaybacks, roadRender.wave]);
   const roadPulses = useMemo(() => {
     const active = roadPlaybacks.find(({ wave }) => wave);
     return roadCompletionStates(active ? [active] : []);
@@ -474,14 +471,13 @@ export const Board3D = memo(({
             const bundle = bundles.get(tileId);
             if (!bundle) return null;
             return <TileInstances key={tileId} mesh={bundle.mesh} placements={list} wireframe={wireframe} onHover={handleInstanceHover}
-              roadSegments={bundle.roadCurbs} roadStates={roadStates}
-              showRoadDetails={roadPreview.render.enabled} />;
+              roadSegments={bundle.roadCurbs} roadStates={roadStates} />;
           })}
 
           {/* Поля: общий меш на регион (мировые координаты доски) */}
-          {roadRender.enabled && roadPlaybacks.map(({ rootKey, segments, wave }) =>
+          {roadPlaybacks.map(({ rootKey, segments, wave }) =>
             <RoadRegion3D key={rootKey} segments={segments} colors={roadPreview.colors} bollards={roadPreview.bollards}
-              params={roadPreview.render} model={roadModel} wireframe={wireframe}
+              model={roadModel} wireframe={wireframe}
               wave={roadRender.wave ? wave : undefined} />)}
           {regions.map((region) => (
             <RegionMeshObject

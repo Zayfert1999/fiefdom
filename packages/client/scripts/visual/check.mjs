@@ -530,6 +530,22 @@ try {
   await setSeed('sandbox');
   await waitFor(async () => await roadAxis() === firstAxis, 'sandbox seed reproduces the original geometry');
 
+  const tileSeedGroup = '[...document.querySelectorAll("summary")].find(summary => summary.textContent.includes("Зерно тайла"))';
+  await evaluate(`${tileSeedGroup}.click()`);
+  const editTileSeed = value => evaluate(`(() => {
+    const input = (${tileSeedGroup}).parentElement.querySelector('input[type=text]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await editTileSeed('visual-tile-seed');
+  await waitFor(async () => await roadAxis() !== firstAxis, 'temporary seed changes the selected instance');
+  await clickButton('Вернуть исходное зерно');
+  await waitFor(async () => await roadAxis() === firstAxis, 'reset temporary seed');
+  await clickButton('Подобрать');
+  await waitFor(async () => await roadAxis() !== firstAxis, 'random temporary seed');
+  await clickButton('Вернуть исходное зерно');
+  await waitFor(async () => await roadAxis() === firstAxis, 'reset random seed');
+
   await clickButton('Галерея');
   await setCheckbox('Только tile_RFRF', true);
   const straightCards = await evaluate(`[...document.querySelectorAll('button')].filter(button => button.querySelector('svg[viewBox="-53 -53 106 106"]')).map(button => button.textContent)`);
@@ -548,7 +564,7 @@ try {
     select.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   await setNumber('Завершение дорог', 'Подъём одного камня (мс)', 650);
-  await setCheckbox('Показывать цвет игрока', false);
+  await setCheckbox('Показывать столбики', false);
   await setCheckbox('Предпросмотр завершённой дороги', true);
   const tileWhileRising = await sandboxCanvasFrame();
   await delay(1200);
@@ -559,6 +575,11 @@ try {
   await setCheckbox('Анимация волны', false);
   await setCheckbox('Предпросмотр завершённой дороги', true);
   await waitFor(async () => await sandboxCanvasFrame() !== tileUnfinished, 'static sandbox road completion');
+  const staticCurbs = await sandboxCanvasFrame();
+  await setCheckbox('Показывать столбики', true);
+  await waitFor(async () => await sandboxCanvasFrame() !== staticCurbs, 'bollards with road wave disabled');
+  await captureSandbox('sandbox-road-curbs-wave-off');
+  await setCheckbox('Показывать столбики', false);
   await setCheckbox('Предпросмотр завершённой дороги', false);
   await setCheckbox('Анимация волны', true);
   await setCheckbox('Каркас', true);
@@ -611,7 +632,7 @@ try {
   await waitFor(async () => await sandboxCanvasFrame() === finishedRoads, 'sandbox road replay restores the board');
   await clickButton('Новая доска');
   assert.equal(await playRoads(0.5), 1, 'Новая доска выбирает источники из текущих замкнутых дорог');
-  await setCheckbox('Показывать цвет игрока', true);
+  await setCheckbox('Показывать столбики', true);
   await setCheckbox('🏰 Стены', true);
   await setCheckbox('🏘 Застройка', true);
   const setBoardSeed = (value) => evaluate(`(() => {

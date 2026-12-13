@@ -171,7 +171,17 @@ describe('споты на тайлах', () => {
 
     it('споты переживают сильный шум', () => {
         for (const tile of tiles) {
-            const audit = auditTile(tile, { ...GENERATED, geometryParams: { ...GEOMETRY_PARAMS, noiseByType: { ...GEOMETRY_PARAMS.noiseByType, city: { ...GEOMETRY_PARAMS.noiseByType.city, areaAmplitude: 8 }, road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 8 } } } });
+            const audit = auditTile(tile, {
+                ...GENERATED,
+                geometryParams: {
+                    ...GEOMETRY_PARAMS,
+                    noiseByType: {
+                        ...GEOMETRY_PARAMS.noiseByType,
+                        city: { ...GEOMETRY_PARAMS.noiseByType.city, areaAmplitude: 8 },
+                        road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 8 },
+                    },
+                },
+            });
             for (const [featureId, spot] of audit.spots) {
                 expect(spot.clearance).toBeGreaterThan(0);
                 expect(featureId.length).toBeGreaterThan(0);

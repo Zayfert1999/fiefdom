@@ -563,7 +563,7 @@ describe('бандл тайла', () => {
         assignments: { fieldGeometries: new Map([['field1', [NOTCH]]]) },
     } as never;
     const features = [{ id: 'field1', type: 'field' }, { id: 'city1', type: 'city' }] as never;
-    const source = { tileId: 't1', features, geometry };
+    const source = { tileId: 't1', geometrySeed: 't1-instance', features, geometry };
 
     it('рельеф включён — тайл без полей, полигоны полей приложены', () => {
         const bundle = buildTileBundle(source, { ...GEOMETRY_PARAMS.mesh, terrain: { ...GEOMETRY_PARAMS.mesh.terrain, enabled: true, amplitude: 5 } });
@@ -582,7 +582,10 @@ describe('бандл тайла', () => {
     });
 
     it('buildTileMesh напрямую строит плоские поля, пока не попросили иначе', () => {
-        expect(buildTileMesh(geometry, features, { ...GEOMETRY_PARAMS.mesh, terrain: { ...GEOMETRY_PARAMS.mesh.terrain, enabled: true } }).groups.some((g) => g.surface === 'field')).toBe(true);
+        expect(buildTileMesh(geometry, features, {
+            ...GEOMETRY_PARAMS.mesh,
+            terrain: { ...GEOMETRY_PARAMS.mesh.terrain, enabled: true },
+        }).groups.some((g) => g.surface === 'field')).toBe(true);
         expect(buildTileMesh(geometry, features, GEOMETRY_PARAMS.mesh, { fields: 'none' }).groups.some((g) => g.surface === 'field')).toBe(false);
     });
 });

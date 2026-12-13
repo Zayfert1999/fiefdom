@@ -105,19 +105,3 @@ export function generateFeatureGeometries(
 
     return { geometries, warnings };
 }
-
-/**
- * Возвращает копию фич с сгенерированной геометрией.
- */
-export function withGeneratedGeometry(
-    features: readonly TileFeature[],
-    options: GenerateOptions,
-    onWarning?: (message: string) => void,
-): TileFeature[] {
-    const { geometries, warnings } = generateFeatureGeometries(features, options);
-    if (onWarning) warnings.forEach(onWarning);
-    return features.map(f => {
-        const geometry = geometries.get(f.id);
-        return geometry ? { ...f, geometry } : f;
-    });
-}

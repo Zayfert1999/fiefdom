@@ -5,7 +5,6 @@ import { createNoise2D, type Noise2D } from '../math/perlin';
 import { HALF } from './generators/sides';
 import type { TessellationResult } from './types';
 
-export type NoiseFeatureType = 'city' | 'road';
 export type NoiseSettings = CommonNoiseSettings & RoadNoiseSettings;
 
 export interface CommonNoiseSettings {

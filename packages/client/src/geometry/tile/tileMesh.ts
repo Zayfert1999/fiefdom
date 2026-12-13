@@ -860,7 +860,7 @@ function meshHeightTriangles(mesh: TileMeshData, x: number, z: number): readonly
 export interface TileBundle {
     readonly tileId: string;
     /** Эффективное зерно геометрии, которое можно использовать на другом клиенте. */
-    readonly geometrySeed?: string;
+    readonly geometrySeed: string;
     readonly features: readonly MeshFeature[];
     readonly geometry: TileGeometryResult;
     readonly mesh: TileMeshData;
@@ -878,7 +878,7 @@ export interface TileBundle {
 export function buildTileBundle(
     source: {
         readonly tileId: string;
-        readonly geometrySeed?: string;
+        readonly geometrySeed: string;
         readonly features: readonly MeshFeature[];
         readonly geometry: TileGeometryResult;
         readonly spots?: ReadonlyMap<string, FeatureSpot>;
@@ -891,7 +891,7 @@ export function buildTileBundle(
     const fieldsOmitted = meshParams.terrain.enabled && meshParams.terrain.amplitude > 0;
 
     const details = roadDetails && buildTileRoadCurbs(source.geometry, meshParams, roadDetails.width,
-        roadDetails.curbs, source.geometrySeed ?? source.tileId);
+        roadDetails.curbs, source.geometrySeed);
     const mesh = buildTileMesh(source.geometry, source.features, params, { fields: fieldsOmitted ? 'none' : 'flat' });
     const plazaCurbs = details?.plazaBlocks.length
         ? buildCurbMesh(details.plazaBlocks.map(block => ({ block })), (_, point) => point).mesh

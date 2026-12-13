@@ -32,7 +32,7 @@ export function placeNature<Model extends ModelFootprint>(
     bundle: TileBundle,
     params: Pick<GeometryParams, 'nature' | 'walls' | 'spots' | 'roadCurbs' | 'shapes'>,
     models: Readonly<Record<NatureCategory, readonly Model[]>>,
-    seed = bundle.geometrySeed ?? bundle.tileId,
+    seed = bundle.geometrySeed,
     junctionRadius = (site: NonNullable<TileBundle['geometry']['junctionProps']>[number]) => site.size,
 ): NatureSite<Model>[] {
     const { nature, walls } = params;

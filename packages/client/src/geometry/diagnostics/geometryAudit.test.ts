@@ -59,7 +59,14 @@ function breakRoadEnds(audit: TileAudit): TileAudit {
             line.center[i].some(v => Math.abs(v) === HALF) ? [p[0] * 0.88, p[1] * 0.88] : p;
         return [id, { ...line, left: line.left.map(move), right: line.right.map(move) }];
     }));
-    return auditGeometry({ tessellation: GEOMETRY_PARAMS.tessellation, spots: GEOMETRY_PARAMS.spots, tileId: audit.tileId, seed: audit.seed, features: audit.features, result: { ...audit.geometry, tessellation: { ...tessellation, lines } } });
+    return auditGeometry({
+        tessellation: GEOMETRY_PARAMS.tessellation,
+        spots: GEOMETRY_PARAMS.spots,
+        tileId: audit.tileId,
+        seed: audit.seed,
+        features: audit.features,
+        result: { ...audit.geometry, tessellation: { ...tessellation, lines } },
+    });
 }
 
 const byId = (audits: readonly TileAudit[]): Map<string, TileAudit> =>
@@ -130,13 +137,33 @@ describe('шум Перлина', () => {
 
     it('нулевые амплитуды дают ту же форму, что и выключенный шум', () => {
         const tile = tiles.find((t) => t.id === 'tile_CRRC')!;
-        const zero = auditTile(tile, { ...GENERATED, geometryParams: { ...GEOMETRY_PARAMS, noiseByType: { ...GEOMETRY_PARAMS.noiseByType, city: { ...GEOMETRY_PARAMS.noiseByType.city, areaAmplitude: 0 }, road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 0, widthVariation: 0 } } } });
+        const zero = auditTile(tile, {
+            ...GENERATED,
+            geometryParams: {
+                ...GEOMETRY_PARAMS,
+                noiseByType: {
+                    ...GEOMETRY_PARAMS.noiseByType,
+                    city: { ...GEOMETRY_PARAMS.noiseByType.city, areaAmplitude: 0 },
+                    road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 0, widthVariation: 0 },
+                },
+            },
+        });
         const clean = auditTile(tile, { ...GENERATED, noiseEnabled: false });
         expect(zero.signature).toBe(clean.signature);
     });
 
     it('даже при огромной амплитуде геометрия не выходит за тайл, а торцы дорог лежат на границе', () => {
-        const audits = auditTiles(tiles, { ...GENERATED, geometryParams: { ...GEOMETRY_PARAMS, noiseByType: { ...GEOMETRY_PARAMS.noiseByType, city: { ...GEOMETRY_PARAMS.noiseByType.city, areaAmplitude: 40 }, road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 40, widthVariation: 6 } } } });
+        const audits = auditTiles(tiles, {
+            ...GENERATED,
+            geometryParams: {
+                ...GEOMETRY_PARAMS,
+                noiseByType: {
+                    ...GEOMETRY_PARAMS.noiseByType,
+                    city: { ...GEOMETRY_PARAMS.noiseByType.city, areaAmplitude: 40 },
+                    road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 40, widthVariation: 6 },
+                },
+            },
+        });
         for (const audit of audits) {
             expect(audit.outOfTile).toBe(0);
             expect(audit.roadEndGap).toBe(0);
@@ -145,7 +172,23 @@ describe('шум Перлина', () => {
 
     it('крайние настройки дороги дают ограниченный детерминированный откат', () => {
         const diagnostics: number[] = [];
-        const options: AuditPipelineOptions = { ...GENERATED, seedOverride: 'extreme-road', onRoadDiagnostic: (_, road) => diagnostics.push(road.scale), geometryParams: { ...GEOMETRY_PARAMS, noiseByType: { ...GEOMETRY_PARAMS.noiseByType, road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 1000, lineFrequency: 10, widthVariation: 50 } } } };
+        const options: AuditPipelineOptions = {
+            ...GENERATED,
+            seedOverride: 'extreme-road',
+            onRoadDiagnostic: (_, road) => diagnostics.push(road.scale),
+            geometryParams: {
+                ...GEOMETRY_PARAMS,
+                noiseByType: {
+                    ...GEOMETRY_PARAMS.noiseByType,
+                    road: {
+                        ...GEOMETRY_PARAMS.noiseByType.road,
+                        lineAmplitude: 1000,
+                        lineFrequency: 10,
+                        widthVariation: 50,
+                    },
+                },
+            },
+        };
         const audits = auditTiles(tiles, options);
         const firstDiagnostics = diagnostics.splice(0);
         expect(firstDiagnostics).toContain(0);
@@ -195,7 +238,15 @@ describe('однооктавный шум города', () => {
         const tile = tiles.find(tile => tile.id === 'tile_CFCF')!;
         const sample = (citySampleSpacing: number, seedOverride: string) => {
             const diagnostics: CityDiagnostic[] = [];
-            const result = auditTile(tile, { ...GENERATED, seedOverride, onCityDiagnostic: diagnostic => diagnostics.push(diagnostic), geometryParams: { ...GEOMETRY_PARAMS, tessellation: { ...GEOMETRY_PARAMS.tessellation, citySampleSpacing } } });
+            const result = auditTile(tile, {
+                ...GENERATED,
+                seedOverride,
+                onCityDiagnostic: diagnostic => diagnostics.push(diagnostic),
+                geometryParams: {
+                    ...GEOMETRY_PARAMS,
+                    tessellation: { ...GEOMETRY_PARAMS.tessellation, citySampleSpacing },
+                },
+            });
             expect(describeIssues(result, true)).toEqual([]);
             return { signature: result.signature, peak: diagnostics[0].maxOffset };
         };
@@ -268,7 +319,16 @@ describe('расширенный аудит дорожных лент', () => {
                     if (reason) cityStats.rejections[reason] = (cityStats.rejections[reason] ?? 0) + 1;
                 },
             } : options);
-            const base = auditTiles(rotated, { ...options, geometryParams: { ...GEOMETRY_PARAMS, noiseByType: { ...GEOMETRY_PARAMS.noiseByType, road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 0, widthVariation: 0 } } } });
+            const base = auditTiles(rotated, {
+                ...options,
+                geometryParams: {
+                    ...GEOMETRY_PARAMS,
+                    noiseByType: {
+                        ...GEOMETRY_PARAMS.noiseByType,
+                        road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 0, widthVariation: 0 },
+                    },
+                },
+            });
             for (const [j, audit] of audits.entries()) {
                 const label = [audit.tileId, rotation, audit.seed].join(' / ');
                 const result = audit.geometry;
@@ -378,8 +438,20 @@ describe('расширенный аудит дорожных лент', () => {
 
     it('плотность тесселяции контуров не влияет на рабочую дорожную ось', () => {
         const tile = tiles.find(t => t.id === 'tile_FRRF')!;
-        const coarse = auditTile(tile, { ...GENERATED, geometryParams: { ...GEOMETRY_PARAMS, tessellation: { ...GEOMETRY_PARAMS.tessellation, lineDensity: 0.01, curveDensity: 0.01 } } });
-        const dense = auditTile(tile, { ...GENERATED, geometryParams: { ...GEOMETRY_PARAMS, tessellation: { ...GEOMETRY_PARAMS.tessellation, lineDensity: 2, curveDensity: 2 } } });
+        const coarse = auditTile(tile, {
+            ...GENERATED,
+            geometryParams: {
+                ...GEOMETRY_PARAMS,
+                tessellation: { ...GEOMETRY_PARAMS.tessellation, lineDensity: 0.01, curveDensity: 0.01 },
+            },
+        });
+        const dense = auditTile(tile, {
+            ...GENERATED,
+            geometryParams: {
+                ...GEOMETRY_PARAMS,
+                tessellation: { ...GEOMETRY_PARAMS.tessellation, lineDensity: 2, curveDensity: 2 },
+            },
+        });
         expect(coarse.geometry.tessellation.lines).toEqual(dense.geometry.tessellation.lines);
     });
 
@@ -395,7 +467,14 @@ describe('расширенный аудит дорожных лент', () => {
 
     it('стыкует дороги с разными seed и шагами сетки с общей касательной и шириной', () => {
         const tile = tiles.find(t => t.id === 'tile_RFRF')!;
-        const line = (seedOverride: string, roadSampleSpacing: number) => [...auditTile(tile, { ...GENERATED, seedOverride, geometryParams: { ...GEOMETRY_PARAMS, tessellation: { ...GEOMETRY_PARAMS.tessellation, roadSampleSpacing } } }).geometry.tessellation.lines.values()][0];
+        const line = (seedOverride: string, roadSampleSpacing: number) => [...auditTile(tile, {
+            ...GENERATED,
+            seedOverride,
+            geometryParams: {
+                ...GEOMETRY_PARAMS,
+                tessellation: { ...GEOMETRY_PARAMS.tessellation, roadSampleSpacing },
+            },
+        }).geometry.tessellation.lines.values()][0];
         const north = line('seam-north', 6);
         const south = line('seam-south', 1);
         const last = north.center.length - 1;
@@ -612,14 +691,32 @@ describe('совместная проверка дорожных лент и п�
             geometry: { kind: 'line', lineWidth: 12, start: [0, -HALF], path: [{ type: 'line', to: [0, -HALF] }] },
         };
         const result = processTileGeometry([feature], { noiseSeed: 'invalid' });
-        const audit = auditGeometry({ tessellation: GEOMETRY_PARAMS.tessellation, spots: GEOMETRY_PARAMS.spots, tileId: 'broken', seed: 'invalid', features: [feature], result });
+        const audit = auditGeometry({
+            tessellation: GEOMETRY_PARAMS.tessellation,
+            spots: GEOMETRY_PARAMS.spots,
+            tileId: 'broken',
+            seed: 'invalid',
+            features: [feature],
+            result,
+        });
         expect(audit.issues.map(i => i.code)).toContain('road-base');
     });
 });
 
 describe('нормальная лента у монастыря', () => {
     const tile = tiles.find(t => t.id === 'tile_FFRF-M')!;
-    const approach = (size: number) => auditTile(tile, { ...GENERATED, noiseEnabled: false, geometryParams: { ...GEOMETRY_PARAMS, shapes: { ...GEOMETRY_PARAMS.shapes, monastery: { ...GEOMETRY_PARAMS.shapes.monastery, size }, road: { ...GEOMETRY_PARAMS.shapes.road, width: 24, entranceWidthRatio: 1, entranceTaperLength: 5 } } } });
+    const approach = (size: number) => auditTile(tile, {
+        ...GENERATED,
+        noiseEnabled: false,
+        geometryParams: {
+            ...GEOMETRY_PARAMS,
+            shapes: {
+                ...GEOMETRY_PARAMS.shapes,
+                monastery: { ...GEOMETRY_PARAMS.shapes.monastery, size },
+                road: { ...GEOMETRY_PARAMS.shapes.road, width: 24, entranceWidthRatio: 1, entranceTaperLength: 5 },
+            },
+        },
+    });
 
     it('строит нормальную ленту для ширины 24 при размере модели 60', () => {
         const result = approach(60);
@@ -658,7 +755,17 @@ describe('площади на перекрёстках', () => {
 
     it.each(junctionIds)('%s: при радиусе 0 площадь точно повторяет края дорог', (id) => {
         const tile = tiles.find((t) => t.id === id)!;
-        const audit = auditTile(tile, { ...GENERATED, geometryParams: { ...GEOMETRY_PARAMS, plaza: { ...GEOMETRY_PARAMS.plaza, cornerRadius: 0 }, noiseByType: { ...GEOMETRY_PARAMS.noiseByType, road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 12 } } } });
+        const audit = auditTile(tile, {
+            ...GENERATED,
+            geometryParams: {
+                ...GEOMETRY_PARAMS,
+                plaza: { ...GEOMETRY_PARAMS.plaza, cornerRadius: 0 },
+                noiseByType: {
+                    ...GEOMETRY_PARAMS.noiseByType,
+                    road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 12 },
+                },
+            },
+        });
         expect(audit.geometry.decorations.plazas.length).toBeGreaterThan(0);
         expect(audit.plazaExcessArea).toBeLessThan(1);
     });
@@ -666,7 +773,17 @@ describe('площади на перекрёстках', () => {
     it.each(junctionIds)('%s: скругление добавляет заливку, но не больше треугольников угла', (id) => {
         const tile = tiles.find((t) => t.id === id)!;
         const radius = 12;
-        const audit = auditTile(tile, { ...GENERATED, geometryParams: { ...GEOMETRY_PARAMS, plaza: { ...GEOMETRY_PARAMS.plaza, cornerRadius: radius }, noiseByType: { ...GEOMETRY_PARAMS.noiseByType, road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 12 } } } });
+        const audit = auditTile(tile, {
+            ...GENERATED,
+            geometryParams: {
+                ...GEOMETRY_PARAMS,
+                plaza: { ...GEOMETRY_PARAMS.plaza, cornerRadius: radius },
+                noiseByType: {
+                    ...GEOMETRY_PARAMS.noiseByType,
+                    road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 12 },
+                },
+            },
+        });
         expect(audit.plazaExcessArea).toBeGreaterThan(1);
         expect(audit.plazaExcessArea).toBeLessThan(roadsOf(id) * (radius * radius) / 2);
     });
@@ -674,7 +791,16 @@ describe('площади на перекрёстках', () => {
     // До амплитуды ~16 сами дороги остаются простыми; площадь не должна ломаться раньше них
     it.each(junctionIds)('%s: контур площади простой и лежит внутри тайла при сильном шуме', (id) => {
         const tile = tiles.find((t) => t.id === id)!;
-        const audit = auditTile(tile, { ...GENERATED, geometryParams: { ...GEOMETRY_PARAMS, noiseByType: { ...GEOMETRY_PARAMS.noiseByType, road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 16 } } } });
+        const audit = auditTile(tile, {
+            ...GENERATED,
+            geometryParams: {
+                ...GEOMETRY_PARAMS,
+                noiseByType: {
+                    ...GEOMETRY_PARAMS.noiseByType,
+                    road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 16 },
+                },
+            },
+        });
         expect(describeIssues(audit, false)).toEqual([]);
         expect(audit.outOfTile).toBe(0);
     });

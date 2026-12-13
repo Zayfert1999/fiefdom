@@ -1,5 +1,5 @@
 /** Проверки строгой загрузки, проекции и допустимых углов камеры. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CAMERA_PARAMS, controlsLimits, DEFAULT_OFFSET, distanceToFrame, offsetFromAngles, parseCameraParams } from './cameraParams';
 
 describe('parseCameraParams', () => {
@@ -10,6 +10,19 @@ describe('parseCameraParams', () => {
   it('отклоняет неизвестные и отсутствующие параметры', () => {
     expect(() => parseCameraParams({ ...CAMERA_PARAMS, unknown: true })).toThrow('cameraParams.unknown');
     expect(() => parseCameraParams({ ...CAMERA_PARAMS, projection: { fov: 40 } })).toThrow('cameraParams.projection.near');
+  });
+
+  it('отклоняет исходный JSON без обязательного поля при загрузке модуля', async () => {
+    const source = structuredClone(CAMERA_PARAMS);
+    Reflect.deleteProperty(source.projection, 'near');
+    vi.resetModules();
+    vi.doMock('./cameraParams.json', () => ({ default: source }));
+    try {
+      await expect(import('./cameraParams')).rejects.toThrow('cameraParams.projection.near');
+    } finally {
+      vi.doUnmock('./cameraParams.json');
+      vi.resetModules();
+    }
   });
 
   it('проверяет конечность и границы приближения', () => {

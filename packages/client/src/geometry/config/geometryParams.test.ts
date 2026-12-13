@@ -1,5 +1,5 @@
 /** Проверяет контракт пресета, влияние параметров на геометрию и ключи кеша бандлов. */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import rawParams from './geometryParams.json';
 import { GEOMETRY_PARAMS } from './loadedGeometryParams';
@@ -50,6 +50,18 @@ describe('geometryParams.json', () => {
         expect(JSON.stringify(rawParams, null, 2) + '\n').toBe(serializeGeometryParams(parsed));
     });
 
+    it('отклоняет исходный JSON без обязательного поля при загрузке модуля', async () => {
+        const source = structuredClone(rawParams);
+        Reflect.deleteProperty(source.spots, 'precision');
+        vi.resetModules();
+        vi.doMock('./geometryParams.json', () => ({ default: source }));
+        try {
+            await expect(import('./loadedGeometryParams')).rejects.toThrow('geometryParams.spots.precision');
+        } finally {
+            vi.doUnmock('./geometryParams.json');
+            vi.resetModules();
+        }
+    });
 });
 
 // ============================================
@@ -58,6 +70,7 @@ describe('geometryParams.json', () => {
 describe('parseGeometryParams', () => {
     it('отклоняет старые поля, пропуски и неверный тип', () => {
         expect(() => parseGeometryParams({ ...rawParams, generation: {} })).toThrow('geometryParams.generation');
+        expect(() => parseGeometryParams({ ...rawParams, tiles: {} })).toThrow('geometryParams.tiles');
         expect(() => parseGeometryParams({})).toThrow('geometryParams.shapes');
         expect(() => parseGeometryParams({ ...rawParams, spots: { ...rawParams.spots, precision: 'много' } }))
             .toThrow('geometryParams.spots.precision');
@@ -68,6 +81,24 @@ describe('parseGeometryParams', () => {
             expect(() => parseGeometryParams({ ...rawParams, spots: { ...rawParams.spots, precision } }))
                 .toThrow('geometryParams.spots.precision');
         }
+    });
+
+    it('проверяет целочисленность и взаимный порядок границ', () => {
+        const config = cloneGeometryParams(GEOMETRY_PARAMS);
+        config.mesh.terrain.octaves = 1.5;
+        expect(() => parseGeometryParams(config)).toThrow('geometryParams.mesh.terrain.octaves');
+        config.mesh.terrain.octaves = GEOMETRY_PARAMS.mesh.terrain.octaves;
+        config.tessellation.maxRingPoints = config.tessellation.minRingPoints - 1;
+        expect(() => parseGeometryParams(config)).toThrow('geometryParams.tessellation.maxRingPoints');
+    });
+
+    it('возвращает исходный объект и сохраняет значения за пределами ползунков', () => {
+        const config = cloneGeometryParams(GEOMETRY_PARAMS);
+        config.tessellation.roadSampleSpacing = 8;
+        Object.freeze(config.tessellation);
+        Object.freeze(config);
+        expect(parseGeometryParams(config).params).toBe(config);
+        expect(config.tessellation.roadSampleSpacing).toBe(8);
     });
 
     it('сериализация и разбор обратимы, включая профили шума по типу', () => {
@@ -96,7 +127,13 @@ describe('hashGeometryParams', () => {
 
     it('меняется при правке любого параметра', () => {
         const base = hashGeometryParams(GEOMETRY_PARAMS);
-        expect(hashGeometryParams({ ...GEOMETRY_PARAMS, noiseByType: { ...GEOMETRY_PARAMS.noiseByType, city: { ...GEOMETRY_PARAMS.noiseByType.city, areaAmplitude: 3.1 } } })).not.toBe(base);
+        expect(hashGeometryParams({
+            ...GEOMETRY_PARAMS,
+            noiseByType: {
+                ...GEOMETRY_PARAMS.noiseByType,
+                city: { ...GEOMETRY_PARAMS.noiseByType.city, areaAmplitude: 3.1 },
+            },
+        })).not.toBe(base);
         expect(hashGeometryParams({ ...GEOMETRY_PARAMS, plaza: { ...GEOMETRY_PARAMS.plaza, depth: 31 } })).not.toBe(base);
         expect(hashGeometryParams({ ...GEOMETRY_PARAMS, mesh: { ...GEOMETRY_PARAMS.mesh, baseHeight: 5 } })).not.toBe(base);
         expect(hashGeometryParams({ ...GEOMETRY_PARAMS, spots: { ...GEOMETRY_PARAMS.spots, meepleRadius: 9 } })).not.toBe(base);
@@ -122,7 +159,20 @@ describe('hashGeometryParams', () => {
 
 describe('профиль шума дороги', () => {
     it('сохраняет параметры дороги, проверяет их диапазоны и учитывает затухание в кеше', () => {
-        const tuned = { ...GEOMETRY_PARAMS, noiseByType: { ...GEOMETRY_PARAMS.noiseByType, road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 22, lineFrequency: 0.015, widthVariation: 0.4, endpointLockLength: 7, fadeDistance: 19 } } };
+        const tuned = {
+            ...GEOMETRY_PARAMS,
+            noiseByType: {
+                ...GEOMETRY_PARAMS.noiseByType,
+                road: {
+                    ...GEOMETRY_PARAMS.noiseByType.road,
+                    lineAmplitude: 22,
+                    lineFrequency: 0.015,
+                    widthVariation: 0.4,
+                    endpointLockLength: 7,
+                    fadeDistance: 19,
+                },
+            },
+        };
         const saved = parseGeometryParams(JSON.parse(serializeGeometryParams(tuned)));
         expect(saved.warnings).toEqual([]);
         expect(saved.params).toEqual(tuned);
@@ -308,7 +358,13 @@ describe('параметры доходят до геометрии', () => {
     });
 
     it('заход дороги под город из shapes.road.endOverlap доходит до геометрии и ограничен диапазоном', () => {
-        const deep = { ...GEOMETRY_PARAMS, shapes: { ...GEOMETRY_PARAMS.shapes, road: { ...GEOMETRY_PARAMS.shapes.road, endOverlap: GEOMETRY_PARAMS.shapes.road.endOverlap + 6 } } };
+        const deep = {
+            ...GEOMETRY_PARAMS,
+            shapes: {
+                ...GEOMETRY_PARAMS.shapes,
+                road: { ...GEOMETRY_PARAMS.shapes.road, endOverlap: GEOMETRY_PARAMS.shapes.road.endOverlap + 6 },
+            },
+        };
         // у тайла с тупиковой дорогой, упирающейся в город, торец оказывается глубже
         expect(signature('tile_CCRC', deep)).not.toBe(signature('tile_CCRC', GEOMETRY_PARAMS));
         // а тайл без таких дорог не меняется
@@ -322,7 +378,13 @@ describe('параметры доходят до геометрии', () => {
     it('ширина дороги из shapes.road.width доходит до геометрии', () => {
         // Берём значение, отличное от текущего в geometryParams.json: иначе подписи совпадут сами собой
         const current = GEOMETRY_PARAMS.shapes.road.width;
-        const other = { ...GEOMETRY_PARAMS, shapes: { ...GEOMETRY_PARAMS.shapes, road: { ...GEOMETRY_PARAMS.shapes.road, width: current > 14 ? current - 4 : current + 4 } } };
+        const other = {
+            ...GEOMETRY_PARAMS,
+            shapes: {
+                ...GEOMETRY_PARAMS.shapes,
+                road: { ...GEOMETRY_PARAMS.shapes.road, width: current > 14 ? current - 4 : current + 4 },
+            },
+        };
         expect(signature('tile_CRRC', other)).not.toBe(signature('tile_CRRC', GEOMETRY_PARAMS));
     });
 });
@@ -359,7 +421,14 @@ describe('кэш бандлов', () => {
         clearTileBundleCache();
         const tile = tileById('tile_CCFC');
         const first = getTileBundle(tile, GEOMETRY_PARAMS);
-        const afterWalls = getTileBundle(tile, { ...GEOMETRY_PARAMS, walls: { ...GEOMETRY_PARAMS.walls, wall: { ...GEOMETRY_PARAMS.walls.wall, height: 30 }, tower: { ...GEOMETRY_PARAMS.walls.tower, radius: 9 } } });
+        const afterWalls = getTileBundle(tile, {
+            ...GEOMETRY_PARAMS,
+            walls: {
+                ...GEOMETRY_PARAMS.walls,
+                wall: { ...GEOMETRY_PARAMS.walls.wall, height: 30 },
+                tower: { ...GEOMETRY_PARAMS.walls.tower, radius: 9 },
+            },
+        });
         expect(afterWalls).toBe(first);
     });
 

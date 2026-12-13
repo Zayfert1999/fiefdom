@@ -54,7 +54,6 @@ export {
 
 // 🎛 Единый набор параметров (geometryParams.json)
 export {
-    NOISE_FEATURE_TYPES,
     parseGeometryParams,
     serializeGeometryParams,
     hashGeometryParams,
@@ -67,7 +66,6 @@ export type {
 
 // Генераторы
 export {
-    withGeneratedGeometry,
     generateFeatureGeometries,
     SHAPE_PARAM_LIMITS,
     roadCornerRadiusFloor,

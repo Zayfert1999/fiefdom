@@ -12,6 +12,7 @@ import type { TileInstance } from '@fiefdom/shared/game/types';
 import { CreateRoomSchema } from '@fiefdom/shared/protocol/schemas';
 import { ServerGameState } from '../../../server/src/state/ServerGameState';
 import { applyServerState } from '@/network/stateSync/applyServerState';
+import { getBundle } from '@/assets/tileGeometry';
 import { deserializeGameState, SAVE_KEYS } from './gameSaveManager';
 import { getVirtualDeck } from './deckUtils';
 import { useGameStore } from './useGameStore';
@@ -195,6 +196,9 @@ describe('границы восстановления партии', () => {
     expect(JSON.stringify(own)).not.toContain('private-test-seed');
     expect(applyServerState(own)).toBe(true);
     expect(useGameStore.getState().content?.expansions).toEqual(own.expansions);
+    const restoredStart = useGameStore.getState().board.get('0,0')!;
+    expect(restoredStart.geometrySeed).toBe(server.board.get('0,0')?.geometrySeed);
+    expect(getBundle(restoredStart.templateId, restoredStart.geometrySeed)?.geometrySeed).toBe(restoredStart.geometrySeed);
     const connectToServer = vi.fn();
     useGameStore.setState({ connectToServer });
     expect(applyServerState({ ...own, expansions: [{ id: 'base', version: 'wrong' }] })).toBe(false);
@@ -275,6 +279,7 @@ describe('границы восстановления партии', () => {
     }
 
     const saved = JSON.parse(files.get(SAVE_KEYS.LOCAL)!);
+    expect(deserializeGameState(saved).board.get('0,0')?.geometrySeed).toBe(board.get('0,0')?.geometrySeed);
     const invalid = JSON.stringify({ ...saved, expansions: [{ id: 'base', version: 'wrong' }] });
     files.set(SAVE_KEYS.LOCAL, invalid);
     expect(store.loadLocalGame()).toBe(false);
@@ -283,11 +288,15 @@ describe('границы восстановления партии', () => {
 
     delete saved.saveVersion;
     delete saved.expansions;
+    delete saved.board['0,0'].geometrySeed;
     const historicalTile = { id: drawnTile.id, features: drawnTile.features, quantity: 1 };
     const legacy = { ...saved, drawnTile: historicalTile, deck: [historicalTile] };
     const migrated = deserializeGameState(legacy);
     expect(migrated.content.expansions).toEqual([{ id: 'base', version: '2.1.0' }]);
     expect(migrated.drawnTile?.geometrySeed).toBe(drawnTile.id);
+    const historicalStart = migrated.board.get('0,0')!;
+    expect(historicalStart.geometrySeed).toBe(historicalStart.templateId);
+    expect(getBundle(historicalStart.templateId, historicalStart.geometrySeed)?.geometrySeed).toBe(historicalStart.templateId);
     expect(migrated.deck[0]).not.toHaveProperty('quantity');
     expect(deserializeGameState(legacy).deck).toEqual(migrated.deck);
   });

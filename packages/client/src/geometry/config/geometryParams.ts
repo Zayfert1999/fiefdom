@@ -48,8 +48,6 @@ const numeric = 0;
 const flag = false;
 const label = '';
 
-export const NOISE_FEATURE_TYPES = ['city', 'road'] as const;
-
 const geometryShape = {
   shapes: {
     city: { capDepth: numeric, roadArcDepth: numeric, diagBulge: numeric },
@@ -213,6 +211,10 @@ function configInteger(value: number, min: number, max: number, path: string): v
     configRange(value, min, max, path);
 }
 
+function configSeed(value: string, path: string): void {
+    if (!value || value !== value.trim()) throw new Error(path + ': ожидалось непустое зерно без крайних пробелов');
+}
+
 function validateNumbers<T extends object>(
     section: T, path: string, rules: { [K in keyof T]?: readonly [number, number] },
 ): void {
@@ -239,10 +241,13 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     const { shapes, tessellation, noiseByType, plaza, junctionProps, roadCurbs, roadBollards, nature, spots, mesh, walls, town } = params;
     const positive = [Number.MIN_VALUE, Infinity] as const;
     const fraction = [0, 1] as const;
-    validateNumbers(shapes.city, path + '.shapes.city', { capDepth: [0, 2 * HALF], roadArcDepth: [0, 2 * HALF] });
-    validateNumbers(shapes.monastery, path + '.shapes.monastery', { size: [Number.MIN_VALUE, 2 * HALF], flattenStrength: fraction });
+    validateNumbers(shapes.city, path + '.shapes.city', { capDepth: [0, HALF], roadArcDepth: [0, HALF], diagBulge: [0, HALF] });
+    validateNumbers(shapes.monastery, path + '.shapes.monastery', {
+        size: [Number.MIN_VALUE, 2 * HALF], groundLevel: fraction, flattenStrength: fraction,
+    });
     validateNumbers(shapes.road, path + '.shapes.road', {
-        width: [Number.MIN_VALUE, 2 * HALF], endOverlap: [0, HALF], cornerTension: fraction,
+        width: [0.1, HALF], endOverlap: [0, HALF],
+        cornerRadius: [Number.MIN_VALUE, HALF - 0.1], cornerTension: [0.01, 0.99],
         entranceWidthRatio: [Number.MIN_VALUE, 1],
     });
     validateNumbers(tessellation, path + '.tessellation', {
@@ -260,7 +265,8 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     validateNumbers(plaza, path + '.plaza', { depth: positive, cornerRoundness: fraction });
     validateNumbers(junctionProps, path + '.junctionProps', { wellSizeRatio: positive, signpostSizeRatio: positive });
     validateNumbers(roadCurbs, path + '.roadCurbs', {
-        blockLengthRatio: positive, widthRatio: positive, heightRatio: positive,
+        // Массив камней выделяется пропорционально длине контура / длине блока.
+        blockLengthRatio: [0.1 / shapes.road.width, Infinity], widthRatio: positive, heightRatio: positive,
         lengthVariation: [0, 1 - Number.EPSILON], heightVariation: [0, 1 - Number.EPSILON],
     });
     validateNumbers(roadBollards, path + '.roadBollards', { heightRatio: positive });
@@ -270,8 +276,9 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     for (const category of ['trees', 'bushes', 'rocks'] as const) {
         const base = path + '.nature.' + category;
         const { count, scale } = nature[category];
-        configInteger(count[0], 0, Number.MAX_SAFE_INTEGER, base + '.count.0');
-        configInteger(count[1], count[0], Number.MAX_SAFE_INTEGER, base + '.count.1');
+        // Каждая заявленная модель порождает до 18 попыток размещения на тайле.
+        configInteger(count[0], 0, 256, base + '.count.0');
+        configInteger(count[1], count[0], 256, base + '.count.1');
         configRange(scale[0], Number.MIN_VALUE, Infinity, base + '.scale.0');
         configRange(scale[1], scale[0], Infinity, base + '.scale.1');
     }
@@ -286,6 +293,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     });
     configInteger(mesh.terrain.octaves, 1, 6, path + '.mesh.terrain.octaves');
     configInteger(mesh.terrain.maxVertices, 3, 30000, path + '.mesh.terrain.maxVertices');
+    configSeed(mesh.terrain.seed, path + '.mesh.terrain.seed');
 
     validateNumbers(walls.wall, path + '.walls.wall', { width: positive, height: positive, creaseAngle: [0, 180] });
     validateNumbers(walls.tower, path + '.walls.tower', { radius: positive, height: positive });
@@ -293,13 +301,17 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     const gate = walls.gate;
     validateNumbers(gate, path + '.walls.gate', {
         width: [gate.archWidth + 2 * gate.towerRadius + 1, Infinity],
-        height: positive, archWidth: positive, archHeight: [gate.archWidth / 2, gate.height],
+        // Над полукруглым сводом нужна перемычка толщиной в одну единицу.
+        height: positive, archWidth: positive, archHeight: [gate.archWidth / 2, gate.height - 1],
         towerRadius: positive, towerHeight: positive,
     });
     configInteger(gate.archSegments, 2, 1024, path + '.walls.gate.archSegments');
-    validateNumbers(walls.merlon, path + '.walls.merlon', { width: positive, height: positive, depth: positive });
+    validateNumbers(walls.merlon, path + '.walls.merlon', {
+        width: [0.1, Infinity], height: positive, depth: positive,
+    });
 
     validateNumbers(town, path + '.town', {});
+    configSeed(town.seed, path + '.town.seed');
     validateNumbers(town.square, path + '.town.square', {
         fullSizeArea: [town.square.minCityArea, Infinity], maxRadius: [town.square.minRadius, Infinity],
         approachMax: [town.square.approachMin, Infinity],
@@ -315,7 +327,9 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
         roofHeightMin: positive, roofHeightMax: [town.houses.roofHeightMin, Infinity],
         gapMax: [town.houses.gapMin, Infinity],
     });
-    configRange(town.sdf.texelsPerUnit, ...positive, path + '.town.sdf.texelsPerUnit');
+    // Улица обходится шагом в ширину дома, поэтому эта длина ограничивает число итераций.
+    configRange(town.houses.widthMin * town.houses.scale, 0.1, Infinity, path + '.town.houses.widthMin');
+    configRange(town.sdf.texelsPerUnit, 0.01, Infinity, path + '.town.sdf.texelsPerUnit');
     configInteger(town.sdf.maxSize, 1, 4096, path + '.town.sdf.maxSize');
     return { params, warnings: [] };
 }

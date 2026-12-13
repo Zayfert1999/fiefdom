@@ -4,7 +4,8 @@ import { expect, it, vi } from 'vitest';
 import { getTileBundle } from '@/geometry/cache/geometryBundleCache';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import { monasteryModel } from '@/geometry/monasteryModel.fixture';
-import { clearGameTileBundles, getBundle, setMonasteryModelMetadata } from './tileGeometry';
+import { parseRenderParams, RENDER_PARAMS } from '@/renderer3d/config/renderParams';
+import { clearGameTileBundles, getBundle, getTemplateBundle, setMonasteryModelMetadata } from './tileGeometry';
 
 it('переиспользует бандл экземпляра и повторяет запрос после загрузки GLB', () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -27,4 +28,26 @@ it('переиспользует бандл экземпляра и повтор
     error.mockRestore();
     clearGameTileBundles();
   }
+});
+
+it('различает каталожный шаблон и экземпляр с обязательным зерном', () => {
+  const id = 'tile_CCFC';
+  expect(getBundle(id, undefined)).toBeNull();
+  expect(getTemplateBundle(id)?.geometrySeed).toBe(id);
+  const bundle = getBundle(id, 'game-instance');
+  expect(bundle?.geometrySeed).toBe('game-instance');
+  expect(bundle).not.toBe(getTemplateBundle(id));
+});
+
+it('сохраняет геометрический бандл при применении настроек рендера', () => {
+  const id = 'tile_RFRF';
+  const before = getBundle(id, 'game-instance');
+  const { effects } = RENDER_PARAMS;
+  const next = parseRenderParams({
+    ...RENDER_PARAMS,
+    effects: { completion: { ...effects.completion, road: { ...effects.completion.road, wave: false } } },
+  }).params;
+  expect(next.effects.completion.road.wave).toBe(false);
+  expect(before).not.toBeNull();
+  expect(getBundle(id, 'game-instance')).toBe(before);
 });

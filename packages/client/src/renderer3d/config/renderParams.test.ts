@@ -1,5 +1,5 @@
 /** Проверки строгой загрузки рендера и палитры из JSON. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PAINTERLY_PALETTE, parseRenderPalette } from '@/theme/renderPalette';
 import { parseRenderParams, RENDER_PARAMS, serializeRenderParams } from './renderParams';
 
@@ -18,6 +18,27 @@ describe('renderParams', () => {
       .toThrow('renderParams.renderer.toneMappingExposure');
   });
 
+  it.each(['enabled', 'bollards'])('отклоняет удалённый переключатель дороги %s', key => {
+    const { completion } = RENDER_PARAMS.effects;
+    expect(() => parseRenderParams({
+      ...RENDER_PARAMS,
+      effects: { completion: { ...completion, road: { ...completion.road, [key]: true } } },
+    })).toThrow('renderParams.effects.completion.road.' + key);
+  });
+
+  it('отклоняет исходный JSON без обязательного поля при загрузке модуля', async () => {
+    const source = structuredClone(RENDER_PARAMS);
+    Reflect.deleteProperty(source.shadows, 'idleFigureIntervalMs');
+    vi.resetModules();
+    vi.doMock('./renderParams.json', () => ({ default: source }));
+    try {
+      await expect(import('./renderParams')).rejects.toThrow('renderParams.shadows.idleFigureIntervalMs');
+    } finally {
+      vi.doUnmock('./renderParams.json');
+      vi.resetModules();
+    }
+  });
+
   it('проверяет формат цвета и порядок границ длительности дорожной волны', () => {
     const { completion } = RENDER_PARAMS.effects;
     expect(() => parseRenderParams({ ...RENDER_PARAMS, effects: { completion: { ...completion, color: 'transparent' } } }))
@@ -34,5 +55,18 @@ describe('renderPalette', () => {
     expect(parseRenderPalette(JSON.parse(JSON.stringify(PAINTERLY_PALETTE)))).toEqual(PAINTERLY_PALETTE);
     expect(() => parseRenderPalette({ ...PAINTERLY_PALETTE, grass: '#gggggg' })).toThrow('renderPalette.grass');
     expect(() => parseRenderPalette({ ...PAINTERLY_PALETTE, shield: {} })).toThrow('renderPalette.shield.rim');
+  });
+
+  it('отклоняет исходную палитру без обязательного цвета при загрузке модуля', async () => {
+    const source = structuredClone(PAINTERLY_PALETTE);
+    Reflect.deleteProperty(source.lighting, 'sun');
+    vi.resetModules();
+    vi.doMock('@/theme/renderPalette.json', () => ({ default: source }));
+    try {
+      await expect(import('@/theme/renderPalette')).rejects.toThrow('renderPalette.lighting.sun');
+    } finally {
+      vi.doUnmock('@/theme/renderPalette.json');
+      vi.resetModules();
+    }
   });
 });

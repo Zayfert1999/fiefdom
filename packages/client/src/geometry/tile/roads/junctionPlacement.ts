@@ -1,4 +1,4 @@
-/** Выбирает декорацию для принятой площади по игровым дорогам и зерну экземпляра. */
+/** Выбирает декорацию для принятой площади по дорогам и делит набор колодцев с городами. */
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import { ALL_SIDES, centerSides, mod4, type Side } from '../generators/sides';
@@ -9,7 +9,7 @@ export interface JunctionProps {
   wellSizeRatio: number;
   signpostSizeRatio: number;
 }
-const wells = ['well_open', 'well_bucket', 'well_roof'] as const;
+export const wells = ['well_open', 'well_bucket', 'well_roof'] as const;
 export type JunctionKind = typeof wells[number] | 'signpost';
 
 export interface JunctionPlacement {

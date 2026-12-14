@@ -183,6 +183,10 @@
     "enabled": true,
     "seed": "1",
     "edgeInset": 8,
+    "centerProps": {
+      "wellMinRadius": 9,
+      "fountainMinRadius": 15
+    },
     "square": {
       "minCityArea": 2,
       "fullSizeArea": 4,

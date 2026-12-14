@@ -5,16 +5,32 @@
 // Чистый модуль. Связывает cityRegions (контур, замкнутость, ворота),
 // townGeometry (площадь, улицы, дома) и townMesh (буферы). Устроен так же, как cityWalls.ts.
 //
-// Застройка и подсветка используют одну раскладку, в том числе в городе без домов.
+// Застройка, декор площадей и подсветка используют одну раскладку, в том числе в городе без домов.
 // ============================================
+import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
+import { wells } from '../../tile/roads/junctionPlacement';
 import type { CityRegion } from '../cityRegions';
 import { layoutCityTown, type TownLayout } from './townGeometry';
 import { buildTownMeshes, type TownMeshes } from './townMesh';
-import { townParamsKey, type TownParams } from './townParams';
+import { resolveSquareProp, townParamsKey, type TownParams } from './townParams';
 import { cityBoundaryKey } from '../walls/wallLayout';
 import type { WallParams } from '../walls/wallParams';
 
+/** Центры уже мировые. Отдельное зерно не сдвигает последовательность улиц и домов. */
+export function townCenterProps(squares: TownLayout['squares'], seed: string, params: TownParams['centerProps']) {
+    return squares.flatMap(({ x, z, radius }, index) => {
+        const prop = resolveSquareProp(radius, params);
+        if (!prop) return [];
+        const kind = prop === 'well'
+            ? wells[Math.floor(createSeededRandom(`${seed}|square|${index}`)() * wells.length)]
+            : prop;
+        return [{ x, z, kind }];
+    });
+}
+
 export interface CityTownModel {
+    readonly squares: TownLayout['squares'];
+    readonly centerProps: ReturnType<typeof townCenterProps>;
     /** Наименьший ключ фичи города */
     readonly id: string;
     /** Ключи фич `col,row:featureId` (формат RegionManager) */
@@ -94,6 +110,8 @@ export function buildCityTownModels(
                     featureKeys: region.featureKeys,
                     signature: region.geometrySignature,
                     meshes: meshes ?? { roads: null, buckets: [] },
+                    squares: layout.squares,
+                    centerProps: townCenterProps(layout.squares, `${region.layoutSeed}|${params.seed}`, params.centerProps),
                     wave: layout.wave,
                     stats: {
                         squares: layout.squares.length,

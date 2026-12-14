@@ -2,7 +2,7 @@
 // ============================================
 // 🏘 ПАРАМЕТРЫ ЗАСТРОЙКИ ГОРОДОВ
 // ============================================
-// Секция `town` файла geometryParams.json. Чистый модуль (без three и React).
+// Пороги декора площадей и параметры застройки. Секция `town` файла geometryParams.json. Чистый модуль (без three и React).
 //
 // Что строится внутри завершённого города (townGeometry.ts):
 //   • главная площадь — круг в точке polylabel (самая удалённая от границ точка города);
@@ -117,7 +117,19 @@ export interface TownSdfParams {
 
 }
 
+export interface TownCenterPropParams {
+    wellMinRadius: number;
+    fountainMinRadius: number;
+}
+
+export function resolveSquareProp(radius: number, params: TownCenterPropParams): 'fountain' | 'well' | null {
+    if (radius >= params.fountainMinRadius) return 'fountain';
+    if (radius >= params.wellMinRadius) return 'well';
+    return null;
+}
+
 export interface TownParams {
+    centerProps: TownCenterPropParams;
     /** Строить ли застройку вообще */
     enabled: boolean;
     /** Добавка к seed города: другая раскладка при том же составе города */

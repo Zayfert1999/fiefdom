@@ -1,4 +1,4 @@
-/** Контракт, проверка и сериализация общей конфигурации геометрии игры и песочницы. */
+/** Контракт, проверка и сериализация порогов площадей и общей конфигурации геометрии игры и песочницы. */
 import type { ShapeParams } from '../tile/generators/shapeParams';
 import type { JunctionProps } from '../tile/roads/junctionPlacement';
 import type { PlazaParams } from '../tile/roads/plaza';
@@ -157,6 +157,7 @@ const geometryShape = {
     enabled: flag,
     seed: label,
     edgeInset: numeric,
+    centerProps: { wellMinRadius: numeric, fountainMinRadius: numeric },
     square: {
       minCityArea: numeric,
       fullSizeArea: numeric,
@@ -312,6 +313,10 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
 
     validateNumbers(town, path + '.town', {});
     configSeed(town.seed, path + '.town.seed');
+    validateNumbers(town.centerProps, path + '.town.centerProps', { wellMinRadius: positive, fountainMinRadius: positive });
+    if (town.centerProps.fountainMinRadius <= town.centerProps.wellMinRadius) {
+        throw new Error(path + '.town.centerProps.fountainMinRadius: значение должно быть больше wellMinRadius');
+    }
     validateNumbers(town.square, path + '.town.square', {
         fullSizeArea: [town.square.minCityArea, Infinity], maxRadius: [town.square.minRadius, Infinity],
         approachMax: [town.square.approachMin, Infinity],

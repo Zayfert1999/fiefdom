@@ -1,4 +1,4 @@
-/** Проверяет размещение природных пропсов на базовой колоде с геометрией из игровых GLB. */
+/** Проверяет фонтан и размещение природных пропсов на базовой колоде с геометрией из игровых GLB. */
 /// <reference types="node" />
 import { readFile } from 'node:fs/promises';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -36,6 +36,15 @@ const bundleFor = (id: string) => {
     if (!tile) throw new Error(id);
     return getTileBundle({ ...tile, geometrySeed: tile.id }, GEOMETRY_PARAMS, monasteryModel);
 };
+
+it('фонтан опирается на центр основания и использует камень и воду', async () => {
+    const { geometry, metadata: { bounds } } = await load(tileModels.fountain);
+    expect(bounds.min).toEqual([expect.closeTo(-0.06, 6), 0, expect.closeTo(-0.06, 6)]);
+    expect(bounds.max).toEqual([expect.closeTo(0.06, 6), expect.closeTo(0.047, 6), expect.closeTo(0.06, 6)]);
+    const colors = geometry.getAttribute('aPaintColor');
+    expect(new Set(Array.from({ length: colors.count }, (_, i) => colors.getX(i))).size).toBe(2);
+    geometry.dispose();
+});
 
 describe('природные пропсы', () => {
     it('восстанавливает композицию из зерна и оставляет зазор вокруг реальных контуров колоды', () => {

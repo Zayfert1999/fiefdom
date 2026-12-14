@@ -1,4 +1,4 @@
-/** Переводит палитру Painterly в атрибуты окраски тайлов, сооружений и растительности. */
+/** Переводит палитру Painterly в атрибуты окраски тайлов, сооружений, воды и растительности. */
 import * as THREE from 'three';
 import type { MeshSurface, TileMeshData } from '@/geometry/tile/tileMesh';
 import { PAINTERLY_PALETTE, PAINTERLY_TILE_COLORS } from '../../theme/renderPalette';
@@ -11,6 +11,7 @@ const stone = paint(PAINTERLY_PALETTE.stone, 0.95, 0.04);
 const houseWall = paint(PAINTERLY_PALETTE.houseWall, 0.95, 0.04);
 const roofs = [PAINTERLY_PALETTE.roof, ...PAINTERLY_PALETTE.roofVariants].map((hex) => paint(hex, 0.9, 0.06));
 export const structureFinishes = {
+  water: paint(PAINTERLY_PALETTE.water, 0.95, 0),
   cloth: paint('#ffffff', 1, 0),
   wood: paint(PAINTERLY_PALETTE.wood, 0.95, 0),
   foliage: paint(PAINTERLY_PALETTE.foliage, 0.95, 0),

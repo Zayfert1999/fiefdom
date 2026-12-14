@@ -1,20 +1,22 @@
 // packages/client/src/geometry/city/town/townGeometry.test.ts
 // ============================================
-// Тесты застройки, городской волны, мешей и кэширования
+// Тесты декора площадей, застройки, городской волны, мешей и кэширования
 // ============================================
 // Города — те же синтетические тайлы, что и в тестах стен (wallTestFixtures.ts): проверяем саму
 // застройку, геометрию полос и свесов и совместимость со стенами.
 // ============================================
+import { hashGeometryParams, parseGeometryParams } from '../../config/geometryParams';
 import { GEOMETRY_PARAMS } from '../../config/loadedGeometryParams';
 import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
 import { describe, it, expect } from 'vitest';
 import type { Polygon } from '@fiefdom/shared/geometry/types';
 import { buildCityRegions, type CityRegion } from '../cityRegions';
-import { CityTownCache, buildCityTownModels } from './cityTown';
+import { CityTownCache, buildCityTownModels, townCenterProps } from './cityTown';
 import { layoutCityTown, townSquareRadius, type TownHouse, type TownLayout } from './townGeometry';
 import { buildTownMeshes } from './townMesh';
 import { buildTownSdf, sampleTownSdf, TOWN_SDF_BAND } from './townSdf';
 import {
+    resolveSquareProp,
     townHouseGrowth,
     townParamsKey,
     townProgressAt,
@@ -689,6 +691,39 @@ describe('buildTownMeshes', () => {
     });
 });
 
+describe('Центры городских площадей', () => {
+    it.each([
+        [0, null], [6, null], [8.99, null], [9, 'well'], [12, 'well'], [14.99, 'well'], [15, 'fountain'], [20, 'fountain'],
+    ] as const)('радиус %s → %s', (radius, expected) => {
+        expect(resolveSquareProp(radius, params.centerProps)).toBe(expected);
+    });
+
+    it.each([[0, 15], [9, 9], [10, 8], [NaN, 15], [9, Infinity]])('отклоняет пороги %s и %s', (wellMinRadius, fountainMinRadius) => {
+        const town = { ...params, centerProps: { wellMinRadius, fountainMinRadius } };
+        expect(() => parseGeometryParams({ ...GEOMETRY_PARAMS, town })).toThrow(/centerProps/);
+    });
+
+    it('сохраняет мировые центры и выбирает варианты воспроизводимо', () => {
+        const squares = [{ x: 1, z: 2, radius: 6 }, { x: -73, z: 235, radius: 12 }, { x: 51, z: -64, radius: 18 }];
+        const sites = townCenterProps(squares, 'city', params.centerProps);
+        expect(sites).toEqual([{ x: -73, z: 235, kind: expect.stringMatching(/^well_(open|bucket|roof)$/) },
+            { x: 51, z: -64, kind: 'fountain' }]);
+        expect(townCenterProps(squares, 'city', params.centerProps)).toEqual(sites);
+    });
+
+    it('смена порогов не меняет улицы, дома и ключ тайла', () => {
+        const region = plainRegion('decor');
+        const town = { ...params, centerProps: { wellMinRadius: 1, fountainMinRadius: 2 } };
+        const layout = layoutCityTown(region, params, GEOMETRY_PARAMS.walls);
+        expect(layoutCityTown(region, town, GEOMETRY_PARAMS.walls)).toEqual(layout);
+        const [model] = buildCityTownModels([region], town, buckets, GEOMETRY_PARAMS.walls);
+        expect(model.squares).toEqual(layout.squares);
+        const { x, z } = layout.squares[0];
+        expect(model.centerProps).toEqual([{ x, z, kind: 'fountain' }]);
+        expect(hashGeometryParams({ ...GEOMETRY_PARAMS, town }, 'tile')).toBe(hashGeometryParams(GEOMETRY_PARAMS, 'tile'));
+    });
+});
+
 describe('buildCityTownModels', () => {
     it('берёт источник с главной площади и использует тот же масштаб, что и дома', () => {
         const layout = layoutCityTown(plainRegion('completion-square'), params, GEOMETRY_PARAMS.walls);
@@ -704,6 +739,7 @@ describe('buildCityTownModels', () => {
     it('сохраняет центр волны у тесного города без площади, улиц и домов', () => {
         const region = plainRegion('completion-small', [[[[0, 0], [8, 0], [8, 8], [0, 8]]]]);
         const [model] = buildCityTownModels([region], params, buckets, GEOMETRY_PARAMS.walls);
+        expect(model.centerProps).toEqual([]);
         expect(model.meshes).toEqual({ roads: null, buckets: [] });
         expect(model.wave?.center).toEqual([4, 4]);
         expect(model.wave?.distance).toBeCloseTo(Math.hypot(4, 4));

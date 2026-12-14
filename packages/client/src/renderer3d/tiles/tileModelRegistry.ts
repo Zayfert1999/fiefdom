@@ -1,4 +1,4 @@
-/** Загружает модели тайлов, сопоставляет слоты GLB с палитрой и даёт размеры для размещения. */
+/** Загружает модели тайлов и городских площадей, сопоставляет слоты GLB с палитрой и даёт размеры для размещения. */
 import { setMonasteryModelMetadata } from '@/assets/tileGeometry';
 import type { JunctionKind } from '@/geometry/tile/roads/junctionPlacement';
 import type { ModelMetadata } from '@/geometry/tile/types';
@@ -36,6 +36,7 @@ export const tileModels = {
   ...natureModels.trees,
   ...natureModels.bushes,
   ...natureModels.rocks,
+  fountain: { url: `${import.meta.env.BASE_URL}models/fountain.glb`, slots: { Stone: 'stone', Water: 'water' } },
   well_open: { url: `${import.meta.env.BASE_URL}models/well_open.glb`, slots: { Stone: 'stone', Recess: 'recess' } },
   well_bucket: {
     url: `${import.meta.env.BASE_URL}models/well_bucket.glb`,

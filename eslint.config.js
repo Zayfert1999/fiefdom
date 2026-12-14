@@ -36,14 +36,14 @@ export default defineConfig([
   },
   {
     files: ['packages/client/src/**/*.{ts,tsx}'],
-    ignores: ['packages/client/src/sandbox/**'],
+    ignores: ['packages/client/src/devtools/sandbox/**'],
     rules: {
       'no-restricted-imports': ['error', { patterns: [sandboxImport] }],
     },
   },
   {
     files: ['packages/client/src/**/*.{ts,tsx}'],
-    ignores: ['packages/client/src/sandbox/**', 'packages/client/src/app/App.tsx'],
+    ignores: ['packages/client/src/devtools/sandbox/**', 'packages/client/src/app/App.tsx'],
     rules: {
       'no-restricted-syntax': ['error', {
         selector: 'ImportExpression[source.value=/^(?:@[/]|[.][/]|(?:[.][.][/])+)sandbox(?:[/]|$)/]',

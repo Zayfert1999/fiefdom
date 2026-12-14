@@ -37,7 +37,7 @@ import { getStitchedPort, rotatePort } from '@fiefdom/shared/game/portUtils';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import { generateTileGeometry, type TileGenerationOptions, type TileGeometryInput } from '../tile/generateTileGeometry';
 import { countSelfIntersections } from '../math/ringOverlap';
-import { HALF } from '../tile/generators/sides';
+import { HALF, getPortPoint } from '../tile/generators/sides';
 import { measureOutOfTile } from '../tile/geometryPostProcessor';
 import { roadRing } from '../tile/roads/roadDeformation';
 import {
@@ -823,12 +823,65 @@ function toLocal(world: Point, placed: PlacedTile): Point {
     return [x * c + y * s, -x * s + y * c];
 }
 
+/** Проверяем порты в мировой системе, включая поворот конкретного экземпляра.
+ * Для дорог измеряем фактический торец ленты, а не число попавших в неё проб. */
+function seamProfile(tile: PlacedTile, audit: TileAudit, side: number) {
+    const [c, s] = ROTATION_COS_SIN[tile.rotation];
+    const world = ([x, y]: Point): Point => [100 * tile.col + c*x - s*y, 100 * tile.row + s*x + c*y];
+    const types = rotatedPortTypes(tile.tile, tile.rotation);
+    const ports = [0, 1, 2].map(offset => {
+        const port = side * 3 + offset;
+        return { point: world(getPortPoint(rotatePort(port, tile.rotation === 90 ? 270 : tile.rotation === 270 ? 90 : tile.rotation))), type: types[port] };
+    });
+    const center = ports[1].point;
+    const axis = side % 2 === 1 ? 0 : 1;
+    const near = (point: Point) => Math.abs(world(point)[axis] - center[axis]) <= DEFAULT_AUDIT_THRESHOLDS.roadEndGap;
+    const cities: [number, number][] = [];
+    for (const feature of audit.features) {
+        if (feature.type !== 'city') continue;
+        for (const polygon of audit.geometry.tessellation.areas.get(feature.id) ?? []) {
+            for (const ring of polygon) {
+                // Касание углом не образует общей границы.
+                ring.forEach((point, i) => {
+                    const next = ring[(i+1) % ring.length];
+                    if (!near(point) || !near(next)) return;
+                    const x = world(point)[1-axis], y = world(next)[1-axis];
+                    if (Math.abs(x-y) > DEFAULT_AUDIT_THRESHOLDS.outOfTile) cities.push([Math.min(x,y), Math.max(x,y)]);
+                });
+            }
+        }
+    }
+    // Промежуточные вершины прямой границы у соседей могут отличаться.
+    const city: number[] = [];
+    for (const [start, end] of cities.sort(([x], [y]) => x-y)) {
+        const last = city.length - 1;
+        if (last >= 0 && start <= city[last] + DEFAULT_AUDIT_THRESHOLDS.outOfTile) city[last] = Math.max(end, city[last]);
+        else city.push(start, end);
+    }
+    for (const [id, line] of audit.geometry.tessellation.lines) {
+        for (const i of [0, line.center.length - 1]) {
+            if (!line.center[i] || !near(line.center[i])) continue;
+            const left = line.left[i], right = line.right[i];
+            if (!left || !right) continue;
+            const width = Math.hypot(left[0]-right[0], left[1]-right[1]);
+            const gap = Math.max(...[line.center[i], left, right].map(point =>
+                Math.abs(world(point)[axis] - center[axis])), Math.abs(world(line.center[i])[1-axis] - center[1-axis]));
+            return { ports, width, gap, city, road: { id, left, right } };
+        }
+    }
+    return { ports, width: 0, gap: 0, city, road: undefined };
+}
+
 export interface SeamPair {
+    readonly failed: boolean;
+    readonly missingHeights: number;
     /** Индексы в массиве PlacedTile */
     readonly a: number;
     readonly b: number;
     readonly axis: 'horizontal' | 'vertical';
     readonly mismatchFraction: number;
+    readonly roadWidth: readonly [number, number];
+    readonly heightGap: number | null;
     /** Диапазоны несовпадения в мировых координатах (для отрисовки) */
     readonly mismatchSegments: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }>;
     /** Что и где не совпало: «road ≠ field» */
@@ -844,6 +897,10 @@ export interface SeamReport {
 }
 
 export interface SeamOptions {
+    /** Проверки по уже построенным мешам лаборатории. */
+    readonly checkDetails?: (tile: PlacedTile, road: ReturnType<typeof seamProfile>['road'], side: number) => readonly string[];
+    /** Высота поверхности в локальных координатах экземпляра. */
+    readonly sampleHeight?: (key: string, local: Point, world: Point, surface: SurfaceType) => number | null;
     /** Выборок на одно ребро */
     readonly samples?: number;
     /** Отступ от ребра внутрь каждого тайла, юниты */
@@ -888,6 +945,27 @@ export function auditSeams(
         const flags: boolean[] = [];
         const kinds = new Set<string>();
         const positions: number[] = [];
+        const side = axis === 'horizontal' ? 1 : 2;
+        const opposite = (side + 2) % 4;
+        const first = seamProfile(a, auditA, side);
+        const second = seamProfile(b, auditB, opposite);
+        const eps = DEFAULT_AUDIT_THRESHOLDS.roadEndGap;
+        if (first.ports.some(({ point, type }, i) => {
+            const other = second.ports[2-i];
+            return type !== other.type || Math.hypot(point[0]-other.point[0], point[1]-other.point[1]) > eps;
+        }) || first.gap > eps || second.gap > eps ||
+            (first.ports[1].type === 'road' && (!first.road || !second.road))) kinds.add('Порты');
+        if (Math.abs(first.width - second.width) > eps) kinds.add('Ширина дороги');
+        if (first.city.length !== second.city.length || first.city.some((v, i) =>
+            Math.abs(v-second.city[i]) > eps)) kinds.add('Контур города');
+        if (options.checkDetails) {
+            for (const label of options.checkDetails(a, first.road, side)) kinds.add(label);
+            for (const label of options.checkDetails(b, second.road, opposite)) kinds.add(label);
+        }
+        const detailError = kinds.size > 0;
+        let missingHeights = 0;
+        let surfaceErrors = 0;
+        let heightGap: number | null = null;
 
         for (let k = 0; k < samples; k++) {
             const t = -50 + trim + ((k + 0.5) * span) / samples;
@@ -906,9 +984,27 @@ export function auditSeams(
 
             const typeA = classifySurface(auditA, toLocal(pa, a));
             const typeB = classifySurface(auditB, toLocal(pb, b));
-            const bad = typeA !== typeB;
+            let bad = typeA !== typeB;
+            if (bad) {
+                surfaceErrors++;
+                kinds.add(typeA + ' ≠ ' + typeB);
+            }
+            if (options.sampleHeight) {
+                const edge: Point = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2];
+                const ha = options.sampleHeight(auditTileKey(a.tile.id, a.tile.instanceIndex), toLocal(edge, a), edge, typeA);
+                const hb = options.sampleHeight(auditTileKey(b.tile.id, b.tile.instanceIndex), toLocal(edge, b), edge, typeB);
+                if (ha === null || hb === null || !Number.isFinite(ha) || !Number.isFinite(hb)) missingHeights++;
+                else {
+                    const gap = Math.abs(ha - hb);
+                    heightGap = Math.max(heightGap ?? 0, gap);
+                    if (gap > DEFAULT_AUDIT_THRESHOLDS.outOfTile) {
+                        bad = true;
+                        kinds.add('Высота');
+                    }
+                }
+            }
             flags.push(bad);
-            if (bad) kinds.add(`${typeA} ≠ ${typeB}`);
+
         }
 
         // Склеиваем подряд идущие несовпадения в отрезки
@@ -934,14 +1030,24 @@ export function auditSeams(
         mismatchedSamples += bad;
         totalSamples += samples;
         worstFraction = Math.max(worstFraction, fraction);
-        if (fraction > tolerance) badPairs++;
+        const failed = detailError || surfaceErrors / samples > tolerance || kinds.has('Высота');
+        if (failed) badPairs++;
+        if (detailError && !segments.length) {
+            const x = a.col * 100, y = a.row * 100;
+            segments.push(axis === 'horizontal'
+                ? { x1: x + HALF, x2: x + HALF, y1: y - HALF, y2: y + HALF }
+                : { x1: x - HALF, x2: x + HALF, y1: y + HALF, y2: y + HALF });
+        }
 
         pairs.push({
             a: aIndex,
             b: bIndex,
             axis,
             mismatchFraction: fraction,
-            mismatchSegments: segments,
+            failed, missingHeights,
+            roadWidth: [first.width, second.width],
+            heightGap,
+            mismatchSegments: failed ? segments : [],
             kinds: [...kinds],
         });
     };
@@ -983,6 +1089,10 @@ export function formatAuditReport(
             `\nШвы: пар ${seams.pairs.length}, с расхождением ${seams.badPairs}, ` +
             `худшая доля ${(seams.worstFraction * 100).toFixed(1)}%`
         );
+        for (const pair of seams.pairs) {
+            if (!pair.failed && !pair.missingHeights) continue;
+            lines.push(`  #${pair.a} ↔ #${pair.b} · ${pair.kinds.join(', ')} · ширина ${pair.roadWidth.join('/')} · Δh ${pair.heightGap ?? '—'} · пропуски ${pair.missingHeights}`);
+        }
     }
     return lines.join('\n');
 }

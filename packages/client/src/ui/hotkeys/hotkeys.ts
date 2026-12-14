@@ -110,9 +110,9 @@ export const HOTKEY_DEFINITIONS = {
 export const CATEGORY_ORDER: HotkeyCategory[] = ['game', 'camera', 'system'];
 
 export const CATEGORY_LABELS: Record<HotkeyCategory, string> = {
-  game: '🎮 Игровые действия',
-  camera: '📷 Управление камерой',
-  system: '⚙️ Системные',
+  game: 'Игровые действия',
+  camera: 'Управление камерой',
+  system: 'Системные',
 };
 
 // ============================================

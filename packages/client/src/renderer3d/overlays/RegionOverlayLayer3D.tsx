@@ -19,14 +19,33 @@ import { useFieldTerrain } from '../terrain/useFieldTerrain';
 /** Базовая непрозрачность штриховки до поправки в FeatureOverlay */
 const REGION_OPACITY = 0.7;
 
-export const RegionOverlayLayer3D = memo(() => {
+export const RegionOverlayLayer3D = memo(({ debugFeature }: { debugFeature?: string }) => {
   const board = useGameStore((s) => s.board);
   const showRegions = useGameStore((s) => s.showRegions);
   const { byTile, fieldRegions } = useRegionHighlights();
+  const selected = useGameStore(s => import.meta.env.DEV && debugFeature ? s.regionManager.getMetadata(debugFeature) : undefined);
   const terrain = useFieldTerrain();
+  const selectedFields = import.meta.env.DEV && selected ? terrain.regions.filter(region =>
+    region.featureKeys.some(key => selected.featureKeys.has(key))) : [];
+  const coveredFieldKeys = new Set(selectedFields.flatMap(region => region.featureKeys));
 
   return (
     <>
+      {import.meta.env.DEV && selectedFields.map(region => (
+        <FeatureOverlay key={region.signature} mesh={region.mesh} featureId={region.id}
+          colors={['#78cfe5']} opacity={0.9} />
+      ))}
+      {import.meta.env.DEV && selected && [...selected.featureKeys].map(key => {
+        if (coveredFieldKeys.has(key)) return null;
+        const separator = key.indexOf(':');
+        const tile = board.get(key.slice(0, separator));
+        const bundle = tile && getBundle(tile.templateId, tile.geometrySeed);
+        if (!tile || !bundle) return null;
+        return <TileTransform key={key} x={tile.x} y={tile.y} rotation={tile.rotation}>
+          <FeatureOverlay mesh={bundle.mesh} featureId={key.slice(separator + 1)}
+            colors={['#78cfe5']} opacity={0.9} />
+        </TileTransform>;
+      })}
       {/* Поля с рельефом: меш региона уже в мировых координатах */}
       {terrain.regions.map((region) => {
         const colors = fieldRegions.get(region.id);

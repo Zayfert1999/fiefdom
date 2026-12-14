@@ -1,4 +1,5 @@
 /** Граница ошибок React для экранов и отдельных областей приложения. */
+import { TriangleAlert, ClipboardList, RotateCw } from 'lucide-react';
 import { Component } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 
@@ -73,7 +74,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             textAlign: 'center',
             marginBottom: '16px',
           }}>
-            ⚠️
+            <TriangleAlert size={36} aria-hidden="true" />
           </div>
           <h2 style={{
             margin: '0 0 12px 0',
@@ -104,7 +105,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               overflowY: 'auto',
             }}>
               <summary style={{ cursor: 'pointer', color: '#fff', marginBottom: '8px' }}>
-                📋 Детали ошибки
+                <ClipboardList size={16} aria-hidden="true" /> Детали ошибки
               </summary>
               <div style={{ marginTop: '8px' }}>
                 {this.state.error.message}
@@ -130,7 +131,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                 fontWeight: '600',
               }}
             >
-              🔄 Попробовать снова
+              <RotateCw size={16} aria-hidden="true" /> Попробовать снова
             </button>
             <button
               onClick={this.handleReload}

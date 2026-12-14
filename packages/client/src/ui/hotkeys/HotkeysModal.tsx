@@ -1,8 +1,7 @@
 // packages/client/src/ui/hotkeys/HotkeysModal.tsx
 // ⌨️ Модальное окно с подсказками по горячим клавишам.
-// Переиспользует общий стиль модальных окон из game.module.css.
 
-import { useEffect } from 'react';
+import { Camera, Gamepad2, Lightbulb, Settings } from 'lucide-react';
 import {
   HOTKEYS_BY_CATEGORY,
   CATEGORY_LABELS,
@@ -11,8 +10,10 @@ import {
   type HotkeyCategory,
   type HotkeyDefinition,
 } from './hotkeys';
-import modalStyles from '@/ui/common/modal.module.css';
+import { Modal } from '../common/Modal';
 import styles from './HotkeysModal.module.css';
+
+const categoryIcons = { game: Gamepad2, camera: Camera, system: Settings };
 
 interface HotkeysModalProps {
   isOpen: boolean;
@@ -20,71 +21,35 @@ interface HotkeysModalProps {
 }
 
 export const HotkeysModal = ({ isOpen, onClose }: HotkeysModalProps) => {
-  // ============================================
-  // ⌨️ Закрытие по Escape
-  // ============================================
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
   // ============================================
   // 📋 Рендер одной категории хоткеев
   // ============================================
-  const renderCategory = (category: HotkeyCategory, hotkeys: readonly HotkeyDefinition[]) => (
-    <div key={category} className={styles.hotkeysSection}>
-      <h3 className={styles.hotkeysSectionTitle}>
-        {CATEGORY_LABELS[category]}
-      </h3>
-      <div className={styles.hotkeysList}>
-        {hotkeys.map((def) => (
-          <div key={`${category}-${def.key}`} className={styles.hotkeyRow}>
-            <span className={styles.hotkeyDescription}>{def.description}</span>
-            <kbd className={styles.hotkeyKey}>
-              {formatHotkeyKey(def)}
-            </kbd>
-          </div>
-        ))}
+  const renderCategory = (category: HotkeyCategory, hotkeys: readonly HotkeyDefinition[]) => {
+    const Icon = categoryIcons[category];
+    return (
+      <div key={category} className={styles.hotkeysSection}>
+        <h3 className={styles.hotkeysSectionTitle}>
+          <Icon size={18} aria-hidden="true" /> {CATEGORY_LABELS[category]}
+        </h3>
+        <div className={styles.hotkeysList}>
+          {hotkeys.map((def) => (
+            <div key={`${category}-${def.key}`} className={styles.hotkeyRow}>
+              <span className={styles.hotkeyDescription}>{def.description}</span>
+              <kbd className={styles.hotkeyKey}>
+                {formatHotkeyKey(def)}
+              </kbd>
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
-    // ============================================
-    // 🌑 Оверлей (клик закрывает модалку)
-    // ============================================
-    <div className={modalStyles.modalOverlay} onClick={onClose}>
-      {/* ============================================
-          📦 Карточка модального окна
-          ============================================ */}
-      <div
-        className={modalStyles.modalCard}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Заголовок */}
-        <div className={modalStyles.modalHeader}>
-          {/* Spacer слева (для симметричного центрирования) */}
-          <div style={{ width: '36px' }} />
-
-          <h2 className={modalStyles.modalTitle}>⌨️ Горячие клавиши</h2>
-
-          {/* Кнопка закрытия */}
-          <button
-            className={modalStyles.modalCloseBtn}
-            onClick={onClose}
-            aria-label="Закрыть"
-          >
-            ✕
-          </button>
-        </div>
-
-        {/* Список категорий */}
+    <Modal title="Управление" onClose={onClose} allowDialogHotkeys>
         <div className={styles.hotkeysContent}>
           {CATEGORY_ORDER.map(cat =>
             renderCategory(
@@ -95,11 +60,10 @@ export const HotkeysModal = ({ isOpen, onClose }: HotkeysModalProps) => {
 
           {/* Подсказка внизу */}
           <div className={styles.hotkeysHint}>
-            💡 <strong>Совет:</strong>{' '}
+            <Lightbulb size={16} aria-hidden="true" /> <strong>Совет:</strong>{' '}
             <kbd>Esc</kbd> — закрыть
           </div>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };

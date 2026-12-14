@@ -28,10 +28,10 @@ export const SessionSettings = ({
   onToggleDeckView,
 }: SessionSettingsProps) => {
   return (
-    <div className={styles.settingsPanel}>
-      <h3 className={styles.sectionTitle}>⚙️ Настройки</h3>
+    <details className={styles.settingsPanel}>
+      <summary>Параметры партии</summary>
 
-      {/* 🗺️ Показывать регионы */}
+      {/* Показывать регионы */}
       <label className={styles.settingRow}>
         <input
           type="checkbox"
@@ -40,10 +40,10 @@ export const SessionSettings = ({
           disabled={disabled}
           className={styles.settingCheckbox}
         />
-        <span className={styles.settingLabel}>🗺️ Показывать регионы</span>
+        <span className={styles.settingLabel}>Показывать регионы</span>
       </label>
 
-      {/* 💀 Показывать мёртвые клетки */}
+      {/* Показывать мёртвые клетки */}
       <label className={styles.settingRow}>
         <input
           type="checkbox"
@@ -52,10 +52,10 @@ export const SessionSettings = ({
           disabled={disabled}
           className={styles.settingCheckbox}
         />
-        <span className={styles.settingLabel}>💀 Показывать мёртвые клетки</span>
+        <span className={styles.settingLabel}>Показывать мёртвые клетки</span>
       </label>
 
-      {/* 📦 Просмотр колоды */}
+      {/* Просмотр колоды */}
       <label className={styles.settingRow}>
         <input
           type="checkbox"
@@ -64,8 +64,8 @@ export const SessionSettings = ({
           disabled={disabled}
           className={styles.settingCheckbox}
         />
-        <span className={styles.settingLabel}>📦 Просмотр колоды</span>
+        <span className={styles.settingLabel}>Просмотр колоды</span>
       </label>
-    </div>
+    </details>
   );
 };

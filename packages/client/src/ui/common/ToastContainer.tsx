@@ -1,12 +1,7 @@
-// packages/client/src/ui/common/ToastContainer.tsx
-// 🍞 Контейнер toast-уведомлений. Рендерится один раз в корне App
-// (поверх лобби, игры и модалок).
-//
-// Время жизни toast-а задаёт CSS-анимация полоски прогресса: по её окончанию
-// toast плавно закрывается. Благодаря этому «пауза при наведении» работает
-// без JS-таймеров (animation-play-state: paused).
-
-import { useEffect, useState } from 'react';
+/** Общая очередь уведомлений. Нативные диалоги располагаются выше любого z-index. */
+import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useToastStore, type Toast, type ToastType } from '@/state/useToastStore';
 import styles from '@/ui/common/toast.module.css';
 
@@ -14,10 +9,10 @@ import styles from '@/ui/common/toast.module.css';
 const EXIT_DURATION_MS = 200;
 
 const ICONS: Record<ToastType, string> = {
-  info: 'ℹ️',
-  success: '✅',
-  warning: '⚠️',
-  error: '⛔',
+  info: 'M12 11v6M12 7v.5',
+  success: 'M7 12l3 3 7-7',
+  warning: 'M12 7v6M12 17v.5',
+  error: 'M8 8l8 8M16 8l-8 8',
 };
 
 const TYPE_CLASS: Record<ToastType, string> = {
@@ -49,7 +44,11 @@ const ToastItem = ({ toast, onDismiss }: ToastItemProps) => {
       onClick={() => setLeaving(true)}
       title="Нажмите, чтобы закрыть"
     >
-      <span className={styles.icon} aria-hidden="true">{ICONS[toast.type]}</span>
+      <svg className={styles.icon} width="20" height="20" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" />
+        <path d={ICONS[toast.type]} />
+      </svg>
       <span className={styles.message}>{toast.message}</span>
       <button
         type="button"
@@ -60,7 +59,7 @@ const ToastItem = ({ toast, onDismiss }: ToastItemProps) => {
           setLeaving(true);
         }}
       >
-        ✕
+        <X size={18} aria-hidden="true" />
       </button>
 
       {/* Полоска прогресса = таймер жизни. duration 0 → toast не закрывается сам */}
@@ -75,15 +74,32 @@ const ToastItem = ({ toast, onDismiss }: ToastItemProps) => {
   );
 };
 
+// Следим за открытием диалогов и сменой экрана только пока есть сообщения.
+// Портал переносит одну очередь в ближайшую доступную область.
+function watchDialogs(update: () => void) {
+  const observer = new MutationObserver(update);
+  observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ['open'] });
+  return () => observer.disconnect();
+}
+
+const toastHost = () => document.querySelector('dialog[data-recovery][open]')
+  ?? document.querySelector('dialog:modal') ?? document.querySelector('[data-notices]') ?? document.body;
+
 export const ToastContainer = () => {
+  const hasMessages = useToastStore(s => s.toasts.length > 0);
+  return hasMessages ? <ActiveToasts /> : null;
+};
+
+function ActiveToasts() {
+  const host = useSyncExternalStore(watchDialogs, toastHost);
   const toasts = useToastStore((s) => s.toasts);
   const dismiss = useToastStore((s) => s.dismiss);
 
-  return (
+  return createPortal(
     <div className={styles.container} role="region" aria-label="Уведомления">
       {toasts.map((t) => (
         <ToastItem key={t.id} toast={t} onDismiss={dismiss} />
       ))}
-    </div>
+    </div>, host
   );
-};
+}

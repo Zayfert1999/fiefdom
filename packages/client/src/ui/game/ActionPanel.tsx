@@ -1,96 +1,71 @@
-// packages/client/src/ui/game/ActionPanel.tsx
-// 🎯 Панель действий: превью экземпляра тайла в руке и кнопки подтверждения/отмены.
-// Колода и подсказки убраны — они теперь в GameHUD.
-
+/** Панель хода отображает примерку из клиентского состояния и передаёт команды существующим обработчикам. */
+import { Clock, RotateCw } from 'lucide-react';
 import { useGameStore } from '@/state/useGameStore';
 import { ProceduralTile } from '@/ui/tile/ProceduralTile';
-import styles from '@/ui/game/game.module.css';
-import CheckIcon from '@/assets/svg/icon/check-icon.svg?react';
-import UndoIcon from '@/assets/svg/icon/undo-icon.svg?react';
+import { MoveButtons } from './MoveButtons';
+import { Button } from '../common/Button';
+import Meeple from '@/assets/svg/meeples/meeple.svg?react';
+import styles from './game.module.css';
 
-// 🌟 Размер тайла в панели
-const TILE_SIZE = 150;
-
-export const ActionPanel: React.FC = () => {
-  // ============================================
-  // 🎯 Селекторы
-  // ============================================
+export function ActionPanel({ ownsTurn }: { ownsTurn: boolean }) {
+  const network = useGameStore(s => s.roomId !== null);
   const phase = useGameStore(s => s.phase);
   const drawnTile = useGameStore(s => s.drawnTile);
-  const previewTile = useGameStore(s => s.previewTile);
-  const confirmPreview = useGameStore(s => s.confirmPreview);
-  const cancelPreview = useGameStore(s => s.cancelPreview);
-  const confirmMeeple = useGameStore(s => s.confirmMeeple);
-  const rollbackMove = useGameStore(s => s.rollbackMove);
+  const preview = useGameStore(s => s.previewTile);
+  const player = useGameStore(s => s.players[s.currentTurn]);
+  // Фигура текущей примерки помечена в состоянии игры, порядок записей не важен.
+  const selected = useGameStore(s => {
+    if (s.phase !== 'placeMeeple') return false;
+    for (const tile of s.board.values()) {
+      if (tile.meeple?.isTemporary) return true;
+    }
+    return false;
+  });
+  const { confirmPreview, cancelPreview, rotatePreview, confirmMeeple, rollbackMove } = useGameStore.getState();
 
-  // ============================================
-  // 👁️ Видимость панели
-  // ============================================
-  const showPanel = (phase === 'placeTile' && drawnTile) || phase === 'placeMeeple';
-  if (!showPanel) return null;
+  // После тайм-аута рука уже сброшена, а до завершения показа ход остаётся
+  // у выбывшего игрока. Сама очередь и переход к итогам принадлежат store.
+  const finalScoring = useGameStore(s => s.roomId === null && s.completionAnimations.length > 0 && (
+    (s.phase === 'endTurn' && s.deckCount === 0) ||
+    (!s.drawnTile && s.timedOutPlayerIds.includes(s.players[s.currentTurn]?.id))
+  ));
+  if (finalScoring) return (
+    <section className={styles.actionPanel} data-step="waiting" aria-label="Подсчёт очков">
+      <Button onClick={() => useGameStore.getState().skipScoreAnimations()}>
+        <Clock size={20} aria-hidden="true" /> Подсчёт очков · Пропустить
+      </Button>
+    </section>
+  );
 
-  // 🌟 Есть ли кнопки для отображения?
-  const hasButtons = previewTile !== null || phase === 'placeMeeple';
+  if (!player) return null;
+  if (phase === 'endTurn') return network ? (
+    <section className={styles.actionPanel} data-step="waiting" role="status">Завершение хода…</section>
+  ) : null;
+  if (ownsTurn && phase !== 'placeMeeple' && (phase !== 'placeTile' || !drawnTile)) return null;
 
   return (
-    <div className={styles.actionPanel}>
-      {/* ============================================
-          🎴 Превью тайла в руке
-          Показывается только когда тайл взят, но ещё не размещён
-          ============================================ */}
-      {phase === 'placeTile' && drawnTile && !previewTile && (
-        <div className={styles.tilePreview}>
-          <ProceduralTile id={drawnTile.id} geometrySeed={drawnTile.geometrySeed} size={TILE_SIZE} />
-        </div>
+    <section className={styles.actionPanel} aria-label="Действия хода" data-step={!ownsTurn ? "waiting" : phase === "placeMeeple" ? "meeple" : preview ? "preview" : "tile"}>
+      {!ownsTurn ? <span>Ход игрока · {player.name}</span> : phase === 'placeMeeple' ? (
+        <>
+          <span className={styles.reserve} data-empty={player.meepleCount === 0} title="Запас миплов">
+            <Meeple width={32} height={32} color={player.color} aria-hidden="true" />×{player.meepleCount}
+          </span>
+          <MoveButtons meeple selected={selected} onCancel={rollbackMove} onConfirm={confirmMeeple} />
+        </>
+      ) : preview ? (
+        <>
+          <Button onClick={rotatePreview} disabled={preview.validRotations.length < 2}
+            aria-label="Повернуть тайл" title="Следующий допустимый поворот"><RotateCw size={20} /></Button>
+          <MoveButtons meeple={false} onCancel={cancelPreview} onConfirm={confirmPreview} />
+        </>
+      ) : drawnTile && (
+        <>
+          <div className={styles.tilePreview}>
+            <ProceduralTile id={drawnTile.id} geometrySeed={drawnTile.geometrySeed} size={112} />
+          </div>
+          <span>Выберите место</span>
+        </>
       )}
-
-      {/* ============================================
-          ✅ Кнопки подтверждения и отмены
-          🌟 ИСПРАВЛЕНО: рендеримся только когда есть кнопки
-          ============================================ */}
-      {hasButtons && (
-        <div className={styles.actionButtons}>
-          {/* Примерка тайла: подтвердить / отменить */}
-          {previewTile && (
-            <>
-              <button
-                onClick={confirmPreview}
-                className={`${styles.actionButton} ${styles.actionButtonConfirm}`}
-                title="Подтвердить установку тайла (Enter)"
-              >
-                <CheckIcon />
-              </button>
-              <button
-                onClick={cancelPreview}
-                className={`${styles.actionButton} ${styles.actionButtonCancel}`}
-                title="Отменить примерку (Z)"
-              >
-                <UndoIcon />
-              </button>
-            </>
-          )}
-
-          {/* Размещение мипла: подтвердить / откатить тайл */}
-          {phase === 'placeMeeple' && (
-            <>
-              <button
-                onClick={confirmMeeple}
-                className={`${styles.actionButton} ${styles.actionButtonConfirm}`}
-                title="Подтвердить установку мипла (Enter)"
-              >
-                <CheckIcon />
-              </button>
-              <button
-                onClick={rollbackMove}
-                className={`${styles.actionButton} ${styles.actionButtonCancel}`}
-                title="Выбрать другую позицию тайла (Z)"
-              >
-                <UndoIcon />
-              </button>
-            </>
-          )}
-        </div>
-      )}
-    </div>
+    </section>
   );
-};
+}

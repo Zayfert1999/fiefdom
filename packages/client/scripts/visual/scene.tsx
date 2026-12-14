@@ -11,8 +11,7 @@ import {
 } from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
-import { ActionPanel } from '@/ui/game/ActionPanel';
-import { GameHUD } from '@/ui/game/GameHUD';
+import { GameControls } from '@/ui/game/GameControls';
 import { syncCssVariables } from '@/theme/cssVariables';
 import { GameBoard3D } from '@/renderer3d/board/GameBoard3D';
 import { DEFAULT_OFFSET } from '@/renderer3d/camera/cameraParams';
@@ -737,8 +736,7 @@ Object.assign(window, {
 await Promise.all([loadTileModels(), RENDER_PARAMS.props.flags.enabled && loadCityFlagModel(), loadRoadBollardModel()]);
 createRoot(document.getElementById('root')!).render(
   <>
-    <GameHUD />
-    <ActionPanel />
+    <GameControls ownsTurn />
     <GameBoard3D
       onGridClick={() => {}}
       validCells={fixture.validCells}

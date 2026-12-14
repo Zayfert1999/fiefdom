@@ -1,4 +1,4 @@
-/** Браузерная проверка игрового рендера, волн завершения и пересоздания батчей пропсов. */
+/** Браузерная проверка игрового интерфейса, рендера и Geometry Lab. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -11,7 +11,8 @@ import { createServer } from 'vite';
 
 const client = fileURLToPath(new URL('../../', import.meta.url));
 const software = process.argv.includes('--software');
-const output = join(client, software ? 'visual-software-results.turbo' : 'visual-results.turbo');
+const ui = process.argv.includes('--ui');
+const output = join(client, ui ? 'ui-results.turbo' : software ? 'visual-software-results.turbo' : 'visual-results.turbo');
 const views = ['city', 'monastery', 'signpost', 'well', 'board', 'wide'];
 const viewports = [
   { name: 'desktop', width: 1280, height: 800, dpr: 1.5, shadowSize: 2048 },
@@ -111,12 +112,26 @@ const profileDir = await mkdtemp(join(tempRoot, 'fiefdom-visual-'));
 let server;
 let browser;
 let devtools;
+let backend;
 
-try {
+async function checkBrowser() {
+  const testPort = process.env.UI_TEST_PORT ?? '31651';
+  if (ui) process.env.VITE_SERVER_URL = 'http://127.0.0.1:' + testPort;
   await mkdir(output, { recursive: true });
   server = await createServer({ root: client, base: '/', server: { host: '127.0.0.1', port: 0 } });
   await server.listen();
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
+  if (ui) {
+    // Собственный процесс исключает подключение к игровой сессии разработчика.
+    backend = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
+      cwd: join(client, '../server'), windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'],
+      env: { ...process.env, PORT: testPort, CORS_ORIGINS: origin },
+    });
+    await waitFor(async () => {
+      if (backend.exitCode !== null) throw new Error('Не удалось запустить тестовый сервер');
+      return fetch(process.env.VITE_SERVER_URL).then(() => true, () => false);
+    }, 'запуск сервера');
+  }
   let browserError;
   browser = spawn(browserPath, [
     '--headless=new', '--no-first-run', '--no-default-browser-check',
@@ -148,6 +163,32 @@ try {
   const { call, evaluate } = devtools;
   await call('Runtime.enable');
   await call('Page.enable');
+
+  if (ui) {
+    const { checkGameUI } = await import('./game-ui.mjs');
+    const endpoint = 'http://127.0.0.1:' + port + '/json/';
+    const browserInfo = await (await fetch(endpoint + 'version')).json();
+    const control = await connect(browserInfo.webSocketDebuggerUrl, issues);
+    try {
+      // У второго клиента отдельное хранилище имени и сессии.
+      const { browserContextId } = await control.call('Target.createBrowserContext');
+      const { targetId } = await control.call('Target.createTarget', { url: 'about:blank', browserContextId });
+      const targets = await (await fetch(endpoint + 'list')).json();
+      const peer = await connect(targets.find(target => target.id === targetId).webSocketDebuggerUrl, issues);
+      try {
+        await peer.call('Runtime.enable');
+        await checkGameUI({ origin, call, evaluate, waitFor, peer });
+      } finally {
+        peer.close();
+        await control.call('Target.disposeBrowserContext', { browserContextId });
+      }
+    } finally {
+      control.close();
+    }
+    assert.deepEqual(issues, [], 'Ошибки браузера');
+    console.log('UI checks passed');
+    return;
+  }
 
   async function capture(name, view, scoreMs) {
     const state = await evaluate(`window.visualCheck.frame(${JSON.stringify(view)}, ${scoreMs ?? 'null'})`);
@@ -443,12 +484,12 @@ try {
     return ["Размер модели", "Высота основания", "Доля ширины у входа", "Длина сужения", "Выравнивание рельефа", "Затухание выравнивания"]
       .every(label => panel.includes(label));
   })()`));
-  // Ползунок и числовое поле должны отображать size из JSON в одной шкале.
+  // Числовое поле должно отображать размер из JSON без преобразования.
   const monasterySize = () => evaluate(`(() => {
     const labels = [...document.querySelectorAll("span")];
     const field = labels.find(label => label.textContent.trim() === "Размер модели")?.parentElement;
     return [field?.querySelector('input[type="number"]')?.value,
-      field?.parentElement?.querySelector('input[type="range"]')?.value].map(Number);
+      field?.querySelector('input[type="number"]')?.value].map(Number);
   })()`);
   assert.deepEqual(await monasterySize(), [shapes.monastery.size, shapes.monastery.size]);
   async function selectSandboxTile(id, instance = 0) {
@@ -479,11 +520,20 @@ try {
   const roadSpacing = () => evaluate(`Number((${spacingField}).querySelector('input[type="number"]').value)`);
   const roadSamples = () => evaluate('document.querySelector("[data-road-diagnostic] polyline").points.numberOfItems');
   const defaultSamples = await roadSamples();
-  const setRoadSpacing = (value) => evaluate(`(() => {
-    const slider = (${spacingField}).parentElement.querySelector('input[type="range"]');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(slider, ${JSON.stringify(String(value))});
-    slider.dispatchEvent(new Event("input", { bubbles: true }));
-  })()`);
+  async function editNumber(selector, value) {
+    await evaluate(`(() => {
+      const field = ${selector};
+      for (let parent = field.parentElement; parent; parent = parent.parentElement) {
+        if (parent instanceof HTMLDetailsElement) parent.open = true;
+      }
+      field.focus();
+      field.select();
+      if (document.activeElement !== field) throw new Error('Numeric control is not focusable');
+    })()`);
+    await call('Input.insertText', { text: String(value) });
+    await evaluate('document.activeElement.blur()');
+  }
+  const setRoadSpacing = value => editNumber(`(${spacingField}).querySelector('input[type="number"]')`, value);
   assert.equal(await roadSpacing(), tessellation.roadSampleSpacing);
   await setRoadSpacing(6);
   await waitFor(async () => await roadSpacing() === 6, 'coarse road grid');
@@ -491,7 +541,7 @@ try {
   await setRoadSpacing(1.5);
   await waitFor(async () => await roadSamples() > coarseSamples, 'denser road grid');
   assert.equal(await roadSpacing(), 1.5);
-  await clickButton('Сбросить тесселяцию');
+  await clickButton('Сбросить всю тесселяцию');
   await waitFor(async () => await roadSpacing() === 5, 'reset road grid');
   await waitFor(async () => await roadSamples() === defaultSamples, 'reset road geometry');
   await evaluate('[...document.querySelectorAll("summary")].find(item => item.textContent.includes("Тесселяция")).click()');
@@ -516,11 +566,7 @@ try {
     item.closest('details')?.querySelector(':scope > summary')?.textContent.trim() === ${JSON.stringify(section)}).parentElement`;
   const readNumber = (section, label) => evaluate(`Number((${field(section, label)}).querySelector('input[type=number]').value)`);
   const setNumber = async (section, label, value) => {
-    await evaluate(`(() => {
-      const input = (${field(section, label)}).parentElement.querySelector('input[type=range]');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(String(value))});
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    })()`);
+    await editNumber(`(${field(section, label)}).querySelector('input[type=number]')`, value);
     await waitFor(async () => Math.abs(await readNumber(section, label) - value) < 1e-8, section + ' / ' + label);
   };
   assert.equal(await readNumber('Дороги', 'Дистанция затухания'), noiseByType.road.fadeDistance);
@@ -551,7 +597,7 @@ try {
   const straightCards = await evaluate(`[...document.querySelectorAll('button')].filter(button => button.querySelector('svg[viewBox="-53 -53 106 106"]')).map(button => button.textContent)`);
   assert.ok(straightCards.length > 1 && straightCards.every(label => label.includes('tile_RFRF#')));
   await captureSandbox('sandbox-road-instances');
-  await clickButton('🔍 Тайл');
+  await clickButton('Тайл');
 
   await setCheckbox('Диагностика дорог', false);
   await selectSandboxTile('tile_CRRR');
@@ -588,6 +634,7 @@ try {
   await selectSandboxTile('tile_CCFC');
   await waitFor(() => evaluate('document.querySelector("[data-city-diagnostic]")?.textContent.includes("смещение")'), 'city diagnostics');
   await captureSandbox('sandbox-tile');
+  await clickButton('Доска');
   await clickButton('3D доска');
   await waitFor(() => evaluate('document.querySelector("canvas")?.width > 300'), 'sandbox board renderer');
   assert.ok(await evaluate(`![...document.querySelectorAll('label')]
@@ -725,7 +772,7 @@ try {
   await waitFor(() => evaluate('document.body.textContent.includes("Загружено: geometry.json")'), 'sandbox geometry preset');
   assert.deepEqual(await monasterySize(), [52, 52]);
   assert.ok(await evaluate('document.body.textContent.includes("несохранённые изменения")'));
-  assert.ok(await evaluate('Array.from(document.querySelectorAll("input[type=range]")).some(input => input.value === "9" && input.parentElement.parentElement.textContent.includes("Подложка"))'));
+  assert.ok(await evaluate('Array.from(document.querySelectorAll("input[type=number]")).some(input => input.value === "9" && input.closest("details")?.textContent.includes("Подложка"))'));
 
   const sandboxPageStart = await evaluate('performance.timeOrigin');
   for (const [route, current, badField] of [['__geometry-params', geometryJson, 'generation'], ['__render-params', renderJson, 'flags']]) {
@@ -739,9 +786,22 @@ try {
   await delay(500);
   assert.equal(await evaluate('performance.timeOrigin'), sandboxPageStart, 'Saving presets must not reload the sandbox');
   assert.ok(await evaluate('document.body.textContent.includes("Загружено: geometry.json")'));
+  // Категории меняют состав редактора без пересоздания сцены.
+  for (const [label, expected, excluded] of [['Дороги', 'Шаг дорожной сетки', 'Шаг городского контура'],
+    ['Города', 'Шаг городского контура', 'Шаг дорожной сетки']]) {
+    await evaluate(`[...document.querySelectorAll('[data-geometry-workspace] nav button')].find(b => b.textContent === ${JSON.stringify(label)}).click()`);
+    const panel = await evaluate('document.querySelector("[data-parameters]").textContent');
+    assert.ok(panel.includes(expected) && !panel.includes(excluded), label);
+  }
+
   assert.deepEqual(issues, [], 'Browser reported rendering issues');
   console.log(`Visual check passed. Artifacts: ${output}`);
+}
+
+try {
+  await checkBrowser();
 } finally {
+  backend?.kill();
   if (devtools) {
     await Promise.race([devtools.call('Browser.close').catch(() => {}), delay(1500)]);
   }

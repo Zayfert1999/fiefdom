@@ -36,7 +36,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
                 // 🌟 Первый игрок — из профиля (главное меню)
                 { id: 'p1', name: profileName, color: profileColor },
                 // 🌟 Второй игрок — по умолчанию, первый свободный цвет
-                { id: 'p2', name: 'Игрок 2', color: AVAILABLE_COLORS.find(c => c !== profileColor) || '#5555ff' },
+                { id: 'p2', name: 'Игрок 2', color: AVAILABLE_COLORS.find(c => c !== profileColor) || AVAILABLE_COLORS[0] },
             ],
         });
     },

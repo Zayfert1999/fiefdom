@@ -2,6 +2,7 @@
 // 🌟 Отдельный модуль для работы с localStorage.
 // Используется и в networkSlice, и в stateSync.
 
+import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import { DEFAULT_TIME_CONTROL, normalizeTimeControl, type TimeControl } from '@fiefdom/shared/game/fischerClock';
 
 const STORAGE_KEYS = {
@@ -89,9 +90,13 @@ export function savePlayerColor(color: string): void {
 
 export function loadPlayerColor(): string {
   try {
-    return localStorage.getItem(STORAGE_KEYS.PLAYER_COLOR) || '#ff5555';
+    const saved = localStorage.getItem(STORAGE_KEYS.PLAYER_COLOR)?.toLowerCase();
+    // Старые профили сохраняют выбранный оттенок по смыслу цвета.
+    const legacy = ['#5555ff', '#ff5555', '#ffff55', '#55ff55', '#ff55ff'];
+    if (saved && AVAILABLE_COLORS.includes(saved)) return saved;
+    return AVAILABLE_COLORS[legacy.indexOf(saved ?? '')] ?? AVAILABLE_COLORS[0];
   } catch {
-    return '#ff5555';
+    return AVAILABLE_COLORS[0];
   }
 }
 

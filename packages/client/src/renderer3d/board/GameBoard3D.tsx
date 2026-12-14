@@ -15,7 +15,7 @@
 // ============================================
 import { memo, useCallback, useEffect, useState } from 'react';
 import * as THREE from 'three';
-import type { CanvasProps, ThreeEvent } from '@react-three/fiber';
+import { useFrame, type CanvasProps, type ThreeEvent } from '@react-three/fiber';
 import { MapControls, useCursor } from '@react-three/drei';
 import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
 import { useGameStore } from '@/state/useGameStore';
@@ -105,7 +105,12 @@ BoardFloor.displayName = 'BoardFloor';
 // ============================================
 // 🎬 СЦЕНА
 // ============================================
-const Scene = ({ onGridClick, validCells }: BoardProps) => {
+function DebugFrameSampler({ sample }: { sample: (delta: number) => void }) {
+  useFrame((_, delta) => sample(delta));
+  return null;
+}
+
+const Scene = ({ onGridClick, validCells, debugFeature }: BoardProps & { debugFeature?: string }) => {
   const roadPlayback = useGameRoadPlayback();
   const setDebugSelectedTile = useGameStore((s) => s.setDebugSelectedTile);
   const shieldResources = useShieldResources();
@@ -118,7 +123,7 @@ const Scene = ({ onGridClick, validCells }: BoardProps) => {
   const handleCell = useCallback(
     (x: number, y: number, event: ThreeEvent<MouseEvent>): void => {
       if (event.delta > CLICK_DRAG_PX) return; // это было перетаскивание камеры
-      if (event.nativeEvent.ctrlKey || event.nativeEvent.metaKey) {
+      if (import.meta.env.DEV && (event.nativeEvent.ctrlKey || event.nativeEvent.metaKey)) {
         setDebugSelectedTile({ x, y });
         return;
       }
@@ -152,10 +157,10 @@ const Scene = ({ onGridClick, validCells }: BoardProps) => {
       <CityTownLayer3D />
       <ShieldsLayer3D resources={shieldResources} />
       <CellsLayer3D validCells={validCells} hoverCell={hoverCell} />
-      <RegionOverlayLayer3D />
+      <RegionOverlayLayer3D debugFeature={import.meta.env.DEV ? debugFeature : undefined} />
       <CompletionOverlay3D roads={roadPlayback.completions} />
       <LastPlacedLayer3D />
-      <DebugLayer3D />
+      {import.meta.env.DEV && <DebugLayer3D />}
       <PreviewTileLayer3D shields={shieldResources} />
       <PlacedTileAnimation3D shields={shieldResources} />
       <MeepleSelectionLayer3D />
@@ -196,8 +201,8 @@ const Scene = ({ onGridClick, validCells }: BoardProps) => {
 // 🎲 ДОСКА
 // ============================================
 export const GameBoard3D = ({
-  onGridClick, validCells, onCreated, frameloop,
-}: BoardProps & Pick<CanvasProps, 'onCreated' | 'frameloop'>) => {
+  onGridClick, validCells, onCreated, frameloop, debugFeature, onDebugFrame,
+}: BoardProps & Pick<CanvasProps, 'onCreated' | 'frameloop'> & { debugFeature?: string; onDebugFrame?: (delta: number) => void }) => {
   const phase = useGameStore((s) => s.phase);
   const placementAnimation = useGameStore((s) => s.placementAnimation);
   const setPlacementAnimation = useGameStore((s) => s.setPlacementAnimation);
@@ -233,7 +238,8 @@ export const GameBoard3D = ({
           ...CAMERA_PARAMS.projection,
         }}
       >
-        <Scene onGridClick={onGridClick} validCells={validCells} />
+        <Scene onGridClick={onGridClick} validCells={validCells} debugFeature={debugFeature} />
+        {import.meta.env.DEV && onDebugFrame && <DebugFrameSampler sample={onDebugFrame} />}
       </BoardCanvas>
     </div>
   );

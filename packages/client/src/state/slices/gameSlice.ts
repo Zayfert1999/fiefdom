@@ -635,13 +635,9 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
     // 🐛 ДЕБАГ-СОХРАНЕНИЕ (ручное)
     // ============================================
     saveDebugGame: () => {
+        if (!import.meta.env.DEV) return;
         const state = get();
-
-        // 🌟 НОВОЕ: запрет загрузки в сетевом режиме
-        if (state.roomId !== null) {
-            console.warn('⚠️ [GameSlice] Нельзя загружать игру в сетевом режиме');
-            return;
-        }
+        if (state.roomId !== null || state.phase === "lobby") return;
 
         if (!state.content) return;
         const dataForSave: GameStateForSave = {
@@ -667,13 +663,9 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
     },
 
     loadDebugGame: () => {
+        if (!import.meta.env.DEV) return;
         const state = get();
-
-        // 🌟 НОВОЕ: запрет загрузки в сетевом режиме
-        if (state.roomId !== null) {
-            console.warn('⚠️ [GameSlice] Нельзя загружать игру в сетевом режиме');
-            return;
-        }
+        if (state.roomId !== null || state.phase === "lobby") return;
 
         const loaded = loadGameState(SAVE_KEYS.DEBUG);
         if (!loaded) {

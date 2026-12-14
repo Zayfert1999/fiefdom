@@ -1,0 +1,97 @@
+/* Главное меню поверх пейзажа макета. На коротком экране прокручивается весь экран. */
+.home {
+  height: 100dvh;
+  overflow: auto;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 24px;
+  padding: max(16px, env(safe-area-inset-top)) 3% max(16px, env(safe-area-inset-bottom));
+  isolation: isolate;
+  position: relative;
+  grid-template-columns: minmax(0,1fr);
+}
+.home::before,.home::after { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+.home::before { transform: scaleX(-1); background: url('./world.png') center/cover; }
+.home::after { background: linear-gradient(90deg,#101c19fa,#12211df2 19%,#14221edd 31%,#14211b78 46%,transparent 66%),linear-gradient(0deg,#101c19a6,transparent 23% 80%,#101c193d); }
+.home a { text-decoration: none; padding: 0 10px; background: #1c2721cf; border: 1px solid #ffffff29; border-radius: 10px; color: inherit; display: inline-flex; align-items: center; min-height: 44px; }
+.home > footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; text-shadow: 0 1px 4px #111; }
+.home .profileButton {
+  min-height: 46px;
+  max-width: 48vw;
+  padding-inline: 15px 17px;
+  gap: 12px;
+  background: #15211d;
+  border: 1px solid #39453d;
+  border-radius: 10px;
+}
+.profileButton span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.profileDot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #ffffff30;
+}
+.profileChevron { flex: none; color: var(--ui-text); }
+.menu { align-self: center; width: min(360px,35vw); margin-left: 5vw; display: grid; gap: 12px; }
+.menu header { margin-bottom: 32px; text-shadow: 0 2px 8px #1119; }
+.menu header svg { width: 90px; filter: drop-shadow(0 3px 6px #0004); }
+.menu header h1 { font-size: clamp(62px,6.5vw,96px); letter-spacing: -3px; line-height: 1.08; }
+.menu header p { color: #e3ceb0; font: 21px var(--ui-heading-font); }
+.menu > button { display: flex; align-items: center; gap: 16px; min-height: 60px; padding-inline: 22px; box-shadow: 0 5px 16px #0002; border-radius: 10px; font-size: 17px; text-align: left; }
+.menu > button svg { flex: none; width: 20px; height: 20px; stroke-width: 1.75; }
+.menu > button svg:last-child { margin-left: auto; width: 17px; opacity: .72; }
+.menu > button:first-of-type svg:first-child { fill: currentColor; }
+.menu > button:not(:first-of-type) svg:first-child { color: var(--ui-accent); }
+.menu > button > span { min-width: 0; overflow-wrap: anywhere; }
+.menu small { display: block; color: #49412c; margin-top: 3px; font-size: 12px; font-weight: 400; }
+@media (max-width: 800px) {
+  .home::after { background: linear-gradient(#14201c33,transparent 18%,#13211dc9 49%,#131f1bfa 82%); }
+  .menu { width: min(350px,94%); gap: 9px; margin: 0 auto; align-self: end; }
+  .menu header { margin-bottom: 13px; }
+  .menu header svg { height: 70px; }
+  .menu header p { font-size: 18px; }
+  .menu > button { min-height: 52px; }
+}
+@media (max-height: 650px) {
+  .home { gap: 8px; }
+  .menu { gap: 8px; }
+  .menu > button { min-height: 48px; }
+  .menu header { margin: 0; gap: 0; }
+  .menu header svg { height: 50px; }
+  .menu header h1 { font-size: 62px; }
+  .menu header p { font-size: 16px; }
+}
+
+.devLinks { display: flex; gap: 8px; align-items: center; }
+.devLinks button { display: grid; place-items: center; padding: 0; }
+.community { display: flex; gap: 8px; }
+.home .community :is(a,button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  font: 400 14px var(--ui-body-font);
+  background: #17231ef0;
+  border: 1px solid #ffffff29;
+  border-radius: 10px;
+}
+.community svg { flex: none; width: 20px; height: 20px; }
+.community button:disabled { opacity: .68; }
+@media (min-width: 801px) { .home { padding-bottom: max(30px, env(safe-area-inset-bottom)); } }
+@media (max-width: 800px) { .home > footer { justify-content: center; gap: 6px; } }
+@media (max-width: 900px), (max-height: 500px) { .devLinks { display: none; } }
+
+.profileDialog input {
+  display: block;
+  width: 100%; min-height: 46px; padding: 0 15px;
+  color: inherit; background: var(--ui-background); border: 1px solid #ffffff29;
+  border-radius: var(--ui-radius); font: 600 16px var(--ui-body-font);
+}
+.profileDialog p { margin: 12px 0; color: var(--ui-text-muted); font-size: 14px; }
+/* Индикатор закреплён в углу футера и не сдвигает ссылки сообщества. */
+.home > footer { position: relative; }
+.home > footer > [role="status"] { position: absolute; right: 0; bottom: 0; }
+
+.community a:hover { color: var(--ui-accent); border-color: var(--ui-accent); }

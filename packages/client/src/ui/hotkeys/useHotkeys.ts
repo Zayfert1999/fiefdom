@@ -9,6 +9,7 @@ interface HotkeyConfig {
   action: () => void;
   description: string;
   enabled?: boolean;
+  allowInDialog?: boolean;
 }
 
 /**
@@ -18,9 +19,12 @@ interface HotkeyConfig {
 export const useHotkeys = (hotkeys: HotkeyConfig[]) => {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (document.querySelector("dialog[data-recovery][open]")) return;
       // 🌟 Игнорируем, если фокус в поле ввода
       const target = e.target as HTMLElement;
       if (
+        target.tagName === 'SELECT' ||
+        (target.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) ||
         target.tagName === 'INPUT' ||
         target.tagName === 'TEXTAREA' ||
         target.isContentEditable
@@ -35,7 +39,7 @@ export const useHotkeys = (hotkeys: HotkeyConfig[]) => {
 
       for (const hotkey of hotkeys) {
         // Пропускаем отключённые хоткеи
-        if (hotkey.enabled === false) continue;
+        if (hotkey.enabled === false || (!hotkey.allowInDialog && document.querySelector('dialog[open]'))) continue;
 
         const keyMatch = e.key.toLowerCase() === hotkey.key.toLowerCase();
         const ctrlMatch = (hotkey.ctrl ?? false) === ctrlPressed;

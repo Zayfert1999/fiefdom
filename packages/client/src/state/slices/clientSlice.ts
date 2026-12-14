@@ -312,8 +312,9 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
     // 🎨 UI-действия
     // ============================================
     debugForceEndGame: () => {
-        console.log('🐛 [DEBUG] Принудительный конец игры');
         const state = get();
+        if (!import.meta.env.DEV || state.roomId !== null || state.phase === 'lobby') return;
+        console.log('🐛 [DEBUG] Принудительный конец игры');
         const nextTurn = (state.currentTurn + 1) % state.players.length;
 
         // Очищаем колоду

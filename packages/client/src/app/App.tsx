@@ -1,13 +1,15 @@
 /** Корневая композиция клиента: экраны, доска и инициализация игровых эффектов. */
-import { useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
+import { Bug } from 'lucide-react';
+import { useEffect, useRef, useState, useMemo, useCallback, lazy, Suspense } from 'react';
 import { useGameStore } from '@/state/useGameStore';
 import { getValidPlacementCells } from '@fiefdom/shared/game/tileUtils';
 import { HOTKEY_DEFINITIONS } from '../ui/hotkeys/hotkeys';
 import { useHotkeys } from '@/ui/hotkeys/useHotkeys';
 
 // Статические импорты 
-import { GameHUD } from '@/ui/game/GameHUD';
-import { ActionPanel } from '@/ui/game/ActionPanel';
+import type { RootState } from '@react-three/fiber';
+import stylesDebugger from '@/ui/game/game.module.css';
+import { GameControls } from '@/ui/game/GameControls';
 import { ErrorBoundary } from '@/ui/common/ErrorBoundary';
 import { MainMenu } from '@/ui/menu/MainMenu';
 import { ReconnectingOverlay } from '@/ui/common/ReconnectingOverlay';
@@ -18,18 +20,18 @@ import { useActivityReporter } from '@/network/useActivityReporter';
 // Ленивый импорт
 const LocalLobby = lazy(() => import('@/ui/lobby/LocalLobby').then(m => ({ default: m.Lobby })));
 const GameOverScreen = lazy(() => import('@/ui/game/GameOverScreen').then(m => ({ default: m.GameOverScreen })));
-const DebugPanel = lazy(() => import('@/ui/debug/DebugPanel').then(m => ({ default: m.DebugPanel })));
+const DebugPanel = import.meta.env.DEV ? lazy(() => import('@/devtools/debug/DebugPanel').then(m => ({ default: m.DebugPanel }))) : null;
 const NetworkLobby = lazy(() => import('@/ui/lobby/NetworkLobby').then(m => ({ default: m.NetworkLobby })));
 // 🧪 Песочница геометрии — только dev. В прод-сборке import.meta.env.DEV === false,
 // ветка вырезается целиком, и чанк песочницы в dist не попадает.
 const GeometrySandbox = import.meta.env.DEV
-  ? lazy(() => import('@/sandbox').then(m => ({ default: m.GeometrySandbox })))
+  ? lazy(() => import('@/devtools/sandbox').then(m => ({ default: m.GeometrySandbox })))
   : null;
 // 🧊 3D-доска (three.js — отдельный чанк, грузится только при входе в игру)
 const GameBoard3D = lazy(() => import('@/renderer3d/board/GameBoard3D').then(m => ({ default: m.GameBoard3D })));
 
 // 🌟 Fallback для Suspense — минимальный, не мешает UX
-const LazyFallback = () => null;  // Или можно <div>Загрузка...</div>
+const LazyFallback = () => <div className={stylesDebugger.loading} role="status">Загрузка…</div>;
 
 /**
  * 🌟 Корень приложения: экраны + toast-уведомления поверх любого экрана
@@ -40,12 +42,26 @@ export default function App() {
   return (
     <>
       <AppScreens />
+      <ReconnectingOverlay />
       <ToastContainer />
     </>
   );
 }
 
 function AppScreens() {
+  const rendererInfo = useRef<RootState['gl']['info'] | null>(null);
+  const captureRenderer = useCallback((root: RootState) => { rendererInfo.current = root.gl.info; }, []);
+  const [debugFeature, setDebugFeature] = useState<string>();
+  const [samplingFrames, setSamplingFrames] = useState(false);
+  const frames = useRef({ count: 0, seconds: 0 });
+  const sampleFrame = useCallback((delta: number) => {
+    frames.current.count++;
+    frames.current.seconds += delta;
+  }, []);
+  const [debugOpen, setDebugOpen] = useState(false);
+  useEffect(() => {
+    if (!debugOpen) setDebugFeature(undefined);
+  }, [debugOpen]);
   // 🕐 Часы локальной игры и сигнал «я на месте» для онлайн-игры (каждый сам решает, нужен ли он)
   useLocalClock();
   useActivityReporter();
@@ -53,6 +69,9 @@ function AppScreens() {
   // 🎯 ЗНАЧЕНИЯ — рендеримся только когда меняются
   const drawnTile = useGameStore(s => s.drawnTile);
   const phase = useGameStore(s => s.phase);
+  useEffect(() => {
+    if (phase === 'lobby') { setDebugOpen(false); setDebugFeature(undefined); }
+  }, [phase]);
   const lobbyScreen = useGameStore(s => s.lobbyScreen);
   const board = useGameStore(s => s.board);
   const previewTile = useGameStore(s => s.previewTile);
@@ -145,9 +164,11 @@ function AppScreens() {
   // ============================================
   // ⌨️ РЕГИСТРАЦИЯ ХОТКЕЕВ
   // ============================================
-  const isGameLocked = phase === 'endTurn';
+  const ownsTurn = useGameStore(s => s.roomId === null ||
+    (s.isConnected && !s.isReconnecting && s.players[s.currentTurn]?.id === s.playerId));
+  const isGameLocked = !ownsTurn || phase === 'endTurn';
 
-  const confirmEnabled = (!isGameLocked && phase === 'placeTile' && previewTile !== null) || phase === 'placeMeeple';
+  const confirmEnabled = (!isGameLocked && phase === 'placeTile' && previewTile !== null) || (ownsTurn && phase === 'placeMeeple');
   const rotateEnabled = !isGameLocked && phase === 'placeTile' && previewTile !== null;
 
   useHotkeys([
@@ -161,9 +182,9 @@ function AppScreens() {
   // 🟢 РАСЧЁТ ВАЛИДНЫХ КЛЕТОК
   // ============================================
   const validCells = useMemo(() => {
-    if (!drawnTile) return new Set<string>();
+    if (!ownsTurn || !drawnTile) return new Set<string>();
     return getValidPlacementCells(drawnTile, board);
-  }, [drawnTile, board]);
+  }, [drawnTile, board, ownsTurn]);
 
   // ============================================
   // 🖱️ ОБРАБОТЧИК КЛИКА ПО ДОСКЕ
@@ -206,7 +227,7 @@ function AppScreens() {
 
     if (lobbyScreen === 'networkLobby') {
       return (
-        <Suspense fallback={null}>
+        <Suspense fallback={<LazyFallback />}>
           <ErrorBoundary name="NetworkLobby">
             <NetworkLobby />
           </ErrorBoundary>
@@ -216,7 +237,7 @@ function AppScreens() {
 
     if (lobbyScreen === 'localLobby') {
       return (
-        <Suspense fallback={null}>
+        <Suspense fallback={<LazyFallback />}>
           <ErrorBoundary name="Lobby">
             <LocalLobby />
           </ErrorBoundary>
@@ -225,7 +246,7 @@ function AppScreens() {
     }
     if (GeometrySandbox && lobbyScreen === 'geometrySandbox') {
       return (
-        <Suspense fallback={null}>
+        <Suspense fallback={<LazyFallback />}>
           <ErrorBoundary name="GeometrySandbox">
             <GeometrySandbox />
           </ErrorBoundary>
@@ -238,34 +259,26 @@ function AppScreens() {
   // 🎨 РЕНДЕР
   // ============================================
   return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: '#111' }}>
-      <ReconnectingOverlay />
+    <div className="fief-ui" style={{ height: '100dvh', display: 'flex', flexDirection: 'column', background: '#111' }}>
 
       {/* 🖼️ Единый GameHUD — НЕ рендерим при gameOver */}
-      {phase !== 'gameOver' && (
-        <ErrorBoundary name="GameHUD">
-          <GameHUD />
-        </ErrorBoundary>
-      )}
-
-      {/* 🤲 Панель действий */}
-      <ErrorBoundary name="ActionPanel">
-        <ActionPanel />
-      </ErrorBoundary>
+      {phase !== 'gameOver' && <GameControls ownsTurn={ownsTurn} />}
 
       {/* 🗺️ Игровое поле (3D) */}
       <ErrorBoundary name="Board">
         <Suspense fallback={<LazyFallback />}>
-          <GameBoard3D onGridClick={handleBoardClick} validCells={validCells} />
+          <GameBoard3D onGridClick={handleBoardClick} validCells={validCells} debugFeature={import.meta.env.DEV && debugOpen ? debugFeature : undefined}
+            onDebugFrame={import.meta.env.DEV && debugOpen && samplingFrames ? sampleFrame : undefined} onCreated={import.meta.env.DEV ? captureRenderer : undefined} />
         </Suspense>
       </ErrorBoundary>
 
-      {/* 🐛 Рендерим дебаг-панель поверх всего */}
-      <Suspense fallback={<LazyFallback />}>
-        <ErrorBoundary name="DebugPanel">
-          <DebugPanel />
-        </ErrorBoundary>
-      </Suspense>
+      {DebugPanel && (
+        <div className={stylesDebugger.entry}>
+          <button onClick={() => setDebugOpen(value => !value)} aria-label="Game Debugger" aria-expanded={debugOpen}><Bug size={20} aria-hidden="true" /></button>
+          {debugOpen && <Suspense fallback={null}><DebugPanel renderer={rendererInfo} frames={frames} onSampling={setSamplingFrames}
+            onHighlight={setDebugFeature} highlighted={debugFeature} onClose={() => setDebugOpen(false)} /></Suspense>}
+        </div>
+      )}
 
       {/* 🏁 Конец игры */}
       {phase === 'gameOver' && (

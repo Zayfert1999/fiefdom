@@ -1,23 +1,22 @@
-// packages/client/src/ui/lobby/RoomBrowser.tsx
-// 🔎 Браузер комнат: список публичных комнат с live-обновлением.
-//
-// Пока компонент смонтирован, клиент подписан на lobby:room-list:
-// сервер присылает список сразу и затем при каждом изменении
-// (создание/удаление комнаты, вход/выход игроков, старт игры).
-
+/** Общий браузер комнат. Подписку и команды предоставляет родитель экрана. */
+import { Users, ChevronRight, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useGameStore } from '@/state/useGameStore';
+import type { useGameStore } from '@/state/useGameStore';
 import type { RoomInfo } from '@fiefdom/shared/protocol/events';
 import { formatTimeControl } from '@fiefdom/shared/game/fischerClock';
 
+import { MenuBar } from '../common/MenuBar';
 import lobbyStyles from '@/ui/lobby/lobby.module.css';
 import styles from '@/ui/lobby/roomBrowser.module.css';
 
 /** Защита от двойного клика: столько кнопки «Войти» остаются заблокированными */
 const JOIN_COOLDOWN_MS = 2000;
 
-interface RoomBrowserProps {
+interface RoomBrowserProps extends Pick<ReturnType<typeof useGameStore.getState>,
+  'connectionError' | 'roomList' | 'playerName' | 'playerColor' | 'startRoomBrowsing' | 'stopRoomBrowsing' | 'refreshRoomList' | 'joinRoom'> {
+  children: React.ReactNode;
   onBack: () => void;
+  onCreate: () => void;
 }
 
 type RoomStatus = 'open' | 'full' | 'playing';
@@ -35,16 +34,10 @@ const STATUS_LABEL: Record<RoomStatus, string> = {
 };
 
 
-export const RoomBrowser = ({ onBack }: RoomBrowserProps) => {
-  const roomList = useGameStore(s => s.roomList);
-  const profileName = useGameStore(s => s.playerName);
-  const profileColor = useGameStore(s => s.playerColor);
-
-  const startRoomBrowsing = useGameStore(s => s.startRoomBrowsing);
-  const stopRoomBrowsing = useGameStore(s => s.stopRoomBrowsing);
-  const refreshRoomList = useGameStore(s => s.refreshRoomList);
-  const joinRoom = useGameStore(s => s.joinRoom);
-
+export const RoomBrowser = ({
+  onBack, onCreate, children, roomList, connectionError, playerName: profileName, playerColor: profileColor,
+  startRoomBrowsing, stopRoomBrowsing, refreshRoomList, joinRoom,
+}: RoomBrowserProps) => {
   const [joiningId, setJoiningId] = useState<string | null>(null);
   const cooldownTimer = useRef<number | null>(null);
 
@@ -75,31 +68,32 @@ export const RoomBrowser = ({ onBack }: RoomBrowserProps) => {
   };
 
   return (
-    <div className={lobbyStyles.overlay}>
+    <div className={`fief-ui ${lobbyStyles.overlay}`}>
+      <MenuBar onBack={onBack} />
       <div className={lobbyStyles.card}>
-        <h2 className={lobbyStyles.title}>🔎 Список комнат</h2>
+        <h2 className={lobbyStyles.title}>Сетевая игра</h2>
+        {children}
 
         <div className={styles.toolbar}>
-          <span className={styles.counter}>
-            {roomList === null ? 'Загрузка…' : `Публичных комнат: ${roomList.length}`}
-          </span>
+          <h3 className={lobbyStyles.sectionTitle}>Публичные комнаты</h3>
           <button
             type="button"
             className={styles.refreshButton}
             onClick={refreshRoomList}
-            title="Обновить список"
+            title="Обновить список" aria-label="Обновить список"
           >
-            ⟳ Обновить
+            <RefreshCw size={18} aria-hidden="true" /> <span className={styles.refreshLabel}>Обновить</span>
           </button>
         </div>
 
-        {roomList === null && (
-          <div className={styles.placeholder}>⏳ Загружаем список комнат…</div>
-        )}
+        {roomList === null && (connectionError ? (
+          <div role="alert" className={lobbyStyles.errorBox}>{connectionError} Обновите список комнат.</div>
+        ) : (
+          <div role="status" className={styles.placeholder}>Загружаем список комнат…</div>
+        ))}
 
         {roomList !== null && roomList.length === 0 && (
           <div className={styles.placeholder}>
-            <div className={styles.placeholderIcon}>🏰</div>
             Публичных комнат пока нет.
             <br />
             Создайте свою — она появится здесь, если не отмечена как приватная.
@@ -114,39 +108,25 @@ export const RoomBrowser = ({ onBack }: RoomBrowserProps) => {
               const isJoining = joiningId === room.id;
 
               return (
-                <li key={room.id} className={`${styles.row} ${joinable ? '' : styles.rowDisabled}`}>
-                  <div className={styles.info}>
-                    <div className={styles.host}>👑 {room.hostName}</div>
-                    <div className={styles.meta}>
-                      <span className={`${styles.badge} ${styles[`badge_${status}`]}`}>
-                        {STATUS_LABEL[status]}
-                      </span>
-                      <span>⏱️ {formatTimeControl(room.timeControl)}</span>
-                      <span className={styles.code}>#{room.id}</span>
-                    </div>
-                  </div>
-
-                  <div className={styles.slots} title="Игроков в комнате">
-                    👥 {room.playerCount}/{room.maxPlayers}
-                  </div>
-
-                  <button
-                    type="button"
-                    className={styles.joinButton}
-                    disabled={!joinable || !canJoin || joiningId !== null}
-                    onClick={() => handleJoin(room)}
-                  >
-                    {isJoining ? '⏳' : joinable ? 'Войти' : '—'}
+                <li key={room.id}>
+                  <button type="button" className={styles.row} disabled={!joinable || !canJoin || joiningId !== null}
+                    onClick={() => handleJoin(room)}>
+                    <Users size={20} aria-hidden="true" />
+                    <span className={styles.info}>
+                      <strong>{room.id}</strong>
+                      <small>{room.hostName} · {formatTimeControl(room.timeControl)}</small>
+                    </span>
+                    <span className={styles.slots} aria-label={STATUS_LABEL[status]}>
+                      {isJoining ? 'Вход…' : joinable ? room.playerCount + '/' + room.maxPlayers : STATUS_LABEL[status]}
+                    </span>
+                    <ChevronRight size={20} aria-hidden="true" />
                   </button>
                 </li>
               );
             })}
           </ul>
         )}
-
-        <button onClick={onBack} className={lobbyStyles.buttonSecondary}>
-          ← Назад
-        </button>
+        <button onClick={onCreate} className={lobbyStyles.buttonPrimary}>Создать комнату</button>
       </div>
     </div>
   );

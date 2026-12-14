@@ -278,6 +278,22 @@ describe('швы между тайлами', () => {
         }
     });
 
+    it('перепад высоты при равных поверхностях попадает в сводку и подсветку', () => {
+        const tile = tiles.find(t => t.id === 'tile_RFRF')!;
+        const board = [0, 1].map(row => ({ tile, row, col: 0, rotation: 0 as const }));
+        const audits = byId([auditTile(tile, GENERATED)]);
+        const report = auditSeams(board, audits, { sampleHeight: (_, [, z]) => z > 0 ? 1 : 0 });
+        expect(report.badPairs).toBe(1);
+        expect(report.pairs[0]).toMatchObject({ failed: true, heightGap: 1, missingHeights: 0 });
+        expect(report.pairs[0].mismatchSegments).toHaveLength(1);
+        expect(report.pairs[0].roadWidth[0]).toBeGreaterThan(0);
+        const unknown = auditSeams(board, audits, { sampleHeight: () => null, samples: 7 });
+        expect(unknown.pairs[0]).toMatchObject({ heightGap: null, missingHeights: 7 });
+        const broken = auditSeams(board, audits, { checkDetails: () => ['Разрыв стены'] });
+        expect(broken.badPairs).toBe(1);
+        expect(broken.pairs[0].mismatchSegments).toHaveLength(1);
+    });
+
     it('мутация: при сломанных краях хотя бы один стык расходится', () => {
         const tile = tiles.find(t => t.id === 'tile_RFRF')!;
         const broken = { ...tile, id: 'broken_RFRF' };

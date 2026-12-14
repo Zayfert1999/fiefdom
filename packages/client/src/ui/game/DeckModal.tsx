@@ -1,13 +1,12 @@
 // packages/client/src/ui/game/DeckModal.tsx
 // 🎴 Модальное окно просмотра колоды.
 // Показывает шаблоны текущей партии и их возможный остаток в колоде.
-// Переиспользует общий стиль модальных окон из game.module.css.
 
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useGameStore } from '@/state/useGameStore';
 import { getVirtualDeck } from '@/state/deckUtils';
 import { ProceduralTile } from '@/ui/tile/ProceduralTile';
-import modalStyles from '@/ui/common/modal.module.css';
+import { Modal } from '../common/Modal';
 import styles from './DeckModal.module.css';
 
 interface DeckModalProps {
@@ -24,17 +23,6 @@ export const DeckModal = ({ isOpen, onClose }: DeckModalProps) => {
   const drawnTile = useGameStore(s => s.drawnTile);
   const totalTiles = useGameStore(s => s.totalTiles);
 
-  // ============================================
-  // ⌨️ Закрытие по Escape
-  // ============================================
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
 
   // ============================================
   // 🧮 Общее количество оставшихся тайлов
@@ -64,39 +52,8 @@ export const DeckModal = ({ isOpen, onClose }: DeckModalProps) => {
   if (!isOpen) return null;
 
   return (
-    // ============================================
-    // 🌑 Оверлей (клик закрывает модалку)
-    // ============================================
-    <div className={modalStyles.modalOverlay} onClick={onClose}>
-      {/* ============================================
-          📦 Карточка модального окна
-          ============================================ */}
-      <div
-        className={modalStyles.modalCard}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Заголовок */}
-        <div className={modalStyles.modalHeader}>
-          {/* Spacer слева (для симметричного центрирования) */}
-          <div style={{ width: '36px' }} />
-
-          <h2 className={modalStyles.modalTitle}>
-            🎴 Колода: {deckRemaining} / {totalTiles}
-          </h2>
-
-          {/* Кнопка закрытия */}
-          <button
-            className={modalStyles.modalCloseBtn}
-            onClick={onClose}
-            aria-label="Закрыть"
-          >
-            ✕
-          </button>
-        </div>
-
-        {/* ============================================
-            🎴 Сетка тайлов (4 колонки)
-            ============================================ */}
+    <Modal title="Колода" onClose={onClose} allowDialogHotkeys>
+        <h3 className={styles.remaining}>Осталось тайлов · {deckRemaining} / {totalTiles}</h3>
         <div className={styles.deckGrid}>
           {tileList.map(tile => {
             const isEmpty = tile.remaining === 0;
@@ -120,7 +77,6 @@ export const DeckModal = ({ isOpen, onClose }: DeckModalProps) => {
             );
           })}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };

@@ -50,6 +50,9 @@ interface ToastState {
   clear: () => void;
 }
 
+// Прежние источники добавляют служебный значок перед текстом. Убираем только
+// известные префиксы, сохраняя составные эмодзи и остальной текст сообщения.
+const markers = new Set(['👋','👑','👢','✅','⚠️','🎮','🎴','📴','💤','⏰','🚫','🏁','🏰','🛣️','⛪','🌾']);
 let nextId = 1;
 
 export const useToastStore = create<ToastState>()((set) => ({
@@ -57,10 +60,11 @@ export const useToastStore = create<ToastState>()((set) => ({
 
   push: (type, message, options) => {
     const id = nextId++;
+    const separator = message.indexOf(' ');
     const toast: InternalToast = {
       id,
       type,
-      message,
+      message: separator > 0 && markers.has(message.slice(0, separator)) ? message.slice(separator + 1) : message,
       duration: options?.duration ?? DEFAULT_DURATION[type],
       dedupeKey: options?.dedupeKey,
     };

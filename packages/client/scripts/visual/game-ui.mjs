@@ -1,0 +1,149 @@
+/** Регрессии реальных экранов клиента в отдельном профиле Chromium. */
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+
+export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
+  const wait = expression => waitFor(() => evaluate(expression), expression);
+  const click = async selector => {
+    const target = `document.querySelector(${JSON.stringify(selector)})`;
+    await wait(`!!${target}`);
+    await evaluate(`${target}.click()`);
+  };
+  const button = async (label, run = evaluate) => {
+    const target = `[...document.querySelectorAll('button')].find(b => b.innerText.trim() === ${JSON.stringify(label)} && !b.disabled)`;
+    await waitFor(() => run(`!!${target}`), label);
+    await run(`${target}.click()`);
+  };
+  const key = async (key,code,windowsVirtualKeyCode) => {
+    for (const type of ['keyDown','keyUp']) await call('Input.dispatchKeyEvent',{type,key,code,windowsVirtualKeyCode});
+    await delay(120);
+  };
+  const escape = () => key('Escape','Escape',27);
+  const deck = () => key('d','KeyD',68);
+  const viewport = async (width,height) => {
+    await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+    await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+  };
+  const closed = () => wait('!document.querySelector("dialog[open]")');
+  await call('Page.navigate',{url:origin});
+  await wait(`!!document.querySelector('[aria-label="Профиль игрока"]')`);
+  await viewport(320,568);
+  await click('[aria-label="Профиль игрока"]');
+  await wait('document.querySelectorAll("dialog button[aria-pressed]").length === 5');
+  await escape();
+  await closed();
+  await button('Сетевая игра');
+  await button('Создать комнату');
+  await button('Создать');
+  await wait('!!document.querySelector("[data-screen=waiting]")');
+  await evaluate(`import('/src/state/useToastStore.ts').then(({toast})=>{
+    toast.info('Проверка 1'); toast.warning('Проверка 2');
+  })`);
+  await wait('!!document.querySelector("[data-notices] [role=region]")');
+  assert.ok(await evaluate(`document.querySelector('[data-notices]').getBoundingClientRect().bottom
+    <=document.querySelector('[class*=roomContent]').getBoundingClientRect().top`));
+  await peer.call('Page.navigate', { url: origin });
+  await button('Сетевая игра', peer.evaluate);
+  await waitFor(() => peer.evaluate('!!document.querySelector("li button:enabled")'), 'Публичная комната');
+  await peer.evaluate('document.querySelector("li button:enabled").click()');
+  await button('Готов', peer.evaluate);
+  await wait('document.body.innerText.includes("2/5")');
+  await button('Готов');
+  await wait(`[...document.querySelectorAll("button")].some(b=>b.innerText.trim()==="Начать игру" && !b.disabled)`);
+  await click('[aria-label^="Исключить"]');
+  await button('Отмена');
+  await closed();
+  await button('Покинуть комнату', peer.evaluate);
+  await button('Выйти', peer.evaluate);
+  await wait('document.body.innerText.includes("1/5")');
+  await button('Покинуть комнату');
+  await click('dialog footer button:last-child');
+  await button('Сетевая игра');
+  await button('Создать комнату');
+  await click('label input[type=checkbox]');
+  await button('Создать');
+  await wait('document.body.innerText.includes("Приватная")');
+  await button('Покинуть комнату');
+  await click('dialog footer button:last-child');
+  await button('Локальная игра');
+  for(let n=2;n<=5;n++){
+    if(n>2) await button('Добавить игрока');
+    await wait(`document.querySelectorAll('[aria-label^="Цвет игрока"]').length === ${n}`);
+    for(const [w,h] of [[320,568],[844,390],[820,980],[1440,900]]){
+      await viewport(w,h);
+      assert.ok(await evaluate(`(() => {
+        const area=document.querySelector('[class*=localContent]');
+        const start=area.nextElementSibling.getBoundingClientRect();
+        area.scrollTop=area.scrollHeight;
+        const settings=area.querySelector('summary').getBoundingClientRect();
+        return area.clientHeight>0 && area.getBoundingClientRect().bottom<=start.top &&
+          settings.bottom<=start.top && start.bottom<=innerHeight;
+      })()`),`Лобби ${w}, игроков ${n}`);
+    }
+  }
+  await click('[aria-label^="Цвет игрока"]');
+  await wait('document.querySelectorAll("dialog button:disabled").length===4');
+  await escape();
+  await closed();
+  await button('Начать игру');
+  await wait('document.body.innerText.includes("Выберите место")');
+  // Тестовый профиль временный. Крайние состояния задаются только в памяти этой вкладки.
+  await evaluate(`import('/src/state/useGameStore.ts').then(({useGameStore})=>{
+    window.uiStore=useGameStore;
+    const players=uiStore.getState().players.map((player,i)=>({...player,name:'Александр-Максимил'+i,score:125}));
+    uiStore.setState({players});
+  })`);
+  await evaluate('document.fonts.ready.then(()=>true)');
+  for (const width of [320,390,540,581,768,900,901,960,1024,1139,1140,1440]){
+    await viewport(width,720);
+    assert.ok(await evaluate(`(() => {
+      const clocks=[...document.querySelectorAll('[class*=playerClock]')];
+      return clocks.length===5 && clocks.every(el=>el.clientWidth>=el.scrollWidth && el.clientWidth>0)
+        && document.querySelectorAll('[title="Запас миплов"]').length===5;
+    })()`),`Обрезан таймер или запас миплов при ${width}px`);
+  }
+  await viewport(320,568);
+  await evaluate('uiStore.setState({timedOutPlayerIds:[uiStore.getState().players[1].id]})');
+  await wait('document.body.innerText.includes("Наблюдает")');
+  assert.equal(await evaluate(`document.querySelectorAll('[title="Запас миплов"]').length`),5);
+  await deck();
+  await wait('document.body.innerText.includes("Осталось тайлов")');
+  await evaluate("uiStore.setState({isReconnectingToRoom:true})");
+  await wait('!!document.querySelector("dialog[data-recovery][open]")');
+  await escape();
+  await deck();
+  assert.equal(await evaluate('document.querySelectorAll("dialog[open]").length'),2);
+  await evaluate(`import('/src/state/useToastStore.ts').then(({toast})=>toast.error('Тест ошибки'))`);
+  await wait('!!document.querySelector("dialog[data-recovery] [role=alert]")');
+  await evaluate("uiStore.setState({isReconnectingToRoom:false})");
+  await wait('document.querySelectorAll("dialog[open]").length===1');
+  await evaluate("uiStore.setState({phase:'endTurn'})");
+  await deck();
+  await closed();
+  assert.ok(await evaluate(`document.querySelector('[aria-label^="Колода"]').disabled`));
+  await evaluate("uiStore.setState({phase:'placeTile',isReconnectingToRoom:true})");
+  await wait('!!document.querySelector("dialog[data-recovery][open]")');
+  await deck();
+  await key('F1','F1',112);
+  await escape();
+  assert.ok(await evaluate(`document.querySelectorAll("dialog[open]").length===1 && !!document.querySelector("dialog[data-recovery][open]")`));
+  await evaluate('uiStore.setState({isReconnectingToRoom:false})');
+  await closed();
+  await click('[aria-label="Меню партии"]');
+  await button('Выйти из игры');
+  await escape();
+  await wait('document.body.innerText.includes("Время партии")');
+  await escape();
+  await closed();
+  await evaluate(`import('/src/state/useToastStore.ts').then(({toast})=>toast.warning('Предупреждение', {duration:0}))`);
+  await evaluate('uiStore.getState().debugForceEndGame()');
+  await wait('document.body.innerText.includes("Ничья")');
+  assert.ok(await evaluate('document.querySelector("[class*=leader]").clientHeight<100'));
+  await wait('!!document.querySelector("[data-notices] [role=region]")');
+  assert.ok(await evaluate(`document.querySelector('[data-notices]').getBoundingClientRect().bottom
+    <=document.querySelector('[title^="Свернуть"]').getBoundingClientRect().top`));
+  await click('[title^="Свернуть"]');
+  await wait(`document.activeElement.title.startsWith("Развернуть")`);
+  await click('[title^="Развернуть"]');
+  await wait(`document.activeElement.title.startsWith("Свернуть")`);
+}

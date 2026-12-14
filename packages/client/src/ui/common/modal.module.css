@@ -7,6 +7,13 @@
 .modalOverlay {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: none;
+  padding: 0;
+  color: var(--ui-text);
   background: rgba(0, 0, 0, 0.85);
   display: flex;
   align-items: center;
@@ -17,11 +24,11 @@
 
 /* === Карточка модального окна === */
 .modalCard {
-  background: rgba(25, 25, 35, 0.98);
+  background: var(--ui-surface);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 16px;
   backdrop-filter: blur(8px);
-  padding: 24px;
+  padding: clamp(12px, 3vw, 24px);
   max-width: 600px;
   width: 90%;
   max-height: 80vh;
@@ -33,7 +40,7 @@
 /* === Заголовок модального окна === */
 .modalHeader {
   display: grid;
-  grid-template-columns: 36px 1fr 36px;  /* Симметричные зоны для центрирования */
+  grid-template-columns: 44px 1fr 44px;  /* Симметричные зоны для центрирования */
   align-items: center;
   margin-bottom: 20px;
   padding-bottom: 12px;
@@ -42,9 +49,10 @@
 
 /* === Текст заголовка === */
 .modalTitle {
+  grid-column: 2;
   margin: 0;
-  color: #fff;
-  font-size: 20px;
+  color: var(--ui-text, #eee6d4);
+  font: 700 22px var(--ui-heading-font);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -53,12 +61,12 @@
 
 /* === Кнопка закрытия === */
 .modalCloseBtn {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.15);
   background: rgba(255, 255, 255, 0.05);
-  color: #888;
+  color: var(--ui-text-muted);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -70,10 +78,21 @@
 
 .modalCloseBtn:hover {
   background: rgba(231, 76, 60, 0.15);
-  border-color: #e74c3c;
-  color: #e74c3c;
+  border-color: #c27669;
+  color: #c27669;
 }
 
 .modalCloseBtn:active {
   transform: scale(0.95);
+}
+
+/* На узкой панели отдаём заголовку свободную колонку слева от него. */
+@media (max-width: 420px) {
+  .modalTitle:first-child {
+    grid-column: 1 / 3;
+    justify-content: flex-start;
+    font-size: 18px;
+    gap: 6px;
+  }
+  .modalTitle svg { flex: none; }
 }

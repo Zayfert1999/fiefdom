@@ -1,57 +1,42 @@
-// packages/client/src/ui/common/ReconnectingOverlay.tsx
-// 🔄 Оверлей, показываемый во время попытки восстановления.
-// Используется в двух случаях:
-// 1. Кнопка "Продолжить игру" в MainMenu (isReconnectingToRoom)
-// 2. Обрыв связи во время активной игры (isReconnecting + roomId)
-// Стиль соответствует лобби (lobby.module.css).
-
+/** Блокирует управление на любом экране до завершения восстановления сессии. */
+import { useLayoutEffect, useRef } from 'react';
 import { useGameStore } from '@/state/useGameStore';
-import styles from '@/ui/lobby/lobby.module.css';
+import styles from '../lobby/lobby.module.css';
 
-export const ReconnectingOverlay = () => {
-  // ============================================
-  // 🎯 Селекторы
-  // ============================================
-  const isReconnectingToRoom = useGameStore(s => s.isReconnectingToRoom);
-  const isReconnecting = useGameStore(s => s.isReconnecting);
+export function ReconnectingOverlay() {
+  const restoring = useGameStore(s => s.isReconnectingToRoom);
+  const reconnecting = useGameStore(s => s.isReconnecting && s.roomId !== null);
   const roomId = useGameStore(s => s.roomId);
-  const connectionError = useGameStore(s => s.connectionError);
+  const error = useGameStore(s => s.connectionError);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const visible = restoring || reconnecting;
 
-  // ============================================
-  // 👁️ Видимость оверлея
-  // Показываем в двух случаях:
-  // 1. Попытка восстановить комнату после кнопки "Продолжить"
-  // 2. Socket.IO переподключается И у нас есть активная комната
-  // ============================================
-  const shouldShow = isReconnectingToRoom || (isReconnecting && roomId !== null);
-  if (!shouldShow) return null;
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!visible || !element) return;
+    // Нативный верхний слой сохраняет открытый ранее диалог и его фокус.
+    // При нескольких окнах браузер может отправить неотменяемый cancel.
+    // Состоянием восстановления распоряжается только клиент.
+    element.setAttribute('closedby', 'none');
+    element.showModal();
+    return () => element.close();
+  }, [visible]);
 
-  // ============================================
-  // 📝 Текст в зависимости от ситуации
-  // ============================================
-  const isRecoveringRoom = isReconnectingToRoom;
-  const title = isRecoveringRoom ? 'Восстановление игры...' : 'Восстановление связи...';
-  const subtitle = roomId
-    ? `Комната: ${roomId}`
-    : connectionError
-      ? connectionError
-      : 'Подключение к серверу';
-
+  if (!visible) return null;
   return (
-    // 🌟 Используем общие стили лобби: .overlay и .card
-    <div className={styles.overlay}>
-      <div className={styles.card}>
-        <div className={styles.reconnectContent}>
-          {/* Спиннер загрузки */}
-          <div className={styles.reconnectSpinner} />
-
-          {/* Заголовок */}
-          <h2 className={styles.reconnectTitle}>{title}</h2>
-
-          {/* Подзаголовок */}
-          <p className={styles.reconnectSubtitle}>{subtitle}</p>
-        </div>
+    <dialog ref={dialog} data-recovery aria-labelledby="recovery-title"
+      className={`fief-ui ${styles.recovery}`}
+      onCancel={event => event.preventDefault()} onKeyDown={event => {
+        if (event.key === 'Escape') event.preventDefault();
+        event.stopPropagation();
+      }}>
+      <div role="status">
+        <div className={styles.reconnectSpinner} />
+        <h2 id="recovery-title" className={styles.reconnectTitle}>
+          {restoring ? 'Восстановление игры…' : 'Восстановление связи…'}
+        </h2>
+        <p className={styles.reconnectSubtitle}>{roomId ? 'Комната · ' + roomId : error || 'Подключение к серверу'}</p>
       </div>
-    </div>
+    </dialog>
   );
-};
+}

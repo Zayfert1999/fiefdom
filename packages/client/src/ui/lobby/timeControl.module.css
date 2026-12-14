@@ -1,80 +1,22 @@
-/* ============================================
-   🕐 НАСТРОЙКА ВРЕМЕНИ (слайдеры + пресеты)
-   Каркас панели (settingsPanel/sectionTitle/settingRow) — из lobby.module.css.
-   ============================================ */
-
-.summary {
-  margin: 4px 0 10px;
-  color: #fff;
-  font-size: 22px;
-  font-weight: 700;
-  text-align: center;
-  letter-spacing: 0.5px;
-}
-
-.sliderRow {
-  display: block;
-  margin-bottom: 12px;
-}
-
-.sliderLabel {
-  display: block;
-  margin-bottom: 4px;
-  color: #ccc;
-  font-size: 14px;
-}
-
-.sliderLabel b {
-  color: #fff;
-}
-
-.slider {
-  width: 100%;
-  accent-color: #4a90e2;
-  cursor: pointer;
-}
-
-.slider:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.presets {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.preset {
+/* Общие часы лобби. Ручная настройка раскрывается поверх выбранного пресета. */
+.panel.panel { padding: 0; background: transparent; margin-block: 12px; }
+.toggle, .slider { min-height: var(--ui-target); }
+.summary { font-size: 13px; color: var(--ui-text-muted); margin-bottom: 8px; }
+.sliderRow { display: block; margin-top: 12px; }
+.sliderLabel { font-size: 14px; }
+.slider { width: 100%; margin: 0; accent-color: var(--ui-accent); }
+.presets { display: flex; gap: 5px; flex-wrap: wrap; }
+.presets .preset {
   flex: 1;
-  padding: 7px 6px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 8px;
-  color: #ddd;
-  font-size: 13px;
   cursor: pointer;
-  transition: background 0.2s, border-color 0.2s;
+  min-height: 46px;
+  min-width: 46px;
+  padding: 4px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  color: var(--ui-text);
+  background: #28352eef;
+  font: 600 14px var(--ui-body-font);
 }
-
-.preset:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.preset:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.presetActive {
-  background: rgba(74, 144, 226, 0.25);
-  border-color: #4a90e2;
-  color: #fff;
-}
-
-.hint {
-  margin: 0;
-  color: #888;
-  font-size: 12px;
-  line-height: 1.4;
-}
+.presets .presetActive { background: var(--ui-surface-raised); border-color: var(--ui-accent); }
+.panel :disabled { opacity: .6; cursor: not-allowed; }

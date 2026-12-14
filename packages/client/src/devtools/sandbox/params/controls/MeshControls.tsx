@@ -1,0 +1,62 @@
+/** Настройки высот поверхностей тайла, подложки и нормалей стен. */
+import { memo } from 'react';
+import { ParamNumber, ParamCheckbox, ResetButton } from './base';
+import { ParamSection } from '../ParamGroup';
+import type { MeshParams } from '@/geometry/tile/tileMesh';
+
+// ============================================
+// 🧱 МЕШ (3D)
+// ============================================
+
+// Высоты модели вычисляются из поля и параметров рельефа. Здесь
+// перечисляются поверхности, высоту которых можно менять напрямую.
+const SURFACE_LABELS: ReadonlyArray<{ key: keyof MeshParams['heights']; label: string }> = [
+  { key: 'field', label: 'Поля' },
+  { key: 'road', label: 'Дороги' },
+  { key: 'plaza', label: 'Площади' },
+  { key: 'city', label: 'Города' },
+];
+
+import type { MeshParamsPatch } from '../../state/useSandboxParams';
+
+interface MeshControlsProps {
+  params: MeshParams;
+  onChange: (patch: MeshParamsPatch) => void;
+  onReset: () => void;
+}
+
+export const MeshControls = memo(({ params, onChange, onReset }: MeshControlsProps) => (
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <ParamSection title="Высоты">
+      <ParamNumber
+        label="Подложка" value={params.baseHeight}
+        hint="Общий фундамент под всем тайлом."
+        onChange={(v) => onChange({ baseHeight: v })}
+      />
+      {SURFACE_LABELS.map(({ key, label }) => (
+        <ParamNumber
+          key={key}
+          label={`Слой: ${label}`} value={params.heights[key]}
+          hint={key === 'field' ? 'Толщина слоя НАД подложкой. Если дороги/города ниже полей, они выглядят «врезанными».' : undefined}
+          onChange={(v) => onChange({ heights: { [key]: v } })}
+        />
+      ))}
+    </ParamSection>
+
+    <ParamSection title="Стены и нормали">
+      <ParamNumber
+        label="Угол складки стен (°)" value={params.wallCreaseAngle}
+        hint="Углы мягче порога сглаживаются, острее — остаются чёткими."
+        onChange={(v) => onChange({ wallCreaseAngle: v })}
+      />
+      <ParamCheckbox
+        label="Стены по границе тайла" checked={params.boundaryWalls}
+        hint="Нужны только по периметру доски. Между соседями они скрыты и лишь прибавляют треугольников. Одиночный тайл всегда строится со стенами."
+        onChange={(v) => onChange({ boundaryWalls: v })}
+      />
+    </ParamSection>
+
+    <div><ResetButton onClick={onReset} label="↺ Сбросить меш" /></div>
+  </div>
+));
+MeshControls.displayName = 'MeshControls';

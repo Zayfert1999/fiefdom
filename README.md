@@ -52,7 +52,7 @@
 - `packages/client` — React-приложение. `app` компонует экраны и доску, `ui`
   содержит меню, лобби и HUD, `theme` хранит общую графику и палитру.
   `geometry` строит процедурные формы и меши, `renderer3d` отображает их,
-  `sandbox` помогает проверять и настраивать геометрию в dev-режиме.
+  `devtools` содержит Geometry Lab и Game Debugger.
 - `packages/server` — авторитарное состояние игры, комнаты и обработчики Socket.IO.
 - `packages/shared` — игровые правила, реестр контента, сериализация и сетевой протокол.
 
@@ -88,6 +88,9 @@ pnpm dev:client    # Vite на http://localhost:5173
 pnpm dev:server    # Node на http://localhost:3001
 ```
 
+Geometry Lab открывается кнопкой с шестиугольником в главном меню или клавишей F2.
+Game Debugger открывается кнопкой с иконкой жука во время партии. Оба инструмента доступны в режиме разработки.
+
 ## 📜 Основные команды
 
 | Команда | Описание |
@@ -96,6 +99,9 @@ pnpm dev:server    # Node на http://localhost:3001
 | `pnpm build` | Сборка всех пакетов |
 | `pnpm build:client` | Сборка только клиента |
 | `pnpm lint` | Линтинг кода |
+| `pnpm --filter @fiefdom/client test` | Клиентские тесты |
+| `pnpm --filter @fiefdom/server typecheck` | Проверка типов сервера |
+| `pnpm --filter @fiefdom/client test:ui --software` | Браузерные сценарии меню, лобби, HUD и итогов |
 | `pnpm --filter @fiefdom/client test:visual` | Визуальная проверка 3D-доски в Chrome или Edge |
 | `pnpm clean` | Очистка `node_modules` и `dist` |
 

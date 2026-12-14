@@ -58,9 +58,9 @@ Fiefdom состоит из трёх пакетов pnpm. `shared` описыв�
 
 ## Песочница и проверки
 
-`app/App.tsx` открывает `sandbox` в dev-режиме. Песочница использует те же генераторы и материалы, загружает JSON-наборы с отдельной проверкой и обновлением через fetch и сохраняет пресет через dev-эндпоинт. См. [README песочницы](../packages/client/src/devtools/sandbox/README.md).
+`app/App.tsx` лениво загружает Geometry Lab из `devtools/sandbox` в режиме разработки. Game Debugger из `devtools/debug` показывает FPS и подсвечивает выбранный регион игровой доски. Песочница использует те же генераторы и материалы, загружает JSON-наборы с отдельной проверкой и обновлением через fetch и сохраняет пресет через dev-эндпоинт. См. [README песочницы](../packages/client/src/devtools/sandbox/README.md).
 
-Vitest покрывает генерацию, швы, повороты и кэш экземпляров. `packages/client/scripts/visual` проверяет реальный браузерный рендер на desktop и mobile. ESLint проверяет ограничения импортов геометрии, UI, `shared` и песочницы.
+Vitest покрывает генерацию, швы, повороты и кэш экземпляров. `packages/client/scripts/visual` проверяет реальные экраны игры. `pnpm --filter @fiefdom/client test:ui --software` запускает сценарии интерфейса, а `pnpm --filter @fiefdom/client test:visual` проверяет рендер сцены, оверлеи и Geometry Lab на настольном и мобильном viewport. ESLint проверяет ограничения импортов геометрии, UI, `shared` и песочницы.
 
 ## Конфигурации клиента
 

@@ -1,31 +1,19 @@
 {
-  "projection": {
-    "fov": 40,
-    "near": 10,
-    "far": 8000
+  "projection": { "near": 10, "far": 8000 },
+  "views": {
+    "perspective": { "pitchDeg": 55, "yawDeg": 45, "fov": 35 },
+    "topDown": { "pitchDeg": 89, "yawDeg": 0, "fov": 15 }
   },
-  "orientation": {
-    "pitchDeg": 45,
-    "yawDeg": 45,
-    "lockRotation": true,
-    "pitchMinDeg": 20,
-    "pitchMaxDeg": 80
-  },
-  "zoom": {
-    "distance": 520,
-    "minDistance": 300,
-    "maxDistance": 2600
-  },
-  "controls": {
-    "dampingFactor": 0.08,
-    "screenSpacePanning": false,
-    "keyboardPanTiles": 1,
-    "keyboardZoomFactor": 1.2
-  },
-  "focus": {
-    "smoothing": 7,
-    "meepleDistance": 300,
-    "startupRadiusTiles": 0.5,
-    "frameFill": 0.9
+  "zoom": { "distance": 520, "minDistance": 300, "maxDistance": 2600 },
+  "controls": { "dampingFactor": 0.08, "keyboardPanTiles": 1, "keyboardZoomFactor": 1.2 },
+  "focus": { "smoothing": 7, "startupRadiusTiles": 0.5, "meepleRadiusTiles": 0.75, "frameFill": 0.9 },
+  "animation": {
+    "previewMs": 250,
+    "meepleMs": 400,
+    "restoreMs": 400,
+    "completionMs": 600,
+    "viewSwitchMs": 450,
+    "resetMs": 500,
+    "overviewMs": 800
   }
 }

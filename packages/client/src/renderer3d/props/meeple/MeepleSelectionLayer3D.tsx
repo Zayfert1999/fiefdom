@@ -1,5 +1,6 @@
 // packages/client/src/renderer3d/props/meeple/MeepleSelectionLayer3D.tsx
 // Предлагает споты из геометрии размещённого экземпляра тайла.
+// Использует порог перетаскивания доски, чтобы панорама не ставила мипла.
 // ============================================
 // 🔶 СПОТЫ ДЛЯ ВЫБОРА МИПЛА (аналог SVG MeepleSelectionLayer)
 // ============================================
@@ -16,17 +17,13 @@ import { memo, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useCursor } from '@react-three/drei';
-import type { TileFeature } from '@fiefdom/shared/game/types';
 import { useGameStore } from '@/state/useGameStore';
-import { localToWorld, toStorePoint, type LocalPoint } from '../../board/boardMath';
+import { BOARD_DRAG_THRESHOLD_PX, toStorePoint } from '../../board/boardMath';
 import { MEEPLE_HEIGHT, MEEPLE_HIT_RADIUS, MeepleFigure, useMeepleMaterial } from './MeepleModel';
-import { meepleSurfaceY, resolveMeepleSpot } from './spotUtils';
-import { getBundle } from '@/assets/tileGeometry';
-import { getTileDefinition } from '@fiefdom/shared/content/tileData';
+import { availableMeepleSpots } from './spotUtils';
 import { fieldSurfaceY } from '../../terrain/fieldTerrain';
 import { useFieldTerrain } from '../../terrain/useFieldTerrain';
 
-const CLICK_DRAG_PX = 5;
 const HOVER_SCALE = 1.3;
 
 interface SpotGhostProps {
@@ -70,7 +67,7 @@ const SpotGhost = memo(({ featureId, lying, overlay, position, playerColor, onSe
         onPointerOut={() => setHovered(false)}
         onClick={(event) => {
           event.stopPropagation();
-          if (event.delta > CLICK_DRAG_PX) return;
+        if (event.delta > BOARD_DRAG_THRESHOLD_PX) return;
           onSelect();
         }}
       >
@@ -102,38 +99,16 @@ export const MeepleSelectionLayer3D = memo(() => {
     const lastTile = tiles[tiles.length - 1];
     if (!lastTile) return null;
 
-    // Постоянный мипл уже стоит — ставить больше некого
-    if (lastTile.meeple && !lastTile.meeple.isTemporary) return null;
-
-    const definition = getTileDefinition(lastTile.templateId);
-    const features: readonly TileFeature[] = definition ? definition.features : lastTile.features;
-
-    const available = features.filter((feature) => {
-      const featureKey = `${lastTile.x},${lastTile.y}:${feature.id}`;
-      if (regionManager.getFeatureOwners(featureKey).length > 0) return false;
-      // На фиче с временным миплом спот скрыт
-      return !(lastTile.meeple?.isTemporary && lastTile.meeple.featureId === feature.id);
-    });
-    if (available.length === 0) return null;
-
-    const bundle = getBundle(lastTile.templateId, lastTile.geometrySeed);
-    const spots = available.flatMap((feature) => {
-      const local: LocalPoint | null = resolveMeepleSpot(bundle, feature.id, feature.meepleSpot);
-      if (!local) return [];
-      const world = localToWorld(lastTile.x, lastTile.y, lastTile.rotation, local);
-      const flat = meepleSurfaceY(bundle, feature.id, feature.type);
+    const spots = availableMeepleSpots(lastTile, regionManager).map(({ feature, local, world, surfaceY }) => {
       // Поле с рельефом: призрак стоит на холме, а не на плоском уровне
       const hill = feature.type === 'field' && terrain.tiles ? fieldSurfaceY(terrain, world.x, world.z) : null;
-      const y = hill ?? flat;
-      return [
-        {
-          featureId: feature.id,
-          lying: feature.type === 'field',
-          overlay: feature.type === 'monastery',
-          position: [world.x, y, world.z] as [number, number, number],
-          store: toStorePoint(local),
-        },
-      ];
+      return {
+        featureId: feature.id,
+        lying: feature.type === 'field',
+        overlay: feature.type === 'monastery',
+        position: [world.x, hill ?? surfaceY, world.z] as [number, number, number],
+        store: toStorePoint(local),
+      };
     });
     return spots.length > 0 ? spots : null;
   }, [board, phase, currentPlayer, regionManager, terrain]);

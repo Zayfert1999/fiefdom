@@ -1,4 +1,4 @@
-/** Браузерная проверка игрового интерфейса, рендера и Geometry Lab. */
+/** Браузерная проверка игрового интерфейса, камеры, рендера и Geometry Lab. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -12,6 +12,7 @@ import { createServer } from 'vite';
 const client = fileURLToPath(new URL('../../', import.meta.url));
 const software = process.argv.includes('--software');
 const ui = process.argv.includes('--ui');
+const cameraOnly = process.argv.includes('--camera');
 const output = join(client, ui ? 'ui-results.turbo' : software ? 'visual-software-results.turbo' : 'visual-results.turbo');
 const views = ['city', 'monastery', 'signpost', 'well', 'board', 'wide'];
 const viewports = [
@@ -115,13 +116,16 @@ let devtools;
 let backend;
 
 async function checkBrowser() {
-  const testPort = process.env.UI_TEST_PORT ?? '31651';
-  if (ui) process.env.VITE_SERVER_URL = 'http://127.0.0.1:' + testPort;
+  const testPort = process.env.UI_TEST_PORT ?? (ui ? '31651' : '31652');
+  // Полный визуальный проход открывает Geometry Lab через меню приложения,
+  // которое подключается к серверу. Изолируем его так же, как UI-проверку.
+  const needsBackend = ui || !cameraOnly;
+  if (needsBackend) process.env.VITE_SERVER_URL = 'http://127.0.0.1:' + testPort;
   await mkdir(output, { recursive: true });
   server = await createServer({ root: client, base: '/', server: { host: '127.0.0.1', port: 0 } });
   await server.listen();
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
-  if (ui) {
+  if (needsBackend) {
     // Собственный процесс исключает подключение к игровой сессии разработчика.
     backend = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
       cwd: join(client, '../server'), windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'],
@@ -204,22 +208,141 @@ async function checkBrowser() {
   }
 
   const deckButton = 'button[title^="Посмотреть колоду"]';
-  for (const viewport of viewports) {
+  async function openScene(viewport) {
     await call('Emulation.setDeviceMetricsOverride', {
       width: viewport.width, height: viewport.height, deviceScaleFactor: viewport.dpr, mobile: false,
     });
-    await call('Emulation.setTouchEmulationEnabled', { enabled: viewport.name === 'mobile' });
-    await call('Page.navigate', { url: `${origin}/scripts/visual/scene.html` });
+    await call('Emulation.setTouchEmulationEnabled', { enabled: false });
+    if (viewport.name === 'mobile') await call('Emulation.setTouchEmulationEnabled', { enabled: true });
+    await call('Page.navigate', { url: 'about:blank' });
+    await call('Page.navigate', { url: origin + '/scripts/visual/scene.html' });
     await waitFor(() => evaluate('window.visualCheck?.ready()'), 'game board renderer');
     await waitFor(() => evaluate('window.visualCheck.inspect().monasteryReady'), 'monastery GLB with structure shader');
+  }
+
+  const landscape = { name: 'landscape', width: 844, height: 390, dpr: 1.25 };
+  for (const viewport of [...viewports, landscape]) {
+    await openScene(viewport);
+    assert.ok(await evaluate(`(() => {
+      const group = document.querySelector('[role=group][aria-label=Камера]');
+      const hud = document.querySelector('[aria-label="Меню партии"]');
+      const background = getComputedStyle(hud).backgroundColor;
+      return getComputedStyle(group).backgroundColor === 'rgba(0, 0, 0, 0)' &&
+        [...group.querySelectorAll('button')].every(button => getComputedStyle(button).backgroundColor === background);
+    })()`), 'Фон кнопок камеры ' + viewport.name);
     const initialDistance = await evaluate('window.visualCheck.cameraDistance()');
-    assert.ok(viewport.name === 'desktop' ? Math.abs(initialDistance - 520) < 1 : initialDistance > 520);
+    assert.ok(initialDistance >= 519.99 && initialDistance <= 2600, 'Начальная дистанция ' + viewport.name + ' ' + initialDistance);
     const cameraMetrics = { width: viewport.width, height: viewport.height, deviceScaleFactor: viewport.dpr, mobile: false };
     await call('Emulation.setDeviceMetricsOverride', { ...cameraMetrics, width: Math.round(viewport.width * 0.8) });
     await waitFor(() => evaluate('window.innerWidth === ' + Math.round(viewport.width * 0.8)), 'camera viewport resize');
     assert.ok(Math.abs((await evaluate('window.visualCheck.cameraDistance()')) - initialDistance) < 1);
     await call('Emulation.setDeviceMetricsOverride', cameraMetrics);
     await waitFor(() => evaluate('window.innerWidth === ' + viewport.width), 'restore camera viewport');
+    const cameraFrame = (seconds = 0) => evaluate("window.visualCheck.cameraFrame(" + seconds + ")");
+    const toggleView = () => evaluate('document.querySelector(\'button[aria-label="Тактический вид"]\').click()');
+    const overview = () => evaluate('document.querySelector(\'button[aria-label="Обзор всей карты"]\').click()');
+    const near = (a, b) => assert.ok(Math.abs(a - b) < 0.02, a + " ≠ " + b);
+    const key = async (value, code) => {
+      for (const type of ['keyDown', 'keyUp']) await call('Input.dispatchKeyEvent', { type, key: value, code });
+    };
+    const initialPose = await cameraFrame();
+    near(initialPose.fov, 35);
+    await toggleView();
+    const transition = await cameraFrame(0.2);
+    assert.ok(transition.fov > 15 && transition.fov < 35);
+    near(transition.distance, initialPose.distance);
+    transition.target.forEach((value, i) => near(value, initialPose.target[i]));
+    await toggleView();
+    const reversed = await cameraFrame();
+    near(reversed.fov, transition.fov);
+    near((await cameraFrame(0.45)).fov, 35);
+    await toggleView();
+    const tactical = await cameraFrame(0.45);
+    near(tactical.fov, 15);
+    near(tactical.pitch, 89);
+    near(tactical.distance, initialPose.distance);
+    await overview();
+    const mapPose = await cameraFrame(0.81);
+    near(mapPose.fov, 15);
+    const { data: tacticalImage } = await call("Page.captureScreenshot", { format: "png" });
+    await writeFile(join(output, viewport.name + "-camera-tactical.png"), Buffer.from(tacticalImage, "base64"));
+    await evaluate('window.visualCheck.cameraPhase("placeMeeple")');
+    const meeple = await cameraFrame(0.41);
+    assert.ok(meeple.distance < mapPose.distance);
+    // Обычный клик по полю в фазе мипла не считается перемещением камеры.
+    const clickX = Math.round(viewport.width * 0.5);
+    const clickY = Math.round(viewport.height * 0.5);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await call('Input.dispatchMouseEvent', { type, x: clickX, y: clickY, button: 'left', clickCount: 1 });
+    }
+    await evaluate('window.visualCheck.cameraPhase("endTurn")');
+    const restored = await cameraFrame(0.41);
+    near(restored.distance, mapPose.distance);
+    await evaluate('window.visualCheck.cameraPhase("placeMeeple")');
+    await cameraFrame(0.41);
+    await key('=', 'Equal');
+    const manual = await cameraFrame(2);
+    await evaluate('window.visualCheck.cameraPhase("placeTile")');
+    near((await cameraFrame(0.41)).distance, manual.distance);
+    const pointerFov = viewport.name === 'desktop' ? 35 : 15;
+    if (pointerFov === 35) await toggleView();
+    near((await cameraFrame(0.46)).fov, pointerFov);
+    await overview();
+    const beforeZoom = await cameraFrame(0.81);
+    const x = Math.round(viewport.width * 0.62);
+    const y = Math.round(viewport.height * 0.52);
+    const hit = await evaluate(`[0, -24, 24].map(offset => document.elementFromPoint(${x} + offset, ${y})?.tagName)`);
+    assert.ok(hit.every(tag => tag === 'CANVAS'), 'Жест над Canvas ' + viewport.name + ' ' + hit);
+    const groundPoint = () => evaluate('window.visualCheck.cameraGround(' + x + ',' + y + ')');
+    const anchor = await groundPoint();
+    if (viewport.name !== 'mobile') {
+      await call('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -120 });
+    } else {
+      const pinch = (type, half) => call('Input.dispatchTouchEvent', { type, touchPoints: half ?
+        [{ x: x - half, y, id: 1 }, { x: x + half, y, id: 2 }] : [] });
+      await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x - 24, y, id: 1 }] });
+      await pinch('touchStart', 24);
+      for (let half = 27; half <= 48; half += 3) await pinch('touchMove', half);
+      await pinch('touchEnd', 0);
+    }
+    const afterZoom = await cameraFrame(0.01);
+    assert.ok(afterZoom.distance < beforeZoom.distance,
+      'Ручной зум ' + viewport.name + ' ' + beforeZoom.distance + ' → ' + afterZoom.distance);
+    const anchored = await groundPoint();
+    const drift = Math.hypot(anchor[0] - anchored[0], anchor[2] - anchored[2]);
+    assert.ok(drift < 2, 'Якорь зума ' + viewport.name + ', отклонение ' + drift);
+    near(afterZoom.target[1], 0);
+    for (let i = 0; i < 16; i++) await key('=', 'Equal');
+    near((await cameraFrame(2)).distance, 300);
+    await evaluate('window.visualCheck.cameraCompletion(false)');
+    const firstBatch = await cameraFrame(0.61);
+    assert.ok(firstBatch.distance >= 299.98);
+    await evaluate('window.visualCheck.cameraCompletion(true)');
+    const nextBatch = await cameraFrame(0.61);
+    assert.ok(nextBatch.distance > firstBatch.distance);
+    await key('0', 'Digit0');
+    const resetPose = await cameraFrame(0.51);
+    await evaluate('window.visualCheck.cameraCompletion(true)');
+    const duplicate = await cameraFrame(0.61);
+    near(duplicate.distance, resetPose.distance);
+    duplicate.target.forEach((value, i) => near(value, resetPose.target[i]));
+    if (pointerFov === 35) await toggleView();
+    await cameraFrame(0.46);
+    for (let i = 0; i < 16; i++) await key('-', 'Minus');
+    const zoomLimit = await cameraFrame(2);
+    near(zoomLimit.fov, 15);
+    near(zoomLimit.distance, 2600);
+    console.log('Camera checks passed: ' + viewport.name);
+  }
+  if (cameraOnly) {
+    assert.deepEqual(issues, [], 'Ошибки браузера');
+    return;
+  }
+
+  // Проверки камеры прогрели шейдеры выбора мипла. Замеры геометрии
+  // начинаются на чистом WebGL-контексте, чтобы сохранить сравнимую базу.
+  for (const viewport of viewports) {
+    await openScene(viewport);
     let activeNature;
     for (const enabled of [false, true]) {
       const name = `${viewport.name}-nature-${enabled ? 'on' : 'off'}`;
@@ -240,6 +363,9 @@ async function checkBrowser() {
     assert.deepEqual(composition.falling, composition.stay);
     assert.equal(composition.duplicated, 0);
     if (viewport.name === 'desktop') {
+      // Падающий тайл из предыдущего сценария компилирует вариант depth
+      // для своего ракурса. Сравниваем число программ до и после самих батчей.
+      const beforeLifecycle = await evaluate('window.visualCheck.inspect().resources.programs');
       const lifecycle = await evaluate('window.visualCheck.checkNatureBatchLifecycle()');
       assert.equal(lifecycle.steps.length, 4);
       assert.ok(lifecycle.steps.every((step, index) => !index || step.instances > lifecycle.steps[index - 1].instances));
@@ -248,7 +374,7 @@ async function checkBrowser() {
       assert.ok(lifecycle.maxError < 0.0001);
       assert.ok(lifecycle.retired > 0);
       assert.equal(lifecycle.disposed, lifecycle.retired);
-      assert.equal(lifecycle.programs, activeNature.programs);
+      assert.equal(lifecycle.programs, beforeLifecycle);
       captures.push({ name: 'desktop-nature-lifecycle', ...lifecycle });
       console.log(`nature lifecycle: ${JSON.stringify(lifecycle)}`);
     }

@@ -15,7 +15,6 @@ import {
 } from '@/state/gameSaveManager';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { findCompletedRegionsOnTile, findAllIncompleteRegionsWithMeeples, type CompletedRegion } from '@fiefdom/shared/game/scoring';
-import { CAMERA_CONFIG } from '@fiefdom/shared/game/constants'
 import { drawPlayableTile } from '@fiefdom/shared/game/deck';
 import { initializeGame } from '@fiefdom/shared/game/initializeGame';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
@@ -375,12 +374,12 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         if (completedRegions.length > 0) {
             get().processCompletedRegionsInStore(completedRegions);
 
-            // ⏱️ Ход передаётся, когда доиграна очередь анимаций (+ короткая пауза камеры).
+            // ⏱️ Ход передаётся, когда доиграна существующая очередь начисления очков.
             // completed === false — игру закрыли, пока шла анимация: ход передавать не нужно.
             console.log(`⏱️ [Store] Ждём окончания анимаций перед передачей хода`);
             void get().whenScoreAnimationsIdle().then(completed => {
                 if (!completed) return;
-                setTimeout(() => get().finishEndTurn(), CAMERA_CONFIG.ANIMATION_DURATION);
+                get().finishEndTurn();
             });
         } else {
             // ✅ Нет регионов → сразу передаём ход

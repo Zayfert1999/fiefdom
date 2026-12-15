@@ -9,7 +9,8 @@
 //  • pendingScore  — очки, уже начисленные в состоянии, но ещё не «показанные» в счётчике;
 //  • queuedRegionKeys — регионы, чья анимация стоит в очереди и ещё не началась
 //                    (городские стены такого города ещё не растут);
-//  • completionAnimations (из gameSlice) — обводка активного региона, камера, рост стен.
+//  • completionAnimations (из gameSlice) — обводка активного региона и рост стен.
+//  • scoreAnimationBatch — регионы одного подсчёта для общего кадрирования камеры.
 //
 // Отображаемые очки = player.score − pendingScore[player.id], поэтому не важно,
 // в каком порядке придут событие и state-update: итог всегда сходится к серверному score.
@@ -39,6 +40,7 @@ export interface PresentationSlice {
    * его городские стены не показываются, а после активации растут «из земли».
    */
   queuedRegionKeys: string[];
+  scoreAnimationBatch: readonly CompletedRegion[] | null;
 
   /** Поставить анимации регионов в очередь. Состояние (очки, миплы) к этому моменту уже применено. */
   enqueueScoreAnimations: (regions: CompletedRegion[]) => void;
@@ -88,7 +90,7 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
     queue.length = 0;
     running = false;
     cancelSleep?.();
-    set({ ghostMeeples: [], pendingScore: {}, queuedRegionKeys: [], completionAnimations: [] });
+    set({ ghostMeeples: [], pendingScore: {}, queuedRegionKeys: [], completionAnimations: [], scoreAnimationBatch: null });
     settleWaiters(completed);
   };
 
@@ -150,6 +152,7 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
     ghostMeeples: [],
     pendingScore: {},
     queuedRegionKeys: [],
+    scoreAnimationBatch: null,
 
     enqueueScoreAnimations: (regions) => {
       if (regions.length === 0) return;
@@ -190,6 +193,7 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
         }
         return {
           pendingScore,
+          scoreAnimationBatch: items.map(item => item.region),
           ghostMeeples: [...state.ghostMeeples, ...ghosts],
           queuedRegionKeys: [...state.queuedRegionKeys, ...items.map(item => item.region.rootKey)],
         };

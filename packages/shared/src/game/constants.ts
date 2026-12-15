@@ -18,16 +18,6 @@ export const COMPLITED_REGION_ANIMATION_DURATION = ANIMATION_TIMING.regionMs;
 // Длительность анимации поворота превью-тайла
 export const PREVIEW_ROTATION_DURATION = 300;
 
-//Настройки камеры
-export const CAMERA_CONFIG = {
-    MIN_ZOOM: 0.5,
-    MAX_ZOOM: 2.0,
-    ZOOM_STEP: 1.2,
-    WHEEL_ZOOM_STEP: 0.1,
-    PAN_STEP: 50,
-    ANIMATION_DURATION: 300,
-};
-
 // Палитра цветов игроков
 export const AVAILABLE_COLORS = [
     '#5989cb', // Синий

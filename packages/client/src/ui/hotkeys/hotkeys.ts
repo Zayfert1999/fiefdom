@@ -64,6 +64,16 @@ export const HOTKEY_DEFINITIONS = {
     description: 'Сбросить камеру и центрировать',
     category: 'camera',
   },
+  TOGGLE_CAMERA_VIEW: {
+    key: 'V',
+    description: 'Переключить перспективный и тактический вид',
+    category: 'camera',
+  },
+  OVERVIEW_CAMERA: {
+    key: 'Home',
+    description: 'Показать всю карту',
+    category: 'camera',
+  },
   PAN_UP: {
     key: 'ArrowUp',
     description: 'Камера вверх',

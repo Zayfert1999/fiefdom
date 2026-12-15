@@ -1,4 +1,4 @@
-/** Панель хода отображает примерку из клиентского состояния и передаёт команды существующим обработчикам. */
+/** Панель хода передаёт команды из интерфейса и отмечает границы перекрытия поля для камеры. */
 import { Clock, RotateCw } from 'lucide-react';
 import { useGameStore } from '@/state/useGameStore';
 import { ProceduralTile } from '@/ui/tile/ProceduralTile';
@@ -30,7 +30,7 @@ export function ActionPanel({ ownsTurn }: { ownsTurn: boolean }) {
     (!s.drawnTile && s.timedOutPlayerIds.includes(s.players[s.currentTurn]?.id))
   ));
   if (finalScoring) return (
-    <section className={styles.actionPanel} data-step="waiting" aria-label="Подсчёт очков">
+    <section className={styles.actionPanel} data-camera-occluder data-step="waiting" aria-label="Подсчёт очков">
       <Button onClick={() => useGameStore.getState().skipScoreAnimations()}>
         <Clock size={20} aria-hidden="true" /> Подсчёт очков · Пропустить
       </Button>
@@ -39,12 +39,12 @@ export function ActionPanel({ ownsTurn }: { ownsTurn: boolean }) {
 
   if (!player) return null;
   if (phase === 'endTurn') return network ? (
-    <section className={styles.actionPanel} data-step="waiting" role="status">Завершение хода…</section>
+    <section className={styles.actionPanel} data-camera-occluder data-step="waiting" role="status">Завершение хода…</section>
   ) : null;
   if (ownsTurn && phase !== 'placeMeeple' && (phase !== 'placeTile' || !drawnTile)) return null;
 
   return (
-    <section className={styles.actionPanel} aria-label="Действия хода" data-step={!ownsTurn ? "waiting" : phase === "placeMeeple" ? "meeple" : preview ? "preview" : "tile"}>
+    <section className={styles.actionPanel} data-camera-occluder aria-label="Действия хода" data-step={!ownsTurn ? "waiting" : phase === "placeMeeple" ? "meeple" : preview ? "preview" : "tile"}>
       {!ownsTurn ? <span>Ход игрока · {player.name}</span> : phase === 'placeMeeple' ? (
         <>
           <span className={styles.reserve} data-empty={player.meepleCount === 0} title="Запас миплов">
@@ -60,7 +60,7 @@ export function ActionPanel({ ownsTurn }: { ownsTurn: boolean }) {
         </>
       ) : drawnTile && (
         <>
-          <div className={styles.tilePreview}>
+          <div className={styles.tilePreview} data-camera-occluder-child>
             <ProceduralTile id={drawnTile.id} geometrySeed={drawnTile.geometrySeed} size={112} />
           </div>
           <span>Выберите место</span>

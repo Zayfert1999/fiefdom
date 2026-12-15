@@ -1,6 +1,7 @@
 // packages/client/src/renderer3d/props/meeple/spotUtils.ts
 // ============================================
 // 📍 СПОТЫ МИПЛОВ НА ИГРОВЫХ ФИЧАХ И МОНАСТЫРЕ
+// Слой выбора и камера используют одни доступные споты размещённого тайла.
 // ============================================
 // Позиция мипла берётся из ПРОЦЕДУРНОЙ геометрии (bundle.spots: «полюс
 // недоступности» города/поля, середина видимого участка дороги), поэтому
@@ -10,9 +11,12 @@
 // Координаты на выходе — локальные логические [-50, 50] (центр тайла в 0,
 // поворот не применён).
 // ============================================
-import type { FeatureType, TileFeature } from '@fiefdom/shared/game/types';
+import type { FeatureType, PlacedTile, TileFeature } from '@fiefdom/shared/game/types';
+import type { RegionManager } from '@fiefdom/shared/game/regionManager';
+import { getTileDefinition } from '@fiefdom/shared/content/tileData';
+import { getBundle } from '@/assets/tileGeometry';
 import type { TileBundle } from '@/geometry/tile/tileMesh';
-import { featureSurface, surfaceTopY, type LocalPoint } from '../../board/boardMath';
+import { featureSurface, localToWorld, surfaceTopY, type LocalPoint } from '../../board/boardMath';
 import { BOARD_MESH_PARAMS } from '@/renderer3d/board/boardRenderSettings';
 
 export function resolveMeepleSpot(
@@ -34,6 +38,24 @@ export function meepleSurfaceY(
     return bundle?.mesh.modelSites?.find(site => site.kind === 'monastery' && site.group.featureId === featureId)?.y ?? flat;
   }
   return flat;
+}
+
+export function availableMeepleSpots(tile: PlacedTile, regions: RegionManager) {
+  if (tile.meeple && !tile.meeple.isTemporary) return [];
+  const features = getTileDefinition(tile.templateId)?.features ?? tile.features;
+  const bundle = getBundle(tile.templateId, tile.geometrySeed);
+  return features.flatMap(feature => {
+    const key = `${tile.x},${tile.y}:${feature.id}`;
+    if (regions.getFeatureOwners(key).length > 0 || tile.meeple?.featureId === feature.id) return [];
+    const local = resolveMeepleSpot(bundle, feature.id, feature.meepleSpot);
+    if (!local) return [];
+    return [{
+      feature,
+      local,
+      world: localToWorld(tile.x, tile.y, tile.rotation, local),
+      surfaceY: meepleSurfaceY(bundle, feature.id, feature.type),
+    }];
+  });
 }
 
 /** Фича тайла по id */

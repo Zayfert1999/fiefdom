@@ -3,7 +3,7 @@
 // 🎲 ИГРОВАЯ 3D-ДОСКА (замена SVG Board)
 // ============================================
 // Собирает слои на базе скелета sandbox/board/Board3D.tsx: свет с тенями,
-// MapControls, пикинг клетки лучом до плоскости земли. Контракт тот же, что
+// профили камеры, пикинг клетки лучом до плоскости земли. Контракт тот же, что
 // у renderer/Board: onGridClick(x, y) и validCells. Владеет временем жизни кэша геометрии партии.
 //
 // Слои (аналоги SVG-слоёв, снизу вверх):
@@ -13,17 +13,18 @@
 // Клики: ЛКМ — клетка (перетаскивание камеры отличается по event.delta),
 //        Ctrl/Cmd+клик — debug-выбор тайла, как в SVG.
 // ============================================
-import { memo, useCallback, useEffect, useState } from 'react';
-import * as THREE from 'three';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useFrame, type CanvasProps, type ThreeEvent } from '@react-three/fiber';
-import { MapControls, useCursor } from '@react-three/drei';
+import { useCursor } from '@react-three/drei';
 import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
 import { useGameStore } from '@/state/useGameStore';
-import { CAMERA_MAX_DISTANCE, CAMERA_MIN_DISTANCE, CameraRig, DEFAULT_CAMERA_OFFSET } from '../camera/CameraRig';
-import { CAMERA_PARAMS, controlsLimits } from '../camera/cameraParams';
+import { CameraRig, type CameraCommands } from '../camera/CameraRig';
+import { DEFAULT_OFFSET } from '../camera/cameraMotion';
+import { CameraButtons } from '@/ui/game/CameraButtons';
+import { CAMERA_PARAMS, type CameraView } from '../camera/cameraParams';
 import { FrameOutline } from '../primitives';
 import { useShieldResources } from '../props/shield/ShieldModel';
-import { worldToCell } from './boardMath';
+import { BOARD_DRAG_THRESHOLD_PX, worldToCell } from './boardMath';
 import { clearGameTileBundles } from '@/assets/tileGeometry';
 import { clearBoardCities } from '../cities/boardCities';
 import { CellsLayer3D } from './CellsLayer3D';
@@ -45,8 +46,11 @@ import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
 
 /** Длительность анимации установки (как таймер в SVG Board) */
 const PLACEMENT_ANIMATION_MS = 700;
-/** Сдвиг курсора между нажатием и отпусканием, после которого это перетаскивание камеры */
-const CLICK_DRAG_PX = 5;
+const INITIAL_CAMERA: CanvasProps['camera'] = {
+  position: [DEFAULT_OFFSET.x, DEFAULT_OFFSET.y, DEFAULT_OFFSET.z],
+  fov: CAMERA_PARAMS.views.perspective.fov,
+  ...CAMERA_PARAMS.projection,
+};
 
 const WORLD_TILES_X = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX + 1;
 const WORLD_TILES_Z = WORLD_BOUNDS.maxY - WORLD_BOUNDS.minY + 1;
@@ -54,13 +58,6 @@ const WORLD_WIDTH = WORLD_TILES_X * TILE_SIZE;
 const WORLD_DEPTH = WORLD_TILES_Z * TILE_SIZE;
 const WORLD_CENTER_X = ((WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) / 2) * TILE_SIZE;
 const WORLD_CENTER_Z = ((WORLD_BOUNDS.minY + WORLD_BOUNDS.maxY) / 2) * TILE_SIZE;
-
-/** Ограничения MapControls из пресета камеры (жёсткие углы или свободное вращение) */
-const LIMITS = controlsLimits(CAMERA_PARAMS.orientation);
-
-/** Без вращения ПКМ и второй палец тоже панорамируют/зумят — вращать всё равно нечего */
-const LOCKED_BUTTONS = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
-const LOCKED_TOUCHES = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
 
 type BoardProps = {
   onGridClick: (x: number, y: number) => void;
@@ -122,7 +119,7 @@ const Scene = ({ onGridClick, validCells, debugFeature }: BoardProps & { debugFe
   /** Единый обработчик кликов по клетке (земля и тайлы) */
   const handleCell = useCallback(
     (x: number, y: number, event: ThreeEvent<MouseEvent>): void => {
-      if (event.delta > CLICK_DRAG_PX) return; // это было перетаскивание камеры
+      if (event.delta > BOARD_DRAG_THRESHOLD_PX) return; // это было перетаскивание камеры
       if (import.meta.env.DEV && (event.nativeEvent.ctrlKey || event.nativeEvent.metaKey)) {
         setDebugSelectedTile({ x, y });
         return;
@@ -178,21 +175,6 @@ const Scene = ({ onGridClick, validCells, debugFeature }: BoardProps & { debugFe
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
 
-      <MapControls
-        makeDefault
-        enableDamping
-        dampingFactor={CAMERA_PARAMS.controls.dampingFactor}
-        screenSpacePanning={CAMERA_PARAMS.controls.screenSpacePanning}
-        minDistance={CAMERA_MIN_DISTANCE}
-        maxDistance={CAMERA_MAX_DISTANCE}
-        enableRotate={LIMITS.enableRotate}
-        minPolarAngle={LIMITS.minPolarAngle}
-        maxPolarAngle={LIMITS.maxPolarAngle}
-        minAzimuthAngle={LIMITS.minAzimuthAngle}
-        maxAzimuthAngle={LIMITS.maxAzimuthAngle}
-        {...(LIMITS.enableRotate ? {} : { mouseButtons: LOCKED_BUTTONS, touches: LOCKED_TOUCHES })}
-      />
-      <CameraRig />
     </>
   );
 };
@@ -203,7 +185,10 @@ const Scene = ({ onGridClick, validCells, debugFeature }: BoardProps & { debugFe
 export const GameBoard3D = ({
   onGridClick, validCells, onCreated, frameloop, debugFeature, onDebugFrame,
 }: BoardProps & Pick<CanvasProps, 'onCreated' | 'frameloop'> & { debugFeature?: string; onDebugFrame?: (delta: number) => void }) => {
-  const phase = useGameStore((s) => s.phase);
+  const [view, setView] = useState<CameraView>('perspective');
+  const commands = useRef<CameraCommands | null>(null);
+  const available = useRef(validCells);
+  useLayoutEffect(() => { available.current = validCells; }, [validCells]);
   const placementAnimation = useGameStore((s) => s.placementAnimation);
   const setPlacementAnimation = useGameStore((s) => s.setPlacementAnimation);
 
@@ -220,25 +205,17 @@ export const GameBoard3D = ({
     return () => clearTimeout(timer);
   }, [placementAnimation, setPlacementAnimation]);
 
-  const isBoardLocked = phase === 'endTurn';
-
   return (
-    <div
-      className="board-3d"
-      style={{
-        pointerEvents: isBoardLocked ? 'none' : 'auto',
-        background: PAINTERLY_PALETTE.background,
-      }}
-    >
+    <div className="board-3d" style={{ background: PAINTERLY_PALETTE.background }}>
+      <CameraButtons tactical={view === 'topDown'} onToggle={() => commands.current?.toggleView()}
+        onOverview={() => commands.current?.overview()} />
       <BoardCanvas
         onCreated={onCreated}
         frameloop={frameloop}
-        camera={{
-          position: [DEFAULT_CAMERA_OFFSET.x, DEFAULT_CAMERA_OFFSET.y, DEFAULT_CAMERA_OFFSET.z],
-          ...CAMERA_PARAMS.projection,
-        }}
+        camera={INITIAL_CAMERA}
       >
         <Scene onGridClick={onGridClick} validCells={validCells} debugFeature={debugFeature} />
+        <CameraRig commands={commands} onViewChange={setView} available={available} />
         {import.meta.env.DEV && onDebugFrame && <DebugFrameSampler sample={onDebugFrame} />}
       </BoardCanvas>
     </div>

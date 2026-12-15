@@ -1,4 +1,4 @@
-/** Регрессии реальных экранов клиента в отдельном профиле Chromium. */
+/** Регрессии реальных экранов клиента и камеры в отдельном профиле Chromium. */
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -102,6 +102,38 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
         && document.querySelectorAll('[title="Запас миплов"]').length===5;
     })()`),`Обрезан таймер или запас миплов при ${width}px`);
   }
+  const tactical = 'button[aria-label="Тактический вид"]';
+  const pressed = value => 'document.querySelector(' + JSON.stringify(tactical) +
+    ').getAttribute("aria-pressed") === ' + JSON.stringify(value);
+  await waitFor(() => evaluate(pressed('false')), 'Начальный профиль камеры');
+  await key('v', 'KeyV', 86);
+  await wait(pressed('true'));
+  await key('Home', 'Home', 36);
+  await wait(pressed('true'));
+  await evaluate('uiStore.setState({currentTurn:1})');
+  await wait(pressed('true'));
+  await evaluate('uiStore.setState({currentTurn:0})');
+  for (const [width, height] of [[320,568], [390,844], [844,390], [768,1024], [1440,900]]) {
+    await viewport(width, height);
+    assert.ok(await evaluate(`(() => {
+      const group = document.querySelector('[role=group][aria-label=Камера]');
+      const buttons = [...group.querySelectorAll('button')];
+      const dock = document.querySelector('[aria-label="Действия хода"]').getBoundingClientRect();
+      return buttons.length === 2 && buttons.every(button => {
+        const r = button.getBoundingClientRect();
+        return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight &&
+          (r.right <= dock.left || r.left >= dock.right || r.bottom <= dock.top || r.top >= dock.bottom);
+      });
+    })()`), 'Компоновка камеры ' + width + '×' + height);
+  }
+  await click(tactical);
+  await wait(pressed('false'));
+  await key('F1', 'F1', 112);
+  await wait('document.querySelector("dialog[open]")?.innerText.includes("Показать всю карту")');
+  await key('v', 'KeyV', 86);
+  await wait(pressed('false'));
+  await escape();
+  await closed();
   await viewport(320,568);
   await evaluate('uiStore.setState({timedOutPlayerIds:[uiStore.getState().players[1].id]})');
   await wait('document.body.innerText.includes("Наблюдает")');

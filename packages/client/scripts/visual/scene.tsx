@@ -1,4 +1,4 @@
-/** Игровая сцена для проверки завершения, посадки и жизненного цикла батчей природных пропсов. */
+/** Игровая сцена для проверки камеры, завершения регионов и жизненного цикла геометрии. */
 import { createRoot } from 'react-dom/client';
 import { getTileModel, loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import { loadCityFlagModel, loadRoadBollardModel } from '@/renderer3d/models/propModelRegistry';
@@ -6,7 +6,7 @@ import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import type { RootState } from '@react-three/fiber';
 import {
-  Color, InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type Camera, type Mesh,
+  Color, InstancedMesh, Matrix4, PerspectiveCamera, Quaternion, Vector3, type BufferGeometry, type Camera, type Mesh,
   type MeshBasicMaterial, type MeshStandardMaterial, type Scene, type ShaderMaterial,
 } from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
@@ -14,7 +14,7 @@ import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { GameControls } from '@/ui/game/GameControls';
 import { syncCssVariables } from '@/theme/cssVariables';
 import { GameBoard3D } from '@/renderer3d/board/GameBoard3D';
-import { DEFAULT_OFFSET } from '@/renderer3d/camera/cameraParams';
+import { DEFAULT_OFFSET, equivalentDistance } from '@/renderer3d/camera/cameraMotion';
 import { parseFeatureKey } from '@/renderer3d/board/boardMath';
 import { tileYaw } from '@/geometry/tile/tileMesh';
 import { fieldSurfaceY, getBoardFieldTerrain } from '@/renderer3d/terrain/fieldTerrain';
@@ -37,7 +37,7 @@ Date.now = () => now;
 syncCssVariables();
 useGameStore.setState(fixture.state);
 
-type Controls = { target: Vector3; update: () => void; enableDamping: boolean; dispatchEvent: (event: { type: 'start' }) => void };
+type Controls = { target: Vector3; update: () => void; enableDamping: boolean; dispatchEvent: (event: { type: 'start' | 'end' }) => void };
 type View = keyof typeof VIEW_DISTANCE;
 const settle = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 const cityParts = fixture.completedRegion.featureKeys.map(parseFeatureKey).filter((part) => part !== null);
@@ -201,7 +201,10 @@ async function frame(view: View, scoreMs: number | null = null) {
     : view === 'monastery' ? monasteryFocus : junctionFocus ?? { x: 0, z: 0 };
   now = EPOCH + (scoreMs ?? 0);
   controls.enableDamping = false;
-  if (previewTile) controls.dispatchEvent({ type: 'start' });
+  if (previewTile) {
+    controls.dispatchEvent({ type: 'start' });
+    controls.dispatchEvent({ type: 'end' });
+  }
   controls.target.set(focus.x, 0, focus.z);
   camera.position.set(DEFAULT_OFFSET.x, DEFAULT_OFFSET.y, DEFAULT_OFFSET.z)
     .setLength(VIEW_DISTANCE[view]).add(controls.target);
@@ -254,7 +257,11 @@ async function roadFrame(status: 'open' | 'queued' | 'active' | 'done', ms: numb
   controls.enableDamping = false;
   const focus = overview ? { x: 0, z: 0 } : roadFocus;
   controls.target.set(focus.x, 0, focus.z);
-  camera.position.set(DEFAULT_OFFSET.x, DEFAULT_OFFSET.y, DEFAULT_OFFSET.z).setLength(overview ? 760 : 310).add(controls.target);
+  // В портретном кадре сохраняем ширину обзора для сравнения одного набора
+  // видимых бордюров и столбиков с тем же кадром при отключённых деталях.
+  const aspect = camera instanceof PerspectiveCamera ? camera.aspect : 1;
+  const distance = overview ? 760 / Math.min(aspect, 1) : 310;
+  camera.position.set(DEFAULT_OFFSET.x, DEFAULT_OFFSET.y, DEFAULT_OFFSET.z).setLength(distance).add(controls.target);
   controls.update();
   const redrawShadows = () => scene.traverse(object => {
     if ('isDirectionalLight' in object && object.castShadow) (object as import('three').DirectionalLight).shadow.needsUpdate = true;
@@ -448,6 +455,36 @@ async function benchmarkCompletion(kind: 'city' | 'road') {
 Object.assign(window, {
   visualCheck: {
     frame, inspect, roadFrame, monasteryFrame, resetMonasteryFrame, benchmarkCompletion, ready: () => Boolean(root?.get().controls),
+    cameraFrame: async (seconds: number) => {
+      await settle();
+      const { camera, controls, clock, advance } = root!.get();
+      if (!(camera instanceof PerspectiveCamera)) throw new Error('Требуется PerspectiveCamera');
+      if (seconds > 0) advance(clock.elapsedTime + seconds);
+      const target = (controls as unknown as Controls).target;
+      const distance = camera.position.distanceTo(target);
+      return { distance: equivalentDistance(distance, camera.fov), fov: camera.fov,
+        target: target.toArray(), pitch: Math.asin((camera.position.y - target.y) / distance) * 180 / Math.PI };
+    },
+    cameraGround: (x: number, y: number) => {
+      const { camera, gl } = root!.get();
+      const { left, top, width, height } = gl.domElement.getBoundingClientRect();
+      const ray = new Vector3(2 * (x - left) / width - 1, 1 - 2 * (y - top) / height, 0).unproject(camera).sub(camera.position);
+      return camera.position.clone().addScaledVector(ray, -camera.position.y / ray.y).toArray();
+    },
+    cameraPhase: (phase: 'placeTile' | 'placeMeeple' | 'endTurn') => useGameStore.setState({ phase }),
+    cameraCompletion: (next: boolean) => {
+      const { completedRegion, road } = fixture;
+      // Два региона одного действия и следующий пакет, пока первый ещё
+      // показывается. Старые события повторно подаём с новым массивом.
+      const otherCity = {
+        ...completedRegion, rootKey: 'next-city',
+        featureKeys: [...useGameStore.getState().board.keys()].map(cell => cell + ':city1'),
+      };
+      useGameStore.setState({
+        completionAnimations: [{ region: completedRegion, startTime: EPOCH }],
+        scoreAnimationBatch: next ? [completedRegion, road, otherCity] : [completedRegion, road],
+      });
+    },
     cameraDistance: () => {
       const { camera, controls } = root!.get();
       return camera.position.distanceTo((controls as unknown as Controls).target);
@@ -735,7 +772,7 @@ Object.assign(window, {
 // Тестовая сцена также должна получить метаданные GLB до первого бандла.
 await Promise.all([loadTileModels(), RENDER_PARAMS.props.flags.enabled && loadCityFlagModel(), loadRoadBollardModel()]);
 createRoot(document.getElementById('root')!).render(
-  <>
+  <div className="fief-ui">
     <GameControls ownsTurn />
     <GameBoard3D
       onGridClick={() => {}}
@@ -743,5 +780,5 @@ createRoot(document.getElementById('root')!).render(
       onCreated={(state) => { root = state; }}
       frameloop="never"
     />
-  </>
+  </div>
 );

@@ -74,9 +74,12 @@ describe('queuedRegionKeys', () => {
     const startTime = Date.now();
     store.getState().enqueueScoreAnimations([first, second]);
     expect(store.getState().completionAnimations).toEqual([{ region: first, startTime }]);
+    const batch = store.getState().scoreAnimationBatch;
+    expect(batch).toEqual([first, second]);
     expect(store.getState().queuedRegionKeys).toEqual([second.rootKey]);
     await vi.advanceTimersByTimeAsync(ANIMATION_TIMING.regionMs);
     expect(store.getState().completionAnimations).toEqual([{ region: second, startTime: startTime + ANIMATION_TIMING.regionMs }]);
+    expect(store.getState().scoreAnimationBatch).toBe(batch);
     await vi.advanceTimersByTimeAsync(ANIMATION_TIMING.regionMs);
     expect(store.getState().completionAnimations).toEqual([]);
   });
@@ -84,7 +87,9 @@ describe('queuedRegionKeys', () => {
   it('новые регионы дописываются в хвост очереди', () => {
     const store = makeStore();
     store.getState().enqueueScoreAnimations([region('a'), region('b')]);
-    store.getState().enqueueScoreAnimations([region('c')]);
+    const next = region('c');
+    store.getState().enqueueScoreAnimations([next]);
+    expect(store.getState().scoreAnimationBatch).toEqual([next]);
     expect(store.getState().queuedRegionKeys).toEqual(['b', 'c']);
   });
 

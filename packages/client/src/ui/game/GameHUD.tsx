@@ -1,5 +1,4 @@
-// packages/client/src/ui/game/GameHUD.tsx
-// 🌟 Единый игровой HUD: игроки, таймер, колода, фаза, управление
+/** Игровой HUD показывает игроков и колоду, его панели задают свободную область камеры. */
 import { Layers, Menu, Keyboard, LogOut } from 'lucide-react';
 import { useState, useEffect, memo, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
@@ -92,7 +91,7 @@ export const GameHUD = () => {
                 </Modal>
             )}
             <div className={styles.gameHud}>
-                <div className={styles.topRow}>
+                <div className={styles.topRow} data-camera-occluder>
                     <button className={styles.deckWidget} aria-label={`Колода · ${deckRemaining} из ${totalTiles}`} disabled={!canOpenDeck}
                         onClick={deckModal.open} title={canOpenDeck ? 'Посмотреть колоду (D)' : enabledDeckView ? 'Завершение хода' : 'Просмотр колоды отключён'}>
                         <Layers size={20} strokeWidth={1.75} aria-hidden="true" />
@@ -106,7 +105,7 @@ export const GameHUD = () => {
                         <button className={styles.controlButton} onClick={() => setMenu('game')} aria-label="Меню партии"><Menu size={20} aria-hidden="true" /></button>
                     </div>
                 </div>
-                <div className={styles.playersSection} data-count={players.length}>
+                <div className={styles.playersSection} data-camera-occluder data-count={players.length}>
                     {players.map((player, index) => (
                         <HudPlayerCard key={player.id} player={player} pendingPoints={pending[player.id]} onInspect={inspect} inspected={inspected === player.id}
                             isActive={currentTurn === index} isSelf={roomId !== null && player.id === playerId}

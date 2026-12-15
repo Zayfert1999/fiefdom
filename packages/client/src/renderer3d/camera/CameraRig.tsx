@@ -3,28 +3,27 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { PerspectiveCamera, MOUSE, TOUCH } from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { useFrame, useThree } from '@react-three/fiber';
-import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
-import type { CompletedRegion } from '@fiefdom/shared/game/scoring';
+import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
-import { getBundle } from '@/assets/tileGeometry';
-import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import { useGameStore } from '@/state/useGameStore';
 import { HOTKEY_DEFINITIONS as keys } from '@/ui/hotkeys/hotkeys';
 import { useHotkeys } from '@/ui/hotkeys/useHotkeys';
-import { BOARD_DRAG_THRESHOLD_PX, cellToWorld, parseFeatureKey } from '../board/boardMath';
+import { BOARD_DRAG_THRESHOLD_PX } from '../board/boardMath';
 import { BOARD_TOP_Y } from '../board/boardRenderSettings';
 import { MEEPLE_HEIGHT, MEEPLE_HIT_RADIUS } from '../props/meeple/MeepleModel';
 import { availableMeepleSpots } from '../props/meeple/spotUtils';
-import { getTileModel } from '../tiles/tileModelRegistry';
 import { CAMERA_PARAMS, type CameraView } from './cameraParams';
 import {
   acceptsMotion, clampZoom, controlsLimits, equivalentDistance, interruptMotion, offsetFromAngles,
   profileDistance, radians, samePose, stepMotion, type CameraMotion, type CameraPose, type MotionKind,
 } from './cameraMotion';
 import {
-  boundsCenter, clampTarget, distanceToFrame, FULL_VIEW, isInFrame, measureSafeArea, unionBounds,
+  boundsCenter, clampTarget, distanceToFrame, isInFrame, unionBounds,
   type BoardBounds,
 } from './cameraFraming';
+
+import { boardBounds, completionBounds, ground, panningBounds, tileBounds, tileHeight, world } from './cameraBounds';
+import { useCameraSafeArea } from './useCameraSafeArea';
 
 export interface CameraCommands {
   toggleView: () => void;
@@ -39,51 +38,6 @@ interface RigCommands extends CameraCommands {
 const { zoom, animation, focus, views } = CAMERA_PARAMS;
 const mouseButtons = { LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN };
 const touches = { ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_PAN };
-const ground = tileBounds(0, 0);
-const world: BoardBounds = {
-  minX: (WORLD_BOUNDS.minX - 0.5) * TILE_SIZE, maxX: (WORLD_BOUNDS.maxX + 0.5) * TILE_SIZE,
-  minZ: (WORLD_BOUNDS.minY - 0.5) * TILE_SIZE, maxZ: (WORLD_BOUNDS.maxY + 0.5) * TILE_SIZE,
-  height: BOARD_TOP_Y,
-};
-
-function tileBounds(x: number, y: number, radius = 0.5, height = BOARD_TOP_Y): BoardBounds {
-  const { x: cx, z: cz } = cellToWorld(x, y);
-  const half = radius * TILE_SIZE;
-  return { minX: cx - half, maxX: cx + half, minZ: cz - half, maxZ: cz + half, height };
-}
-
-function tileHeight(templateId: string, seed?: string) {
-  const monastery = getBundle(templateId, seed)?.mesh.modelSites?.find(site => site.kind === 'monastery');
-  return monastery
-    ? Math.max(BOARD_TOP_Y, monastery.y + getTileModel('monastery').metadata.bounds.max[1] * monastery.size)
-    : BOARD_TOP_Y;
-}
-
-function cityHeight() {
-  const { walls, town } = GEOMETRY_PARAMS;
-  const wallHeight = walls.enabled
-    ? Math.max(walls.wall.height, walls.tower.height, walls.gate.height, walls.gate.towerHeight) +
-      (walls.merlon.enabled ? walls.merlon.height : 0)
-    : 0;
-  const { houses } = town;
-  const houseHeight = town.enabled ? (houses.wallHeightMax + houses.roofHeightMax) * houses.scale : 0;
-  return BOARD_TOP_Y + Math.max(wallHeight, houseHeight);
-}
-
-function completionBounds(region: CompletedRegion, board: ReadonlyMap<string, PlacedTile>) {
-  const top = region.type === 'city' ? cityHeight() : BOARD_TOP_Y;
-  let bounds: BoardBounds | null = null;
-  for (const key of region.featureKeys) {
-    const cell = parseFeatureKey(key);
-    if (!cell) continue;
-    const { x, y } = cell;
-    const tile = board.get(x + ',' + y);
-    const height = region.type === 'monastery' && tile ? tileHeight(tile.templateId, tile.geometrySeed) : top;
-    bounds = unionBounds(bounds, tileBounds(x, y, region.type === 'monastery' ? 1.5 : 0.5, height));
-  }
-  return bounds;
-}
-
 export function CameraRig({ commands, onViewChange, available }: {
   commands: RefObject<CameraCommands | null>;
   onViewChange: (view: CameraView) => void;
@@ -91,6 +45,7 @@ export function CameraRig({ commands, onViewChange, available }: {
 }) {
   const sceneCamera = useThree(s => s.camera);
   const canvas = useThree(s => s.gl.domElement);
+  const safe = useCameraSafeArea(canvas);
   const set = useThree(s => s.set);
   const get = useThree(s => s.get);
   const invalidate = useThree(s => s.invalidate);
@@ -118,7 +73,6 @@ export function CameraRig({ commands, onViewChange, available }: {
     controls.addEventListener('change', onChange);
     const target = controls.target;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let safe = FULL_VIEW;
     let view: CameraView = 'perspective';
     let motion: CameraMotion | null = null;
     let savedZoom: number | null = null;
@@ -130,36 +84,14 @@ export function CameraRig({ commands, onViewChange, available }: {
     const seenCompletions = new Set<string>();
 
     function updateBoard(board: ReadonlyMap<string, PlacedTile>) {
-      let bounds: BoardBounds | null = null;
-      const cityTop = cityHeight();
-      last = undefined;
-      for (const tile of board.values()) {
-        last = tile;
-        const height = tile.features.reduce((top, feature) => {
-          if (feature.type === 'monastery') return Math.max(top, tileHeight(tile.templateId, tile.geometrySeed));
-          if (feature.type === 'city') return Math.max(top, cityTop);
-          return top;
-        }, tile.meeple ? BOARD_TOP_Y + MEEPLE_HEIGHT : BOARD_TOP_Y);
-        bounds = unionBounds(bounds, tileBounds(tile.x, tile.y, 0.5, height));
-      }
-      mapBounds = bounds ?? ground;
+      const next = boardBounds(board);
+      mapBounds = next.bounds;
+      last = next.last;
       updatePanBounds();
     }
 
     function updatePanBounds() {
-      // Две свободные клетки вокруг доски дают место для примерки и смещения
-      // кадра от HUD. Сами допустимые клетки также входят в пределы панорамы.
-      const margin = 2 * TILE_SIZE;
-      let bounds = mapBounds;
-      for (const key of available.current) {
-        const [x, y] = key.split(',').map(Number);
-        bounds = unionBounds(bounds, tileBounds(x, y));
-      }
-      panBounds = {
-        minX: Math.max(world.minX, bounds.minX - margin), maxX: Math.min(world.maxX, bounds.maxX + margin),
-        minZ: Math.max(world.minZ, bounds.minZ - margin), maxZ: Math.min(world.maxZ, bounds.maxZ + margin),
-        height: bounds.height,
-      };
+      panBounds = panningBounds(mapBounds, available.current);
     }
 
     function readPose() {
@@ -217,7 +149,7 @@ export function CameraRig({ commands, onViewChange, available }: {
     }
 
     function frameCamera(profile = views[view]) {
-      return { ...profile, aspect: camera.aspect, safe };
+      return { ...profile, aspect: camera.aspect, safe: safe.current };
     }
 
     function lastBounds(radius: number, height?: number) {
@@ -262,9 +194,10 @@ export function CameraRig({ commands, onViewChange, available }: {
     }
 
     function beginMeeple() {
-      if (!last || !acceptsMotion(motion, 'meeple', dragging)) return;
+      const switching = motion?.kind === 'view' && !motion.live ? motion : null;
+      if (!last || dragging || (!switching && !acceptsMotion(motion, 'meeple', false))) return;
       const current = readPose();
-      savedZoom = clampZoom(current.distance);
+      const originalZoom = clampZoom(current.distance);
       const state = useGameStore.getState();
       const spots = (state.players[state.currentTurn]?.meepleCount ?? 0) > 0
         ? availableMeepleSpots(last, state.regionManager) : [];
@@ -278,23 +211,38 @@ export function CameraRig({ commands, onViewChange, available }: {
           height: Math.max(BOARD_TOP_Y, surfaceY) + MEEPLE_HEIGHT,
         });
       }
-      const frame = frameCamera(current);
-      const fit = distanceToFrame(frame, bounds, current, panBounds, spots.length ? zoom.minDistance : savedZoom);
-      if (fit.distance >= current.distance - 0.05 && isInFrame(frame, bounds, current, current.distance)) {
+      const destination = switching?.to ?? current;
+      const frame = frameCamera(destination);
+      const fit = distanceToFrame(frame, bounds, destination, panBounds, spots.length ? zoom.minDistance : originalZoom);
+      if (fit.distance >= originalZoom - 0.05 && isInFrame(frame, bounds, destination, originalZoom)) {
         if (motion?.kind === 'preview') {
           motion = null;
           controls.enableDamping = true;
         }
         return;
       }
-      request('meeple', current, { ...current, ...fit }, animation.meepleMs);
+      if (fit.distance < originalZoom - 0.05) savedZoom = originalZoom;
+      if (switching) {
+        request('view', current, { ...destination, ...fit }, switching.duration - switching.elapsed);
+      } else {
+        request('meeple', current, { ...current, ...fit }, animation.meepleMs);
+      }
     }
 
     function restoreMeeple() {
       const distance = savedZoom;
       savedZoom = null;
-      if (distance === null || dragging) return;
+      if (dragging) return;
       const current = readPose();
+      if (distance === null || Math.abs(current.distance - distance) < 0.05) {
+        if (motion?.kind === 'meeple') {
+          motion = null;
+          controls.enableDamping = true;
+        } else if (distance !== null && motion?.kind === 'view' && !motion.live) {
+          request('view', current, { ...current, ...views[view] }, motion.duration - motion.elapsed);
+        }
+        return;
+      }
       const bounds = lastBounds(0.5);
       if (motion?.kind === 'view' && !motion.live) {
         // Если вид ещё меняется, пересчитываем кадр по выбранному профилю
@@ -353,6 +301,13 @@ export function CameraRig({ commands, onViewChange, available }: {
     tick.current = delta => {
       controls.update();
       if (!initialized) return;
+      // Перенос в паре сохраняет относительную позу. В штатном зуме
+      // MapControls пересекает плоскость цели и этот перенос равен нулю.
+      if (target.y !== 0) {
+        camera.position.y -= target.y;
+        target.y = 0;
+        camera.updateMatrixWorld();
+      }
       if (motion && (!dragging || motion.live)) {
         const next = stepMotion(motion, readPose(), delta);
         motion = next.motion;
@@ -371,46 +326,34 @@ export function CameraRig({ commands, onViewChange, available }: {
       }
     };
 
-    // Замеры выполняются при перестройке DOM или изменении размеров, без
-    // постоянной привязки к кадрам и без запуска движения при переразметке.
-    const host = canvas.closest('.board-3d')?.parentElement;
-    const selector = '[data-camera-occluder], [data-camera-occluder-child] > :first-child';
-    let overlays: Element[] = [];
-    const measure = () => {
-      safe = measureSafeArea(canvas.getBoundingClientRect(), overlays.map(element => element.getBoundingClientRect()));
-    };
-    const resize = new ResizeObserver(measure);
-    function observeHud() {
-      const elements = [...(host?.querySelectorAll(selector) ?? [])];
-      if (elements.length === overlays.length && elements.every((el, i) => el === overlays[i])) return;
-      overlays.forEach(element => resize.unobserve(element));
-      overlays = elements;
-      overlays.forEach(element => resize.observe(element));
-      measure();
-    }
-    const mutation = new MutationObserver(observeHud);
-    resize.observe(canvas);
-    if (host) mutation.observe(host, { childList: true, subtree: true });
-    observeHud();
-
     // MapControls сообщает start при нажатии, даже если игрок только выбирает
     // клетку или мипла. Автовосстановление отменяем после реального жеста.
     const pointers = new Map<number, { x: number; y: number }>();
     let gestureMoved = false;
+    let manualStarted = false;
     const pointerDown = (event: PointerEvent) => {
-      if (!pointers.size) gestureMoved = false;
+      if (!pointers.size) {
+        gestureMoved = false;
+        manualStarted = false;
+      }
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       if (event.pointerType === 'touch' && pointers.size > 1) {
         gestureMoved = true;
+        manualStarted = true;
         cancelManual();
       }
     };
     const pointerMove = (event: PointerEvent) => {
       const start = pointers.get(event.pointerId);
-      if (!dragging || gestureMoved || !start ||
-          Math.hypot(event.clientX - start.x, event.clientY - start.y) <= BOARD_DRAG_THRESHOLD_PX) return;
-      gestureMoved = true;
-      cancelManual();
+      if (!dragging || !start) return;
+      const distance = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+      // MapControls применяет даже субпороговое смещение. Порог клика
+      // нужен только для защиты от случайной установки тайла.
+      if (distance > BOARD_DRAG_THRESHOLD_PX) gestureMoved = true;
+      if (distance > 0 && !manualStarted) {
+        manualStarted = true;
+        cancelManual();
+      }
     };
     const pointerEnd = (event: PointerEvent) => {
       if (pointers.delete(event.pointerId) && !pointers.size) {
@@ -434,7 +377,16 @@ export function CameraRig({ commands, onViewChange, available }: {
     window.addEventListener('pointermove', pointerMove, true);
     window.addEventListener('pointerup', pointerEnd, true);
     window.addEventListener('pointercancel', pointerEnd, true);
-    const resetInput = () => { pointers.clear(); dragging = false; invalidate(); };
+    const resetInput = () => {
+      // Пропущенный pointerup оставляет MapControls в режиме жеста.
+      // Передаём штатную отмену каждому ещё активному указателю.
+      for (const pointerId of pointers.keys()) {
+        canvas.dispatchEvent(new PointerEvent('pointercancel', { pointerId, bubbles: true }));
+      }
+      pointers.clear();
+      dragging = false;
+      invalidate();
+    };
     window.addEventListener('blur', resetInput);
 
     updateBoard(useGameStore.getState().board);
@@ -473,7 +425,7 @@ export function CameraRig({ commands, onViewChange, available }: {
       if (state.scoreAnimationBatch !== previous.scoreAnimationBatch && state.scoreAnimationBatch) {
         let bounds: BoardBounds | null = null;
         for (const region of state.scoreAnimationBatch) {
-          const id = region.type + ':' + region.rootKey;
+          const id = JSON.stringify([region.type, region.rootKey, [...region.featureKeys].sort(), region.points]);
           if (seenCompletions.has(id)) continue;
           seenCompletions.add(id);
           const volume = completionBounds(region, state.board);
@@ -485,8 +437,6 @@ export function CameraRig({ commands, onViewChange, available }: {
 
     return () => {
       unsubscribe();
-      resize.disconnect();
-      mutation.disconnect();
       controls.removeEventListener('start', startManual);
       controls.removeEventListener('end', endManual);
       controls.removeEventListener('change', onChange);
@@ -502,7 +452,7 @@ export function CameraRig({ commands, onViewChange, available }: {
       rig.current = null;
       commands.current = null;
     };
-  }, [available, canvas, commands, get, invalidate, onViewChange, sceneCamera, set]);
+  }, [available, canvas, commands, get, invalidate, onViewChange, safe, sceneCamera, set]);
 
   const pan = TILE_SIZE * CAMERA_PARAMS.controls.keyboardPanTiles;
   const factor = CAMERA_PARAMS.controls.keyboardZoomFactor;

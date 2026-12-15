@@ -334,6 +334,21 @@ async function checkBrowser() {
     const zoomLimit = await cameraFrame(2);
     near(zoomLimit.fov, 15);
     near(zoomLimit.distance, 2600);
+    if (viewport.name === 'desktop') {
+      await evaluate('window.visualCheck.cameraPhase("placeMeeple")');
+      await cameraFrame(0.41);
+      await call('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+      await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + 2, y, buttons: 1 });
+      await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + 2, y, button: 'left', clickCount: 1 });
+      const afterDrag = await cameraFrame(0.1);
+      await evaluate('window.visualCheck.cameraPhase("placeTile")');
+      near((await cameraFrame(0.41)).distance, afterDrag.distance);
+
+      await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+      await toggleView();
+      near((await cameraFrame()).fov, 35);
+      await call('Emulation.setEmulatedMedia', { features: [] });
+    }
     console.log('Camera checks passed: ' + viewport.name);
   }
   if (cameraOnly) {

@@ -99,15 +99,15 @@ export const GameHUD = () => {
                 }} />
             )}
             <div className={styles.gameHud}>
-                <div className={styles.topRow} data-camera-occluder>
-                    <button className={styles.deckWidget} aria-label={`Колода · ${deckRemaining} из ${totalTiles}`} disabled={!canOpenDeck}
+                <div className={styles.topRow}>
+                    <button className={styles.deckWidget} data-camera-occluder aria-label={`Колода · ${deckRemaining} из ${totalTiles}`} disabled={!canOpenDeck}
                         onClick={deckModal.open} title={canOpenDeck ? 'Посмотреть колоду (D)' : enabledDeckView ? 'Завершение хода' : 'Просмотр колоды отключён'}>
                         <Layers size={20} strokeWidth={1.75} aria-hidden="true" />
                         <span className={styles.deckCount}>{deckRemaining}</span>
                         <span className={styles.deckTotal}>/ {totalTiles}</span>
                     </button>
                     <GameTimer host={timerHost} />
-                    <div className={styles.controlsSection}>
+                    <div className={styles.controlsSection} data-camera-occluder>
                         {roomId !== null && <span className={`${styles.connectionDot} ${isReconnecting ? styles.connectionDotReconnecting : !isConnected ? styles.connectionDotOffline : ''}`}
                           title={isConnected ? 'Онлайн' : 'Нет сети'} />}
                         <button className={styles.controlButton} onClick={() => setMenu('game')} aria-label="Меню партии"><Menu size={20} aria-hidden="true" /></button>

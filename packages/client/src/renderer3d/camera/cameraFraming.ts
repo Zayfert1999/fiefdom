@@ -197,18 +197,48 @@ export function distanceToFrame(
   return { ...fitted, distance: hi };
 }
 
-/** Сводим перекрытия у краёв к безопасной прямоугольной полосе на игровой доске. */
-export function measureSafeArea(canvas: DOMRect, overlays: readonly DOMRect[]): SafeArea {
-  const area = { ...FULL_VIEW };
-  if (canvas.width <= 0 || canvas.height <= 0) return area;
-  for (const rect of overlays) {
-    if (rect.height <= 0 || rect.width <= 0 || rect.right <= canvas.left || rect.left >= canvas.right ||
-        rect.top >= canvas.bottom || rect.bottom <= canvas.top) continue;
-    if ((rect.top + rect.bottom) / 2 < (canvas.top + canvas.bottom) / 2) {
-      area.top = Math.min(area.top, 1 - 2 * (rect.bottom - canvas.top) / canvas.height);
-    } else {
-      area.bottom = Math.max(area.bottom, 1 - 2 * (rect.top - canvas.top) / canvas.height);
+type ScreenRect = Pick<DOMRect, "left" | "right" | "top" | "bottom" | "width" | "height">;
+
+/** Выбирает свободный прямоугольник по фактическим границам панелей. */
+export function measureSafeArea(canvas: ScreenRect, overlays: readonly ScreenRect[]): SafeArea {
+  if (canvas.width <= 0 || canvas.height <= 0) return FULL_VIEW;
+  const clipped = overlays.map(rect => ({
+    left: Math.max(rect.left, canvas.left), right: Math.min(rect.right, canvas.right),
+    top: Math.max(rect.top, canvas.top), bottom: Math.min(rect.bottom, canvas.bottom),
+  })).filter(rect => rect.left < rect.right && rect.top < rect.bottom);
+  if (!clipped.length) return FULL_VIEW;
+
+  // Максимальный прямоугольник упирается в край Canvas или панели.
+  // Для каждой пары вертикальных границ ищем свободные промежутки по Y.
+  const edges = [...new Set([canvas.left, canvas.right, ...clipped.flatMap(rect => [rect.left, rect.right])])]
+    .sort((a, b) => a - b);
+  clipped.sort((a, b) => a.top - b.top);
+  let best = 0;
+  let area = { left: 0, right: 0, bottom: 0, top: 0 };
+  for (const left of edges) for (const right of edges) {
+    if (right <= left) continue;
+    let top = canvas.top;
+    function consider(bottom: number) {
+      if (bottom <= top) return;
+      const x = (left + right - 2 * canvas.left) / canvas.width - 1;
+      const y = (top + bottom - 2 * canvas.top) / canvas.height - 1;
+      // Мягкий штраф за смещение предпочитает центральный кадр при близких площадях.
+      const score = (right - left) * (bottom - top) / (1 + x * x + y * y);
+      if (score <= best) return;
+      best = score;
+      area = {
+        left: 2 * (left - canvas.left) / canvas.width - 1,
+        right: 2 * (right - canvas.left) / canvas.width - 1,
+        top: 1 - 2 * (top - canvas.top) / canvas.height,
+        bottom: 1 - 2 * (bottom - canvas.top) / canvas.height,
+      };
     }
+    for (const rect of clipped) {
+      if (rect.left >= right || rect.right <= left) continue;
+      consider(rect.top);
+      top = Math.max(top, rect.bottom);
+    }
+    consider(canvas.bottom);
   }
-  return area.top > area.bottom ? area : FULL_VIEW;
+  return area;
 }

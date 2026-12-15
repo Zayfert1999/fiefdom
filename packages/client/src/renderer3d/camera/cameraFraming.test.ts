@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { CAMERA_PARAMS } from './cameraParams';
-import { boundsCenter, distanceToFrame, FULL_VIEW, isInFrame, unionBounds } from './cameraFraming';
+import { boundsCenter, distanceToFrame, FULL_VIEW, isInFrame, measureSafeArea, unionBounds } from './cameraFraming';
 import { offsetFromAngles, profileDistance } from './cameraMotion';
 
 const { views, zoom } = CAMERA_PARAMS;
@@ -60,4 +60,29 @@ it('учитывает высоту, объединяет объекты и ог
   const oversized = distanceToFrame(view, { ...bounds, maxX: 1e4 }, target, limits, zoom.minDistance);
   expect(oversized.distance).toBe(zoom.maxDistance);
   expect(oversized.x).toBe(limits.maxX);
+});
+
+const rect = (left: number, top: number, right: number, bottom: number) =>
+  ({ left, top, right, bottom, width: right - left, height: bottom - top });
+
+it('обрезает HUD и панель действий по фактическим краям', () => {
+  const canvas = rect(0, 0, 800, 400);
+  expect(measureSafeArea(canvas, [rect(-10, -20, 810, 40), rect(0, 350, 800, 410)]))
+    .toEqual({ left: -1, right: 1, top: 0.8, bottom: -0.75 });
+});
+
+it('сохраняет свободное пространство слева от бокового перекрытия', () => {
+  const canvas = rect(0, 0, 400, 800);
+  const area = measureSafeArea(canvas, [rect(350, 260, 440, 540)]);
+  expect(area).toEqual({ left: -1, right: 0.75, top: 1, bottom: -1 });
+  expect(measureSafeArea(canvas, [rect(500, 0, 800, 800)])).toEqual(FULL_VIEW);
+});
+
+it('учитывает несколько сторон и полностью закрытый Canvas', () => {
+  const canvas = rect(0, 0, 400, 800);
+  const area = measureSafeArea(canvas, [rect(0, 0, 400, 120), rect(325, 210, 400, 640), rect(0, 680, 400, 800)]);
+  expect(area.right).toBe(0.625);
+  expect(area.top).toBeCloseTo(0.7);
+  expect(area.bottom).toBeCloseTo(-0.7);
+  expect(measureSafeArea(canvas, [canvas])).toEqual({ left: 0, right: 0, top: 0, bottom: 0 });
 });

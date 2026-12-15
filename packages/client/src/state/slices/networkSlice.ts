@@ -1,6 +1,5 @@
 // packages/client/src/state/slices/networkSlice.ts
-// 🌟 Состояние сетевого подключения и комнаты.
-// НЕ содержит игровую логику — только сетевой слой.
+// Состояние подключения и комнаты, отправка игровых намерений и обработка подтверждений.
 
 import type { StateCreator } from 'zustand';
 import type {
@@ -20,6 +19,12 @@ import {
   loadPlayerName,
 } from '@/network/persistence';
 import { netLog } from '@/network/netLog';
+import { audioManager } from '@/audio/audioManager';
+
+const MOVE_REJECTION_CODES = new Set([
+  'INVALID_ACTION', 'INVALID_DATA', 'GAME_NOT_STARTED', 'NOT_YOUR_TURN', 'NO_TILE_DRAWN',
+  'CELL_OCCUPIED', 'INVALID_PLACEMENT', 'NO_MEEPLES', 'FEATURE_NOT_FOUND', 'FEATURE_OCCUPIED',
+]);
 
 
 
@@ -264,12 +269,14 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
     // и клиент вернётся в фазу размещения тайла (сервер этот ход так и не получил)
     if (!ensureConnected(socket)) return;
     netLog(`📤 [Network] commit-move → тайл (${tile.x}, ${tile.y}), мипл: ${meeple ? 'да' : 'нет'}`);
+    const roomId = get().roomId;
 
     // 🌟 Ход подтверждается ack-ом сервера. Раньше клиент ставил фазу endTurn
     // и просто ждал state-update: при отказе или потере ответа он «зависал».
     void socket.timeout(COMMIT_ACK_TIMEOUT_MS).emitWithAck('game:commit-move', { tile, meeple })
       .then((result) => {
         if (!result.ok) {
+          if (get().roomId === roomId && MOVE_REJECTION_CODES.has(result.code)) audioManager.playSfx('invalid');
           console.warn(`🚫 [Network] Ход отклонён: [${result.code}] ${result.message}`);
           toast.error(result.message || getErrorMessage(result.code), { dedupeKey: `error:${result.code}` });
 

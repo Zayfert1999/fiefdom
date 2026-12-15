@@ -1,4 +1,4 @@
-/** Корневая композиция клиента: экраны, доска и инициализация игровых эффектов. */
+/** Корневая композиция клиента: экраны, доска и подключение аудио к игровому состоянию. */
 import { Bug } from 'lucide-react';
 import { useEffect, useRef, useState, useMemo, useCallback, lazy, Suspense } from 'react';
 import { useGameStore } from '@/state/useGameStore';
@@ -16,6 +16,8 @@ import { ReconnectingOverlay } from '@/ui/common/ReconnectingOverlay';
 import { ToastContainer } from '@/ui/common/ToastContainer';
 import { useLocalClock } from '@/app/useLocalClock';
 import { useActivityReporter } from '@/network/useActivityReporter';
+import { startGameAudio } from '@/audio/audioEvents';
+import { audioManager } from '@/audio/audioManager';
 
 // Ленивый импорт
 const LocalLobby = lazy(() => import('@/ui/lobby/LocalLobby').then(m => ({ default: m.Lobby })));
@@ -39,6 +41,7 @@ const LazyFallback = () => <div className={stylesDebugger.loading} role="status"
  * в каждой ветке рендера AppScreens.
  */
 export default function App() {
+  useEffect(startGameAudio, []);
   return (
     <>
       <AppScreens />
@@ -193,10 +196,13 @@ function AppScreens() {
     // 🌟 Проверяем фазу через getState() — избегаем лишних зависимостей
     const state = useGameStore.getState();
 
-    if (state.phase !== 'placeTile' || !state.drawnTile) return;
+    if (state.phase !== 'placeTile' || !state.drawnTile || !ownsTurn) return;
 
     const cellKey = `${x},${y}`;
-    if (!validCells.has(cellKey)) return;
+    if (!validCells.has(cellKey)) {
+      audioManager.playSfx('invalid');
+      return;
+    }
 
     // 🌟 Если preview на той же позиции — игнорируем
     if (state.previewTile && state.previewTile.x === x && state.previewTile.y === y) {
@@ -206,12 +212,11 @@ function AppScreens() {
     // 🌟 Если preview на другой позиции — перемещаем
     if (state.previewTile) {
       console.log(`🔄 [App] Перемещение примерки: (${state.previewTile.x},${state.previewTile.y}) → (${x},${y})`);
-      state.cancelPreview();
     }
 
     console.log(`👁️ [App] Начало примерки в (${x}, ${y})`);
     state.startPreview(x, y);
-  }, [validCells]);  // 🌟 Минимум зависимостей
+  }, [ownsTurn, validCells]);
 
   // ============================================
   // 🌐 ЛОББИ

@@ -1,0 +1,38 @@
+/* Сетка и регуляторы громкости в общей секции звука. */
+.controls {
+  display: grid;
+  gap: var(--ui-space-2);
+}
+
+.controls h3 { margin: 0; }
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-block-size: var(--ui-target);
+  cursor: pointer;
+}
+
+.channel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--ui-space-2);
+}
+
+.percent {
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.controls input { accent-color: var(--ui-accent); }
+.toggle input { inline-size: 20px; block-size: 20px; }
+
+.channel input[type='range'] {
+  grid-column: 1 / -1;
+  inline-size: 100%;
+  min-block-size: var(--ui-target);
+  margin: 0;
+  cursor: pointer;
+}

@@ -1,4 +1,4 @@
-/** Браузерная проверка игрового интерфейса, камеры, рендера и Geometry Lab. */
+/** Браузерная проверка игрового интерфейса, звука, камеры, рендера и Geometry Lab. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -75,7 +75,9 @@ async function connect(debuggerUrl, issues) {
     if (message.method === 'Runtime.consoleAPICalled') {
       const { type, args } = message.params;
       const detail = args.map((arg) => arg.value ?? arg.description).join(' ');
-      if (type === 'error' || (type === 'warning' && /webgl|shader/i.test(detail))) issues.push(detail);
+      if (type === 'error' || (type === 'warning' && /webgl|shader|HTML5 Audio pool exhausted/i.test(detail))) {
+        issues.push(detail);
+      }
     }
   });
 

@@ -1,14 +1,13 @@
-/** Навигация меню и лобби. Настройки оформления не зависят от состояния партии. */
-import { ArrowLeft, Settings, Keyboard } from 'lucide-react';
+/** Навигация меню и лобби с доступом к общему диалогу настроек. */
+import { ArrowLeft, Settings } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Button } from './Button';
-import { Modal } from './Modal';
+import { SettingsDialog } from './SettingsDialog';
 import { HotkeysModal } from '../hotkeys/HotkeysModal';
 import styles from './designSystem.module.css';
 
 export function MenuBar({ children, onBack }: { children?: ReactNode; onBack?: () => void }) {
   const [dialog, setDialog] = useState<'settings' | 'keys' | null>(null);
-  const [reduced, setReduced] = useState(() => document.documentElement.hasAttribute('data-reduce-ui'));
 
   return (
     <div className={styles.menuBar}>
@@ -18,16 +17,7 @@ export function MenuBar({ children, onBack }: { children?: ReactNode; onBack?: (
         <Settings size={20} aria-hidden="true" />
       </Button>
       {dialog === 'settings' && (
-        <Modal title="Настройки" onClose={() => setDialog(null)}>
-          <label>
-            <input type="checkbox" checked={reduced} onChange={event => {
-              document.documentElement.toggleAttribute('data-reduce-ui', event.target.checked);
-              setReduced(event.target.checked);
-            }} />
-            Уменьшить движение интерфейса
-          </label>
-          <Button onClick={() => setDialog('keys')} className={styles.keys}><Keyboard size={20} /> Управление</Button>
-        </Modal>
+        <SettingsDialog onClose={() => setDialog(null)} onOpenHotkeys={() => setDialog('keys')} />
       )}
       <HotkeysModal isOpen={dialog === 'keys'} onClose={() => setDialog(null)} />
     </div>

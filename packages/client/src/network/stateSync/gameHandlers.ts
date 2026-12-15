@@ -1,5 +1,6 @@
 // packages/client/src/network/stateSync/gameHandlers.ts
 // События сетевой игры. Старт и обновления применяются после проверки состава партии.
+// Подтверждённые сервером итоги определяют, кому проиграть победный акцент.
 // started / state-update / your-turn / move-committed / regions / timer / over / error
 
 import type { GameSocket } from '@/network/socket';
@@ -9,6 +10,7 @@ import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
 import { applyServerState } from './applyServerState';
 import { FEATURE_LABELS, getDisplayName, isMe } from './helpers';
 import { netLog } from '@/network/netLog';
+import { audioManager } from '@/audio/audioManager';
 
 /**
  * 🌟 Мы сейчас в сетевой комнате?
@@ -58,10 +60,14 @@ function toastCompletedRegions(
  * @param socket Типизированный socket
  */
 export function registerGameHandlers(socket: GameSocket): void {
+  // Для досрочной победы используем уже полученные уведомления о выбывании.
+  // После нового подключения у клиента может быть только часть этой истории.
+  const abandonedForAudio = new Set<string>();
   // ============================================
   // 🎮 НАЧАЛО ИГРЫ
   // ============================================
   socket.on('game:started', ({ snapshot }) => {
+    abandonedForAudio.clear();
     netLog(`🎮 [StateSync] Игра началась! myId=${snapshot.yourPlayerId}`);
 
     const store = useGameStore.getState();
@@ -190,6 +196,7 @@ export function registerGameHandlers(socket: GameSocket): void {
   // ============================================
   socket.on('game:player-abandoned', ({ playerId, reason }) => {
     if (!inRoom()) return;
+    abandonedForAudio.add(playerId);
 
     // ⏰ У игрока закончился банк на часах: ходить он больше не может, но наблюдает за партией
     if (reason === 'timeout') {
@@ -272,8 +279,17 @@ export function registerGameHandlers(socket: GameSocket): void {
     toast.info('🏁 Колода закончилась — финальный подсчёт очков');
   });
 
-  socket.on('game:over', ({ finalScores, reason }) => {
+  socket.on('game:over', ({ finalScores, reason = 'completed' }) => {
     if (!inRoom()) return;
+    const state = useGameStore.getState();
+    const ownScore = finalScores.find(player => player.id === state.playerId);
+    const remaining = finalScores.filter(player => !abandonedForAudio.has(player.id) &&
+      !state.timedOutPlayerIds.includes(player.id));
+    const wonByScore = reason === 'completed' && ownScore &&
+      finalScores.every(player => player.score <= ownScore.score);
+    const wonByForfeit = reason === 'forfeit' && remaining.length === 1 && remaining[0].id === state.playerId;
+    const canPlayVictory = state.phase !== 'lobby' && state.phase !== 'gameOver' &&
+      !state.isReconnecting && !state.isReconnectingToRoom;
     netLog(`🏁 [StateSync] Игра окончена!`);
     // Итоговые очки — без «недопоказанных» анимаций
     useGameStore.getState().skipScoreAnimations();
@@ -283,6 +299,7 @@ export function registerGameHandlers(socket: GameSocket): void {
     });
     // Фиксируем время окончания игры
     useGameStore.getState().setGameEndTime(Date.now());
+    if (canPlayVictory && (wonByScore || wonByForfeit)) audioManager.playSfx('victory');
 
     if (reason === 'forfeit') {
       toast.warning('🏳️ Остальные игроки покинули игру — партия завершена', { duration: 8000 });

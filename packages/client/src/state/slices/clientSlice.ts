@@ -1,10 +1,11 @@
-/** Клиентские действия на доске: примерка, выбор мипла и откат хода. */
+/** Клиентские действия на доске: примерка, выбор мипла, обратная связь при отказе и откат хода. */
 import type { StateCreator } from 'zustand';
 import type { PreviewTile, PlacedMeeple } from '@fiefdom/shared/game/types';
 import type { RegionManager, FeatureKey } from '@fiefdom/shared/game/regionManager';
 import { applyTileToBoardAndRM, getValidRotations } from '@fiefdom/shared/game/tileUtils';
 import type { GameStore } from '../useGameStore';
 import type { MoveSnapshot, PlacementAnimation } from '../types';
+import { audioManager } from '@/audio/audioManager';
 
 export interface ClientSlice {
     // Preview (клиентское)
@@ -210,6 +211,7 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
         const player = state.players[state.currentTurn];
         if (player.meepleCount <= 0) {
             console.warn('⚠️ [Store] У игрока нет миплов');
+            audioManager.playSfx('invalid');
             return;
         }
 
@@ -227,6 +229,7 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
         const owners = state.regionManager.getFeatureOwners(featureKey);
         if (owners.length > 0) {
             console.warn(`⚠️ [Store] Фича ${featureId} уже занята`);
+            audioManager.playSfx('invalid');
             return;
         }
 

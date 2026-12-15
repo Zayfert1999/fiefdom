@@ -1,4 +1,4 @@
-/** Регрессии реальных экранов клиента и камеры в отдельном профиле Chromium. */
+/** Регрессии экранов клиента, общих настроек и камеры в отдельном профиле Chromium. */
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -25,9 +25,48 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
     await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
   };
   const closed = () => wait('!document.querySelector("dialog[open]")');
+  const dialogTitle = title => `[...document.querySelectorAll('dialog[open] h2')].at(-1)?.textContent === ${JSON.stringify(title)}`;
+  const settingsControls = `[...document.querySelectorAll('dialog[open]:last-of-type label, dialog[open]:last-of-type button')].map(el => el.textContent.trim())`;
+  // Запоминаем только реально запущенные HTML5-дорожки, оставляя декодирование и воспроизведение браузеру.
+  await call('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    window.audioTracks = new Map();
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (...args) {
+      const file = (this.currentSrc || this.src).split('/').pop();
+      if (file?.endsWith('.mp3')) audioTracks.set(file, this);
+      return play.apply(this, args);
+    };
+  }` });
+  await call('Page.bringToFront');
   await call('Page.navigate',{url:origin});
   await wait(`!!document.querySelector('[aria-label="Профиль игрока"]')`);
   await viewport(320,568);
+  assert.equal(await evaluate('audioTracks.size'), 0, 'Музыка ожидает жест пользователя');
+  await key('Tab', 'Tab', 9);
+  await wait(`['hearth.mp3', 'orchard.mp3'].every(file => audioTracks.get(file)?.currentTime > 0)`);
+  await click('[aria-label="Настройки"]');
+  await wait('document.querySelectorAll("dialog input[type=range]").length === 4');
+  await evaluate(`[...document.querySelectorAll('dialog label')].find(label => label.textContent.includes('Музыка')).querySelector('input').focus()`);
+  await key('ArrowRight', 'ArrowRight', 39);
+  assert.equal(await evaluate(`JSON.parse(localStorage.getItem('fiefdom.audio.v1')).music`), 0.35);
+  await click('dialog [role="switch"]');
+  await wait(`audioTracks.get('hearth.mp3').muted && audioTracks.get('orchard.mp3').muted`);
+  await click('dialog [role="switch"]');
+  const mainSettings = await evaluate(settingsControls);
+  const motionToggle = `[...document.querySelectorAll('dialog[open] label')].find(label =>
+    label.textContent.trim() === 'Уменьшить движение интерфейса').querySelector('input')`;
+  await evaluate(`${motionToggle}.click()`);
+  assert.ok(await evaluate(`document.documentElement.hasAttribute('data-reduce-ui')`));
+  await escape();
+  await closed();
+  await wait(`!audioTracks.get('hearth.mp3').muted && !audioTracks.get('orchard.mp3').muted`);
+  // В headless Chromium состояние скрытости эмулируется отдельно от фокуса вкладки.
+  await evaluate(`Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));`);
+  await wait(`audioTracks.get('hearth.mp3').paused && audioTracks.get('orchard.mp3').paused`);
+  const ambientPosition = await evaluate(`audioTracks.get('orchard.mp3').currentTime`);
+  await evaluate(`delete document.hidden; document.dispatchEvent(new Event('visibilitychange'));`);
+  await wait(`audioTracks.get('orchard.mp3').currentTime > ${ambientPosition} && !audioTracks.get('hearth.mp3').paused`);
   await click('[aria-label="Профиль игрока"]');
   await wait('document.querySelectorAll("dialog button[aria-pressed]").length === 5');
   await escape();
@@ -87,6 +126,41 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   await closed();
   await button('Начать игру');
   await wait('document.body.innerText.includes("Выберите место")');
+  await wait(`audioTracks.get('meadows.mp3')?.currentTime > 0 && !audioTracks.get('orchard.mp3').paused`);
+  await wait(`audioTracks.get('hearth.mp3').paused && audioTracks.get('meadows.mp3').volume > 0.27`);
+  await viewport(320,568);
+  assert.equal(await evaluate(`document.querySelector('[aria-label="Настройки звука"]') === null`), true);
+  await evaluate(`document.querySelector('[aria-label="Меню партии"]').focus()`);
+  await click('[aria-label="Меню партии"]');
+  await wait(dialogTitle('Меню партии'));
+  await evaluate(`[...document.querySelectorAll('dialog[open] button')].find(b => b.textContent.trim() === 'Настройки').focus()`);
+  await button('Настройки');
+  await wait(dialogTitle('Настройки'));
+  assert.deepEqual(await evaluate(settingsControls), mainSettings);
+  assert.equal(await evaluate(`${motionToggle}.checked`), true);
+  await evaluate(`${motionToggle}.click()`);
+  assert.equal(await evaluate(`document.documentElement.hasAttribute('data-reduce-ui')`), false);
+  for (const [width, height] of [[320,568], [390,844], [844,390], [768,1024], [1440,900]]) {
+    await viewport(width, height);
+    assert.ok(await evaluate(`(() => {
+      const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
+      const bounds = dialog.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight
+        && dialog.scrollWidth <= dialog.clientWidth;
+    })()`), 'Компоновка настроек ' + width + '×' + height);
+  }
+  await key('v', 'KeyV', 86);
+  await deck();
+  await wait(dialogTitle('Настройки'));
+  assert.equal(await evaluate(`document.querySelectorAll('dialog[open]').length`), 2);
+  assert.equal(await evaluate(`document.querySelector('[aria-label="Тактический вид"]').getAttribute('aria-pressed')`), 'false');
+  await escape();
+  await wait(dialogTitle('Меню партии'));
+  assert.equal(await evaluate('document.activeElement.textContent.trim()'), 'Настройки');
+  await escape();
+  await closed();
+  assert.equal(await evaluate('document.activeElement.getAttribute("aria-label")'), 'Меню партии');
+  console.log('Audio UI checks passed');
   // Тестовый профиль временный. Крайние состояния задаются только в памяти этой вкладки.
   await evaluate(`import('/src/state/useGameStore.ts').then(({useGameStore})=>{
     window.uiStore=useGameStore;

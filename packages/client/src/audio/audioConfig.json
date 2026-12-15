@@ -1,0 +1,131 @@
+{
+  "settings": {
+    "master": 0.8,
+    "sfx": 0.85,
+    "music": 0.34,
+    "ambient": 0.22,
+    "muted": false
+  },
+  "transitions": {
+    "musicFadeMs": 2500,
+    "ambientFadeMs": 1800,
+    "gameOverFadeMs": 1200
+  },
+  "music": {
+    "menu": {
+      "file": "hearth.mp3",
+      "volume": 1
+    },
+    "game": {
+      "file": "meadows.mp3",
+      "volume": 1
+    }
+  },
+  "ambient": {
+    "nature": {
+      "file": "orchard.mp3",
+      "volume": 1
+    }
+  },
+  "sfx": {
+    "ui_click": {
+      "files": [
+        "ui_click_1.wav",
+        "ui_click_2.wav",
+        "ui_click_3.wav"
+      ],
+      "volume": 1,
+      "cooldownMs": 40
+    },
+    "tile_rotate": {
+      "files": [
+        "tile_rotate_1.wav",
+        "tile_rotate_2.wav",
+        "tile_rotate_3.wav"
+      ],
+      "volume": 1,
+      "cooldownMs": 60
+    },
+    "tile_place": {
+      "files": [
+        "tile_place_1.wav",
+        "tile_place_2.wav",
+        "tile_place_3.wav"
+      ],
+      "volume": 1,
+      "cooldownMs": 100
+    },
+    "meeple_place": {
+      "files": [
+        "meeple_place_1.wav",
+        "meeple_place_2.wav",
+        "meeple_place_3.wav"
+      ],
+      "volume": 1,
+      "cooldownMs": 100
+    },
+    "invalid": {
+      "files": [
+        "invalid.wav"
+      ],
+      "volume": 1,
+      "cooldownMs": 250
+    },
+    "tile_pickup": {
+      "files": [
+        "tile_pickup.wav"
+      ],
+      "volume": 1,
+      "cooldownMs": 0
+    },
+    "meeple_return": {
+      "files": [
+        "meeple_return.wav"
+      ],
+      "volume": 1,
+      "cooldownMs": 0
+    },
+    "turn_start": {
+      "files": [
+        "turn_start.wav"
+      ],
+      "volume": 1,
+      "cooldownMs": 0
+    },
+    "score": {
+      "files": [
+        "score.wav"
+      ],
+      "volume": 1,
+      "cooldownMs": 0
+    },
+    "road_complete": {
+      "files": [
+        "road_complete.wav"
+      ],
+      "volume": 1,
+      "cooldownMs": 0
+    },
+    "city_complete": {
+      "files": [
+        "city_complete.wav"
+      ],
+      "volume": 1,
+      "cooldownMs": 0
+    },
+    "monastery_complete": {
+      "files": [
+        "monastery_complete.wav"
+      ],
+      "volume": 1,
+      "cooldownMs": 0
+    },
+    "victory": {
+      "files": [
+        "victory.wav"
+      ],
+      "volume": 1,
+      "cooldownMs": 0
+    }
+  }
+}

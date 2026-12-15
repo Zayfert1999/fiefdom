@@ -54,7 +54,7 @@ export function ActionPanel({ ownsTurn }: { ownsTurn: boolean }) {
         </>
       ) : preview ? (
         <>
-          <Button onClick={rotatePreview} disabled={preview.validRotations.length < 2}
+          <Button data-game-action onClick={rotatePreview} disabled={preview.validRotations.length < 2}
             aria-label="Повернуть тайл" title="Следующий допустимый поворот"><RotateCw size={20} /></Button>
           <MoveButtons meeple={false} onCancel={cancelPreview} onConfirm={confirmPreview} />
         </>

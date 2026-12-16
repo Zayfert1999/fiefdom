@@ -1,23 +1,18 @@
-// packages/shared/src/game/animationTiming.ts
-// 🌟 Единый источник таймингов анимации подсчёта очков.
-// Используется сервером (ожидание перед передачей хода), клиентом (очередь анимаций)
-// и CSS (через --comp-reg-anim-completion в theme/cssVariables.ts).
-
+/** Длительности этапов показа, общие для клиента и серверной паузы между ходами. */
 export const ANIMATION_TIMING = {
-  /** Пауза, чтобы все успели увидеть поставленного мипла, прежде чем регионы замкнутся */
+  tileBeatMs: 700,
   meepleBeatMs: 1000,
-  /** Длительность анимации одного завершённого региона */
   regionMs: 3000,
-  /** На какой доле анимации региона очки «засчитываются» в счётчике игрока (0..1) */
+  regionStaggerMs: 180,
+  maxRegionStaggerMs: 500,
   scoreRevealFraction: 0.25,
+  meepleReturnFraction: 0.32,
 } as const;
 
-/**
- * Сколько длится разбор хода для зрителей: пауза на мипла (если он был поставлен)
- * и последовательная анимация каждого завершённого региона.
- * Сервер ждёт ровно столько перед выдачей тайла следующему игроку — иначе часы
- * следующего игрока тикали бы, пока остальные смотрят анимацию.
- */
+export const regionStartOffsetMs = (index: number): number =>
+  Math.min(index * ANIMATION_TIMING.regionStaggerMs, ANIMATION_TIMING.maxRegionStaggerMs);
+
 export function resolutionDurationMs(opts: { meeplePlaced: boolean; regionCount: number }): number {
-  return (opts.meeplePlaced ? ANIMATION_TIMING.meepleBeatMs : 0) + opts.regionCount * ANIMATION_TIMING.regionMs;
+  const placement = opts.meeplePlaced ? ANIMATION_TIMING.meepleBeatMs : ANIMATION_TIMING.tileBeatMs;
+  return placement + (opts.regionCount ? ANIMATION_TIMING.regionMs + regionStartOffsetMs(opts.regionCount - 1) : 0);
 }

@@ -1,7 +1,7 @@
 /** Клиентские действия на доске: примерка, выбор мипла, обратная связь при отказе и откат хода. */
 import type { StateCreator } from 'zustand';
-import type { PreviewTile, PlacedMeeple } from '@fiefdom/shared/game/types';
-import type { RegionManager, FeatureKey } from '@fiefdom/shared/game/regionManager';
+import type { PreviewTile } from '@fiefdom/shared/game/types';
+import type { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { applyTileToBoardAndRM, getValidRotations } from '@fiefdom/shared/game/tileUtils';
 import type { GameStore } from '../useGameStore';
 import type { MoveSnapshot, PlacementAnimation } from '../types';
@@ -201,114 +201,41 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
     // ============================================
     selectMeepleSpot: (featureId, mx, my) => {
         const state = get();
-
-        // Валидация фазы
-        if (state.phase !== 'placeMeeple') {
-            console.warn('⚠️ [Store] Неверная фаза для выбора спота');
-            return;
-        }
-
+        const preview = state.moveSnapshot?.previewTile;
         const player = state.players[state.currentTurn];
-        if (player.meepleCount <= 0) {
-            console.warn('⚠️ [Store] У игрока нет миплов');
+        if (state.phase !== 'placeMeeple' || !preview || !player || player.meepleCount <= 0) return;
+
+        const tileKey = `${preview.x},${preview.y}`;
+        const tile = state.board.get(tileKey);
+        const featureKey = `${tileKey}:${featureId}`;
+        if (!tile?.features.some(feature => feature.id === featureId && feature.meepleSpot) ||
+            !state.regionManager.canPlaceMeeple(featureKey) || !Number.isFinite(mx) || !Number.isFinite(my)) {
             audioManager.playSfx('invalid');
             return;
         }
 
-        const tiles = Array.from(state.board.values());
-        const last = tiles[tiles.length - 1];
-        if (!last) {
-            console.warn('⚠️ [Store] Нет тайлов на доске');
-            return;
-        }
-
-        const featureKey: FeatureKey = `${last.x},${last.y}:${featureId}`;
-
-
-        // 🌟 Проверяем, что фича свободна
-        const owners = state.regionManager.getFeatureOwners(featureKey);
-        if (owners.length > 0) {
-            console.warn(`⚠️ [Store] Фича ${featureId} уже занята`);
-            audioManager.playSfx('invalid');
-            return;
-        }
-
-        // 🌟 Если уже есть временный мипл — возвращаем мипл игроку
-        const newPlayers = [...state.players];
-        if (last.meeple?.isTemporary) {
-            newPlayers[state.currentTurn] = { ...player, meepleCount: player.meepleCount + 1 };
-            console.log(`🔄 [Store] Перемещение временного мипла`);
-        } else {
-            newPlayers[state.currentTurn] = { ...player, meepleCount: player.meepleCount - 1 };
-        }
-
-        // 🌟 Ставим временный мипл в board
+        // Примерка видна на сцене, но запас игрока меняется только при подтверждении.
         const newBoard = new Map(state.board);
-        newBoard.set(`${last.x},${last.y}`, {
-            ...last,
-            meeple: {
-                playerId: player.id,
-                featureId,
-                color: player.color,
-                x: mx,
-                y: my,
-                isTemporary: true,  // Флаг временного мипла
-            } as PlacedMeeple,
+        newBoard.set(tileKey, {
+            ...tile,
+            meeple: { playerId: player.id, featureId, color: player.color, x: mx, y: my, isTemporary: true },
         });
-
-        // Создаём previewMeepleRM для визуализации
-        const PreviewMeepleRM = state.regionManager.clone();
-        PreviewMeepleRM.addMeeple(featureKey, player.id);
-        PreviewMeepleRM.addOwner(featureKey, player.id);
-
-        set({
-            board: newBoard,
-            players: newPlayers,
-            previewRegionManager: PreviewMeepleRM,
-        });
-
-        console.log(`🔶 [Store] Временный мипл поставлен на ${featureId} (${mx}, ${my})`);
+        const previewRegionManager = state.regionManager.clone();
+        previewRegionManager.addMeeple(featureKey, player.id);
+        previewRegionManager.addOwner(featureKey, player.id);
+        set({ board: newBoard, previewRegionManager });
     },
 
-    // ============================================
-    // ❌ НОВОЕ: УДАЛЕНИЕ ВРЕМЕННОГО МИПЛА
-    // Убирает временный мипл из board, возвращает мипл игроку
-    // ============================================
     removePlacedMeeple: () => {
         const state = get();
-
-        // Валидация фазы
-        if (state.phase !== 'placeMeeple') {
-            console.warn('⚠️ [Store] Неверная фаза для удаления мипла');
-            return;
-        }
-
-        const tiles = Array.from(state.board.values());
-        const last = tiles[tiles.length - 1];
-        if (!last?.meeple?.isTemporary) {
-            console.warn('⚠️ [Store] Нет временного мипла для удаления');
-            return;
-        }
-
-        const player = state.players[state.currentTurn];
-
-        // Убираем мипла из board
-        const newBoard = new Map(state.board);
-        newBoard.set(`${last.x},${last.y}`, { ...last, meeple: undefined });
-
-        // Возвращаем мипл игроку
-        const newPlayers = [...state.players];
-        newPlayers[state.currentTurn] = { ...player, meepleCount: player.meepleCount + 1 };
-
-        const newPreviewRM = state.regionManager.clone();
-
-        set({
-            board: newBoard,
-            players: newPlayers,
-            previewRegionManager: newPreviewRM,
-        });
-
-        console.log(`❌ [Store] Временный мипл удалён, мипл возвращён игроку ${player.name}`);
+        const preview = state.moveSnapshot?.previewTile;
+        if (state.phase !== 'placeMeeple' || !preview) return;
+        const key = `${preview.x},${preview.y}`;
+        const tile = state.board.get(key);
+        if (!tile?.meeple?.isTemporary) return;
+        const board = new Map(state.board);
+        board.set(key, { ...tile, meeple: undefined });
+        set({ board, previewRegionManager: null });
     },
 
     // ============================================

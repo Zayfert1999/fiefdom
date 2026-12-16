@@ -2,6 +2,8 @@
 // 🌟 Обработчики событий подключения и сессии.
 // connect / disconnect / reconnect / session:active-games
 
+import { PROTOCOL_VERSION } from '@fiefdom/shared/protocol/events';
+import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
 import type { GameSocket } from '@/network/socket';
 import { useGameStore } from '@/state/useGameStore';
 import { loadConnectionInfo } from '@/network/persistence';
@@ -60,7 +62,21 @@ export function registerConnectionHandlers(socket: GameSocket): void {
   // ============================================
   // 🔌 БАЗОВЫЕ СОБЫТИЯ ПОДКЛЮЧЕНИЯ
   // ============================================
-  socket.on('connect', () => {
+  const incompatible = () => {
+    const message = getErrorMessage('PROTOCOL_MISMATCH');
+    socket.disconnect();
+    useGameStore.getState()._setConnectionError(message);
+    toast.error(message, { dedupeKey: CONNECTION_TOAST, duration: 0 });
+  };
+
+  socket.on('connect', async () => {
+    const connectionId = socket.id;
+    const version = await socket.timeout(3000).emitWithAck('net:protocol').catch(() => null);
+    if (!socket.connected || socket.id !== connectionId) return;
+    if (version !== PROTOCOL_VERSION) {
+      incompatible();
+      return;
+    }
     const store = useGameStore.getState();
     store._setConnected(true);
     store._setConnectionError(null);
@@ -72,6 +88,7 @@ export function registerConnectionHandlers(socket: GameSocket): void {
     hasConnectedBefore = true;
 
     if (store.roomId && store.playerId && store.sessionToken) {
+      useGameStore.setState({ isReconnectingToRoom: true });
       // 🌟 Мы были в комнате → просим сервер вернуть нас на место.
       // Ответ: lobby:reconnect-success (снапшот) или lobby:reconnect-failed.
       netLog(`🔄 [StateSync] Связь восстановлена — возвращаемся в комнату ${store.roomId}`);
@@ -144,6 +161,11 @@ export function registerConnectionHandlers(socket: GameSocket): void {
   // ============================================
   socket.on('connect_error', (error) => {
     useGameStore.getState()._setConnectionError(error.message);
+
+    if (error.message === 'PROTOCOL_MISMATCH') {
+      incompatible();
+      return;
+    }
 
     // Сервер отклонил соединение: с этого адреса уже открыто слишком много подключений
     if (error.message === 'TOO_MANY_CONNECTIONS') {

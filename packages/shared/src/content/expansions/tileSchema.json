@@ -30,6 +30,7 @@
           "items": { "type": "integer", "minimum": 0, "maximum": 11 }
         },
         "meepleSpot": { "$ref": "#/definitions/spot" },
+        "hasShield": { "type": "boolean" },
         "shieldSpot": { "$ref": "#/definitions/spot" },
         "adjacentCities": {
           "type": "array",

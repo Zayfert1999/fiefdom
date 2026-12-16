@@ -5,7 +5,7 @@ import type { GameServer, GameSocket } from '../types';
 import type { RoomManager } from '../rooms/RoomManager';
 import type { MoveAck } from '@fiefdom/shared/protocol/events';
 import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
-import { PlaceTileSchema, PlaceMeepleSchema } from '@fiefdom/shared/protocol/schemas';
+import { MoveCommandSchema } from '@fiefdom/shared/protocol/schemas';
 import { logger } from '../utils/logger';
 import { emitError, onSafe } from '../utils/socketUtils';
 
@@ -16,7 +16,7 @@ export function registerGameHandlers(io: GameServer, socket: GameSocket, roomMan
     const { roomId, playerId } = socket.data;
     if (!roomId || !playerId) return null;
     const room = roomManager.getRoom(roomId);
-    if (!room) return null;
+    if (!room || room.players.get(playerId)?.socket !== socket) return null;
     return { room, playerId };
   };
 
@@ -28,6 +28,7 @@ export function registerGameHandlers(io: GameServer, socket: GameSocket, roomMan
   // (старая версия) — ошибка уходит событием 'error', как раньше.
   // ============================================
   onSafe(socket, 'game:commit-move', (data, ackArg) => {
+    const receivedAt = Date.now();
     const ack = typeof ackArg === 'function' ? (ackArg as (result: MoveAck) => void) : null;
 
     const ctx = getContext();
@@ -54,44 +55,19 @@ export function registerGameHandlers(io: GameServer, socket: GameSocket, roomMan
       return;
     }
 
-    // 🌟 data приходит от клиента и может быть чем угодно (null, строка, ...):
-    // доступ к полям — только после проверки на объект
-    const payload = (typeof data === 'object' && data !== null)
-      ? (data as { tile?: unknown; meeple?: unknown })
-      : {};
-
-    logger.debug('[GameHandler]', `📥 game:commit-move от ${playerId}`, payload);
-
-    // Валидация тайла
-    const tileParsed = PlaceTileSchema.safeParse(payload.tile);
-    if (!tileParsed.success) {
-      logger.warn('[GameHandler]', 'Невалидные данные тайла', tileParsed.error.format());
-      reject('INVALID_DATA', 'Неверные данные тайла');
+    const parsed = MoveCommandSchema.safeParse(data);
+    if (!parsed.success) {
+      reject('INVALID_DATA');
       return;
     }
 
-    // Валидация мипла (опциональный)
-    let meeple: { featureId: string; x: number; y: number } | null = null;
-    if (payload.meeple !== null && payload.meeple !== undefined) {
-      const meepleParsed = PlaceMeepleSchema.safeParse(payload.meeple);
-      if (!meepleParsed.success) {
-        logger.warn('[GameHandler]', 'Невалидные данные мипла', meepleParsed.error.format());
-        reject('INVALID_DATA', 'Неверные данные мипла');
-        return;
-      }
-      meeple = meepleParsed.data;
-    }
-
-    room.handleActivity(playerId);
-    const result = room.handleCommitMove(playerId, tileParsed.data, meeple);
-
-    if (!result.success) {
-      reject(result.error ?? 'INVALID_ACTION');
+    const result = room.handleCommitMove(playerId, parsed.data, receivedAt);
+    if (!result.ok) {
+      reject(result.code, result.message);
       return;
     }
+    ack?.(result);
 
-    // Новое состояние всем игрокам уходит отдельным game:state-update
-    ack?.({ ok: true });
   });
 
   // ============================================

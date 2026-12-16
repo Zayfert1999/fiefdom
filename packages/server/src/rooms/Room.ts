@@ -2,7 +2,7 @@
 // Фасад серверной комнаты координирует лобби и игру через менеджер игроков, рассылку и игровой цикл.
 
 import type { GameSocket, ServerEventName, ServerEventArgs } from '../types';
-import type { RoomSettings, RoomInfo } from '@fiefdom/shared/protocol/events';
+import type { MoveCommand, RoomSettings, RoomInfo } from '@fiefdom/shared/protocol/events';
 import type { PlayerConnection } from '../state/PlayerConnection';
 import { ServerGameState } from '../state/ServerGameState';
 import { RoomPlayerManager } from './RoomPlayerManager';
@@ -51,7 +51,7 @@ export class Room {
     this.hostId = host.id;
 
     // Инициализируем модули
-    this.broadcaster = new RoomBroadcaster(this.players, this.gameState);
+    this.broadcaster = new RoomBroadcaster(this.players, this.gameState, this.id, () => this.gameLoop.getClockSnapshot());
     this.playerManager = new RoomPlayerManager(
       this.id,
       this.players,
@@ -77,11 +77,6 @@ export class Room {
   /** Отправить событие ВСЕМ подключённым игрокам */
   broadcast<E extends ServerEventName>(event: E, ...args: ServerEventArgs<E>): void {
     this.broadcaster.broadcast(event, ...args);
-  }
-
-  /** Разослать состояние игры */
-  broadcastState(): void {
-    this.broadcaster.broadcastState();
   }
 
   // ============================================
@@ -176,22 +171,19 @@ export class Room {
     this.onLobbyEviction?.();
   }
 
-  /**
-   * 🌟 Повторно отправить игроку актуальное состояние (state-update + your-turn).
-   * Используется, когда сервер отклонил ход: клиент к этому моменту уже перевёл
-   * себя в фазу endTurn, и без ресинка он остался бы в ней навсегда.
-   */
+  /** Повторный полный снимок восстанавливает окно ввода даже при той же ревизии. */
   resyncPlayer(playerId: string): void {
     const conn = this.players.get(playerId);
     if (!conn || conn.isDisconnected || !this.gameState.isGameStarted) return;
-
     conn.emit('game:state-update', {
-      gameState: this.gameState.serializeForPlayer(playerId),
+      roomId: this.id,
+      gameState: this.serializeGame(playerId),
+      resync: true,
     });
+  }
 
-    if (this.gameState.currentPlayer?.id === playerId && this.gameState.drawnTile) {
-      conn.emit('game:your-turn', { drawnTile: this.gameState.drawnTile });
-    }
+  private serializeGame(playerId: string) {
+    return this.gameState.serializeForPlayer(playerId, this.gameState.serializePublic(this.gameLoop.getClockSnapshot()));
   }
 
   /** Восстановить игрока в комнате */
@@ -213,14 +205,15 @@ export class Room {
       newSocket,
       sessionToken,
       this.hostId,
-      (viewerId) => this.getSnapshot(viewerId)
+      (viewerId) => {
+        // Менеджер уже привязал новый сокет. Возобновляем банк до формирования
+        // снимка, чтобы клиент сразу получил состояние часов после подключения.
+        this.gameLoop.onConnectionChanged();
+        return this.getSnapshot(viewerId);
+      }
     );
 
-    if (result.success) {
-      // Вернулся ходивший игрок — отменяем автопропуск; вернулся из лобби — отменяем исключение
-      this.gameLoop.onConnectionChanged();
-      this.clearLobbyEviction(oldPlayerId);
-    }
+    if (result.success) this.clearLobbyEviction(oldPlayerId);
     return result;
   }
 
@@ -249,12 +242,8 @@ export class Room {
   }
 
   /** Обработка хода игрока */
-  handleCommitMove(
-    playerId: string,
-    tileData: { x: number; y: number; rotation: 0 | 90 | 180 | 270 },
-    meepleData: { featureId: string; x: number; y: number } | null
-  ): { success: boolean; error?: string } {
-    return this.gameLoop.handleCommitMove(playerId, tileData, meepleData);
+  handleCommitMove(playerId: string, command: MoveCommand, receivedAt: number) {
+    return this.gameLoop.handleCommitMove(playerId, command, receivedAt);
   }
 
   // ============================================
@@ -316,13 +305,8 @@ export class Room {
 
     // Игровое состояние (если игра началась)
     const gameState = this.gameState.isGameStarted
-      ? this.gameState.serializeForPlayer(viewerId)
+      ? this.serializeGame(viewerId)
       : undefined;
-
-    // Приватный drawnTile (только если сейчас ход этого игрока)
-    const drawnTile = this.gameState.isGameStarted && this.gameState.currentPlayer?.id === viewerId
-      ? this.gameState.drawnTile
-      : null;
 
     return {
       roomId: this.id,
@@ -334,8 +318,6 @@ export class Room {
       yourPlayerId: viewerId,
       // 🔐 Токен виден только владельцу снапшота
       yourSessionToken: this.players.get(viewerId)?.sessionToken ?? '',
-      timedOutPlayerIds: this.gameState.timedOutIds,
-      drawnTile,
     };
   }
 

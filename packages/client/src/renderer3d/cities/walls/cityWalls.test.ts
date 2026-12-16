@@ -1,3 +1,4 @@
+/** Сценарии визуализации оценённых регионов. */
 // packages/client/src/renderer3d/cities/walls/cityWalls.test.ts
 // ============================================
 // 🧪 СТЕНЫ ЗАВЕРШЁННЫХ ГОРОДОВ ИГРОВОЙ ДОСКИ
@@ -56,7 +57,7 @@ const regionOf = (keys: string[], complete: boolean): RegionManager => {
   const rm = new RegionManager();
   for (const key of keys) rm.makeSet(key, 'city');
   for (const key of keys.slice(1)) rm.union(keys[0], key);
-  if (complete) rm.markComplete(keys[0], 20);
+  if (complete) rm.markScored(keys[0], 20, true);
   return rm;
 };
 
@@ -94,11 +95,11 @@ describe('getBoardCityWalls', () => {
       rm.addOwner(key, id);
       rm.addMeeple(key, id);
     }
-    rm.markComplete(key, 20);
+    rm.markScored(key, 20, true);
     const restored = RegionManager.deserialize(rm.serialize());
     const [wall] = getBoardCityWalls(board, restored);
     expect(wall.model.towers.length).toBeGreaterThan(1);
-    expect(getRegionWinners(restored.getMetadata(wall.rootKey)!.meepleCounts)).toEqual(['p1', 'p2']);
+    expect(getRegionWinners(restored.getMetadata(wall.rootKey)!.scoredMeepleCounts)).toEqual(['p1', 'p2']);
   });
 
   it('город, не помеченный завершённым, стены не получает', () => {

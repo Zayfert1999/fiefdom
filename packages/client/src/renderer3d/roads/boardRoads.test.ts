@@ -1,3 +1,4 @@
+/** Регрессии отображения дорожных регионов после оценки. */
 /** Проверяет замыкание в игре и песочнице, посадку столбиков и восстановление цветов. */
 import { describe, expect, it } from 'vitest';
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
@@ -65,9 +66,9 @@ describe('слой завершённых дорог', () => {
     expect(events).toHaveLength(1);
     expect(events[0].closingTileKey).toBe('0,0');
     const afterScore = manager.clone();
-    settleRegions(afterScore, events);
+    settleRegions(board, afterScore, [], events);
     const adjacent = board.get('0,-1')!.features.find(feature => feature.type === 'road' && feature.ports.includes(4))!;
-    afterScore.markComplete(`0,-1:${adjacent.id}`, 1);
+    afterScore.markScored(`0,-1:${adjacent.id}`, 1, false);
     const [closed, ...extra] = getBoardRoads(board, afterScore);
     expect(extra).toEqual([]);
     expect(closed.segments.map(segment => segment.tileKey).sort()).toEqual(['0,-1', '0,0', '0,1']);
@@ -83,7 +84,7 @@ describe('слой завершённых дорог', () => {
       manager.addOwner(key, id);
       manager.addMeeple(key, id);
     }
-    settleRegions(manager, findCompletedRegionsOnTile(board, manager, source));
+    settleRegions(board, manager, [], findCompletedRegionsOnTile(board, manager, source));
     const [closed] = getBoardRoads(board, RegionManager.deserialize(manager.serialize()));
     expect(closed.winners).toEqual(['p1', 'p2']);
     const colors = ['#ec3131', '#376dfa'];
@@ -113,7 +114,7 @@ describe('слой завершённых дорог', () => {
     const events = findCompletedRegionsOnTile(board, manager, board.get('0,0')!);
     expect(events).toHaveLength(3);
     expect(events.every(event => event.closingTileKey === '0,0' && event.featureKeys.length === 2)).toBe(true);
-    settleRegions(manager, events);
+    settleRegions(board, manager, [], events);
     expect(getBoardRoads(board, manager).map(road => road.rootKey).sort()).toEqual(events.map(event => event.rootKey).sort());
   });
 });

@@ -66,9 +66,15 @@ export const PlaceTileSchema = z.object({
 });
 
 export const PlaceMeepleSchema = z.object({
-  featureId: z.string().min(1),
-  x: z.number(),
-  y: z.number(),
+  featureId: z.string().min(1).max(128),
+});
+
+export const MoveCommandSchema = z.object({
+  gameId: z.uuid(),
+  turnId: z.number().int().positive(),
+  commandId: z.string().min(1).max(64),
+  tile: PlaceTileSchema,
+  meeple: PlaceMeepleSchema.nullable(),
 });
 
 export const ReconnectSchema = z.object({

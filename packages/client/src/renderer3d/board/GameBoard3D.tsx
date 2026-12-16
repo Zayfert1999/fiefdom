@@ -1,3 +1,4 @@
+/** Сцена доски и этапы установки тайла и мипла из Presentation. */
 // packages/client/src/renderer3d/board/GameBoard3D.tsx
 // ============================================
 // 🎲 ИГРОВАЯ 3D-ДОСКА (замена SVG Board)
@@ -13,6 +14,7 @@
 // Клики: ЛКМ — клетка (перетаскивание камеры отличается по event.delta),
 //        Ctrl/Cmd+клик — debug-выбор тайла, как в SVG.
 // ============================================
+import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useFrame, type CanvasProps, type ThreeEvent } from '@react-three/fiber';
 import { useCursor } from '@react-three/drei';
@@ -45,7 +47,7 @@ import { clearBoardRoads } from '../roads/boardRoads';
 import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
 
 /** Длительность анимации установки (как таймер в SVG Board) */
-const PLACEMENT_ANIMATION_MS = 700;
+const PLACEMENT_ANIMATION_MS = ANIMATION_TIMING.tileBeatMs;
 const MEEPLE_DROP_DELAY_MS = 300;
 const INITIAL_CAMERA: CanvasProps['camera'] = {
   position: [DEFAULT_OFFSET.x, DEFAULT_OFFSET.y, DEFAULT_OFFSET.z],

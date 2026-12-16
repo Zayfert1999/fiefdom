@@ -1,3 +1,4 @@
+/** Game Debugger показывает топологию, активных миплов и историю оценки региона. */
 // packages/client/src/devtools/debug/DebugPanel.tsx
 // 🐛 Панель отладки: информация о выбранном тайле, фичах и регионах.
 // Ctrl+клик меняет объект инспекции независимо от видимости панели.
@@ -202,7 +203,7 @@ export const DebugPanel = ({ onClose, renderer, frames, onSampling, onHighlight,
                     Статус завершения (DSU): {metadata.isComplete ? 'ЗАВЕРШЁН' : 'НЕ ЗАВЕРШЁН'}
                   </p>
 
-                  {metadata.isComplete && <p>Очки в метаданных: {metadata.points}</p>}
+                  {metadata.isScored && <p>Регион оценён · {metadata.points} очков</p>}
 
                   <div>
                     <p>Владельцы региона и миплы:</p>

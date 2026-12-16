@@ -23,6 +23,9 @@ export const ERROR_MESSAGES = {
 
   // --- Игра ---
   GAME_NOT_STARTED: 'Игра ещё не началась',
+  STALE_TURN: 'Ход уже сменился. Получаем актуальное состояние',
+  TURN_EXPIRED: 'Время хода истекло',
+  PROTOCOL_MISMATCH: 'Версии игры и сервера несовместимы. Обновите игру',
   NOT_YOUR_TURN: 'Сейчас не ваш ход',
   NO_TILE_DRAWN: 'Тайл ещё не выдан',
   CELL_OCCUPIED: 'Эта клетка уже занята',

@@ -1,19 +1,16 @@
 // packages/server/src/rooms/RoomGameLoop.ts
-// 🌟 Игровой цикл: старт, ходы, таймер, конец игры.
-// Отделён от Room для чёткого разделения ответственности.
+// Игровой цикл комнаты управляет очередью, часами и паузой после принятого хода.
 
-import { COMPLITED_REGION_ANIMATION_DURATION } from '@fiefdom/shared/game/constants';
-import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
-import type { RoomSettings } from '@fiefdom/shared/protocol/events';
+import { resolutionDurationMs } from '@fiefdom/shared/game/animationTiming';
+import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
+import type { ClockState } from '@fiefdom/shared/serialization/serialization';
+import type { GameEndReason, MoveAck, MoveCommand, RoomSettings } from '@fiefdom/shared/protocol/events';
 import type { PlayerConnection } from '../state/PlayerConnection';
 import type { ServerGameState } from '../state/ServerGameState';
 import { FischerClock, normalizeTimeControl } from '@fiefdom/shared/game/fischerClock';
 import type { RoomBroadcaster } from './RoomBroadcaster';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
 import { logger } from '../utils/logger';
-
-// 🌟 Время, в течение которого все видят мипла перед проверкой регионов
-const MEEPLE_VISIBLE_DELAY = ANIMATION_TIMING.meepleBeatMs; // пауза, чтобы все увидели мипла
 
 // ============================================
 // 🕳️ ПОЛИТИКА ДЛЯ ОТСУТСТВУЮЩИХ ИГРОКОВ
@@ -91,10 +88,9 @@ export class RoomGameLoop {
     private missedTurns = new Map<string, number>();
     /** Игра уже завершена (защита от повторного endGame) */
     private ended = false;
-    /** Ход принят (фаза 1), но завершённые регионы ещё не применены (фазы 2–3) */
-    private moveResolutionPending = false;
-    /** Момент (мс), до которого клиенты показывают анимацию завершённых регионов */
-    private animationEndsAt = 0;
+    /** Квитанции последних принятых команд действуют даже после передачи хода. */
+    private acceptedMoves = new Map<string, Extract<MoveAck, { ok: true }>>();
+    private presentationTimer: ReturnType<typeof setTimeout> | null = null;
 
     constructor(
         private players: Map<string, PlayerConnection>,
@@ -169,18 +165,30 @@ export class RoomGameLoop {
     /** Room сообщает, что кто-то отключился или вернулся */
     onConnectionChanged(): void {
         this.armAbsentWatch();
+        if (!this.isTurnInProgress() || !this.clock) return;
+        const now = Date.now();
+        if (!this.hasConnectedPlayers()) {
+            this.clock.stop(now);
+        } else if (this.clock.activePlayerId === null) {
+            this.clock.start(this.gameState.currentPlayer.id, now);
+            this.lastActivityAt = now;
+            this.afkWarned = false;
+        }
+        this.broadcastClocks(now);
     }
 
     // ============================================
     // 🕐 ЧАСЫ И AFK-КОНТРОЛЬ
     // ============================================
 
+    getClockSnapshot(now = Date.now()): ClockState | null {
+        return this.clock ? { banksMs: this.clock.snapshot(now), activePlayerId: this.clock.activePlayerId } : null;
+    }
+
     private broadcastClocks(now = Date.now()): void {
-        if (!this.clock) return;
-        this.broadcaster.broadcast('game:timer-update', {
-            banksMs: this.clock.snapshot(now),
-            activePlayerId: this.clock.activePlayerId,
-        });
+        const clock = this.getClockSnapshot(now);
+        const { gameId, turnId, revision } = this.gameState;
+        if (clock) this.broadcaster.broadcast('game:timer-update', { gameId, turnId, revision, ...clock });
     }
 
     private startTicker(): void {
@@ -245,7 +253,9 @@ export class RoomGameLoop {
         const leftMs = idleLimit - idleMs;
         if (leftMs <= IDLE_WARNING_MS && !this.afkWarned) {
             this.afkWarned = true;
-            conn.emit('game:afk-warning', { secondsLeft: Math.ceil(leftMs / 1000) });
+            conn.emit('game:afk-warning', {
+                gameId: this.gameState.gameId, turnId: this.gameState.turnId, secondsLeft: Math.ceil(leftMs / 1000),
+            });
         }
     }
 
@@ -280,6 +290,7 @@ export class RoomGameLoop {
             playerProfiles.map(p => p.id),
             normalizeTimeControl(this.settings.timeControl)
         );
+        this.acceptedMoves.clear();
         this.missedTurns.clear();
         this.consecutiveSkips = 0;
 
@@ -320,19 +331,11 @@ export class RoomGameLoop {
             return;
         }
 
-        this.broadcaster.broadcastState();
-
-        const currentConn = this.players.get(gs.currentPlayer.id);
-        if (currentConn && gs.drawnTile) {
-            currentConn.emit('game:your-turn', { drawnTile: gs.drawnTile });
-        }
-
-        // 🕐 Часы игрока пошли; бездействие считаем с начала хода
         const now = Date.now();
         this.clock?.start(gs.currentPlayer.id, now);
         this.lastActivityAt = now;
         this.afkWarned = false;
-        this.broadcastClocks(now);
+        this.broadcaster.broadcastState();
         this.startTicker();
 
         // Если ходит отключённый игрок — запускаем отсчёт до автопропуска
@@ -370,6 +373,7 @@ export class RoomGameLoop {
             this.consecutiveSkips += 1;
             // 🌟 Сообщаем всем, чей ход пропущен (клиенты покажут toast)
             this.broadcaster.broadcast('game:turn-skipped', {
+                gameId: gs.gameId,
                 playerId: skipped.id,
                 reason,
                 missedTurns,
@@ -399,8 +403,6 @@ export class RoomGameLoop {
             return;
         }
 
-        // Передаём ход следующему игроку
-        this.broadcaster.broadcastState();
         this.beginTurn();
     }
 
@@ -419,7 +421,7 @@ export class RoomGameLoop {
 
         logger.warn('[GameLoop]', `🚪 Игрок ${playerId} выбыл из игры (${reason})`);
         this.missedTurns.delete(playerId);
-        this.broadcaster.broadcast('game:player-abandoned', { playerId, reason });
+        this.broadcaster.broadcast('game:player-abandoned', { gameId: gs.gameId, playerId, reason });
 
         // Остался один (или никого) — играть не с кем: подводим итоги
         if (gs.activePlayerCount < 2 && gs.phase === 'playing') {
@@ -469,7 +471,6 @@ export class RoomGameLoop {
         }
 
         gs.nextTurn();
-        this.broadcaster.broadcastState();
         this.beginTurn();
     }
 
@@ -477,163 +478,71 @@ export class RoomGameLoop {
     // 🎴 ОБРАБОТКА ХОДА
     // ============================================
 
-    /**
-     * Обработка хода игрока: установка тайла и мипла.
-     * Включает валидацию, применение, проверку регионов и переход хода.
-     */
-    handleCommitMove(
-        playerId: string,
-        tileData: { x: number; y: number; rotation: 0 | 90 | 180 | 270 },
-        meepleData: { featureId: string; x: number; y: number } | null
-    ): { success: boolean; error?: string } {
+    handleCommitMove(playerId: string, command: MoveCommand, receivedAt: number): MoveAck {
         const gs = this.gameState;
-
-        if (this.disposed || gs.phase !== 'playing') {
-            return { success: false, error: 'GAME_NOT_STARTED' };
+        const reject = (code: string): MoveAck => ({ ok: false, code, message: getErrorMessage(code) });
+        if (command.gameId !== gs.gameId) return reject('STALE_TURN');
+        const key = `${playerId}:${command.turnId}:${command.commandId}`;
+        const earlier = this.acceptedMoves.get(key);
+        if (earlier) return earlier;
+        if (this.disposed || this.ended || gs.phase !== 'playing') return reject('GAME_NOT_STARTED');
+        if (playerId !== gs.currentPlayer.id) return reject('NOT_YOUR_TURN');
+        if (command.turnId !== gs.turnId || !gs.drawnTile) return reject('STALE_TURN');
+        if (this.clock?.isFlagged(playerId, receivedAt)) {
+            this.skipCurrentTurn('timeout');
+            return reject('TURN_EXPIRED');
         }
 
-        // ============================================
-        // ФАЗА 1: Применяем тайл + мипл (БЕЗ регионов)
-        // ============================================
-        const result = gs.commitMove(playerId, tileData, meepleData);
+        const result = gs.commitMove(playerId, command.tile, command.meeple?.featureId ?? null);
+        if (!result.ok) return reject(result.error);
 
-        if (result.error) {
-            logger.warn('[GameLoop]', `❌ commitMove отклонён: ${result.error}`);
-            return { success: false, error: result.error };
-        }
-
-        logger.info('[GameLoop]', `✅ commitMove принят (фаза 1: тайл + мипл)`);
         this.stopTicker();
         this.clearAbsentTimer();
-
-        // 🕐 Ход сделан: часы останавливаются, к банку добавляется инкремент
-        this.clock?.commit(Date.now());
-        this.broadcastClocks();
-
-        // Игрок жив и играет — сбрасываем счётчики пропусков
+        this.clock?.commit(receivedAt);
         this.missedTurns.delete(playerId);
         this.consecutiveSkips = 0;
-
-        // Рассылаем move-committed
-        this.broadcaster.broadcast('game:move-committed', {
-            playerId,
-            tile: {
-                x: tileData.x,
-                y: tileData.y,
-                rotation: tileData.rotation,
-                tileId: gs.board.get(`${tileData.x},${tileData.y}`)?.templateId ?? '',
-            },
-            // 🌟 Позиция мипла — серверная (из состояния), а не присланная клиентом
-            meeple: (() => {
-                const placed = gs.board.get(`${tileData.x},${tileData.y}`)?.meeple;
-                return placed ? { featureId: placed.featureId, x: placed.x, y: placed.y } : null;
-            })(),
+        this.broadcaster.broadcastState({
+            kind: 'move', playerId, placedTile: result.placedTile, regions: result.regions,
         });
+        const ack = { ok: true, revision: gs.revision } as const;
+        this.acceptedMoves.set(key, ack);
+        if (this.acceptedMoves.size > 32) {
+            const oldest = this.acceptedMoves.keys().next();
+            if (!oldest.done) this.acceptedMoves.delete(oldest.value);
+        }
 
-        // 🌟 Рассылаем state С миплом (все видят мипла!)
-        this.broadcaster.broadcastState();
-
-        // ============================================
-        // ФАЗА 2: Пауза, чтобы все увидели мипла
-        // ============================================
-        logger.info('[GameLoop]', `⏱️ Фаза 2: пауза ${MEEPLE_VISIBLE_DELAY}мс (все видят мипла)`);
-
-        this.moveResolutionPending = true;
-        this.schedule(() => {
-            // Игру уже завершили в окне паузы — последний ход разобран в endGame()
-            if (!this.moveResolutionPending) return;
-
-            const animationDelay = this.resolveMoveRegions();
-            if (animationDelay > 0) {
-                logger.info('[GameLoop]', `⏱️ Фаза 4: ждём ${animationDelay}мс (анимация регионов)`);
-                this.schedule(() => this.proceedToNextTurn(), animationDelay);
+        if (gs.deck.length === 0) {
+            this.endGame();
+        } else {
+            const delay = resolutionDurationMs({
+                meeplePlaced: !!result.placedTile.meeple, regionCount: result.regions.length,
+            });
+            if (delay > 0) {
+                this.presentationTimer = this.schedule(() => {
+                    this.presentationTimer = null;
+                    this.proceedToNextTurn();
+                }, delay);
             } else {
-                // Нет регионов — сразу передаём ход
                 this.proceedToNextTurn();
             }
-        }, MEEPLE_VISIBLE_DELAY);
-
-        return { success: true };
+        }
+        return ack;
     }
 
-    /**
-     * Фаза 3: находит завершённые регионы последнего хода, рассылает их для анимации
-     * и применяет (очки, возврат миплов). Вызывается ровно один раз на ход — либо
-     * по таймеру после паузы, либо из endGame(), если игра закончилась раньше.
-     * @returns длительность анимации (мс); 0, если завершённых регионов нет
-     */
-    private resolveMoveRegions(): number {
-        const gs = this.gameState;
-        this.moveResolutionPending = false;
-
-        const completedRegions = gs.findCompletedRegions();
-        logger.info('[GameLoop]', `🔍 Фаза 3: найдено завершённых регионов: ${completedRegions.length}`);
-        if (completedRegions.length === 0) return 0;
-
-        // Рассылаем данные для анимации ДО применения
-        // (в каждом регионе уже лежат meeples — клиент анимирует их, не ища на своей доске)
-        this.broadcaster.broadcast('game:regions-completed', { regions: completedRegions });
-
-        // Применяем регионы (удаляет миплы, начисляет очки)
-        gs.applyCompletedRegions(completedRegions);
-        logger.info('[GameLoop]', `✅ Фаза 3: регионы применены (миплы удалены, очки начислены)`);
-
-        // Рассылаем state БЕЗ миплов (финальное состояние)
-        this.broadcaster.broadcastState();
-
-        const animationDelay = completedRegions.length * COMPLITED_REGION_ANIMATION_DURATION;
-        this.animationEndsAt = Date.now() + animationDelay;
-        return animationDelay;
-    }
-
-    // ============================================
-    // 🏁 КОНЕЦ ИГРЫ
-    // ============================================
-
-    /**
-     * Завершение игры. Если оно случилось, пока последний ход ещё разбирался
-     * (например, соперник вышел в окне паузы), ход сначала доводится до конца —
-     * иначе замкнувшийся город получил бы очки как незамкнутый. Финальный подсчёт
-     * ждёт окончания уже идущей анимации регионов.
-     */
-    private endGame(reason: 'completed' | 'abandoned' | 'forfeit' = 'completed'): void {
+    private endGame(reason: GameEndReason = 'completed'): void {
         if (this.ended) return;
         this.ended = true;
         this.stopTicker();
         this.clock?.stop(Date.now());
         this.clearAbsentTimer();
-
-        if (this.moveResolutionPending) {
-            this.resolveMoveRegions();
+        if (this.presentationTimer !== null) {
+            this.cancel(this.presentationTimer);
+            this.presentationTimer = null;
         }
-
-        const wait = Math.max(0, this.animationEndsAt - Date.now());
-        if (wait > 0) {
-            this.schedule(() => this.finishGame(reason), wait);
-        } else {
-            this.finishGame(reason);
-        }
-    }
-
-    /** Финальный подсчёт очков и рассылка итогов */
-    private finishGame(reason: 'completed' | 'abandoned' | 'forfeit'): void {
-        // Финальный подсчёт
-        const finalRegions = this.gameState.finalizeGame();
-
+        const regions = this.gameState.finalizeGame();
+        this.gameState.drawnTile = null;
         this.gameState.phase = 'gameOver';
-        logger.info('[GameLoop]', `🏁 Игра окончена`);
-
-        // Рассылаем данные для анимации
-        if (finalRegions.length > 0) {
-            this.broadcaster.broadcast('game:final-scoring', { regions: finalRegions });
-        }
-
-        // Ждём анимации перед финальным state
-        const animationDelay = finalRegions.length * COMPLITED_REGION_ANIMATION_DURATION;
-        this.schedule(() => {
-            this.broadcaster.broadcast('game:over', { finalScores: this.gameState.players, reason });
-            this.broadcaster.broadcastState();
-        }, animationDelay);
+        this.broadcaster.broadcastState({ kind: 'final', reason, regions });
     }
 
     // ============================================

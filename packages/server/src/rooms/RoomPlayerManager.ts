@@ -171,7 +171,7 @@ export class RoomPlayerManager {
 
     // 🌟 Единый snapshot. Если сейчас ход этого игрока, drawnTile уже внутри snapshot
     // (и в snapshot.gameState) — клиент сам переводит фазу в placeTile,
-    // отдельный game:your-turn с setTimeout-хаком больше не нужен.
+    // Окно хода и тайл уже включены в снимок партии.
     const snapshot = getSnapshot(oldPlayerId);
 
     return { success: true, snapshot };

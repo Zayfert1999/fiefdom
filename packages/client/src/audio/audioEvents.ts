@@ -62,26 +62,24 @@ export function getGameSounds(next: GameStore, prev: GameStore): SfxId[] {
     if (placement.meeple && placement.meepleStarted) sounds.push('meeple_place');
   }
 
-  // Онлайн сервер сначала уменьшает колоду и присылает приватный тайл, затем
-  // повторяет его в your-turn. Повторный ответ после отклонения хода колоду не уменьшает.
+  // Приватный тайл и остаток колоды приходят в одном снимке открытого хода.
   if (next.drawnTile && next.deckCount < prev.deckCount &&
       (online ? next.players[next.currentTurn]?.id === next.playerId : prev.phase === 'startTurn')) {
     sounds.push('turn_start');
   }
 
-  const animation = next.completionAnimations[0];
-  const previousAnimation = prev.completionAnimations[0];
-  if (animation && animation.region !== previousAnimation?.region) {
-    const { region } = animation;
-    const sound = completionSound[region.type];
-    if (sound && !animation.finalScoring) sounds.push(sound);
-  }
-  if (animation?.returnStarted && animation !== previousAnimation) sounds.push('meeple_return');
-  // При пропуске очереди активный объект исчезает одновременно с pendingScore.
-  // При обычном показе счёт меняется внутри той же анимации, один раз на регион.
-  if (animation && animation === prev.completionAnimations[0] && next.pendingScore !== prev.pendingScore &&
-      animation.region.winners.some(id => (next.pendingScore[id] ?? 0) < (prev.pendingScore[id] ?? 0))) {
-    sounds.push('score');
+  // При перекрытии регионов каждый звук привязан к переходу своего эффекта.
+  if (next.completionAnimations !== prev.completionAnimations) {
+    for (const animation of next.completionAnimations) {
+      const previous = prev.completionAnimations.find(item => item.region === animation.region);
+      if (!previous && !animation.finalScoring) {
+        const sound = completionSound[animation.region.type];
+        if (sound) sounds.push(sound);
+      }
+      if (animation.scoreRevealed && !previous?.scoreRevealed && animation.region.points > 0 &&
+          animation.region.winners.length) sounds.push('score');
+      if (animation.returnStarted && !previous?.returnStarted) sounds.push('meeple_return');
+    }
   }
   if (next.phase === 'gameOver' && prev.phase !== 'gameOver' && prev.phase !== 'lobby' &&
       next.gameEndTime !== null && next.gameEndTime !== prev.gameEndTime) {

@@ -2,6 +2,7 @@
 // 🌟 Обёртка над socket.io-client.
 // Единственная точка создания socket-соединения.
 
+import { PROTOCOL_VERSION } from '@fiefdom/shared/protocol/events';
 import { netLog } from '@/network/netLog';
 import { io, type Socket } from 'socket.io-client';
 import type {
@@ -25,6 +26,7 @@ let socket: GameSocket | null = null;
 export function getSocket(): GameSocket {
   if (!socket) {
     socket = io(SERVER_URL, {
+      auth: { protocolVersion: PROTOCOL_VERSION },
       autoConnect: false,          // Подключаемся вручную через connectToServer()
       reconnection: true,          // Авто-reconnect
       reconnectionDelay: 1000,     // 1 сек между попытками

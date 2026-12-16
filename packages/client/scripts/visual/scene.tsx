@@ -675,8 +675,18 @@ Object.assign(window, {
       const key = `${tile.x},${tile.y}`;
       const board = new Map(useGameStore.getState().board);
       board.delete(key);
-      board.set(key, tile);
-      useGameStore.setState({ board, phase: 'placeMeeple', currentTurn: 0 });
+      const state = useGameStore.getState();
+      const definition = getTileDefinition(tile.templateId)!;
+      const drawnTile = { id: tile.templateId, features: definition.features, geometrySeed: tile.geometrySeed ?? tile.templateId };
+      const moveSnapshot = {
+        board, drawnTile, deck: state.deck, players: state.players, regionManager: state.regionManager,
+        previewTileRegionManager: state.regionManager,
+        previewTile: {
+          x: tile.x, y: tile.y, tile: drawnTile, rotation: tile.rotation, displayRotation: tile.rotation,
+          validRotations: [tile.rotation], currentRotationIndex: 0,
+        },
+      };
+      useGameStore.setState({ board: new Map(board).set(key, tile), phase: 'placeMeeple', currentTurn: 0, moveSnapshot });
       await frame('monastery');
       const { scene, camera, gl } = root!.get();
       const hit = scene.getObjectByName(`hit-${feature.id}`);

@@ -1,3 +1,4 @@
+/** Регрессии каталога тайлов, сохранений и игрового цикла при завершении партии. */
 /** Регрессии каталога, состава партии, колоды и восстановления сетевых и локальных снимков. */
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -187,8 +188,9 @@ describe('границы восстановления партии', () => {
     const server = new ServerGameState();
     server.initialize(profiles, config, 'private-test-seed');
     expect(server.drawTile()).toBe(true);
-    const spectator = server.serializeForPlayer('b');
-    const own = server.serializeForPlayer('a');
+    const common = server.serializePublic(null);
+    const spectator = server.serializeForPlayer('b', common);
+    const own = server.serializeForPlayer('a', common);
     expect(spectator.drawnTile).toBeNull();
     expect(own.drawnTile).toEqual(server.drawnTile);
     expect(own.expansions).toEqual([{ id: 'base', version: '2.1.0' }]);
@@ -229,7 +231,7 @@ describe('границы восстановления партии', () => {
     store.selectMeepleSpot('road_s', 50, 50);
     store.confirmMeeple();
     expect(useGameStore.getState().players[0].meepleCount).toBe(7);
-    expect(useGameStore.getState().board.get('1,0')?.meeple?.isTemporary).toBe(false);
+    expect(useGameStore.getState().board.get('1,0')?.meeple).toMatchObject({ playerId: 'a', featureId: 'road_s' });
 
     store.drawTile();
     store.startPreview(-1, 0);

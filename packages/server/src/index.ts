@@ -4,6 +4,7 @@
 import express from 'express';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
+import { PROTOCOL_VERSION } from '@fiefdom/shared/protocol/events';
 import type { ClientToServerEvents, ServerToClientEvents } from '@fiefdom/shared/protocol/events';
 import type { InterServerEvents, SocketData } from './types';
 import cors from 'cors';
@@ -45,6 +46,7 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents, InterServerEve
 
 // 🛡️ Лимит одновременных соединений с одного IP
 io.use((socket, next) => {
+  if (socket.handshake.auth.protocolVersion !== PROTOCOL_VERSION) return next(new Error('PROTOCOL_MISMATCH'));
   const ip = getClientIp(socket.handshake.address, socket.handshake.headers);
   if (!ipGuard.tryAcquireConnection(ip)) {
     logger.warn('[Server]', `🚫 Отклонено соединение: слишком много подключений с одного адреса`);
@@ -80,6 +82,7 @@ io.on('connection', (socket) => {
   registerGameHandlers(io, socket, roomManager);
   registerRoomBrowserHandlers(io, socket, roomManager);
   registerSystemHandlers(io, socket);
+  socket.on('net:protocol', ack => { if (typeof ack === 'function') ack(PROTOCOL_VERSION); });
 });
 
 const PORT = process.env.PORT || 3001;

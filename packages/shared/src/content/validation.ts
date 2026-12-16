@@ -14,6 +14,7 @@ const featureSchema = z.strictObject({
   type: z.enum(['road', 'city', 'monastery', 'field']),
   ports: z.array(z.number().int().min(0).max(PORTS_COUNT - 1)),
   meepleSpot: spot,
+  hasShield: z.boolean().optional(),
   shieldSpot: spot.optional(),
   adjacentCities: z.array(id).optional(),
 });

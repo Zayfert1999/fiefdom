@@ -22,7 +22,7 @@ function applySnapshot(snapshot: RoomSnapshot): boolean {
   const store = useGameStore.getState();
 
   // Снапшот — это итоговое состояние: недоигранные анимации подсчёта очков не нужны
-  store.skipScoreAnimations();
+  store.resetScoreAnimations();
 
   // 1. Мета-данные комнаты
   store._setRoomInfo(snapshot.roomId, snapshot.yourPlayerId);
@@ -57,14 +57,6 @@ function applySnapshot(snapshot: RoomSnapshot): boolean {
   if (snapshot.gameState) {
     netLog(`🎮 [StateSync] Игра уже началась — восстанавливаем состояние`);
     if (!applyServerState(snapshot.gameState)) return false;
-    // Кто остался без времени (зрители) — иначе вернувшийся клиент не знал бы об этом
-    useGameStore.setState({ timedOutPlayerIds: snapshot.timedOutPlayerIds ?? [] });
-
-    // 🌟 Сейчас мой ход и тайл выдан → сразу переводим в фазу размещения.
-    // (Раньше сервер досылал отдельный game:your-turn через setTimeout(100) — гонка.)
-    if (snapshot.drawnTile) {
-      useGameStore.setState({ drawnTile: snapshot.drawnTile, phase: 'placeTile' });
-    }
   } else {
     // В лобби — переключаемся на waiting
     store.setLobbyScreen('networkLobby');

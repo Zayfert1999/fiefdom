@@ -126,7 +126,7 @@ function AppScreens() {
   useEffect(() => {
     const state = useGameStore.getState();
 
-    // 🌟 СЕТЕВОЙ РЕЖИМ: сервер сам выдаст тайл через game:your-turn
+    // 🌟 СЕТЕВОЙ РЕЖИМ: сервер сам выдаст тайл в приватной части снимка
     // Не делаем локальную выдачу из пустой колоды
     if (state.roomId !== null) return;
 

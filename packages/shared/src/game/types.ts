@@ -17,6 +17,7 @@ export interface Spot {
 export interface TileFeature {
   id: string;
   type: FeatureType;
+  hasShield?: boolean;
   shieldSpot?: Spot;
   ports: Port[];
   meepleSpot: Spot;

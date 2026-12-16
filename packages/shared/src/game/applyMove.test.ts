@@ -1,0 +1,204 @@
+/** Сценарные и генеративные проверки общей транзакции на реальных тайлах каталога. */
+import * as fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { applyMove } from './applyMove';
+import { finalizeRegions } from './applyRegions';
+import { drawPlayableTile } from './deck';
+import { initializeGame } from './initializeGame';
+import { RegionManager } from './regionManager';
+import { getRegionWinners } from './scoring';
+import { getValidPlacementCells, getValidRotations, rotateFeatures } from './tileUtils';
+
+const profiles = ['a', 'b'].map(id => ({ id, name: id, color: '#334455' }));
+const start = (seed = 'regression') => initializeGame({
+  config: { expansions: [] }, players: profiles, seed, deriveGeometrySeed: value => value,
+});
+const initial = start();
+const rotations = [0, 90, 180, 270] as const;
+const semanticState = (state: Pick<typeof initial, 'board' | 'regionManager' | 'players'>) => ({
+  board: [...state.board],
+  regions: state.regionManager.serialize(),
+  players: state.players,
+});
+
+describe('атомарный ход', () => {
+  const cap = initial.deck.find(tile => tile.id === 'tile_FFRF-M')!;
+  const east = { x: 1, y: 0, rotation: 90 } as const;
+  const west = { x: -1, y: 0, rotation: 270 } as const;
+
+  it.each([
+    [east, 'z', null, 'NOT_YOUR_TURN'],
+    [{ ...east, x: 0 }, 'a', null, 'CELL_OCCUPIED'],
+    [{ ...east, x: 10 }, 'a', null, 'INVALID_PLACEMENT'],
+    [{ ...east, x: 1.5 }, 'a', null, 'INVALID_PLACEMENT'],
+    [{ ...east, rotation: 0 as const }, 'a', null, 'INVALID_PLACEMENT'],
+    [east, 'a', 'missing', 'FEATURE_NOT_FOUND'],
+  ] as const)('отклоняет %j без изменения снимка', (placement, playerId, featureId, code) => {
+    const state = { ...start(), drawnTile: cap };
+    const before = semanticState(state);
+    expect(applyMove(state, playerId, placement, featureId)).toEqual({ ok: false, error: code });
+    expect(semanticState(state)).toEqual(before);
+    expect(state.drawnTile).toBe(cap);
+  });
+
+  it('требует выданный тайл, свободного мипла и корректный спот', () => {
+    const state = start();
+    expect(applyMove(state, 'a', east, null)).toMatchObject({ error: 'NO_TILE_DRAWN' });
+    const noMeeples = state.players.map(player => ({ ...player, meepleCount: 0 }));
+    expect(applyMove({ ...state, players: noMeeples, drawnTile: cap }, 'a', east, 'road_s')).toMatchObject({ error: 'NO_MEEPLES' });
+    const broken = { ...cap, features: cap.features.map(f => ({ ...f, meepleSpot: { x: NaN, y: 0 } })) };
+    expect(applyMove({ ...state, drawnTile: broken }, 'a', east, 'road_s')).toMatchObject({ error: 'FEATURE_NOT_FOUND' });
+  });
+
+  it('проверяет занятость после объединения, затем закрывает дорогу и возвращает мипла', () => {
+    const first = applyMove({ ...start(), drawnTile: cap }, 'a', east, 'road_s');
+    if (!first.ok) throw new Error(first.error);
+    const state = { ...first, currentTurn: 1, drawnTile: cap };
+    const before = semanticState(state);
+    expect(applyMove(state, 'b', west, 'road_s')).toMatchObject({ error: 'FEATURE_OCCUPIED' });
+    expect(semanticState(state)).toEqual(before);
+
+    const closed = applyMove(state, 'b', west, null);
+    if (!closed.ok) throw new Error(closed.error);
+    expect(closed.regions).toHaveLength(1);
+    expect(closed.regions[0]).toMatchObject({ type: 'road', points: 3, winners: ['a'] });
+    expect(closed.board.get('1,0')?.meeple).toBeUndefined();
+    expect(closed.regionManager.getMetadata('1,0:road_s')).toMatchObject({
+      isComplete: true, isScored: true, meepleCounts: new Map(), scoredMeepleCounts: new Map([['a', 1]]),
+    });
+    expect(closed.players[0]).toMatchObject({ score: 3, meepleCount: 8, pointsByCategory: { road: 3 } });
+  });
+
+  it('возвращает только что размещённого мипла, но сохраняет его для презентации', () => {
+    const first = applyMove({ ...start(), drawnTile: cap }, 'a', east, null);
+    if (!first.ok) throw new Error(first.error);
+    const closed = applyMove({ ...first, currentTurn: 1, drawnTile: cap }, 'b', west, 'road_s');
+    if (!closed.ok) throw new Error(closed.error);
+    expect(closed.placedTile.meeple).toMatchObject({ playerId: 'b' });
+    expect(closed.board.get('-1,0')?.meeple).toBeUndefined();
+    expect(closed.regions[0].meeples).toMatchObject([{ tileKey: '-1,0', playerId: 'b' }]);
+    expect(closed.players[1]).toMatchObject({ score: 3, meepleCount: 8 });
+  });
+
+  it('окончательно оценивает открытую дорогу и монастырь, сохраняя их незавершённость', () => {
+    const first = applyMove({ ...start(), drawnTile: cap }, 'a', east, 'road_s');
+    if (!first.ok) throw new Error(first.error);
+    const monastery = initial.deck.find(tile => tile.id === 'tile_FFFF-M')!;
+    const second = applyMove({ ...first, currentTurn: 1, drawnTile: monastery }, 'b', { x: 2, y: 0, rotation: 0 }, 'monastery');
+    if (!second.ok) throw new Error(second.error);
+    const final = finalizeRegions(second.board, second.regionManager, second.players);
+    expect(final.regions.map(region => [region.type, region.points])).toEqual([['road', 2], ['monastery', 2]]);
+    for (const region of final.regions) {
+      expect(final.regionManager.getMetadata(region.rootKey)).toMatchObject({ isScored: true, isComplete: false });
+    }
+    const replay = finalizeRegions(final.board, final.regionManager, final.players);
+    expect(replay.regions).toEqual([]);
+    expect(semanticState(replay)).toEqual(semanticState(final));
+  });
+});
+
+describe('свойства базовой игры', () => {
+  it('повороты сохраняют топологию, споты и щиты', () => {
+    fc.assert(fc.property(fc.constantFrom(...initial.content.tiles), tile => {
+      let features = tile.features;
+      for (let step = 0; step < 4; step++) {
+        features = rotateFeatures(features, 90);
+        expect(features.map(f => [f.id, f.type, f.hasShield])).toEqual(tile.features.map(f => [f.id, f.type, f.hasShield]));
+        expect(features.flatMap(f => f.ports).every(port => Number.isInteger(port) && port >= 0 && port < 12)).toBe(true);
+      }
+      expect(features.map(f => [...f.ports].sort())).toEqual(tile.features.map(f => [...f.ports].sort()));
+    }), { numRuns: 120 });
+  });
+
+  it('отклонённые команды не меняют исходное состояние или тайл', () => {
+    fc.assert(fc.property(fc.constantFrom(...initial.deck), fc.integer({ min: 2, max: 30 }), fc.constantFrom(...rotations),
+      (drawnTile, distance, rotation) => {
+        const state = { ...start(), drawnTile };
+        const before = semanticState(state);
+        expect(applyMove(state, 'a', { x: distance, y: -distance, rotation }, null).ok).toBe(false);
+        expect(semanticState(state)).toEqual(before);
+        expect(state.drawnTile).toBe(drawnTile);
+      }), { numRuns: 120 });
+  });
+
+  it('связность DSU и история миплов устойчивы к порядку объединения', () => {
+    fc.assert(fc.property(fc.array(fc.tuple(fc.nat(7), fc.nat(7)), { maxLength: 25 }), edges => {
+      const expected = Array.from({ length: 8 }, (_, id) => id);
+      for (const [a, b] of edges) {
+        const old = expected[b];
+        for (let i = 0; i < expected.length; i++) if (expected[i] === old) expected[i] = expected[a];
+      }
+      for (const order of [edges, [...edges].reverse()]) {
+        const rm = new RegionManager();
+        expected.forEach((_, id) => {
+          rm.makeSet(String(id), 'road');
+          rm.addMeeple(String(id), 'a');
+        });
+        for (const [a, b] of order) rm.union(String(a), String(b));
+        expected.forEach((group, id) => {
+          const meta = rm.getMetadata(String(id))!;
+          const members = expected.flatMap((candidate, key) => candidate === group ? [String(key)] : []);
+          expect([...meta.featureKeys].sort()).toEqual(members);
+          expect(meta.meepleCounts.get('a')).toBe(members.length);
+        });
+      }
+    }), { numRuns: 120 });
+  });
+
+  it('большинство инвариантно к порядку владельцев и возвращает все совпадения', () => {
+    fc.assert(fc.property(fc.array(fc.nat(5), { minLength: 1, maxLength: 8 }), counts => {
+      const entries = counts.map((count, i) => [String(i), count] as const);
+      const maximum = Math.max(...counts);
+      const winners = counts.flatMap((count, i) => count === maximum && count ? [String(i)] : []);
+      expect(getRegionWinners(new Map(entries)).sort()).toEqual(winners);
+      expect(getRegionWinners(new Map([...entries].reverse())).sort()).toEqual(winners);
+    }), { numRuns: 120 });
+  });
+
+  function simulate(seed: string, choices: number[]) {
+    let { board, regionManager, players, deck, content } = start(seed);
+    const check = () => {
+      const active = [...board.values()].flatMap(tile => tile.meeple ? [tile.meeple] : []);
+      for (const player of players) {
+        expect(player.score).toBe(Object.values(player.pointsByCategory).reduce((sum, p) => sum + p, 0));
+        expect(player.meepleCount).toBeGreaterThanOrEqual(0);
+        expect(player.meepleCount + active.filter(m => m.playerId === player.id).length).toBe(content.pieces.meeple);
+      }
+      const regions = Object.values(regionManager.serialize().metadata);
+      for (const player of players) {
+        expect(regions.reduce((sum, meta) => sum + (meta.meepleCounts[player.id] ?? 0), 0))
+          .toBe(active.filter(m => m.playerId === player.id).length);
+      }
+      expect(regions.filter(region => region.isScored).every(region => !Object.keys(region.meepleCounts).length)).toBe(true);
+      expect(RegionManager.deserialize(JSON.parse(JSON.stringify(regionManager.serialize()))).serialize())
+        .toEqual(regionManager.serialize());
+    };
+
+    for (const [index, choice] of choices.entries()) {
+      const { drawnTile, newDeck } = drawPlayableTile(deck, board);
+      if (!drawnTile) break;
+      const cells = [...getValidPlacementCells(drawnTile, board)];
+      const [x, y] = cells[choice % cells.length].split(',').map(Number);
+      const valid = getValidRotations(drawnTile, board, x, y);
+      const rotation = valid[choice % valid.length];
+      const currentTurn = index % players.length;
+      const state = { board, regionManager, players, currentTurn, drawnTile };
+      const featureId = drawnTile.features[choice % drawnTile.features.length].id;
+      const playerId = players[currentTurn].id;
+      const proposal = applyMove(state, playerId, { x, y, rotation }, featureId);
+      const result = proposal.ok ? proposal : applyMove(state, playerId, { x, y, rotation }, null);
+      if (!result.ok) throw new Error(result.error);
+      ({ board, regionManager, players } = result);
+      deck = newDeck;
+      check();
+    }
+    ({ board, regionManager, players } = finalizeRegions(board, regionManager, players));
+    check();
+    return { ...semanticState({ board, regionManager, players }), deck };
+  }
+
+  it('одинаковые партии детерминированы и сохраняют инварианты после каждого хода', () => {
+    fc.assert(fc.property(fc.string({ minLength: 1 }), fc.array(fc.nat(99), { minLength: 4, maxLength: 17 }),
+      (seed, choices) => { expect(simulate(seed, choices)).toEqual(simulate(seed, choices)); }), { numRuns: 40 });
+  });
+});

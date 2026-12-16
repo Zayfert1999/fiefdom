@@ -6,9 +6,12 @@ import type {
   RoomSettings,
   LobbyPlayer,
   RoomInfo,
+  MoveCommand,
+  TurnIdentity,
 } from '@fiefdom/shared/protocol/events';
 import { getSocket, destroySocket, type GameSocket } from '@/network/socket';
 import { toast } from '@/state/useToastStore';
+import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
 import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
 import type { GameStore } from '../useGameStore';
 import { registerStateSync, unregisterStateSync } from '@/network/stateSync';
@@ -58,6 +61,7 @@ export interface NetworkSlice {
 
   // === Состояние комнаты ===
   roomId: string | null;
+  serverVersion: (TurnIdentity & { revision: number }) | null;
   playerId: string | null;
   /** 🔐 Секрет сессии (приходит только в нашем снапшоте); нужен для lobby:reconnect */
   sessionToken: string | null;
@@ -93,7 +97,7 @@ export interface NetworkSlice {
   // === Действия: игра (отправка намерений на сервер) ===
   sendCommitMove: (
     tile: { x: number; y: number; rotation: 0 | 90 | 180 | 270 },
-    meeple: { featureId: string; x: number; y: number } | null
+    meeple: MoveCommand['meeple']
   ) => void;
 
   // === Внутренние методы (вызываются из stateSync) ===
@@ -116,6 +120,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
   isReconnectingToRoom: false,
   connectionError: null,
   roomId: null,
+  serverVersion: null,
   playerId: null,
   sessionToken: null,
   roomSettings: null,
@@ -154,6 +159,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
       isConnected: false,
       isReconnecting: false,
       roomId: null,
+      serverVersion: null,
       playerId: null,
       sessionToken: null,
       roomSettings: null,
@@ -195,6 +201,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
 
     set({
       roomId: null,
+      serverVersion: null,
       playerId: null,
       sessionToken: null,
       roomSettings: null,
@@ -262,20 +269,32 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
 
   sendCommitMove: (
     tile: { x: number; y: number; rotation: 0 | 90 | 180 | 270 },
-    meeple: { featureId: string; x: number; y: number } | null
+    meeple: MoveCommand['meeple']
   ) => {
     const socket = getSocket();
     // 🌟 Не буферизуем ход: после реконнекта сервер пришлёт снапшот,
     // и клиент вернётся в фазу размещения тайла (сервер этот ход так и не получил)
     if (!ensureConnected(socket)) return;
     netLog(`📤 [Network] commit-move → тайл (${tile.x}, ${tile.y}), мипл: ${meeple ? 'да' : 'нет'}`);
-    const roomId = get().roomId;
+    const { roomId, serverVersion } = get();
+    if (!roomId || !serverVersion) return;
+    const { gameId, turnId } = serverVersion;
+    // Идентификатор создаётся один раз. При потере ACK повторяем только ту же команду.
+    const command: MoveCommand = { tile, meeple, gameId, turnId, commandId: generateGameSeed() };
+    const isSameGame = () => get().roomId === roomId && get().serverVersion?.gameId === gameId;
+    const send = () => socket.timeout(COMMIT_ACK_TIMEOUT_MS).emitWithAck('game:commit-move', command);
 
     // 🌟 Ход подтверждается ack-ом сервера. Раньше клиент ставил фазу endTurn
     // и просто ждал state-update: при отказе или потере ответа он «зависал».
-    void socket.timeout(COMMIT_ACK_TIMEOUT_MS).emitWithAck('game:commit-move', { tile, meeple })
+    void send().catch(error => {
+      if (!socket.connected || !isSameGame() || get().serverVersion?.revision !== serverVersion.revision) throw error;
+      return send();
+    })
       .then((result) => {
-        if (!result.ok) {
+        if (!isSameGame()) return;
+        if (result.ok) {
+          if ((get().serverVersion?.revision ?? -1) < result.revision) socket.emit('game:request-sync');
+        } else {
           if (get().roomId === roomId && MOVE_REJECTION_CODES.has(result.code)) audioManager.playSfx('invalid');
           console.warn(`🚫 [Network] Ход отклонён: [${result.code}] ${result.message}`);
           toast.error(result.message || getErrorMessage(result.code), { dedupeKey: `error:${result.code}` });
@@ -284,12 +303,13 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
           // внутренней ошибке он состояние не присылает — запрашиваем сами, чтобы не зависнуть.
           if (result.code === 'RATE_LIMITED' || result.code === 'INTERNAL_ERROR') {
             window.setTimeout(() => {
-              if (socket.connected) socket.emit('game:request-sync');
+              if (socket.connected && isSameGame()) socket.emit('game:request-sync');
             }, 1500);
           }
         }
       })
       .catch(() => {
+        if (!isSameGame() || !socket.connected || get().serverVersion?.revision !== serverVersion.revision) return;
         // Ответа нет: ход мог дойти, а мог нет — просим сервер прислать актуальное состояние.
         console.warn('⚠️ [Network] Нет ack на commit-move — запрашиваем синхронизацию');
         toast.error('Сервер не ответил на ход. Синхронизируем состояние…', { dedupeKey: 'commit-timeout' });
@@ -307,7 +327,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
   _setRoomInfo: (roomId, playerId) => {
     netLog(`📥 [Network] _setRoomInfo: room=${roomId}, player=${playerId}`);
     // В localStorage пишет _saveConnectionInfo — после получения снапшота с токеном
-    set({ roomId, playerId });
+    set(state => ({ roomId, playerId, serverVersion: state.roomId === roomId ? state.serverVersion : null }));
   },
   _setLobbyPlayers: (players) => set({ networkLobbyPlayers: players }),
   _setRoomSettings: (settings) => set({ roomSettings: settings }),

@@ -103,7 +103,7 @@ export const isValidPlacement = (
   y: number,
   newFeatures: TileFeature[]
 ): boolean => {
-  if (!isWithinWorldBounds(x, y)) return false;
+  if (!Number.isInteger(x) || !Number.isInteger(y) || !isWithinWorldBounds(x, y) || board.has(`${x},${y}`)) return false;
 
   let hasAdjacent = false;
 
@@ -249,7 +249,7 @@ export function applyTileToBoardAndRM(
   const newRM = regionManager.clone();
   for (const feature of rotatedFeatures) {
     const featureKey: FeatureKey = `${x},${y}:${feature.id}`;
-    newRM.makeSet(featureKey, feature.type, feature.shieldSpot !== undefined);
+    newRM.makeSet(featureKey, feature.type, feature.hasShield ?? false);
   }
 
   // 🌟 Объединение по ВСЕМ портам стороны

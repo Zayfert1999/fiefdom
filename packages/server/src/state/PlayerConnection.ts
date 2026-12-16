@@ -51,7 +51,7 @@ export class PlayerConnection {
   /** Отметка о последнем disconnect (для cleanup) */
   public disconnectedAt: number | null = null;
 
-  constructor(player: PlayerProfile, socket: GameSocket) {
+  constructor(player: PlayerProfile, socket: GameSocket | null) {
     this.player = player;
     this.socket = socket;
   }

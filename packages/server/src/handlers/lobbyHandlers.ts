@@ -369,7 +369,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     room.initializeGame();
 
     // 🌟 ШАГ 2: Рассылаем снапшот каждому игроку
-    // ВАЖНО: это ДО beginTurn(), чтобы снапшот пришёл ПЕРЕД game:your-turn
+    // ВАЖНО: это ДО beginTurn(), чтобы снапшот пришёл ПЕРЕД снимка открытого хода
     for (const conn of room.players.values()) {
       if (conn.isDisconnected) continue;
       conn.emit('game:started', { snapshot: room.getSnapshot(conn.id) });
@@ -380,7 +380,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     // Комната перешла в состояние «идёт игра» — обновляем браузер комнат
     roomManager.notifyRoomsChanged();
 
-    // 🌟 ШАГ 3: Начинаем первый ход (broadcastState + game:your-turn)
+    // 🌟 ШАГ 3: Начинаем первый ход (публикуем открытый ход)
     room.startFirstTurn();
   });
 

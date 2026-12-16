@@ -1,3 +1,4 @@
+/** Визуализация региона по активным миплам и истории оценки. */
 // packages/client/src/renderer3d/cities/walls/CityWallsLayer3D.tsx
 // ============================================
 // 🏰 СЛОЙ ГОРОДСКИХ СТЕН
@@ -42,7 +43,7 @@ const AnimatedWall = memo(({ wall, status, startTime }: AnimatedWallProps) => {
   const players = useGameStore(s => s.players);
   const colors = useMemo(() => {
     const meta = manager.getMetadata(wall.rootKey);
-    const winners = meta ? getRegionWinners(meta.meepleCounts) : [];
+    const winners = meta ? getRegionWinners(meta.scoredMeepleCounts) : [];
     // Порядок игроков стабилен и после сериализации карты миплов.
     return players.filter(player => winners.includes(player.id)).map(player => player.color);
   }, [manager, players, wall.rootKey]);

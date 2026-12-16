@@ -1,3 +1,4 @@
+/** Рисует миплов доски и временные копии из Presentation. */
 // packages/client/src/renderer3d/props/meeple/MeepleLayer3D.tsx
 // ============================================
 // 🧍 МИППЛЫ НА ДОСКЕ (аналог SVG MeepleLayer)
@@ -32,7 +33,7 @@ import { useGameStore } from '@/state/useGameStore';
 import { fieldSurfaceY, type BoardFieldTerrain } from '../../terrain/fieldTerrain';
 import { clamp01, fromStorePoint, lerp, localToWorld } from '../../board/boardMath';
 import { MEEPLE_HEIGHT, MeepleFigure, useMeepleMaterial } from './MeepleModel';
-import { MEEPLE_RETURN_FRACTION } from '@/state/slices/presentationSlice';
+const MEEPLE_RETURN_FRACTION = ANIMATION_TIMING.meepleReturnFraction;
 import { meepleSurfaceY, resolveMeepleSpot } from './spotUtils';
 import { getBundle } from '@/assets/tileGeometry';
 import { useFieldTerrain } from '../../terrain/useFieldTerrain';
@@ -225,6 +226,7 @@ MeepleActor3D.displayName = 'MeepleActor3D';
 export const MeepleLayer3D = memo(() => {
   const board = useGameStore((s) => s.board);
   const ghostMeeples = useGameStore((s) => s.ghostMeeples);
+  const animations = useGameStore((s) => s.completionAnimations);
   const removePlacedMeeple = useGameStore((s) => s.removePlacedMeeple);
   const placementAnimation = useGameStore((s) => s.placementAnimation);
   const terrain = useFieldTerrain();
@@ -267,6 +269,11 @@ export const MeepleLayer3D = memo(() => {
       const tile = board.get(ghost.tileKey);
       if (!tile) continue; // тайла нет на доске — нечем определить спот
 
+      const isDropping = placementAnimation?.tile?.x === tile.x && placementAnimation.tile.y === tile.y &&
+        placementAnimation.meeple?.featureId === ghost.featureId;
+      if (isDropping && !placementAnimation?.meepleStarted) continue;
+      const scoreRevealed = animations.some(animation =>
+        animation.region.rootKey === ghost.regionKey && animation.scoreRevealed !== false);
       result.push({
         key: `ghost|${ghost.id}`,
         tileX: tile.x,
@@ -278,13 +285,13 @@ export const MeepleLayer3D = memo(() => {
         featureType: ghost.featureType,
         stored: { x: ghost.x, y: ghost.y },
         color: ghost.color,
-        mode: ghost.status === 'active' ? 'completing' : 'idle',
-        points: ghost.status === 'active' ? ghost.points : undefined,
+        mode: ghost.status === 'active' ? 'completing' : isDropping ? 'dropping' : 'idle',
+        points: ghost.status === 'active' && scoreRevealed ? ghost.points : undefined,
       });
     }
 
     return result;
-  }, [board, ghostMeeples, placementAnimation]);
+  }, [animations, board, ghostMeeples, placementAnimation]);
 
   return (
     <>

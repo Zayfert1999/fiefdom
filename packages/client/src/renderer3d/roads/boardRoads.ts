@@ -1,3 +1,4 @@
+/** Визуализация региона по активным миплам и истории оценки. */
 /** Собирает физически замкнутые дорожные регионы для покрытия и кладки. */
 import { getBundle } from '@/assets/tileGeometry';
 import { tileToWorld } from '@/geometry/regions/regionStitch';
@@ -45,7 +46,7 @@ export function collectRoadRegions(
     roots.add(rootKey);
     const meta = manager.getMetadata(rootKey);
     if (!meta || (!preview && !meta.isComplete)) continue;
-    const winners = getRegionWinners(meta.meepleCounts).sort();
+    const winners = getRegionWinners(meta.scoredMeepleCounts).sort();
     const old = cached.get(rootKey);
     const sameWinners = old?.winners.length === winners.length && old.winners.every((id, i) => id === winners[i]);
     // У замкнутой дороги соседние порты заняты её собственными фичами.

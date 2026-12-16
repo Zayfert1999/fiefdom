@@ -1,11 +1,7 @@
-// packages/shared/src/game/applyRegions.ts
-// 🌟 Единое применение завершённых регионов к игрокам.
-// Раньше то же самое отдельно реализовывали ServerGameState.applyCompletedRegions и
-// gameSlice.processCompletedRegionsInStore (с разными значениями по умолчанию).
-
-import type { Player } from './types';
+/** Фиксирует оценку регионов, очки и возврат миплов в игровой операции. */
+import type { PlacedTile, Player } from './types';
 import type { RegionManager } from './regionManager';
-import type { CompletedRegion } from './scoring';
+import { findUnscoredRegionsWithMeeples, type CompletedRegion } from './scoring';
 
 export interface PlayerRegionDelta {
   score: number;
@@ -14,16 +10,14 @@ export interface PlayerRegionDelta {
   meeplesReturned: number;
 }
 
-/**
- * Помечает регионы завершёнными в RegionManager (МУТИРУЕТ rm) и считает,
- * сколько очков и миплов получает каждый игрок. Игроков не меняет.
- *
- * Количество возвращаемых миплов берётся из метаданных региона ДО markComplete.
- */
+/** Применяет оценки к рабочим копиям доски и регионов и возвращает новых игроков. */
 export function settleRegions(
+  board: Map<string, PlacedTile>,
   rm: RegionManager,
-  regions: CompletedRegion[]
-): Map<string, PlayerRegionDelta> {
+  players: Player[],
+  regions: readonly CompletedRegion[]
+) {
+  const settled: CompletedRegion[] = [];
   const deltas = new Map<string, PlayerRegionDelta>();
   const deltaOf = (id: string): PlayerRegionDelta => {
     let d = deltas.get(id);
@@ -35,25 +29,34 @@ export function settleRegions(
   };
 
   for (const region of regions) {
-    const meepleCounts = new Map(rm.getMetadata(region.rootKey)?.meepleCounts ?? []);
+    const root = rm.find(region.rootKey);
+    const meta = root ? rm.getMetadata(root) : undefined;
+    if (!root || !meta || meta.isScored) continue;
 
     for (const winnerId of region.winners) {
       const d = deltaOf(winnerId);
       d.score += region.points;
       d.pointsByCategory[region.type] += region.points;
     }
-    for (const ownerId of region.allMeepleOwners) {
-      deltaOf(ownerId).meeplesReturned += meepleCounts.get(ownerId) ?? 0;
+    for (const [ownerId, count] of meta.meepleCounts) {
+      deltaOf(ownerId).meeplesReturned += count;
+    }
+    for (const meeple of region.meeples) {
+      const tile = board.get(meeple.tileKey);
+      if (tile?.meeple?.featureId === meeple.featureId && tile.meeple.playerId === meeple.playerId) {
+        board.set(meeple.tileKey, { ...tile, meeple: undefined });
+      }
     }
 
-    rm.markComplete(region.rootKey, region.points);
+    rm.markScored(root, region.points, region.isComplete);
+    settled.push(root === region.rootKey ? region : { ...region, rootKey: root });
   }
 
-  return deltas;
+  return { players: deltas.size ? applyDeltasToPlayers(players, deltas) : players, deltas, regions: settled };
 }
 
-/** Иммутабельно применяет дельты к списку игроков (для клиентского стора) */
-export function applyDeltasToPlayers(
+/** Иммутабельно применяет дельты к списку игроков (для рабочего снимка игры) */
+function applyDeltasToPlayers(
   players: Player[],
   deltas: Map<string, PlayerRegionDelta>
 ): Player[] {
@@ -72,4 +75,13 @@ export function applyDeltasToPlayers(
       },
     };
   });
+}
+
+/** Финальный расчёт использует тот же механизм оценки и возврата миплов. */
+export function finalizeRegions(board: Map<string, PlacedTile>, rm: RegionManager, players: Player[]) {
+  const nextBoard = new Map(board);
+  const nextRM = rm.clone();
+  const candidates = findUnscoredRegionsWithMeeples(nextBoard, nextRM);
+  const settled = settleRegions(nextBoard, nextRM, players, candidates);
+  return { ...settled, board: nextBoard, regionManager: nextRM };
 }

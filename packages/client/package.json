@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
     "test:ui": "node scripts/visual/check.mjs --ui",
     "test:visual": "node scripts/visual/check.mjs",
     "preview": "vite preview",
@@ -34,6 +35,7 @@
     "zustand": "^5.0.13"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/howler": "^2.2.13",
     "@types/node": "^24.12.3",
     "@types/react": "^19.2.14",

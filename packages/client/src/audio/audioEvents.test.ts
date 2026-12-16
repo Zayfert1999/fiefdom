@@ -1,3 +1,4 @@
+/** Проверяет звуковые переходы тайла, мипла, начисления и финального результата. */
 /** Регрессии аудиособытий: примерка, сетевые снимки и последовательное раскрытие очков. */
 import { describe, expect, it } from 'vitest';
 import type { CompletedRegion } from '@fiefdom/shared/game/scoring';
@@ -73,13 +74,13 @@ describe('игровые звуковые события', () => {
 
   it('играет один акцент очков на регион и не озвучивает досрочный пропуск', () => {
     const region: CompletedRegion = {
-      rootKey: '0,0:a', type: 'road', points: 2, winners: ['a', 'b'], allMeepleOwners: ['a', 'b'],
+      rootKey: '0,0:a', type: 'road', points: 2, winners: ['a', 'b'], isComplete: true,
       featureKeys: ['0,0:a'], meeples: [],
     };
     const waiting = state({ pendingScore: { a: 2, b: 2 } });
     const active = { ...waiting, completionAnimations: [{ region, startTime: 1 }] };
     expect(getGameSounds(active, waiting)).toEqual(['road_complete']);
-    expect(getGameSounds({ ...active, pendingScore: {} }, active)).toEqual(['score']);
+    expect(getGameSounds({ ...active, pendingScore: {}, completionAnimations: [{ ...active.completionAnimations[0], scoreRevealed: true }] }, active)).toEqual(['score']);
     expect(getGameSounds(state(), active)).toEqual([]);
     const city = { ...region, rootKey: '0,0:b', type: 'city' as const, winners: [] };
     expect(getGameSounds({ ...waiting, completionAnimations: [{ region: city, startTime: 2 }] }, active)).toEqual(['city_complete']);
@@ -90,7 +91,7 @@ describe('игровые звуковые события', () => {
     expect(getGameSounds(final, waiting)).toEqual([]);
     const returning = { ...final, completionAnimations: [{ ...final.completionAnimations[0], returnStarted: true }] };
     expect(getGameSounds(returning, final)).toEqual(['meeple_return']);
-    expect(getGameSounds({ ...returning, pendingScore: {} }, returning)).toEqual(['score']);
+    expect(getGameSounds({ ...returning, pendingScore: {}, completionAnimations: [{ ...returning.completionAnimations[0], scoreRevealed: true }] }, returning)).toEqual(['score']);
   });
 
   it.each([null, 'room'])('озвучивает фактические итоги один раз в режиме %s', roomId => {

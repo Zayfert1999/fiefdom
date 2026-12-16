@@ -15,11 +15,8 @@ export function ActionPanel({ ownsTurn }: { ownsTurn: boolean }) {
   const player = useGameStore(s => s.players[s.currentTurn]);
   // Фигура текущей примерки помечена в состоянии игры, порядок записей не важен.
   const selected = useGameStore(s => {
-    if (s.phase !== 'placeMeeple') return false;
-    for (const tile of s.board.values()) {
-      if (tile.meeple?.isTemporary) return true;
-    }
-    return false;
+    const tile = s.moveSnapshot?.previewTile;
+    return s.phase === 'placeMeeple' && !!tile && !!s.board.get(`${tile.x},${tile.y}`)?.meeple?.isTemporary;
   });
   const { confirmPreview, cancelPreview, rotatePreview, confirmMeeple, rollbackMove } = useGameStore.getState();
 

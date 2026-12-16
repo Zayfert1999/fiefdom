@@ -14,6 +14,8 @@ export interface RegionMetadata {
   meepleCounts: Map<string, number>; // ID игрока -> количество миплов в регионе
   // ----------------------------
   // --- Поле для статуса завершения ---
+  scoredMeepleCounts: Map<string, number>; // История оценки для флагов и других индикаторов
+  isScored: boolean;
   isComplete: boolean; // Пометка, завершён ли регион
   points: number;      // Очки, начисленные за регион
   // ----------------------------------------------------------
@@ -34,6 +36,8 @@ export class RegionManager {
       featureKeys: new Set([key]),
       // --- Инициализация новых полей ---
       meepleCounts: new Map<string, number>(), // Инициализируем как Map
+      scoredMeepleCounts: new Map(),
+      isScored: false,
       isComplete: false,
       points: 0,
       // -------------------------------
@@ -63,6 +67,8 @@ export class RegionManager {
     const meta1 = this.metadata.get(root1)!;
     const meta2 = this.metadata.get(root2)!;
 
+    // Оценённые регионы закрыты для последующего объединения по правилам базовой игры.
+    if (meta1.isScored || meta2.isScored || meta1.type !== meta2.type) return;
     this.parent.set(root2, root1);
 
     const combinedOwners = new Set([...meta1.owners, ...meta2.owners]);
@@ -83,8 +89,10 @@ export class RegionManager {
       featureKeys: combinedFeatureKeys,
       // --- Обновление новых полей ---
       meepleCounts: combinedMeepleCounts, // Объединяем миплы
-      isComplete: meta1.isComplete || meta2.isComplete,
-      points: meta1.points + meta2.points, // Суммируем очки (если нужно, можно пересчитать при завершении)
+      scoredMeepleCounts: new Map(),
+      isScored: false,
+      isComplete: false,
+      points: 0,
       // -------------------------------
     };
 
@@ -110,6 +118,7 @@ export class RegionManager {
     const root = this.find(key);
     if (root) {
       const meta = this.metadata.get(root)!;
+      if (meta.isScored) return;
       meta.meepleCounts.set(playerId, (meta.meepleCounts.get(playerId) || 0) + 1);
       // console.log(`🐛 [RegionManager] Мипл ${meepleId} (игрок ${playerId}) добавлен в регион ${key} (корень: ${root}). Миплы: ${JSON.stringify(Object.fromEntries(meta.meepleCounts))}`); // DEBUG
     } else {
@@ -117,6 +126,12 @@ export class RegionManager {
     }
   }
   // -----------------------------------------
+
+  /** Занятость для новых миплов определяется активными фигурами и статусом оценки. */
+  canPlaceMeeple(featureKey: FeatureKey): boolean {
+    const meta = this.getMetadata(featureKey);
+    return !!meta && !meta.isScored && meta.meepleCounts.size === 0;
+  }
 
   getFeatureOwners(featureKey: FeatureKey): string[] {
     const root = this.find(featureKey);
@@ -133,19 +148,15 @@ export class RegionManager {
   }
   // -----------------------------------------------
 
-  // --- ОБНОВЛЁННЫЙ МЕТОД: Пометить регион как завершённый ---
-  markComplete(key: FeatureKey, points: number) {
-    const root = this.find(key);
-    if (!root) return;
-
-    const meta = this.metadata.get(root);
-    if (meta) {
-      meta.isComplete = true;
-      meta.points = points; // Присваиваем очки
-      console.log(`✅ [RegionManager] Регион ${Array.from(meta.featureKeys)[0]} помечен как завершённый. Очков: ${points}. Владельцы: ${Array.from(meta.owners)}. Миплы (игрок -> кол-во): ${JSON.stringify(Object.fromEntries(meta.meepleCounts))}`);
-    } else {
-      console.warn(`⚠️ [RegionManager] Не найдены метаданные для завершения региона: ${key}`);
-    }
+  /** Фиксирует оценку и переводит активных миплов в историю региона. */
+  markScored(key: FeatureKey, points: number, isComplete: boolean): void {
+    const meta = this.getMetadata(key);
+    if (!meta || meta.isScored) return;
+    meta.isScored = true;
+    meta.isComplete = isComplete;
+    meta.points = points;
+    meta.scoredMeepleCounts = meta.meepleCounts;
+    meta.meepleCounts = new Map();
   }
 
   clone(): RegionManager {
@@ -158,6 +169,8 @@ export class RegionManager {
           type: meta.type,
           hasShield: meta.hasShield,
           segments: meta.segments,
+          isScored: meta.isScored,
+          scoredMeepleCounts: new Map(meta.scoredMeepleCounts),
           isComplete: meta.isComplete,
           points: meta.points,
           owners: new Set(meta.owners),
@@ -194,11 +207,12 @@ export class RegionManager {
         featureKeys: Array.from(meta.featureKeys),
         meepleCounts,
         isComplete: meta.isComplete,
+        isScored: meta.isScored,
+        scoredMeepleCounts: Object.fromEntries(meta.scoredMeepleCounts),
         points: meta.points,
       };
     });
 
-    console.log(`💾 [RegionManager] Сериализовано: ${Object.keys(parent).length} фич, ${Object.keys(metadata).length} регионов`);
     return { parent, metadata };
   }
 
@@ -225,13 +239,15 @@ export class RegionManager {
         segments: serializedMeta.segments,
         hasShield: serializedMeta.hasShield,
         featureKeys: new Set(serializedMeta.featureKeys),
-        meepleCounts,
+        meepleCounts: serializedMeta.isScored === undefined && serializedMeta.isComplete ? new Map() : meepleCounts,
+        scoredMeepleCounts: new Map(Object.entries(serializedMeta.scoredMeepleCounts ??
+          (serializedMeta.isScored === undefined && serializedMeta.isComplete ? serializedMeta.meepleCounts : {}))),
+        isScored: serializedMeta.isScored ?? serializedMeta.isComplete,
         isComplete: serializedMeta.isComplete,
         points: serializedMeta.points,
       });
     }
 
-    console.log(`📂 [RegionManager] Десериализовано: ${rm.parent.size} фич, ${rm.metadata.size} регионов`);
     return rm;
   }
 }

@@ -1,87 +1,54 @@
-// packages/client/src/state/slices/presentationSlice.ts
-//
-// 🎬 Слой показа обычного и финального подсчёта очков.
-//
-// Принцип: игровое состояние (board, players) меняется СРАЗУ и целиком — анимация
-// его не трогает. Всё, что нужно для показа, живёт здесь отдельно:
-//  • ghostMeeples  — миплы завершённых регионов, которые уже сняты с доски в состоянии,
-//                    но ещё рисуются (waiting — стоят на месте, active — исчезают с «+N»);
-//  • pendingScore  — очки, уже начисленные в состоянии, но ещё не «показанные» в счётчике;
-//  • queuedRegionKeys — регионы, чья анимация стоит в очереди и ещё не началась
-//                    (городские стены такого города ещё не растут);
-//  • completionAnimations (из gameSlice) — обводка активного региона и рост стен.
-//  • scoreAnimationBatch — регионы одного подсчёта для общего кадрирования камеры.
-//
-// Отображаемые очки = player.score − pendingScore[player.id], поэтому не важно,
-// в каком порядке придут событие и state-update: итог всегда сходится к серверному score.
-//
-// Регионы играются строго по очереди (и из разных событий тоже — например, обычные
-// регионы и затем финальный подсчёт не накладываются друг на друга).
-
+/** Показывает применённые оценки регионов, временные счётчики HUD и визуальных миплов. */
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
 import type { CompletedRegion, RegionMeeple } from '@fiefdom/shared/game/scoring';
-import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
-
-/** После акцента масштаба мипл начинает подниматься и исчезать. */
-export const MEEPLE_RETURN_FRACTION = 0.22;
+import type { FeatureType } from '@fiefdom/shared/game/types';
+import { ANIMATION_TIMING, regionStartOffsetMs } from '@fiefdom/shared/game/animationTiming';
 
 export interface GhostMeeple extends RegionMeeple {
   id: string;
   regionKey: string;
-  /** «+N» над мипла — только у первого мипла каждого победителя */
   points?: number;
   status: 'waiting' | 'active';
 }
 
+type PendingCategories = Record<string, Partial<Record<FeatureType, number>>>;
+
 export interface PresentationSlice {
   ghostMeeples: GhostMeeple[];
   pendingScore: Record<string, number>;
-  /**
-   * Корни регионов, чьи анимации поставлены в очередь, но ещё не начались.
-   * Регион завершён уже в состоянии (isComplete), а показ идёт по очереди: пока ключ здесь,
-   * его городские стены не показываются, а после активации растут «из земли».
-   */
+  pendingCategories: PendingCategories;
   queuedRegionKeys: string[];
   scoreAnimationBatch: readonly CompletedRegion[] | null;
-
-  /** Поставить анимации регионов в очередь. Состояние (очки, миплы) к этому моменту уже применено. */
-  enqueueScoreAnimations: (regions: CompletedRegion[], finalScoring?: boolean) => void;
-  /**
-   * Промис, который выполняется, когда очередь доиграна.
-   * true — доиграна (или пропущена), false — сброшена (игра закрыта/покинута).
-   */
+  enqueueScoreAnimations: (regions: CompletedRegion[], finalScoring?: boolean, meeplePlaced?: boolean) => void;
   whenScoreAnimationsIdle: () => Promise<boolean>;
-  /** Мгновенно показать итог без анимации (вкладка скрыта, реконнект, game:over) */
   skipScoreAnimations: () => void;
-  /** Полный сброс (выход из игры). Ожидающие получают false. */
   resetScoreAnimations: () => void;
 }
 
-interface QueueItem {
+type AnimationBatch = {
+  regions: CompletedRegion[];
   finalScoring: boolean;
-  region: CompletedRegion;
-  deltas: Record<string, number>;
-}
+  placementDelay: number;
+};
 
 export const createPresentationSlice: StateCreator<GameStore, [], [], PresentationSlice> = (set) => {
-  const queue: QueueItem[] = [];
+  const queue: AnimationBatch[] = [];
+  const timers = new Set<ReturnType<typeof setTimeout>>();
   let running = false;
-  /** Меняется при каждом сбросе: старый цикл видит несовпадение и тихо выходит */
-  let epoch = 0;
-  let cancelSleep: (() => void) | null = null;
   let waiters: Array<(completed: boolean) => void> = [];
 
-  const sleep = (ms: number) =>
-    new Promise<void>(resolve => {
-      const timer = setTimeout(done, ms);
-      function done() {
-        clearTimeout(timer);
-        cancelSleep = null;
-        resolve();
-      }
-      cancelSleep = done;
-    });
+  const schedule = (callback: () => void, delay: number): void => {
+    if (delay === 0) {
+      callback();
+      return;
+    }
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      callback();
+    }, delay);
+    timers.add(timer);
+  };
 
   const settleWaiters = (completed: boolean) => {
     const current = waiters;
@@ -90,73 +57,72 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
   };
 
   const clearAll = (completed: boolean) => {
-    epoch++;
+    for (const timer of timers) clearTimeout(timer);
+    timers.clear();
     queue.length = 0;
     running = false;
-    cancelSleep?.();
-    set({ ghostMeeples: [], pendingScore: {}, queuedRegionKeys: [], completionAnimations: [], scoreAnimationBatch: null });
+    set({
+      ghostMeeples: [], pendingScore: {}, pendingCategories: {}, queuedRegionKeys: [],
+      completionAnimations: [], scoreAnimationBatch: null,
+    });
     settleWaiters(completed);
   };
 
-  const revealScore = (deltas: Record<string, number>) =>
-    set(state => {
-      const next = { ...state.pendingScore };
-      for (const [playerId, delta] of Object.entries(deltas)) {
-        const left = (next[playerId] ?? 0) - delta;
-        if (left > 0) next[playerId] = left;
-        else delete next[playerId];
+  const changeScores = (
+    state: GameStore, regions: readonly CompletedRegion[], direction: 1 | -1
+  ) => {
+    const pendingScore = { ...state.pendingScore };
+    const pendingCategories = { ...state.pendingCategories };
+    for (const region of regions) {
+      for (const winner of region.winners) {
+        const points = direction * region.points;
+        pendingScore[winner] = (pendingScore[winner] ?? 0) + points;
+        const categories = { ...pendingCategories[winner] };
+        categories[region.type] = (categories[region.type] ?? 0) + points;
+        pendingCategories[winner] = categories;
       }
-      return { pendingScore: next };
-    });
-
-  async function drain(): Promise<void> {
-    if (running) return;
-    running = true;
-    const myEpoch = epoch;
-
-    while (myEpoch === epoch && queue.length > 0) {
-      const { region, deltas, finalScoring } = queue.shift()!;
-      const key = region.rootKey;
-
-      // Регион становится активным: обводка + миплы начинают исчезать
-      set(state => ({
-        completionAnimations: [...state.completionAnimations, {
-          region, startTime: Date.now(), ...(finalScoring ? { finalScoring } : {}),
-        }],
-        queuedRegionKeys: state.queuedRegionKeys.filter(k => k !== key),
-        ghostMeeples: state.ghostMeeples.map(g => (g.regionKey === key ? { ...g, status: 'active' as const } : g)),
-      }));
-
-      const revealAt = Math.round(ANIMATION_TIMING.regionMs * ANIMATION_TIMING.scoreRevealFraction);
-      const returnAt = region.meeples.length ? Math.round(ANIMATION_TIMING.regionMs * MEEPLE_RETURN_FRACTION) : 0;
-      if (returnAt) {
-        await sleep(returnAt);
-        if (myEpoch !== epoch) return;
-        set(state => ({
-          completionAnimations: state.completionAnimations.map(animation =>
-            animation.region === region ? { ...animation, returnStarted: true } : animation),
-        }));
-      }
-      await sleep(revealAt - returnAt);
-      if (myEpoch !== epoch) return;
-      revealScore(deltas);
-
-      await sleep(ANIMATION_TIMING.regionMs - revealAt);
-      if (myEpoch !== epoch) return;
-
-      set(state => ({
-        completionAnimations: state.completionAnimations.filter(a => a.region.rootKey !== key),
-        ghostMeeples: state.ghostMeeples.filter(g => g.regionKey !== key),
-      }));
     }
+    return { pendingScore, pendingCategories };
+  };
 
-    if (myEpoch === epoch) {
+  // Партия может завершиться сразу после принятого хода. Обычная и финальная
+  // группы идут по очереди, а регионы внутри каждой группы перекрываются во времени.
+  function playNext(): void {
+    const batch = queue.shift();
+    if (!batch) {
       running = false;
       settleWaiters(true);
+      return;
     }
+    running = true;
+    const { regions, finalScoring, placementDelay } = batch;
+    if (regions.length) set({ scoreAnimationBatch: regions });
+    regions.forEach((region, index) => {
+      const key = region.rootKey;
+      const start = placementDelay + regionStartOffsetMs(index);
+      schedule(() => set(state => ({
+        completionAnimations: [...state.completionAnimations, { region, startTime: Date.now(), ...(finalScoring ? { finalScoring } : {}), scoreRevealed: false }],
+        queuedRegionKeys: state.queuedRegionKeys.filter(k => k !== key),
+        ghostMeeples: state.ghostMeeples.map(g => g.regionKey === key ? { ...g, status: 'active' as const } : g),
+      })), start);
+      schedule(() => set(state => ({
+        ...changeScores(state, [region], -1),
+        completionAnimations: state.completionAnimations.map(a => a.region === region ? { ...a, scoreRevealed: true } : a),
+      })), start + ANIMATION_TIMING.regionMs * ANIMATION_TIMING.scoreRevealFraction);
+      if (region.meeples.length) {
+        schedule(() => set(state => ({
+          completionAnimations: state.completionAnimations.map(a => a.region === region ? { ...a, returnStarted: true } : a),
+        })), start + ANIMATION_TIMING.regionMs * ANIMATION_TIMING.meepleReturnFraction);
+      }
+      schedule(() => set(state => ({
+        completionAnimations: state.completionAnimations.filter(a => a.region !== region),
+        ghostMeeples: state.ghostMeeples.filter(g => g.regionKey !== key),
+      })), start + ANIMATION_TIMING.regionMs);
+    });
+    const regionBeat = regions.length ? regionStartOffsetMs(regions.length - 1) + ANIMATION_TIMING.regionMs : 0;
+    schedule(playNext, placementDelay + regionBeat);
   }
 
-  // Свёрнутая вкладка: таймеры троттлятся, а CSS-анимации замирают — показываем итог сразу
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) clearAll(true);
@@ -166,24 +132,20 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
   return {
     ghostMeeples: [],
     pendingScore: {},
+    pendingCategories: {},
     queuedRegionKeys: [],
     scoreAnimationBatch: null,
 
-    enqueueScoreAnimations: (regions, finalScoring = false) => {
-      if (regions.length === 0) return;
-      if (typeof document !== 'undefined' && document.hidden) return;
-
+    enqueueScoreAnimations: (regions, finalScoring = false, meeplePlaced) => {
+      const placementDelay = meeplePlaced === undefined || finalScoring ? 0
+        : meeplePlaced ? ANIMATION_TIMING.meepleBeatMs : ANIMATION_TIMING.tileBeatMs;
+      if ((!regions.length && !placementDelay) || (typeof document !== 'undefined' && document.hidden)) return;
       const ghosts: GhostMeeple[] = [];
-      const items: QueueItem[] = [];
-      const pendingAdd: Record<string, number> = {};
-
       for (const region of regions) {
-        const pointsShownFor = new Set<string>();
+        const shownFor = new Set<string>();
         for (const meeple of region.meeples) {
-          const isWinner = region.winners.includes(meeple.playerId);
-          const showPoints = isWinner && !pointsShownFor.has(meeple.playerId);
-          if (showPoints) pointsShownFor.add(meeple.playerId);
-
+          const showPoints = region.winners.includes(meeple.playerId) && !shownFor.has(meeple.playerId);
+          if (showPoints) shownFor.add(meeple.playerId);
           ghosts.push({
             ...meeple,
             id: `${region.rootKey}|${meeple.tileKey}`,
@@ -192,37 +154,19 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
             status: 'waiting',
           });
         }
-
-        const deltas: Record<string, number> = {};
-        for (const winnerId of region.winners) {
-          deltas[winnerId] = (deltas[winnerId] ?? 0) + region.points;
-          pendingAdd[winnerId] = (pendingAdd[winnerId] ?? 0) + region.points;
-        }
-        items.push({ region, deltas, finalScoring });
       }
 
-      set(state => {
-        const pendingScore = { ...state.pendingScore };
-        for (const [playerId, add] of Object.entries(pendingAdd)) {
-          pendingScore[playerId] = (pendingScore[playerId] ?? 0) + add;
-        }
-        return {
-          pendingScore,
-          scoreAnimationBatch: items.map(item => item.region),
-          ghostMeeples: [...state.ghostMeeples, ...ghosts],
-          queuedRegionKeys: [...state.queuedRegionKeys, ...items.map(item => item.region.rootKey)],
-        };
-      });
-
-      queue.push(...items);
-      void drain();
+      set(state => ({
+        ...changeScores(state, regions, 1),
+        ghostMeeples: [...state.ghostMeeples, ...ghosts],
+        queuedRegionKeys: [...state.queuedRegionKeys, ...regions.map(region => region.rootKey)],
+      }));
+      queue.push({ regions, finalScoring, placementDelay });
+      if (!running) playNext();
     },
 
     whenScoreAnimationsIdle: () =>
-      !running && queue.length === 0
-        ? Promise.resolve(true)
-        : new Promise<boolean>(resolve => { waiters.push(resolve); }),
-
+      !running ? Promise.resolve(true) : new Promise<boolean>(resolve => { waiters.push(resolve); }),
     skipScoreAnimations: () => clearAll(true),
     resetScoreAnimations: () => clearAll(false),
   };

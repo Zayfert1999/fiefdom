@@ -1,4 +1,4 @@
-// packages/client/src/renderer3d/props/meeple/MeepleSelectionLayer3D.tsx
+/** Визуальные споты миплов на подтверждённой клетке клиентской примерки. */
 // Предлагает споты из геометрии размещённого экземпляра тайла.
 // Использует порог перетаскивания доски, чтобы панорама не ставила мипла.
 // ============================================
@@ -86,20 +86,21 @@ SpotGhost.displayName = 'SpotGhost';
 export const MeepleSelectionLayer3D = memo(() => {
   const board = useGameStore((s) => s.board);
   const phase = useGameStore((s) => s.phase);
+  const targetKey = useGameStore(s => {
+    const tile = s.moveSnapshot?.previewTile;
+    return tile ? `${tile.x},${tile.y}` : null;
+  });
   const currentPlayer = useGameStore((s) => s.players[s.currentTurn]);
   const regionManager = useGameStore((s) => s.regionManager);
   const selectMeepleSpot = useGameStore((s) => s.selectMeepleSpot);
   const terrain = useFieldTerrain();
 
-  // Последний тайл и свободные фичи — как в SVG-версии
   const target = useMemo(() => {
-    if (phase !== 'placeMeeple' || !currentPlayer || currentPlayer.meepleCount <= 0) return null;
+    if (phase !== 'placeMeeple' || !targetKey || !currentPlayer || currentPlayer.meepleCount <= 0) return null;
+    const tile = board.get(targetKey);
+    if (!tile) return null;
 
-    const tiles = Array.from(board.values());
-    const lastTile = tiles[tiles.length - 1];
-    if (!lastTile) return null;
-
-    const spots = availableMeepleSpots(lastTile, regionManager).map(({ feature, local, world, surfaceY }) => {
+    const spots = availableMeepleSpots(tile, regionManager).map(({ feature, local, world, surfaceY }) => {
       // Поле с рельефом: призрак стоит на холме, а не на плоском уровне
       const hill = feature.type === 'field' && terrain.tiles ? fieldSurfaceY(terrain, world.x, world.z) : null;
       return {
@@ -111,7 +112,7 @@ export const MeepleSelectionLayer3D = memo(() => {
       };
     });
     return spots.length > 0 ? spots : null;
-  }, [board, phase, currentPlayer, regionManager, terrain]);
+  }, [board, phase, targetKey, currentPlayer, regionManager, terrain]);
 
   if (!target || !currentPlayer) return null;
 

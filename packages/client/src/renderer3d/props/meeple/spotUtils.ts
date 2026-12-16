@@ -1,3 +1,4 @@
+/** Геометрические споты для доступных по общим правилам фич тайла. */
 // packages/client/src/renderer3d/props/meeple/spotUtils.ts
 // ============================================
 // 📍 СПОТЫ МИПЛОВ НА ИГРОВЫХ ФИЧАХ И МОНАСТЫРЕ
@@ -46,7 +47,7 @@ export function availableMeepleSpots(tile: PlacedTile, regions: RegionManager) {
   const bundle = getBundle(tile.templateId, tile.geometrySeed);
   return features.flatMap(feature => {
     const key = `${tile.x},${tile.y}:${feature.id}`;
-    if (regions.getFeatureOwners(key).length > 0 || tile.meeple?.featureId === feature.id) return [];
+    if (!regions.canPlaceMeeple(key) || tile.meeple?.featureId === feature.id) return [];
     const local = resolveMeepleSpot(bundle, feature.id, feature.meepleSpot);
     if (!local) return [];
     return [{

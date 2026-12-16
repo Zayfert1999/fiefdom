@@ -1,11 +1,13 @@
+/** Контракт Socket.IO для снимков комнаты, игровых команд и подтверждений. */
+import type { MovePlacement } from '../game/applyMove';
+import type { PlacedTile } from '../game/types';
 // packages/shared/src/protocol/events.ts
 // 🌟 Определения всех сетевых событий Client ↔ Server
 // Единый источник истины для обоих сторон
 
-import type { Player, TileInstance } from '../game/types';
 import type { GameConfig } from '../game/gameConfig';
 import type { SerializedGameState } from '../serialization/serialization';
-import type { CompletedRegion } from '../game/scoring'
+import type { CompletedRegion } from '../game/scoring';
 import type { TimeControl } from '../game/fischerClock';
 
 // ============================================
@@ -98,9 +100,6 @@ export interface RoomSnapshot {
    * (LobbyPlayer, SnapshotPlayer, рассылки комнате). Нужен для lobby:reconnect.
    */
   yourSessionToken: string;
-  /** Игроки, у которых закончилось время (зрители). Нужно, чтобы вернувшийся клиент знал, кто не ходит */
-  timedOutPlayerIds?: string[];
-  drawnTile?: TileInstance | null;  // Только если сейчас его ход
 }
 
 // ============================================
@@ -112,8 +111,27 @@ export interface RoomSnapshot {
  * ok: true — ход принят (новое состояние придёт отдельным game:state-update);
  * ok: false — ход отклонён, состояние игры не изменилось.
  */
+export const PROTOCOL_VERSION = 2;
+
+export interface TurnIdentity {
+  gameId: string;
+  turnId: number;
+}
+
+export interface MoveCommand extends TurnIdentity {
+  commandId: string;
+  tile: MovePlacement;
+  meeple: { featureId: string } | null;
+}
+
+export type GameEndReason = 'completed' | 'abandoned' | 'forfeit';
+
+export type GamePresentation =
+  | { kind: 'move'; playerId: string; placedTile: PlacedTile; regions: CompletedRegion[] }
+  | { kind: 'final'; reason: GameEndReason; regions: CompletedRegion[] };
+
 export type MoveAck =
-  | { ok: true }
+  | { ok: true; revision: number }
   | { ok: false; code: string; message: string };
 
 // ============================================
@@ -155,18 +173,7 @@ export interface ClientToServerEvents {
   'lobby:start-game': () => void;  // Только хост
 
   // --- Игра ---
-  'game:commit-move': (data: {
-    tile: {
-      x: number;
-      y: number;
-      rotation: 0 | 90 | 180 | 270;
-    };
-    meeple: {
-      featureId: string;
-      x: number;
-      y: number;
-    } | null;  // null = пропуск мипла
-  }, ack?: (result: MoveAck) => void) => void;
+  'game:commit-move': (data: MoveCommand, ack?: (result: MoveAck) => void) => void;
 
   /** Запросить актуальное состояние игры (если клиент подозревает рассинхрон) */
   'game:request-sync': () => void;
@@ -179,6 +186,7 @@ export interface ClientToServerEvents {
 
   // --- Служебное ---
   /** Замер задержки: сервер сразу вызывает ack */
+  'net:protocol': (ack: (version: number) => void) => void;
   'net:ping': (ack: () => void) => void;
 
 
@@ -234,34 +242,10 @@ export interface ServerToClientEvents {
   }) => void;
 
   'game:state-update': (data: {
+    roomId: string;
     gameState: SerializedGameState;
-  }) => void;
-
-  'game:your-turn': (data: {
-    drawnTile: TileInstance;
-  }) => void;
-
-  'game:move-committed': (data: {
-    playerId: string;
-    tile: { x: number; y: number; rotation: number; tileId: string };
-    meeple: { featureId: string; x: number; y: number } | null;
-  }) => void;
-
-  'game:regions-completed': (data: {
-    regions: CompletedRegion[];
-  }) => void;
-
-  'game:final-scoring': (data: {
-    regions: CompletedRegion[];
-  }) => void;
-
-  'game:over': (data: {
-    finalScores: Player[];
-    /**
-     * completed — колода закончилась; abandoned — игроки перестали отвечать;
-     * forfeit — остальные игроки покинули игру (остался один).
-     */
-    reason?: 'completed' | 'abandoned' | 'forfeit';
+    presentation?: GamePresentation;
+    resync?: true;
   }) => void;
 
   /**
@@ -272,6 +256,7 @@ export interface ServerToClientEvents {
    * (по достижении максимума он считается покинувшим игру).
    */
   'game:turn-skipped': (data: {
+    gameId: string;
     playerId: string;
     reason: 'absent' | 'afk';
     missedTurns: number;
@@ -285,6 +270,7 @@ export interface ServerToClientEvents {
    * Его ходы больше не ждут, он пропускается в очереди; очки и миплы на доске сохраняются.
    */
   'game:player-abandoned': (data: {
+    gameId: string;
     playerId: string;
     reason: 'left' | 'missed-turns' | 'timeout';
   }) => void;
@@ -295,14 +281,15 @@ export interface ServerToClientEvents {
    * отправки; у активного игрока банк продолжает тикать — клиент досчитывает сам
    * от момента получения (не полагаясь на синхронность часов клиента и сервера).
    */
-  'game:timer-update': (data: {
+  'game:timer-update': (data: TurnIdentity & {
+    revision: number;
     banksMs: Record<string, number>;
     /** Чьи часы идут сейчас; null — часы остановлены (пауза между ходами) */
     activePlayerId: string | null;
   }) => void;
 
   /** Предупреждение лично игроку: бездействует, ход скоро будет пропущен */
-  'game:afk-warning': (data: {
+  'game:afk-warning': (data: TurnIdentity & {
     secondsLeft: number;
   }) => void;
 

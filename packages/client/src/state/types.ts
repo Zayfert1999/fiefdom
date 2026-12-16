@@ -8,6 +8,7 @@ export type GamePhase = 'lobby' | 'startTurn' | 'placeTile' | 'placeMeeple' | 'e
 export interface CompletionAnimation {
     finalScoring?: boolean;
     returnStarted?: boolean;
+    scoreRevealed?: boolean;
     region: CompletedRegion;
     startTime: number;
 }
@@ -25,7 +26,7 @@ export interface MoveSnapshot {
     regionManager: RegionManager;
     drawnTile: TileInstance;
     deck: TileInstance[];
-    /** Игроки до хода: временный мипл уменьшает meepleCount, при откате его нужно вернуть */
+    /** Игроки до хода для проверки и атомарного применения команды */
     players: Player[];
     previewTile: PreviewTile;
     previewTileRegionManager: RegionManager;

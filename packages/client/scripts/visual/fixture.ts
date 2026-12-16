@@ -48,11 +48,13 @@ export function makeFixture(now: number) {
   }
   if (board.size !== 58) throw new Error(`Expected 58 tiles, got ${board.size}`);
 
+  const centerKey = `0,0:${cross.features.find(feature => feature.type === 'city')!.id}`;
   for (const [cell, tile] of board) {
     for (const feature of tile.features) {
       const key = `${cell}:${feature.id}`;
-      if (feature.type === 'city' && checkRegionCompleteness(board, regions, key, 'city')) {
-        regions.markComplete(key, 0);
+      if (feature.type === 'city' && regions.find(key) !== regions.find(centerKey) &&
+          checkRegionCompleteness(board, regions, key, 'city')) {
+        regions.markScored(key, 0, true);
       }
     }
   }
@@ -87,6 +89,7 @@ export function makeFixture(now: number) {
   regions.addMeeple(cityKey, players[0].id);
   const completedRegion = buildCompletedRegion(scoringBoard, regions, regions.find(cityKey) ?? cityKey);
   if (!completedRegion?.points || !completedRegion.meeples.length) throw new Error('Missing scoring fixture winner');
+  regions.markScored(completedRegion.rootKey, completedRegion.points, true);
 
   const drawnTile = definitions.find((tile) => getValidPlacementCells(tile, board).size > 0);
   if (!drawnTile) throw new Error('Missing legal tile in hand');
@@ -143,7 +146,7 @@ export function makeFixture(now: number) {
   if (!roadRoot) throw new Error('В визуальной доске ожидалась замкнутая дорога');
   const roadManager = regions.clone();
   for (const root of completedRoads) {
-    if (!regions.getMetadata(root)?.meepleCounts.size) roadManager.markComplete(root, 0);
+    if (root !== roadRoot && !regions.getMetadata(root)?.meepleCounts.size) roadManager.markScored(root, 0, true);
   }
   for (const player of players) {
     roadManager.addOwner(roadRoot, player.id);
@@ -151,6 +154,7 @@ export function makeFixture(now: number) {
   }
   const road = buildCompletedRegion(board, roadManager, roadRoot);
   if (!road) throw new Error('В визуальной доске отсутствует событие завершения дороги');
+  roadManager.markScored(roadRoot, road.points, true);
   road.closingTileKey = road.featureKeys.map(key => key.split(':')[0]).sort((a, b) => distance(a) - distance(b))[0];
 
   function monasteryCompletion(withRoad: boolean) {
@@ -203,12 +207,11 @@ export function makeCompletionBenchmark() {
     board = result.newBoard;
     manager = result.newRM;
   };
-  const close = (x: number, y: number, type: 'road' | 'city') => {
+  const closedRoot = (x: number, y: number, type: 'road' | 'city') => {
     const tile = board.get(`${x},${y}`)!;
     const feature = tile.features.find(entry => entry.type === type)!;
     const root = manager.find(`${x},${y}:${feature.id}`)!;
     if (!checkRegionCompleteness(board, manager, root, type)) throw new Error(`Стенд не замкнул ${type} ${root}`);
-    manager.markComplete(root, 0);
     return root;
   };
 
@@ -230,14 +233,16 @@ export function makeCompletionBenchmark() {
     const y = Math.floor(i / 5) * 3;
     put(roadCap, x, y, 0);
     put(roadCap, x, y + 1, 180);
-    close(x, y, 'road');
+    manager.markScored(closedRoot(x, y, 'road'), 0, true);
   }
-  const cityRoot = close(0, 0, 'city'), roadRoot = close(5, 6, 'road');
+  const cityRoot = closedRoot(0, 0, 'city'), roadRoot = closedRoot(5, 6, 'road');
   for (const root of [cityRoot, roadRoot]) {
     manager.addOwner(root, 'p1');
     manager.addMeeple(root, 'p1');
   }
   const city = buildCompletedRegion(board, manager, cityRoot)!;
   const road = { ...buildCompletedRegion(board, manager, roadRoot)!, closingTileKey: '5,6' };
+  manager.markScored(cityRoot, city.points, true);
+  manager.markScored(roadRoot, road.points, true);
   return { board, manager, city, road, settledRoads };
 }

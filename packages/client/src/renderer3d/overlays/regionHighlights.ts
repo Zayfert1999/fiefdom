@@ -1,3 +1,4 @@
+/** Визуализация региона по активным миплам и истории оценки. */
 // packages/client/src/renderer3d/overlays/regionHighlights.ts
 // ============================================
 // 🎨 ЧТО ПОДСВЕЧИВАТЬ: РЕГИОНЫ С ВЛАДЕЛЬЦАМИ
@@ -65,7 +66,7 @@ export function regionColors(
   const meta = regionManager.getMetadata(featureKey);
   if (!meta) return null;
 
-  const countOf = (id: string): number => meta.meepleCounts.get(id) ?? 0;
+  const countOf = (id: string): number => (meta.isScored ? meta.scoredMeepleCounts : meta.meepleCounts).get(id) ?? 0;
   const maxCount = Math.max(...owners.map(countOf));
   const dominant = owners.filter((id) => countOf(id) === maxCount);
   const colors = dominant.map((id) => players.find((p) => p.id === id)?.color ?? UNKNOWN_OWNER_COLOR);
@@ -120,4 +121,4 @@ export function computeRegionHighlights(input: HighlightInput): RegionHighlights
   }
 
   return { byTile, fieldRegions: fieldHighlights, preview };
-}
+}

@@ -7,7 +7,8 @@ import type { PlacedTile, TileInstance, Player } from '@fiefdom/shared/game/type
 import type { ExpansionRef, ResolvedGameContent } from '@fiefdom/shared/content/types';
 import { resolveGameContent, restoreGameContent } from '@fiefdom/shared/content/resolveGameContent';
 import { toast } from '@/state/useToastStore';
-import type { RegionManager } from '@fiefdom/shared/game/regionManager';
+import { checkRegionCompleteness, calculateMonasteryPoints } from '@fiefdom/shared/game/scoring';
+import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import type { SerializedRegionManager } from '@fiefdom/shared/serialization/serialization';
 import type { GamePhase, LastPlacedTile } from '@/state/types';
 import type { TimeControl } from '@fiefdom/shared/game/fischerClock';
@@ -169,27 +170,56 @@ export function deserializeGameState(data: SavedGameInput): Omit<DeserializedGam
     if (!legacy && data.saveVersion !== 1) throw new Error('Неизвестный формат сохранения');
 
     const content = legacy ? resolveGameContent({ expansions: [] }) : restoreGameContent(data.expansions);
-    const allowedTiles = new Set(content.tiles.map(tile => tile.id));
+    const definitions = new Map(content.tiles.map(tile => [tile.id, tile]));
+    const restoreShields = (id: string, features: TileInstance['features']): TileInstance['features'] => {
+        const definition = definitions.get(id);
+        if (!definition) throw new Error(`Тайл «${id}» отсутствует в составе партии`);
+        // Старые сохранения содержат только положение эмблемы. Игровое свойство
+        // восстанавливаем из каталога, сохраняя исходные споты и поворот фич.
+        const shieldIds = definition.features.filter(feature => feature.hasShield).map(feature => feature.id);
+        if (!shieldIds.some(id => features.some(feature => feature.id === id && feature.hasShield === undefined))) {
+            return features;
+        }
+        return features.map(feature => shieldIds.includes(feature.id) ? { ...feature, hasShield: true } : feature);
+    };
     const restoreInstance = ({ id, features, geometrySeed }: LegacyTile): TileInstance => {
-        if (!allowedTiles.has(id)) throw new Error(`Тайл «${id}» отсутствует в составе партии`);
+        const restoredFeatures = restoreShields(id, features);
         // До появления зерна геометрия использовала ID шаблона. Сохраняем этот результат.
-        if (legacy && geometrySeed === undefined) return { id, features, geometrySeed: id };
+        if (legacy && geometrySeed === undefined) return { id, features: restoredFeatures, geometrySeed: id };
         if (typeof geometrySeed !== 'string' || geometrySeed.length === 0) {
             throw new Error(`Тайл «${id}» содержит некорректное зерно геометрии`);
         }
-        return { id, features, geometrySeed };
+        return { id, features: restoredFeatures, geometrySeed };
     };
     const board = new Map(Object.entries(data.board));
     for (const [key, tile] of board) {
-        if (!allowedTiles.has(tile.templateId)) throw new Error(`Тайл «${tile.templateId}» отсутствует в составе партии`);
-        // Ранее сохранённые доски могли не содержать зерно. Восстанавливаем его до передачи в рендер.
-        if (tile.geometrySeed === undefined) board.set(key, { ...tile, geometrySeed: tile.templateId });
+        const features = restoreShields(tile.templateId, tile.features);
+        if (features !== tile.features || tile.geometrySeed === undefined) {
+            board.set(key, { ...tile, features, geometrySeed: tile.geometrySeed ?? tile.templateId });
+        }
+    }
+
+    let regionManagerData = data.regionManager;
+    if (Object.values(regionManagerData.metadata).some(meta => meta.isComplete && meta.isScored === undefined)) {
+        const manager = RegionManager.deserialize(regionManagerData);
+        for (const [key, historical] of Object.entries(regionManagerData.metadata)) {
+            if (!historical.isComplete || historical.isScored !== undefined) continue;
+            const meta = manager.getMetadata(key);
+            if (!meta) continue;
+            const tile = board.get(key.split(':')[0]);
+            // Ранее финальный расчёт ставил флаг завершённости для открытых регионов.
+            // Сохраняем их очки и владельцев, а завершённость уточняем по доске.
+            meta.isComplete = meta.type === 'monastery'
+                ? !!tile && calculateMonasteryPoints(board, tile.x, tile.y).isComplete
+                : checkRegionCompleteness(board, manager, key, meta.type);
+        }
+        regionManagerData = manager.serialize();
     }
 
     return {
         content,
         board,
-        regionManagerData: data.regionManager,
+        regionManagerData,
         players: data.players,
         deck: (data.deck ?? []).map(restoreInstance),
         currentTurn: data.currentTurn,

@@ -95,8 +95,12 @@ export function useLocalClock(): void {
         // Окно хода закрылось. endTurn — ход сделан (+инкремент);
         // иначе (startTurn / gameOver) — ход пропущен или игра окончена, бонуса нет.
         clearFlag();
-        if (state.phase === 'endTurn') clock.commit(now);
-        else clock.stop(now);
+        if (state.phase === 'endTurn' && prev.moveSnapshot && !state.moveSnapshot &&
+            state.localMoveAcceptedAt !== null) {
+          clock.commit(state.localMoveAcceptedAt);
+        } else {
+          clock.stop(now);
+        }
         publish(state, now);
       }
     };

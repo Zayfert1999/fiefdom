@@ -1,4 +1,4 @@
-/** Озвучивает примерку тайла, игровые переходы Zustand и этапы показа завершений. */
+/** Озвучивает игровые переходы Zustand и фактические этапы визуального представления. */
 import { useGameStore, type GameStore } from '@/state/useGameStore';
 import type { SfxId } from './audioConfig';
 import { audioManager, type AudioScene } from './audioManager';
@@ -58,8 +58,8 @@ export function getGameSounds(next: GameStore, prev: GameStore): SfxId[] {
 
   const placement = next.placementAnimation;
   if (online && placement && placement !== prev.placementAnimation) {
-    if (placement.tile) sounds.push('tile_place');
-    if (placement.meeple) sounds.push('meeple_place');
+    if (placement.tile && !placement.meepleStarted) sounds.push('tile_place');
+    if (placement.meeple && placement.meepleStarted) sounds.push('meeple_place');
   }
 
   // Онлайн сервер сначала уменьшает колоду и присылает приватный тайл, затем
@@ -70,19 +70,21 @@ export function getGameSounds(next: GameStore, prev: GameStore): SfxId[] {
   }
 
   const animation = next.completionAnimations[0];
-  if (animation && animation !== prev.completionAnimations[0]) {
+  const previousAnimation = prev.completionAnimations[0];
+  if (animation && animation.region !== previousAnimation?.region) {
     const { region } = animation;
     const sound = completionSound[region.type];
-    if (sound) sounds.push(sound);
-    if (region.meeples.length > 0) sounds.push('meeple_return');
+    if (sound && !animation.finalScoring) sounds.push(sound);
   }
+  if (animation?.returnStarted && animation !== previousAnimation) sounds.push('meeple_return');
   // При пропуске очереди активный объект исчезает одновременно с pendingScore.
   // При обычном показе счёт меняется внутри той же анимации, один раз на регион.
   if (animation && animation === prev.completionAnimations[0] && next.pendingScore !== prev.pendingScore &&
       animation.region.winners.some(id => (next.pendingScore[id] ?? 0) < (prev.pendingScore[id] ?? 0))) {
     sounds.push('score');
   }
-  if (!online && next.phase === 'gameOver' && prev.phase !== 'gameOver' && prev.phase !== 'lobby') {
+  if (next.phase === 'gameOver' && prev.phase !== 'gameOver' && prev.phase !== 'lobby' &&
+      next.gameEndTime !== null && next.gameEndTime !== prev.gameEndTime) {
     sounds.push('victory');
   }
   return sounds;

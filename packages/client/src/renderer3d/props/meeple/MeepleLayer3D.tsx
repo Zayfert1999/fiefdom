@@ -10,7 +10,7 @@
 //     месте, активные (active) исчезают с «+N». Анимация целиком живёт в presentationSlice
 //     и не зависит от того, что сейчас лежит на доске.
 //
-// Режимы (приоритет, как в SVG): temporary → completing → dropping → idle.
+// Сетевой мипл появляется на этапе падения, который переключает игровая доска.
 //   • idle        — мипл «дышит» (масштаб и покачивание, 3 с);
 //   • dropping    — падает сверху после тайла (анимация чужого хода);
 //   • temporary   — материал как у призрака-спота выбора (полупрозрачный, лёгкая белая
@@ -32,6 +32,7 @@ import { useGameStore } from '@/state/useGameStore';
 import { fieldSurfaceY, type BoardFieldTerrain } from '../../terrain/fieldTerrain';
 import { clamp01, fromStorePoint, lerp, localToWorld } from '../../board/boardMath';
 import { MEEPLE_HEIGHT, MeepleFigure, useMeepleMaterial } from './MeepleModel';
+import { MEEPLE_RETURN_FRACTION } from '@/state/slices/presentationSlice';
 import { meepleSurfaceY, resolveMeepleSpot } from './spotUtils';
 import { getBundle } from '@/assets/tileGeometry';
 import { useFieldTerrain } from '../../terrain/useFieldTerrain';
@@ -40,7 +41,6 @@ import { useFieldTerrain } from '../../terrain/useFieldTerrain';
 const CLICK_DRAG_PX = 5;
 
 const IDLE_PERIOD = 3;
-const DROP_DELAY = 0.3;
 const DROP_DURATION = 0.4;
 const COMPLETION_DURATION = ANIMATION_TIMING.regionMs / 1000;
 const HOVER_SCALE = 1.3;
@@ -139,16 +139,16 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
       glow = TEMP_EMISSIVE_INTENSITY;
     } else if (isCompleting) {
       const p = clamp01((t - (completeStart.current ?? t)) / COMPLETION_DURATION);
-      if (p < 0.22) {
-        scale = lerp(1, 1.12, p / 0.22);
+      if (p < MEEPLE_RETURN_FRACTION) {
+        scale = lerp(1, 1.12, p / MEEPLE_RETURN_FRACTION);
       } else {
-        const q = (p - 0.22) / 0.78;
+        const q = (p - MEEPLE_RETURN_FRACTION) / (1 - MEEPLE_RETURN_FRACTION);
         scale = lerp(1.12, 0.6, q);
         opacity = 1 - q;
         lift = 6 * q;
       }
     } else if (isDropping) {
-      const elapsed = t - (dropStart.current ?? t) - DROP_DELAY;
+      const elapsed = t - (dropStart.current ?? t);
       if (dropStart.current === null || elapsed < 0) {
         scale = 0.0001;
         opacity = 0;
@@ -246,6 +246,7 @@ export const MeepleLayer3D = memo(() => {
         placementAnimation.tile?.x === tile.x &&
         placementAnimation.tile?.y === tile.y &&
         placementAnimation.meeple.featureId === meeple.featureId;
+      if (isDropping && !placementAnimation?.meepleStarted) continue;
 
       result.push({
         key: `${tile.x},${tile.y}`,

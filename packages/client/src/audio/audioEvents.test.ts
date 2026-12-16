@@ -45,9 +45,30 @@ describe('игровые звуковые события', () => {
       tile: { templateId: tile.id, x: 1, y: 0, rotation: 0 as const, features: [], derivedPorts: getTilePorts(tile) },
       meeple, startTime: 1,
     } };
-    expect(getGameSounds(placed, before)).toEqual(['tile_place', 'meeple_place']);
+    const dropping = { ...placed, placementAnimation: { ...placed.placementAnimation, meepleStarted: true } };
+    expect(getGameSounds(placed, before)).toEqual(['tile_place']);
+    expect(getGameSounds(dropping, placed)).toEqual(['meeple_place']);
+    expect(getGameSounds({ ...dropping }, dropping)).toEqual([]);
+    expect(getGameSounds(before, placed)).toEqual([]);
     expect(getGameSounds({ ...placed }, placed)).toEqual([]);
     expect(getGameSounds({ ...placed, isReconnectingToRoom: true }, before)).toEqual([]);
+  });
+
+  it('озвучивает снятие временного мипла и пропускает серверное подтверждение', () => {
+    const before = state({ roomId: 'room', isConnected: true, phase: 'placeMeeple' });
+    const moveSnapshot = {
+      previewTile: preview, drawnTile: tile, board: before.board, regionManager: before.regionManager,
+      players: before.players, deck: before.deck, previewTileRegionManager: before.regionManager,
+    };
+    const placed = { templateId: tile.id, x: 1, y: 0, rotation: 0 as const, features: [], derivedPorts: getTilePorts(tile) };
+    const empty = { ...before, moveSnapshot, board: new Map([['1,0', placed]]) };
+    const meeple = { playerId: 'own', featureId: 'city', color: '#000', x: 0, y: 0, isTemporary: true };
+    const selected = { ...empty, board: new Map([['1,0', { ...placed, meeple }]]) };
+    expect(getGameSounds(selected, empty)).toEqual(['meeple_place']);
+    expect(getGameSounds({ ...selected, board: new Map(selected.board) }, selected)).toEqual([]);
+    expect(getGameSounds(empty, selected)).toEqual(['meeple_return']);
+    const ack = { ...selected, moveSnapshot: null, board: new Map([['1,0', { ...placed, meeple: { ...meeple, isTemporary: false } }]]) };
+    expect(getGameSounds(ack, selected)).toEqual([]);
   });
 
   it('играет один акцент очков на регион и не озвучивает досрочный пропуск', () => {
@@ -62,6 +83,24 @@ describe('игровые звуковые события', () => {
     expect(getGameSounds(state(), active)).toEqual([]);
     const city = { ...region, rootKey: '0,0:b', type: 'city' as const, winners: [] };
     expect(getGameSounds({ ...waiting, completionAnimations: [{ region: city, startTime: 2 }] }, active)).toEqual(['city_complete']);
+    const remaining = { ...region, meeples: region.winners.map(playerId => ({
+      playerId, featureId: 'a', tileKey: '0,0', color: '#000', x: 0, y: 0, rotation: 0, featureType: 'road' as const,
+    })) };
+    const final = { ...waiting, completionAnimations: [{ region: remaining, startTime: 3, finalScoring: true }] };
+    expect(getGameSounds(final, waiting)).toEqual([]);
+    const returning = { ...final, completionAnimations: [{ ...final.completionAnimations[0], returnStarted: true }] };
+    expect(getGameSounds(returning, final)).toEqual(['meeple_return']);
+    expect(getGameSounds({ ...returning, pendingScore: {} }, returning)).toEqual(['score']);
+  });
+
+  it.each([null, 'room'])('озвучивает фактические итоги один раз в режиме %s', roomId => {
+    const before = state({ roomId, isConnected: true, phase: 'endTurn' });
+    const results = state({ ...before, phase: 'gameOver', gameEndTime: 1 });
+    expect(getGameSounds(results, before)).toEqual(['victory']);
+    expect(getGameSounds(results, results)).toEqual([]);
+    expect(getGameSounds({ ...results, gameEndTime: null }, before)).toEqual([]);
+    expect(getGameSounds(results, { ...before, isReconnectingToRoom: true })).toEqual([]);
+    expect(getGameSounds({ ...before, phase: 'lobby' }, before)).toEqual([]);
   });
 
   it('подтверждает локальную выдачу тайла и отключает аудиосцену песочницы', () => {

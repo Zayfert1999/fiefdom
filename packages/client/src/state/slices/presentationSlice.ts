@@ -1,6 +1,6 @@
 // packages/client/src/state/slices/presentationSlice.ts
 //
-// 🎬 Слой показа подсчёта очков.
+// 🎬 Слой показа обычного и финального подсчёта очков.
 //
 // Принцип: игровое состояние (board, players) меняется СРАЗУ и целиком — анимация
 // его не трогает. Всё, что нужно для показа, живёт здесь отдельно:
@@ -23,6 +23,9 @@ import type { GameStore } from '../useGameStore';
 import type { CompletedRegion, RegionMeeple } from '@fiefdom/shared/game/scoring';
 import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 
+/** После акцента масштаба мипл начинает подниматься и исчезать. */
+export const MEEPLE_RETURN_FRACTION = 0.22;
+
 export interface GhostMeeple extends RegionMeeple {
   id: string;
   regionKey: string;
@@ -43,7 +46,7 @@ export interface PresentationSlice {
   scoreAnimationBatch: readonly CompletedRegion[] | null;
 
   /** Поставить анимации регионов в очередь. Состояние (очки, миплы) к этому моменту уже применено. */
-  enqueueScoreAnimations: (regions: CompletedRegion[]) => void;
+  enqueueScoreAnimations: (regions: CompletedRegion[], finalScoring?: boolean) => void;
   /**
    * Промис, который выполняется, когда очередь доиграна.
    * true — доиграна (или пропущена), false — сброшена (игра закрыта/покинута).
@@ -56,6 +59,7 @@ export interface PresentationSlice {
 }
 
 interface QueueItem {
+  finalScoring: boolean;
   region: CompletedRegion;
   deltas: Record<string, number>;
 }
@@ -111,18 +115,29 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
     const myEpoch = epoch;
 
     while (myEpoch === epoch && queue.length > 0) {
-      const { region, deltas } = queue.shift()!;
+      const { region, deltas, finalScoring } = queue.shift()!;
       const key = region.rootKey;
 
       // Регион становится активным: обводка + миплы начинают исчезать
       set(state => ({
-        completionAnimations: [...state.completionAnimations, { region, startTime: Date.now() }],
+        completionAnimations: [...state.completionAnimations, {
+          region, startTime: Date.now(), ...(finalScoring ? { finalScoring } : {}),
+        }],
         queuedRegionKeys: state.queuedRegionKeys.filter(k => k !== key),
         ghostMeeples: state.ghostMeeples.map(g => (g.regionKey === key ? { ...g, status: 'active' as const } : g)),
       }));
 
       const revealAt = Math.round(ANIMATION_TIMING.regionMs * ANIMATION_TIMING.scoreRevealFraction);
-      await sleep(revealAt);
+      const returnAt = region.meeples.length ? Math.round(ANIMATION_TIMING.regionMs * MEEPLE_RETURN_FRACTION) : 0;
+      if (returnAt) {
+        await sleep(returnAt);
+        if (myEpoch !== epoch) return;
+        set(state => ({
+          completionAnimations: state.completionAnimations.map(animation =>
+            animation.region === region ? { ...animation, returnStarted: true } : animation),
+        }));
+      }
+      await sleep(revealAt - returnAt);
       if (myEpoch !== epoch) return;
       revealScore(deltas);
 
@@ -154,7 +169,7 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
     queuedRegionKeys: [],
     scoreAnimationBatch: null,
 
-    enqueueScoreAnimations: (regions) => {
+    enqueueScoreAnimations: (regions, finalScoring = false) => {
       if (regions.length === 0) return;
       if (typeof document !== 'undefined' && document.hidden) return;
 
@@ -183,7 +198,7 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
           deltas[winnerId] = (deltas[winnerId] ?? 0) + region.points;
           pendingAdd[winnerId] = (pendingAdd[winnerId] ?? 0) + region.points;
         }
-        items.push({ region, deltas });
+        items.push({ region, deltas, finalScoring });
       }
 
       set(state => {

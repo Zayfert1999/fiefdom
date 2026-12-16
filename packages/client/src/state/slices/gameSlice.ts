@@ -1,4 +1,4 @@
-// Локальный цикл партии, фиксация состава контента и восстановление снимков.
+// Локальный цикл партии, восстановление снимков и передача итогов слою показа.
 // Зерно экземпляра переносится из руки на доску и сохраняется вместе с партией.
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
@@ -58,7 +58,7 @@ export interface GameSlice {
     finishEndTurn: () => void;
     /** 🕐 Локальная игра: банк времени игрока исчерпан — он больше не ходит (зритель) */
     expireLocalTurn: () => void;
-    processCompletedRegionsInStore: (regions: CompletedRegion[]) => void;
+    processCompletedRegionsInStore: (regions: CompletedRegion[], finalScoring?: boolean) => void;
     processEndGameInStore: (nextTurn: number) => void;
 
     // Авто-сохранение игры
@@ -475,7 +475,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
     // 🌟 ВСПОМОГАТЕЛЬНАЯ: обработка завершённых регионов
     // Используется и в середине игры, и в конце
     // ============================================
-    processCompletedRegionsInStore: (regions: CompletedRegion[]) => {
+    processCompletedRegionsInStore: (regions: CompletedRegion[], finalScoring = false) => {
         const state = get();
         const rm = state.regionManager.clone();
 
@@ -502,7 +502,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         });
 
         // Показ: очередь анимаций (строго по порядку, очки в счётчике — по ходу показа)
-        get().enqueueScoreAnimations(regions);
+        get().enqueueScoreAnimations(regions, finalScoring);
     },
 
     // ============================================
@@ -524,7 +524,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
 
         // Используем ту же функцию, что и в середине игры
         if (regionsWithMeeples.length > 0) {
-            get().processCompletedRegionsInStore(regionsWithMeeples);
+            get().processCompletedRegionsInStore(regionsWithMeeples, true);
         }
 
         // После ВСЕХ анимаций — переходим в gameOver
@@ -535,11 +535,10 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             set({
                 currentTurn: nextTurn,
                 drawnTile: null,
-                phase: 'gameOver'
+                phase: 'gameOver',
+                gameEndTime: Date.now(),
             });
 
-            // Фиксируем время окончания игры (для локальной игры)
-            get().setGameEndTime(Date.now());
             // 🌟 НОВОЕ: удаляем локальное сохранение при конце игры
             get().clearLocalSave();
             console.log(`🏁 [Store] Переход в фазу gameOver`);

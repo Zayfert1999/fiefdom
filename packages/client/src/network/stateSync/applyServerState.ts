@@ -1,5 +1,5 @@
 // packages/client/src/network/stateSync/applyServerState.ts
-// 🌟 Применение сериализованного состояния сервера к клиентскому store.
+// Применение серверного снимка и подготовка показа новых ходов соперников.
 // Используется в gameHandlers при получении game:started / game:state-update.
 
 import { useGameStore } from '@/state/useGameStore';
@@ -27,8 +27,9 @@ export function applyServerState(
   gameState: SerializedGameState,
   options?: { animate?: boolean }
 ): boolean {
-  const animate = options?.animate ?? false;
   const currentState = useGameStore.getState();
+  const animate = options?.animate && currentState.isConnected && !currentState.isReconnecting &&
+    !currentState.isReconnectingToRoom && currentState.phase !== 'lobby' && gameState.phase !== 'gameOver';
   let content: ResolvedGameContent;
   try {
     content = restoreGameContent(gameState.expansions);
@@ -69,12 +70,14 @@ export function applyServerState(
   // ============================================
   // 🎬 ПОИСК НОВОГО ТАЙЛА/МИПЛА ЧЕРЕЗ lastPlacedTiles
   // ============================================
+  let placementAnimation = animate ? currentState.placementAnimation : null;
   if (animate) {
     let animatedTile: PlacedTile | null = null;
     let animatedMeeple: PlacedMeeple | null = null;
 
     // Сравниваем старый и новый lastPlacedTiles
     for (const [playerId, newLast] of Object.entries(gameState.lastPlacedTiles)) {
+      if (playerId === currentState.playerId) continue;
       const oldLast = currentState.lastPlacedTiles.get(playerId);
 
       // Проверяем, изменились ли координаты
@@ -89,10 +92,6 @@ export function applyServerState(
             animatedTile = newTile;
             animatedMeeple = newTile.meeple ?? null;
             netLog(`🎬 [StateSync] Новый тайл найден: (${newLast.x}, ${newLast.y})`);
-          } else if (!oldTile.meeple && newTile.meeple) {
-            // Тайл уже есть, но мипл новый (я поставил тайл, сервер подтвердил мипла)
-            animatedMeeple = newTile.meeple;
-            netLog(`🎬 [StateSync] Новый мипл найден на тайле (${newLast.x}, ${newLast.y})`);
           }
         }
         break;  // За один ход только один игрок делает ход
@@ -100,11 +99,11 @@ export function applyServerState(
     }
 
     if (animatedTile || animatedMeeple) {
-      currentState.setPlacementAnimation({
+      placementAnimation = {
         tile: animatedTile,
         meeple: animatedMeeple,
         startTime: Date.now(),
-      });
+      };
       netLog(`🎬 [StateSync] Анимация установки запущена`);
     }
   }
@@ -124,6 +123,7 @@ export function applyServerState(
     totalTiles: gameState.totalTiles,
     deckCount: gameState.deckCount ?? 0,
     lastPlacedTiles,
+    placementAnimation,
     // Сбрасываем клиентское preview-состояние
     previewTile: null,
     previewRegionManager: null,

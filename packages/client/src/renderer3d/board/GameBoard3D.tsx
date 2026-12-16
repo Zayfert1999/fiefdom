@@ -2,7 +2,7 @@
 // ============================================
 // 🎲 ИГРОВАЯ 3D-ДОСКА (замена SVG Board)
 // ============================================
-// Собирает слои на базе скелета sandbox/board/Board3D.tsx: свет с тенями,
+// Собирает слои и управляет этапами анимации сетевой установки: свет с тенями,
 // профили камеры, пикинг клетки лучом до плоскости земли. Контракт тот же, что
 // у renderer/Board: onGridClick(x, y) и validCells. Владеет временем жизни кэша геометрии партии.
 //
@@ -46,6 +46,7 @@ import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
 
 /** Длительность анимации установки (как таймер в SVG Board) */
 const PLACEMENT_ANIMATION_MS = 700;
+const MEEPLE_DROP_DELAY_MS = 300;
 const INITIAL_CAMERA: CanvasProps['camera'] = {
   position: [DEFAULT_OFFSET.x, DEFAULT_OFFSET.y, DEFAULT_OFFSET.z],
   fov: CAMERA_PARAMS.views.perspective.fov,
@@ -198,11 +199,33 @@ export const GameBoard3D = ({
     clearGameTileBundles();
   }, []);
 
-  // Очистка анимации установки (как в SVG Board)
+  // Переход этапа одновременно запускает падение мипла и звуковой эффект.
   useEffect(() => {
     if (!placementAnimation) return;
-    const timer = setTimeout(() => setPlacementAnimation(null), PLACEMENT_ANIMATION_MS);
-    return () => clearTimeout(timer);
+    const startMeeple = placementAnimation.meeple && !placementAnimation.meepleStarted;
+    const deadline = placementAnimation.startTime + (startMeeple ? MEEPLE_DROP_DELAY_MS : PLACEMENT_ANIMATION_MS);
+    const timer = setTimeout(() => {
+      const state = useGameStore.getState();
+      if (state.placementAnimation !== placementAnimation) return;
+      if (!startMeeple || Date.now() >= placementAnimation.startTime + PLACEMENT_ANIMATION_MS ||
+          document.hidden || !state.isConnected || state.isReconnecting ||
+          state.isReconnectingToRoom || state.phase === 'lobby' || state.phase === 'gameOver') {
+        setPlacementAnimation(null);
+      } else {
+        setPlacementAnimation({ ...placementAnimation, meepleStarted: true });
+      }
+    }, Math.max(0, deadline - Date.now()));
+    const skipHidden = () => {
+      if (document.hidden && useGameStore.getState().placementAnimation === placementAnimation) {
+        setPlacementAnimation(null);
+      }
+    };
+    document.addEventListener('visibilitychange', skipHidden);
+    skipHidden();
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', skipHidden);
+    };
   }, [placementAnimation, setPlacementAnimation]);
 
   return (

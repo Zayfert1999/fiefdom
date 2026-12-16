@@ -1,4 +1,4 @@
-/** Микшер Howler: кэш эффектов, запуск фоновых дорожек после разблокировки и переходы между сценами. */
+/** Микшер Howler: загрузка эффектов и фоновых дорожек, переходы и восстановление звука. */
 import { Howl, Howler } from 'howler';
 import { AUDIO_CONFIG, type SfxId } from './audioConfig';
 import { useAudioSettings } from './audioSettings';
@@ -26,6 +26,8 @@ interface PlayingLoop {
   fade?: Fade;
   paused: boolean;
   failed: boolean;
+  loadFailed: boolean;
+  playing: boolean;
 }
 
 interface Effect {
@@ -43,6 +45,7 @@ class AudioManager {
   private active = false;
   private effects = new Map<SfxId, Effect>();
   private tracks = new Map<LoopId, PlayingLoop>();
+  private retriedLoads = new Set<LoopId>();
   private unsubscribe?: () => void;
   private fadeTimer?: ReturnType<typeof setInterval>;
 
@@ -55,14 +58,15 @@ class AudioManager {
     this.applySettings();
     this.watchGesture(true);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
-    document.addEventListener('click', this.onClick, true);
+    window.addEventListener('online', this.retryLoads);
+    document.addEventListener('click', this.onClick, { capture: true });
   }
 
   setScene(scene: AudioScene): void {
     if (scene === this.scene) return;
     this.scene = scene;
     if (scene === 'silent') this.stopEffects();
-    this.syncLoops();
+    this.syncLoops(true);
   }
 
   playSfx(id: SfxId): void {
@@ -72,9 +76,9 @@ class AudioManager {
     const effect = this.loadEffect(id);
     const now = performance.now();
     if (now - effect.lastPlayedAt < AUDIO_CONFIG.sfx[id].cooldownMs) return;
-    const choices = effect.variants.filter(howl => howl.state() === 'loaded' &&
-      (effect.variants.length === 1 || howl !== effect.previous));
-    if (!choices.length) return;
+    const loaded = effect.variants.filter(howl => howl.state() === 'loaded');
+    if (!loaded.length) return;
+    const choices = loaded.length > 1 ? loaded.filter(howl => howl !== effect.previous) : loaded;
 
     const variant = choices[Math.floor(Math.random() * choices.length)];
     effect.previous = variant;
@@ -87,14 +91,17 @@ class AudioManager {
     this.unsubscribe();
     this.unsubscribe = undefined;
     this.active = false;
+    this.scene = 'menu';
     this.watchGesture(false);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
-    document.removeEventListener('click', this.onClick, true);
+    window.removeEventListener('online', this.retryLoads);
+    document.removeEventListener('click', this.onClick, { capture: true });
     this.stopFadeTimer();
     for (const effect of this.effects.values()) effect.variants.forEach(howl => howl.unload());
     for (const track of this.tracks.values()) track.howl.unload();
     this.effects.clear();
     this.tracks.clear();
+    this.retriedLoads.clear();
   }
 
   private loadEffect(id: SfxId): Effect {
@@ -104,9 +111,14 @@ class AudioManager {
     const { files, volume } = AUDIO_CONFIG.sfx[id];
     const effect = {
       variants: files.map(file => {
-        const howl = new Howl({ src: [audioUrl(file)], volume: settings.sfx * volume });
+        const howl = new Howl({ src: [audioUrl(file)], volume: settings.sfx * volume, preload: false });
         // Если браузер отклонил короткий акцент, его момент уже прошёл.
         howl.on('playerror', soundId => howl.stop(soundId));
+        howl.once('loaderror', (_id, error) => {
+          if (import.meta.env.DEV) console.debug('[Audio] Не загружен эффект', file, error);
+          howl.unload();
+        });
+        howl.load();
         return howl;
       }),
       previous: null,
@@ -119,29 +131,45 @@ class AudioManager {
   private loadLoop(key: LoopId): PlayingLoop {
     const existing = this.tracks.get(key);
     if (existing) return existing;
-    const howl = new Howl({ src: [audioUrl(loops[key].file)], html5: true, loop: true, pool: 1, volume: 0 });
-    const track: PlayingLoop = { howl, level: 0, paused: false, failed: false };
-    howl.once('load', () => this.updateLoopVolume(key, track));
+    const howl = new Howl({ src: [audioUrl(loops[key].file)], html5: true, loop: true, pool: 1, volume: 0, preload: false });
+    const track: PlayingLoop = { howl, level: 0, paused: false, failed: false, loadFailed: false, playing: false };
+    howl.once('load', () => {
+      if (this.tracks.get(key) !== track || !this.wantsLoop(key)) return;
+      this.retriedLoads.delete(key);
+      this.syncLoops();
+    });
+    howl.once('loaderror', (_id, error) => {
+      if (this.tracks.get(key) !== track) return;
+      if (import.meta.env.DEV) console.debug('[Audio] Не загружена фоновая дорожка', loops[key].file, error);
+      track.loadFailed = true;
+      this.stopLoop(track);
+      howl.unload();
+    });
     howl.on('play', soundId => {
       if (track.id !== soundId || this.tracks.get(key) !== track) return;
+      if (!this.wantsLoop(key) || document.hidden || track.paused) return;
+      track.playing = true;
+      this.syncLoops();
       if (![...this.tracks].some(([id, loop]) => this.wantsLoop(id) && loop.failed)) this.watchGesture(false);
     });
     howl.on('playerror', soundId => {
-      if (track.id !== soundId) return;
+      if (track.id !== soundId || this.tracks.get(key) !== track) return;
       track.id = undefined;
       track.paused = false;
       track.failed = true;
+      track.playing = false;
       track.level = 0;
       track.fade = undefined;
       howl.stop(soundId);
-      this.watchGesture(true);
+      if (this.wantsLoop(key)) this.watchGesture(true);
     });
     howl.once('unlock', () => {
-      if (!track.failed) return;
+      if (!track.failed || this.tracks.get(key) !== track || !this.wantsLoop(key)) return;
       track.failed = false;
       this.syncLoops();
     });
     this.tracks.set(key, track);
+    howl.load();
     return track;
   }
 
@@ -154,17 +182,17 @@ class AudioManager {
 
   private watchGesture(watch: boolean): void {
     for (const type of gestureEvents) {
-      if (watch) document.addEventListener(type, this.onGesture, true);
-      else document.removeEventListener(type, this.onGesture, true);
+      if (watch) document.addEventListener(type, this.onGesture, { capture: true });
+      else document.removeEventListener(type, this.onGesture, { capture: true });
     }
   }
 
   private readonly onGesture = (event: Event): void => {
-    if (!event.isTrusted || document.hidden) return;
+    if (!this.unsubscribe || !event.isTrusted || document.hidden) return;
     this.watchGesture(false);
     this.active = true;
     for (const track of this.tracks.values()) track.failed = false;
-    this.syncLoops();
+    this.syncLoops(true);
     for (const key of Object.keys(AUDIO_CONFIG.sfx) as SfxId[]) this.loadEffect(key);
   };
 
@@ -189,6 +217,8 @@ class AudioManager {
     return key === 'nature' ? this.scene !== 'silent' : this.scene === key;
   }
 
+  private readonly retryLoads = (): void => this.syncLoops(true);
+
   private readonly onVisibilityChange = (): void => {
     if (!document.hidden) {
       this.syncLoops();
@@ -202,22 +232,38 @@ class AudioManager {
       if (this.wantsLoop(key)) {
         track.howl.pause(track.id);
         track.paused = true;
+        track.playing = false;
       } else {
         this.stopLoop(track);
       }
     }
   };
 
-  private syncLoops(): void {
+  private syncLoops(retry = false): void {
     if (!this.active || document.hidden) return;
     const now = performance.now();
     const { musicFadeMs, ambientFadeMs, gameOverFadeMs } = AUDIO_CONFIG.transitions;
     for (const key of Object.keys(loops) as LoopId[]) {
       const desired = this.wantsLoop(key);
-      const track = desired ? this.loadLoop(key) : this.tracks.get(key);
+      let track = this.tracks.get(key);
+      if (!desired && track && track.howl.state() !== 'loaded') {
+        this.tracks.delete(key);
+        track.howl.unload();
+        this.retriedLoads.delete(key);
+        continue;
+      }
+      if (desired && track?.loadFailed && retry && !this.retriedLoads.has(key)) {
+        this.retriedLoads.add(key);
+        this.tracks.delete(key);
+        track = undefined;
+      }
+      if (desired && !track) track = this.loadLoop(key);
       if (!track) continue;
 
-      if (desired && !track.failed && (track.id === undefined || track.paused)) {
+      // Howler ставит play() незагруженного файла в очередь. Ждём load,
+      // чтобы смена сцены могла отменить запуск, а fade отсчитываем от play.
+      if (desired && !track.failed && !track.loadFailed && track.howl.state() === 'loaded' &&
+          (track.id === undefined || track.paused)) {
         this.updateLoopVolume(key, track);
         track.id = track.howl.play(track.id);
         track.paused = false;
@@ -226,6 +272,7 @@ class AudioManager {
         this.stopLoop(track);
       }
       if (track.id === undefined) continue;
+      if (desired && !track.playing) continue;
 
       const target = desired ? 1 : 0;
       if (track.fade?.to === target) continue;
@@ -273,6 +320,7 @@ class AudioManager {
     if (track.id !== undefined) track.howl.stop(track.id);
     track.id = undefined;
     track.paused = false;
+    track.playing = false;
     track.level = 0;
     track.fade = undefined;
   }

@@ -89,7 +89,10 @@ export class RoomGameLoop {
     /** Игра уже завершена (защита от повторного endGame) */
     private ended = false;
     /** Квитанции последних принятых команд действуют даже после передачи хода. */
-    private acceptedMoves = new Map<string, Extract<MoveAck, { ok: true }>>();
+    private acceptedMoves = new Map<string, {
+        payload: string;
+        ack: Extract<MoveAck, { ok: true }>;
+    }>();
     private presentationTimer: ReturnType<typeof setTimeout> | null = null;
 
     constructor(
@@ -332,7 +335,9 @@ export class RoomGameLoop {
         }
 
         const now = Date.now();
-        this.clock?.start(gs.currentPlayer.id, now);
+        // Пауза предыдущего хода может закончиться, пока в комнате никого нет.
+        // В этом случае новый банк начинается при первом переподключении.
+        if (this.hasConnectedPlayers()) this.clock?.start(gs.currentPlayer.id, now);
         this.lastActivityAt = now;
         this.afkWarned = false;
         this.broadcaster.broadcastState();
@@ -482,9 +487,14 @@ export class RoomGameLoop {
         const gs = this.gameState;
         const reject = (code: string): MoveAck => ({ ok: false, code, message: getErrorMessage(code) });
         if (command.gameId !== gs.gameId) return reject('STALE_TURN');
-        const key = `${playerId}:${command.turnId}:${command.commandId}`;
+        const { turnId, commandId, tile } = command;
+        const featureId = command.meeple?.featureId ?? null;
+        const key = `${playerId}:${commandId}`;
+        // Фиксированный порядок полей позволяет сравнивать смысл команды при повторе,
+        // в том числе когда клиент прислал свойства JSON в другом порядке.
+        const payload = JSON.stringify([turnId, tile.x, tile.y, tile.rotation, featureId]);
         const earlier = this.acceptedMoves.get(key);
-        if (earlier) return earlier;
+        if (earlier) return earlier.payload === payload ? earlier.ack : reject('COMMAND_CONFLICT');
         if (this.disposed || this.ended || gs.phase !== 'playing') return reject('GAME_NOT_STARTED');
         if (playerId !== gs.currentPlayer.id) return reject('NOT_YOUR_TURN');
         if (command.turnId !== gs.turnId || !gs.drawnTile) return reject('STALE_TURN');
@@ -493,7 +503,7 @@ export class RoomGameLoop {
             return reject('TURN_EXPIRED');
         }
 
-        const result = gs.commitMove(playerId, command.tile, command.meeple?.featureId ?? null);
+        const result = gs.commitMove(playerId, tile, featureId);
         if (!result.ok) return reject(result.error);
 
         this.stopTicker();
@@ -505,7 +515,7 @@ export class RoomGameLoop {
             kind: 'move', playerId, placedTile: result.placedTile, regions: result.regions,
         });
         const ack = { ok: true, revision: gs.revision } as const;
-        this.acceptedMoves.set(key, ack);
+        this.acceptedMoves.set(key, { payload, ack });
         if (this.acceptedMoves.size > 32) {
             const oldest = this.acceptedMoves.keys().next();
             if (!oldest.done) this.acceptedMoves.delete(oldest.value);

@@ -211,26 +211,6 @@ export function buildCompletedRegion(
 
   const winners = getRegionWinners(meta.meepleCounts);
 
-  // Миплы региона — собираем ДО того, как они будут сняты с доски
-  const meeples: RegionMeeple[] = [];
-  for (const featureKey of meta.featureKeys) {
-    const [tileKey, featureId] = featureKey.split(':');
-    const tile = board.get(tileKey);
-    const meeple = tile?.meeple;
-    if (!tile || !meeple || meeple.isTemporary || meeple.featureId !== featureId) continue;
-
-    const feature = tile.features.find(f => f.id === featureId);
-    meeples.push({
-      tileKey,
-      featureId,
-      playerId: meeple.playerId,
-      color: meeple.color,
-      x: meeple.x,
-      y: meeple.y,
-      rotation: tile.rotation,
-      featureType: feature?.type ?? meta.type,
-    });
-  }
 
   return {
     rootKey,
@@ -239,8 +219,32 @@ export function buildCompletedRegion(
     winners,
     isComplete,
     featureKeys: [...meta.featureKeys],
-    meeples,
+    meeples: getRegionMeeples(board, meta),
   };
+}
+
+/** Проецирует активных миплов региона с доски до их снятия и показа возврата. */
+export function getRegionMeeples(board: ReadonlyMap<string, PlacedTile>, meta: RegionMetadata): RegionMeeple[] {
+  const meeples: RegionMeeple[] = [];
+  for (const featureKey of meta.featureKeys) {
+    const [tileKey, featureId] = featureKey.split(':');
+    const tile = board.get(tileKey);
+    const meeple = tile?.meeple;
+    if (!tile || !meeple || meeple.isTemporary || meeple.featureId !== featureId) continue;
+
+    meeples.push({
+      tileKey,
+      featureId,
+      playerId: meeple.playerId,
+      color: meeple.color,
+      x: meeple.x,
+      y: meeple.y,
+      rotation: tile.rotation,
+      featureType: meta.type,
+    });
+  }
+
+  return meeples;
 }
 
 export function findCompletedRegionsOnTile(

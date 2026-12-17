@@ -2,7 +2,7 @@
 // 🌟 Точка входа сервера: HTTP + Socket.IO + регистрация handlers
 
 import express from 'express';
-import { createServer } from 'http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'http';
 import { Server } from 'socket.io';
 import { PROTOCOL_VERSION } from '@fiefdom/shared/protocol/events';
 import type { ClientToServerEvents, ServerToClientEvents } from '@fiefdom/shared/protocol/events';
@@ -23,14 +23,12 @@ const ALLOWED_ORIGINS = (process.env.CORS_ORIGINS ?? 'http://localhost:5173,http
   .filter(Boolean);
 
 const app = express();
-// За прокси (TRUST_PROXY=1) req.ip берётся из X-Forwarded-For
-if (TRUST_PROXY) app.set('trust proxy', true);
 // REST и Socket.IO используют один и тот же список источников
 app.use(cors({ origin: ALLOWED_ORIGINS }));
 
 // 🛡️ Частота HTTP-запросов с одного адреса
 app.use((req, res, next) => {
-  if (ipGuard.allowHttpRequest(req.ip ?? 'unknown')) return next();
+  if (ipGuard.allowHttpRequest(getClientIp(req.socket.remoteAddress, req.headers))) return next();
   res.status(429).json({ error: 'Слишком много запросов' });
 });
 
@@ -42,6 +40,13 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents, InterServerEve
   },
   // Сообщения протокола крошечные; по умолчанию (1 МБ) один клиент мог бы засыпать сервер крупными пакетами
   maxHttpBufferSize: 64 * 1024,
+});
+
+// Engine.IO проверяет Origin и при первом запросе, и при переходе с polling на WebSocket.
+io.engine.use((req: IncomingMessage, _res: ServerResponse, next: (error?: Error) => void) => {
+  const { origin } = req.headers;
+  if (origin === undefined || ALLOWED_ORIGINS.includes(origin)) return next();
+  next(new Error('Origin is not allowed'));
 });
 
 // 🛡️ Лимит одновременных соединений с одного IP

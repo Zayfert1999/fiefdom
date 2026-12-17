@@ -80,9 +80,13 @@ describe('слой завершённых дорог', () => {
 
   it('после реконнекта ставит столбики обоих победителей в камни без разрыва кладки', () => {
     const { board, manager, source, key } = roadBoard();
-    for (const id of ['p2', 'p1']) {
-      manager.addOwner(key, id);
-      manager.addMeeple(key, id);
+    const [first, second] = manager.getMetadata(key)!.featureKeys;
+    for (const [featureKey, id] of [[first, 'p2'], [second, 'p1']]) {
+      const [tileKey, featureId] = featureKey.split(':');
+      const tile = board.get(tileKey)!;
+      board.set(tileKey, { ...tile, meeple: { playerId: id, featureId, color: '#000', x: 0, y: 0 } });
+      manager.addOwner(featureKey, id);
+      manager.addMeeple(featureKey, id);
     }
     settleRegions(board, manager, [], findCompletedRegionsOnTile(board, manager, source));
     const [closed] = getBoardRoads(board, RegionManager.deserialize(manager.serialize()));

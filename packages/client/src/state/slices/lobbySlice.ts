@@ -136,8 +136,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
         }
 
         // Сбрасываем всё игровое состояние (и очередь анимаций подсчёта очков)
-        get().resetScoreAnimations();
-        set({
+        get().resetScoreAnimations({
             lobbyPlayers: [],
             content: null,
             deck: [],
@@ -150,7 +149,9 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
             phase: 'lobby',
             regionManager: new RegionManager(),
             debugSelectedTile: null,
-            completionAnimations: [],
+            previewTile: null,
+            previewRegionManager: null,
+            moveSnapshot: null,
             lastPlacedTiles: new Map(),
             gameStartTime: null,
             gameEndTime: null,

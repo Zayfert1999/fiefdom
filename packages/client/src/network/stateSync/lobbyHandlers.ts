@@ -21,9 +21,6 @@ import { netLog } from '@/network/netLog';
 function applySnapshot(snapshot: RoomSnapshot): boolean {
   const store = useGameStore.getState();
 
-  // Снапшот — это итоговое состояние: недоигранные анимации подсчёта очков не нужны
-  store.resetScoreAnimations();
-
   // 1. Мета-данные комнаты
   store._setRoomInfo(snapshot.roomId, snapshot.yourPlayerId);
   store._setRoomSettings(snapshot.settings);
@@ -59,6 +56,7 @@ function applySnapshot(snapshot: RoomSnapshot): boolean {
     if (!applyServerState(snapshot.gameState)) return false;
   } else {
     // В лобби — переключаемся на waiting
+    store.resetScoreAnimations();
     store.setLobbyScreen('networkLobby');
   }
 
@@ -228,6 +226,8 @@ export function registerLobbyHandlers(socket: GameSocket): void {
   // 🔄 ВОССТАНОВЛЕНИЕ ПОСЛЕ ПЕРЕЗАГРУЗКИ / ОБРЫВА СВЯЗИ
   // ============================================
   socket.on('lobby:reconnect-success', ({ snapshot }) => {
+    const state = useGameStore.getState();
+    if (!state.isReconnectingToRoom || (state.roomId && state.roomId !== snapshot.roomId)) return;
     netLog(`✅ [StateSync] Успешное восстановление в комнате ${snapshot.roomId}`);
     if (!applySnapshot(snapshot)) return;
     toast.success('Вы снова в комнате', { dedupeKey: 'session' });
@@ -239,6 +239,7 @@ export function registerLobbyHandlers(socket: GameSocket): void {
   socket.on('lobby:reconnect-failed', ({ reason }) => {
     console.warn(`❌ [StateSync] Не удалось восстановиться: ${reason}`);
     const store = useGameStore.getState();
+    if (!store.isReconnectingToRoom) return;
     const wasInRoom = store.roomId !== null;
 
     // Сессия недействительна — забываем её, иначе будем пытаться вечно

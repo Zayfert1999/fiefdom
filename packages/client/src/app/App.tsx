@@ -42,6 +42,14 @@ const LazyFallback = () => <div className={stylesDebugger.loading} role="status"
  */
 export default function App() {
   useEffect(startGameAudio, []);
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.hidden) useGameStore.getState().skipScoreAnimations();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    onVisibilityChange();
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
   return (
     <>
       <AppScreens />

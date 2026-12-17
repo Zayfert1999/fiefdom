@@ -2,7 +2,7 @@
 // Применение серверного снимка и подготовка показа новых ходов соперников.
 // Используется в gameHandlers при получении game:started / game:state-update.
 
-import { useGameStore } from '@/state/useGameStore';
+import { useGameStore, type GameStore } from '@/state/useGameStore';
 import { restoreGameContent } from '@fiefdom/shared/content/resolveGameContent';
 import type { ResolvedGameContent } from '@fiefdom/shared/content/types';
 import { toast } from '@/state/useToastStore';
@@ -71,33 +71,55 @@ export function applyServerState(
     ? gameState.drawnTile ? 'placeTile' : gameState.turnOpen ? 'startTurn' : 'endTurn'
     : presentation?.kind === 'final' ? 'endTurn' : gameState.phase;
 
-  // ============================================
-  // 💾 ПРИМЕНЕНИЕ К STORE
-  // ============================================
-  useGameStore.setState({
+  const version = currentState.serverVersion;
+  const draft = currentState.moveSnapshot;
+  const activePreview = draft?.previewTile ?? currentState.previewTile;
+  const hand = draft?.drawnTile ?? currentState.drawnTile;
+  const authoritativeBoard = draft?.board ?? currentState.board;
+  // Пауза или отправленная команда переводят клиент в endTurn. Даже при прежнем
+  // turnId такой снимок должен разрешить исход команды и очистить примерку.
+  // В рамках открытого хода топология DSU определяется текущей доской.
+  // Сравниваем с доской до примерки, чтобы не перенести черновик на изменённый снимок.
+  const keepDraft = !!activePreview && !!hand && !!gameState.drawnTile &&
+    phase === 'placeTile' && gameState.turnOpen && gameState.players[gameState.currentTurn]?.id === currentState.playerId &&
+    currentState.playerId !== null && !gameState.timedOutPlayerIds.includes(currentState.playerId) &&
+    (!gameState.clock || (gameState.clock.banksMs[currentState.playerId] ?? 0) > 0) &&
+    (currentState.phase === 'placeTile' || currentState.phase === 'placeMeeple') &&
+    version?.gameId === gameState.gameId && version.turnId === gameState.turnId &&
+    hand.id === gameState.drawnTile.id && hand.geometrySeed === gameState.drawnTile.geometrySeed &&
+    !presentation && board.size === authoritativeBoard.size &&
+    [...board].every(([key, tile]) => JSON.stringify(tile) === JSON.stringify(authoritativeBoard.get(key)));
+
+  const now = Date.now();
+  const update: Partial<GameStore> = {
     content,
     deck: [],
-    board,
-    regionManager,
+    board: keepDraft && draft ? currentState.board : board,
+    regionManager: keepDraft && draft ? currentState.regionManager : regionManager,
     players: gameState.players,
     currentTurn: gameState.currentTurn,
-    phase,
+    phase: keepDraft ? currentState.phase : phase,
     serverVersion: { gameId: gameState.gameId, turnId: gameState.turnId, revision: gameState.revision },
-    clockSnapshot: gameState.clock ? { ...gameState.clock, receivedAt: Date.now() } : null,
+    clockSnapshot: gameState.clock ? { ...gameState.clock, receivedAt: now } : null,
     timedOutPlayerIds: gameState.timedOutPlayerIds,
-    drawnTile: gameState.drawnTile,
+    drawnTile: keepDraft && draft ? null : gameState.drawnTile,
     totalTiles: gameState.totalTiles,
     deckCount: gameState.deckCount ?? 0,
     lastPlacedTiles,
     placementAnimation,
-    // Сбрасываем клиентское preview-состояние
-    previewTile: null,
-    previewRegionManager: null,
-    moveSnapshot: null,
-  });
+    previewTile: keepDraft ? currentState.previewTile : null,
+    previewRegionManager: keepDraft ? currentState.previewRegionManager : null,
+    moveSnapshot: keepDraft && draft ? { ...draft, players: gameState.players, board, regionManager } : null,
+  };
 
   if (presentation) {
-    currentState.enqueueScoreAnimations(presentation.regions, presentation.kind === 'final', !!placed?.meeple);
+    currentState.publishWithPresentation(update, {
+      regions: presentation.regions, finalScoring: presentation.kind === 'final', meeplePlaced: !!placed?.meeple,
+    });
+  } else if (preservePlacement) {
+    useGameStore.setState(update);
+  } else {
+    currentState.resetScoreAnimations(update);
   }
 
   // ============================================

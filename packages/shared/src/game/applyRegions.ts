@@ -1,7 +1,7 @@
 /** Фиксирует оценку регионов, очки и возврат миплов в игровой операции. */
 import type { PlacedTile, Player } from './types';
 import type { RegionManager } from './regionManager';
-import { findUnscoredRegionsWithMeeples, type CompletedRegion } from './scoring';
+import { findUnscoredRegionsWithMeeples, getRegionMeeples, getRegionWinners, type CompletedRegion } from './scoring';
 
 export interface PlayerRegionDelta {
   score: number;
@@ -28,28 +28,38 @@ export function settleRegions(
     return d;
   };
 
+  const visited = new Set<string>();
   for (const region of regions) {
     const root = rm.find(region.rootKey);
     const meta = root ? rm.getMetadata(root) : undefined;
-    if (!root || !meta || meta.isScored) continue;
+    if (!root || !meta || meta.isScored || visited.has(root)) continue;
+    visited.add(root);
 
+    // Снимок для анимации может устареть. Для удаления и возврата используем одну
+    // проекцию текущей доски. Несогласованность с DSU обнаруживаем до любой оценки.
+    const meeples = getRegionMeeples(board, meta);
+    const counts = new Map<string, number>();
+    for (const { playerId } of meeples) counts.set(playerId, (counts.get(playerId) ?? 0) + 1);
+    if (counts.size !== meta.meepleCounts.size ||
+        [...counts].some(([id, count]) => meta.meepleCounts.get(id) !== count)) {
+      throw new Error(`Миплы региона ${root} не согласованы с доской`);
+    }
+
+    settled.push({ ...region, rootKey: root, winners: getRegionWinners(counts), meeples });
+  }
+
+  for (const region of settled) {
     for (const winnerId of region.winners) {
       const d = deltaOf(winnerId);
       d.score += region.points;
       d.pointsByCategory[region.type] += region.points;
     }
-    for (const [ownerId, count] of meta.meepleCounts) {
-      deltaOf(ownerId).meeplesReturned += count;
+    for (const { tileKey, playerId } of region.meeples) {
+      const tile = board.get(tileKey)!;
+      board.set(tileKey, { ...tile, meeple: undefined });
+      deltaOf(playerId).meeplesReturned++;
     }
-    for (const meeple of region.meeples) {
-      const tile = board.get(meeple.tileKey);
-      if (tile?.meeple?.featureId === meeple.featureId && tile.meeple.playerId === meeple.playerId) {
-        board.set(meeple.tileKey, { ...tile, meeple: undefined });
-      }
-    }
-
-    rm.markScored(root, region.points, region.isComplete);
-    settled.push(root === region.rootKey ? region : { ...region, rootKey: root });
+    rm.markScored(region.rootKey, region.points, region.isComplete);
   }
 
   return { players: deltas.size ? applyDeltasToPlayers(players, deltas) : players, deltas, regions: settled };

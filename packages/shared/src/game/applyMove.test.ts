@@ -1,13 +1,15 @@
 /** Сценарные и генеративные проверки общей транзакции на реальных тайлах каталога. */
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { WORLD_BOUNDS } from './constants';
+import { PlaceTileSchema } from '../protocol/schemas';
 import { applyMove } from './applyMove';
 import { finalizeRegions } from './applyRegions';
 import { drawPlayableTile } from './deck';
 import { initializeGame } from './initializeGame';
 import { RegionManager } from './regionManager';
 import { getRegionWinners } from './scoring';
-import { getValidPlacementCells, getValidRotations, rotateFeatures } from './tileUtils';
+import { applyTileToBoardAndRM, getValidPlacementCells, getValidRotations, rotateFeatures } from './tileUtils';
 
 const profiles = ['a', 'b'].map(id => ({ id, name: id, color: '#334455' }));
 const start = (seed = 'regression') => initializeGame({
@@ -37,6 +39,22 @@ describe('атомарный ход', () => {
     const state = { ...start(), drawnTile: cap };
     const before = semanticState(state);
     expect(applyMove(state, playerId, placement, featureId)).toEqual({ ok: false, error: code });
+    expect(semanticState(state)).toEqual(before);
+    expect(state.drawnTile).toBe(cap);
+  });
+
+  it.each([
+    { x: NaN }, { x: Infinity }, { y: -Infinity }, { x: 1.5 },
+    { x: WORLD_BOUNDS.maxX + 1 }, { y: WORLD_BOUNDS.minY - 1 }, { rotation: 45 },
+  ])('Shared и сетевая схема отклоняют недопустимое размещение %j', invalid => {
+    const state = { ...start(), drawnTile: cap };
+    const placement = { ...east, ...invalid };
+    const before = semanticState(state);
+    expect(PlaceTileSchema.safeParse(placement).success).toBe(false);
+    // В рантайме некорректный поворот может прийти и от нетипизированного локального вызывающего кода.
+    expect(Reflect.apply(applyMove, undefined, [state, 'a', placement, null])).toMatchObject({
+      ok: false, error: 'INVALID_PLACEMENT',
+    });
     expect(semanticState(state)).toEqual(before);
     expect(state.drawnTile).toBe(cap);
   });
@@ -164,14 +182,20 @@ describe('свойства базовой игры', () => {
         expect(player.meepleCount).toBeGreaterThanOrEqual(0);
         expect(player.meepleCount + active.filter(m => m.playerId === player.id).length).toBe(content.pieces.meeple);
       }
-      const regions = Object.values(regionManager.serialize().metadata);
-      for (const player of players) {
-        expect(regions.reduce((sum, meta) => sum + (meta.meepleCounts[player.id] ?? 0), 0))
-          .toBe(active.filter(m => m.playerId === player.id).length);
+      const snapshot = regionManager.serialize();
+      const byRoot = new Map<string, Record<string, number>>();
+      for (const [tileKey, { meeple }] of board) {
+        if (!meeple) continue;
+        const root = regionManager.find(`${tileKey}:${meeple.featureId}`);
+        if (!root || snapshot.metadata[root]?.isScored !== false) throw new Error('Мипл вне активного региона');
+        const counts = byRoot.get(root) ?? {};
+        counts[meeple.playerId] = (counts[meeple.playerId] ?? 0) + 1;
+        byRoot.set(root, counts);
       }
-      expect(regions.filter(region => region.isScored).every(region => !Object.keys(region.meepleCounts).length)).toBe(true);
-      expect(RegionManager.deserialize(JSON.parse(JSON.stringify(regionManager.serialize()))).serialize())
-        .toEqual(regionManager.serialize());
+      for (const [root, meta] of Object.entries(snapshot.metadata)) {
+        expect(meta.meepleCounts).toEqual(byRoot.get(root) ?? {});
+      }
+      expect(RegionManager.deserialize(JSON.parse(JSON.stringify(snapshot))).serialize()).toEqual(snapshot);
     };
 
     for (const [index, choice] of choices.entries()) {
@@ -183,10 +207,13 @@ describe('свойства базовой игры', () => {
       const rotation = valid[choice % valid.length];
       const currentTurn = index % players.length;
       const state = { board, regionManager, players, currentTurn, drawnTile };
-      const featureId = drawnTile.features[choice % drawnTile.features.length].id;
-      const playerId = players[currentTurn].id;
-      const proposal = applyMove(state, playerId, { x, y, rotation }, featureId);
-      const result = proposal.ok ? proposal : applyMove(state, playerId, { x, y, rotation }, null);
+      const { id: playerId, meepleCount } = players[currentTurn];
+      const { newRM } = applyTileToBoardAndRM(board, regionManager, drawnTile, x, y, rotation);
+      const allowed = meepleCount > 0
+        ? drawnTile.features.filter(feature => feature.meepleSpot && newRM.canPlaceMeeple(`${x},${y}:${feature.id}`))
+        : [];
+      const featureId = allowed[choice % (allowed.length + 1)]?.id ?? null;
+      const result = applyMove(state, playerId, { x, y, rotation }, featureId);
       if (!result.ok) throw new Error(result.error);
       ({ board, regionManager, players } = result);
       deck = newDeck;
@@ -194,7 +221,11 @@ describe('свойства базовой игры', () => {
     }
     ({ board, regionManager, players } = finalizeRegions(board, regionManager, players));
     check();
-    return { ...semanticState({ board, regionManager, players }), deck };
+    const final = semanticState({ board, regionManager, players });
+    const repeated = finalizeRegions(board, regionManager, players);
+    expect(repeated.regions).toEqual([]);
+    expect(semanticState(repeated)).toEqual(final);
+    return { ...final, deck };
   }
 
   it('одинаковые партии детерминированы и сохраняют инварианты после каждого хода', () => {

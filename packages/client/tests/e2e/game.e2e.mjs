@@ -4,6 +4,8 @@ import { expect, test } from '@playwright/test';
 // Canvas не содержит DOM-локаторов для клеток и фигур. Эти два действия идут
 // через те же методы выбора, которые Three.js вызывает при попадании указателя.
 const storeModule = '/src/state/useGameStore.ts';
+const socketModule = '/src/network/socket.ts';
+const hudPlayer = (page, index) => page.getByRole('button', { name: /^Статистика ·/ }).nth(index);
 
 async function observe(page) {
   return page.evaluate(async path => {
@@ -87,13 +89,34 @@ test('локальная партия: поворот, мипл, заверше�
   await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', availableMeeples: 1, drawn: 'tile_FFRF-M' });
   const before = await observe(page);
   expect(before.players[0].meepleCount).toBe(7);
+  await expect(hudPlayer(page, 0).getByTitle('Запас миплов')).toHaveText('7');
+  await expect(hudPlayer(page, 1)).toHaveAttribute('aria-current', 'step');
   await choose(page, -1, 0);
   await confirm(page, false);
   await expect.poll(() => observe(page)).toMatchObject({
     players: [{ score: 3, meepleCount: 8 }, { score: 0, meepleCount: 8 }], ghosts: 1, availableMeeples: 0,
   });
   await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFFF-M', ghosts: 0 });
+  const firstCard = hudPlayer(page, 0);
+  await expect(firstCard.getByTitle('Запас миплов')).toHaveText('8');
+  await firstCard.click();
+  const stats = page.getByRole('dialog', { name: 'Игрок' });
+  await expect(stats.getByText('Очки', { exact: true }).locator('xpath=following-sibling::dd[1]')).toHaveText('3');
+  await stats.getByRole('button', { name: 'Закрыть' }).click();
   await choose(page, 2, 0, 'monastery');
+  // Эмулируем скрытие именно в момент запуска финального показа, независимо от скорости WebGL.
+  await page.evaluate(async path => {
+    const { useGameStore } = await import(path);
+    const stop = useGameStore.subscribe(state => {
+      if (state.phase !== 'endTurn' || state.players[0]?.score !== 5) return;
+      stop();
+      queueMicrotask(() => {
+        Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        delete document.hidden;
+      });
+    });
+  }, storeModule);
   await confirm(page, true);
   await expect.poll(() => observe(page)).toMatchObject({
     phase: 'gameOver', ghosts: 0, availableMeeples: 0,
@@ -101,6 +124,15 @@ test('локальная партия: поворот, мипл, заверше�
   });
   await expect(page.getByText('Итоги партии', { exact: true }).first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Выйти в лобби' }).click();
+  await page.getByRole('dialog', { name: 'Выйти в лобби?' }).getByRole('button', { name: 'Выйти', exact: true }).click();
+  await page.getByRole('button', { name: 'Локальная игра', exact: true }).click();
+  await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
+  await expect.poll(() => observe(page)).toMatchObject({
+    phase: 'placeTile', ghosts: 0, animations: 0, board: ['0,0'],
+    players: [{ score: 0, meepleCount: 8 }, { score: 0, meepleCount: 8 }],
+  });
+  await expect(page.getByText('Итоги партии', { exact: true })).toHaveCount(0);
 });
 
 test('сетевая партия: отдельные контексты, приватная рука и переподключение до и после принятия', async ({ page, browser, viewport, isMobile, hasTouch }) => {
@@ -122,16 +154,61 @@ test('сетевая партия: отдельные контексты, при
     await expect.poll(() => observe(guest)).toMatchObject({ active: first.playerId, board: ['0,0'], drawn: undefined, deck: 0 });
 
     await choose(page, 1, 0, 'road_s');
+    const sync = await page.evaluate(async path => {
+      const { getSocket } = await import(path);
+      const socket = getSocket();
+      return new Promise(resolve => {
+        const onUpdate = ({ resync }) => {
+          if (!resync) return;
+          socket.off('game:state-update', onUpdate);
+          resolve(true);
+        };
+        socket.on('game:state-update', onUpdate);
+        socket.emit('game:request-sync');
+      });
+    }, socketModule);
+    expect(sync).toBe(true);
+    await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeMeeple', previews: true });
+    await expect(page.getByRole('button', { name: 'Поставить', exact: true })).toBeEnabled();
     await page.reload();
     await page.getByRole('button', { name: /Продолжить/ }).click();
     await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', board: ['0,0'], ghosts: 0, previews: false });
     await choose(page, 1, 0, 'road_s');
+    // Тест теряет первый снимок принятого хода и его ACK. Дальнейший обмен идёт через реальный сокет.
+    await page.evaluate(async path => {
+      const { getSocket } = await import(path);
+      const socket = getSocket();
+      const listeners = socket.listeners('game:state-update');
+      socket.off('game:state-update');
+      socket.on('game:state-update', function dropOne(update) {
+        socket.off('game:state-update', dropOne);
+        for (const listener of listeners) socket.on('game:state-update', listener);
+        if (update.presentation?.kind !== 'move') for (const listener of listeners) listener(update);
+      });
+      const emit = socket.emitWithAck;
+      window.moveAttempts = [];
+      socket.emitWithAck = async function (...args) {
+        if (args[0] !== 'game:commit-move') return emit.apply(this, args);
+        window.moveAttempts.push(args[1]);
+        const ack = await emit.apply(this, args);
+        if (window.moveAttempts.length === 1) throw new Error('В тесте потерян ACK');
+        socket.emitWithAck = emit;
+        return ack;
+      };
+    }, socketModule);
     await confirm(page, true);
+    await expect.poll(() => page.evaluate(() => window.moveAttempts?.length)).toBe(2);
+    const attempts = await page.evaluate(() => window.moveAttempts);
+    expect(attempts[0]).toEqual(attempts[1]);
     await expect.poll(() => observe(guest)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFRF-M', board: ['0,0', '1,0'] });
     const second = await observe(guest);
     expect(second.active).toBe(second.playerId);
     expect(second.players[0].meepleCount).toBe(7);
     expect((await observe(page)).drawn).toBeUndefined();
+    await expect(hudPlayer(guest, 0).getByTitle('Запас миплов')).toHaveText('7');
+    await expect(hudPlayer(guest, 1)).toHaveAttribute('aria-current', 'step');
+    await expect(hudPlayer(guest, 1).getByTitle('Остаток времени на партию')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Разместить', exact: true })).toHaveCount(0);
 
     await choose(guest, -1, 0);
     await confirm(guest, false);
@@ -147,7 +224,24 @@ test('сетевая партия: отдельные контексты, при
     });
     await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFFF-M' });
     await choose(page, 2, 0, 'monastery');
+    await guest.evaluate(async ({ path, socketPath }) => {
+      const { useGameStore } = await import(path);
+      const { getSocket } = await import(socketPath);
+      const socket = getSocket();
+      socket.once('lobby:reconnect-success', ({ snapshot }) => {
+        window.finalReconnect = snapshot.gameState.phase;
+      });
+      const stop = useGameStore.subscribe(state => {
+        if (state.phase !== 'endTurn' || state.players[0]?.score !== 5 || !state.ghostMeeples.length) return;
+        stop();
+        queueMicrotask(() => {
+          socket.disconnect();
+          socket.connect();
+        });
+      });
+    }, { path: storeModule, socketPath: socketModule });
     await confirm(page, true);
+    await expect.poll(() => guest.evaluate(() => window.finalReconnect)).toBe('gameOver');
     for (const client of [page, guest]) {
       await expect.poll(() => observe(client)).toMatchObject({
         phase: 'gameOver', ghosts: 0, availableMeeples: 0, drawn: undefined,
@@ -198,4 +292,38 @@ test('один тайл завершает город и два монастыр
       { pointsByCategory: { monastery: 9 } },
     ],
   });
+});
+
+test('сервер отклоняет несовместимую версию и WebSocket с чужим Origin', async ({ page, context }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Сетевая игра', exact: true })).toBeEnabled();
+  await page.evaluate(async path => {
+    const { getSocket } = await import(path);
+    const socket = getSocket();
+    socket.disconnect();
+    socket.auth = { protocolVersion: -1 };
+    socket.connect();
+  }, socketModule);
+  await expect.poll(() => page.evaluate(async ({ path, socketPath }) => {
+    const { getSocket } = await import(socketPath);
+    const { useGameStore } = await import(path);
+    const socket = getSocket();
+    return { connected: socket.connected, retries: socket.active, error: useGameStore.getState().connectionError };
+  }, { path: storeModule, socketPath: socketModule })).toMatchObject({
+    connected: false, retries: false, error: expect.stringContaining('несовместимы'),
+  });
+
+  // Страница на порту сервера отправляет реальный Origin, отсутствующий в списке клиента.
+  const foreign = await context.newPage();
+  try {
+    await foreign.goto('http://127.0.0.1:3017/health');
+    const accepted = await foreign.evaluate(() => new Promise(resolve => {
+      const socket = new WebSocket('ws://127.0.0.1:3017/socket.io/?EIO=4&transport=websocket');
+      socket.addEventListener('open', () => { resolve(true); socket.close(); }, { once: true });
+      socket.addEventListener('error', () => resolve(false), { once: true });
+    }));
+    expect(accepted).toBe(false);
+  } finally {
+    await foreign.close();
+  }
 });

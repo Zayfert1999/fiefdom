@@ -153,12 +153,14 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             deriveGeometrySeed: seed => seed,
         });
 
-        set({
+        get().resetScoreAnimations({
             ...initial,
             deckCount: initial.deck.length,
             phase: 'startTurn',
             debugSelectedTile: null,
-            completionAnimations: [],
+            previewTile: null,
+            previewRegionManager: null,
+            moveSnapshot: null,
             lastPlacedTiles: new Map(),
         });
     },
@@ -298,7 +300,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         }
         const lastPlacedTiles = new Map(state.lastPlacedTiles);
         lastPlacedTiles.set(player.id, { x: tileData.x, y: tileData.y, color: player.color });
-        set({
+        state.publishWithPresentation({
             localMoveAcceptedAt: receivedAt,
             lastPlacedTiles,
             board: result.board,
@@ -307,13 +309,18 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             previewRegionManager: null,
             moveSnapshot: null,
             phase: 'endTurn',
-        });
-        if (result.regions.length) state.enqueueScoreAnimations(result.regions, false, !!result.placedTile.meeple);
+        }, result.regions.length ? { regions: result.regions, meeplePlaced: !!result.placedTile.meeple } : undefined);
+        const finishCurrentTurn = () => {
+            const current = get();
+            if (current.roomId === null && current.phase === 'endTurn' && current.board === result.board) {
+                current.finishEndTurn();
+            }
+        };
         if (result.regions.length === 0 || state.deck.length === 0) {
-            get().finishEndTurn();
+            finishCurrentTurn();
         } else {
             void state.whenScoreAnimationsIdle().then(completed => {
-                if (completed) get().finishEndTurn();
+                if (completed) finishCurrentTurn();
             });
         }
     },
@@ -372,13 +379,16 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
     processEndGameInStore: (nextTurn: number) => {
         const state = get();
         const result = finalizeRegions(state.board, state.regionManager, state.players);
-        set({ board: result.board, regionManager: result.regionManager, players: result.players, phase: 'endTurn' });
-        state.enqueueScoreAnimations(result.regions, true);
+        state.publishWithPresentation(
+            { board: result.board, regionManager: result.regionManager, players: result.players, phase: 'endTurn' },
+            { regions: result.regions, finalScoring: true },
+        );
 
         // После ВСЕХ анимаций — переходим в gameOver
         // (completed === false — игру закрыли во время анимации: gameOver не нужен)
         void get().whenScoreAnimationsIdle().then(completed => {
-            if (!completed) return;
+            const current = get();
+            if (!completed || current.roomId !== null || current.phase !== 'endTurn' || current.board !== result.board) return;
 
             set({
                 currentTurn: nextTurn,
@@ -441,7 +451,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         // (десериализованы в loadGameState → deserializeGameState)
         const regionManager = RegionManager.deserialize(data.regionManagerData);
 
-        set({
+        get().resetScoreAnimations({
             content: data.content,
             board: data.board,                   
             regionManager,
@@ -463,7 +473,6 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             previewTile: null,
             previewRegionManager: null,
             moveSnapshot: null,
-            completionAnimations: [],
         });
 
         console.log(`📂 [GameSlice] Локальное сохранение загружено: ${data.board.size} тайлов`);
@@ -521,7 +530,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
 
         const regionManager = RegionManager.deserialize(loaded.regionManagerData);
 
-        set({
+        state.resetScoreAnimations({
             content: loaded.content,
             board: loaded.board,
             regionManager,
@@ -543,7 +552,6 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             previewTile: null,
             previewRegionManager: null,
             moveSnapshot: null,
-            completionAnimations: [],
         });
         console.log('📂 [GameSlice] Дебаг-сохранение загружено');
     },

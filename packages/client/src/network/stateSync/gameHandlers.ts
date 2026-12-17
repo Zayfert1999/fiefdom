@@ -53,7 +53,7 @@ export function registerGameHandlers(socket: GameSocket): void {
 
     const store = useGameStore.getState();
 
-    if (store.roomId !== snapshot.roomId) return;
+    if (store.roomId !== snapshot.roomId || store.serverVersion) return;
 
     // 1. Мета-данные комнаты
     store._setRoomInfo(snapshot.roomId, snapshot.yourPlayerId);
@@ -95,7 +95,6 @@ export function registerGameHandlers(socket: GameSocket): void {
         !state.isConnected || state.isReconnectingToRoom || gameState.revision < version.revision) return;
     if (!resync && gameState.revision === version.revision) return;
 
-    if (resync) state.resetScoreAnimations();
     if (!applyServerState(gameState, resync ? undefined : presentation, !resync)) return;
     if (resync) return;
 

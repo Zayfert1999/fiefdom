@@ -1,5 +1,4 @@
-/** Регрессии каталога тайлов, сохранений и игрового цикла при завершении партии. */
-/** Регрессии каталога, состава партии, колоды и восстановления сетевых и локальных снимков. */
+/** Регрессии состава партии, предварительного размещения, снимков и финального подсчёта. */
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createContentRegistry } from '@fiefdom/shared/content/contentRegistry';
@@ -38,6 +37,7 @@ function signature(tiles: readonly TileInstance[]): string {
 }
 
 afterEach(() => {
+  useGameStore.getState().resetScoreAnimations();
   useGameStore.setState(useGameStore.getInitialState(), true);
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -213,6 +213,66 @@ describe('границы восстановления партии', () => {
     expect(server.deck).toHaveLength(71);
   });
 
+  it('сохраняет примерку и выбранного мипла при повторном снимке того же открытого хода', () => {
+    const server = new ServerGameState();
+    server.initialize(profiles, config, 'preview-sync');
+    server.deck = server.deck.filter(tile => tile.id === 'tile_FFRF-M');
+    expect(server.drawTile()).toBe(true);
+    const snapshot = () => server.serializeForPlayer('a', server.serializePublic(null));
+    useGameStore.setState({ playerId: 'a', roomId: 'room' });
+    applyServerState(snapshot());
+    const store = useGameStore.getState();
+    store.startPreview(1, 0);
+    const preview = useGameStore.getState().previewTile;
+    expect(preview).not.toBeNull();
+
+    applyServerState(snapshot());
+    expect(useGameStore.getState().previewTile).toBe(preview);
+    store.confirmPreview();
+    store.selectMeepleSpot('road_s', 50, 50);
+    applyServerState(snapshot());
+    expect(useGameStore.getState()).toMatchObject({ phase: 'placeMeeple', drawnTile: null });
+    expect(useGameStore.getState().board.get('1,0')?.meeple).toMatchObject({ isTemporary: true, featureId: 'road_s' });
+
+    // Неопределённый результат уже отправленного хода требует повторной примерки.
+    useGameStore.setState({ phase: 'endTurn' });
+    applyServerState(snapshot());
+    expect(useGameStore.getState()).toMatchObject({ phase: 'placeTile', moveSnapshot: null });
+    expect(useGameStore.getState().board.size).toBe(1);
+
+    store.startPreview(1, 0);
+    const changed = snapshot();
+    const tile = changed.board['0,0'];
+    changed.board = { ...changed.board, '1,0': { ...tile, x: 1 } };
+    applyServerState(changed);
+    expect(useGameStore.getState()).toMatchObject({ previewTile: null, previewRegionManager: null, moveSnapshot: null });
+    expect(useGameStore.getState().board.size).toBe(2);
+  });
+
+  it('публикует сетевые очки одновременно с появлением визуального мипла', () => {
+    vi.useFakeTimers();
+    const server = new ServerGameState();
+    server.initialize(profiles, config, 'road-presentation');
+    server.deck = server.deck.filter(tile => tile.id === 'tile_FFRF-M');
+    server.drawTile();
+    server.commitMove('a', { x: 1, y: 0, rotation: 90 }, 'road_s');
+    server.nextTurn();
+    server.drawTile();
+    useGameStore.setState({ roomId: 'room', playerId: 'a' });
+    const snapshot = () => server.serializeForPlayer('a', server.serializePublic(null));
+    applyServerState(snapshot());
+    const result = server.commitMove('b', { x: -1, y: 0, rotation: 270 }, null);
+    if (!result.ok) throw new Error(result.error);
+
+    const states: ReturnType<typeof useGameStore.getState>[] = [];
+    const stop = useGameStore.subscribe(state => states.push(state));
+    applyServerState(snapshot(), { kind: 'move', playerId: 'b', placedTile: result.placedTile, regions: result.regions });
+    stop();
+    expect(states[0]).toMatchObject({ pendingScore: { a: 3 }, ghostMeeples: [{ playerId: 'a' }] });
+    expect(states[0].board.get('1,0')?.meeple).toBeUndefined();
+    expect(states[0].players[0]).toMatchObject({ score: 3, meepleCount: 8 });
+  });
+
   it('замыкает стартовую дорогу, возвращает мипла и доигрывает локальную партию', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('localStorage', { setItem: vi.fn(), removeItem: vi.fn() });
@@ -237,7 +297,12 @@ describe('границы восстановления партии', () => {
     store.startPreview(-1, 0);
     expect(useGameStore.getState().previewTile?.rotation).toBe(270);
     store.confirmPreview();
+    const states: ReturnType<typeof useGameStore.getState>[] = [];
+    const stop = useGameStore.subscribe(state => states.push(state));
     store.confirmMeeple();
+    stop();
+    expect(states[0]).toMatchObject({ pendingScore: { a: 3 }, ghostMeeples: [{ playerId: 'a' }] });
+    expect(states[0].board.get('1,0')?.meeple).toBeUndefined();
     await vi.runAllTimersAsync();
     expect(useGameStore.getState().players[0]).toMatchObject({ score: 3, meepleCount: 8 });
     expect(useGameStore.getState().board.get('1,0')?.meeple).toBeUndefined();
@@ -246,6 +311,29 @@ describe('границы восстановления партии', () => {
     await vi.runAllTimersAsync();
     expect(useGameStore.getState().phase).toBe('gameOver');
     expect(useGameStore.getState().players[0].pointsByCategory.road).toBe(3);
+  });
+
+  it('после выхода во время финального показа старая партия не открывает итоги поверх новой', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('localStorage', { setItem: vi.fn(), removeItem: vi.fn() });
+    const store = useGameStore.getState();
+    store.initGame(profiles, config);
+    const cap = useGameStore.getState().deck.find(tile => tile.id === 'tile_FFRF-M')!;
+    useGameStore.setState({ deck: [cap], deckCount: 1 });
+    store.drawTile();
+    store.startPreview(1, 0);
+    store.confirmPreview();
+    store.selectMeepleSpot('road_s', 50, 50);
+    store.confirmMeeple();
+    expect(useGameStore.getState()).toMatchObject({ phase: 'endTurn', ghostMeeples: [{ playerId: 'a' }] });
+    store.exitToLobby();
+    store.initGame(profiles, config);
+    store.drawTile();
+    await vi.runAllTimersAsync();
+    expect(useGameStore.getState()).toMatchObject({
+      phase: 'placeTile', ghostMeeples: [], completionAnimations: [], gameEndTime: null,
+      players: [{ score: 0, meepleCount: 8 }, { score: 0, meepleCount: 8 }],
+    });
   });
 
   it('сохраняет локальный экземпляр и часы при отмене превью, автозагрузке и ручной загрузке', () => {

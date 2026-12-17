@@ -10,16 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStore } from 'zustand/vanilla';
 import type { CompletedRegion } from '@fiefdom/shared/game/scoring';
 import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
-import { createPresentationSlice, type PresentationSlice } from './presentationSlice';
-
-// completionAnimations принадлежит gameSlice; слою показа достаточно, чтобы поле существовало
-type TestState = PresentationSlice & { completionAnimations: { region: CompletedRegion; startTime: number }[] };
+import { createPresentationSlice } from './presentationSlice';
+import { useGameStore, type GameStore } from '../useGameStore';
 
 const makeStore = () =>
-  createStore<TestState>()((set, get, api) => ({
-    completionAnimations: [],
-    ...createPresentationSlice(set as never, get as never, api as never),
-  }));
+  createStore<GameStore>()((...a) => ({ ...useGameStore.getInitialState(), ...createPresentationSlice(...a) }));
 
 const region = (rootKey: string, type: CompletedRegion['type'] = 'city'): CompletedRegion => ({
   rootKey,
@@ -36,12 +31,13 @@ describe('queuedRegionKeys', () => {
     vi.useFakeTimers();
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 
   it('первый регион сразу активен, остальные ждут в очереди', () => {
     const store = makeStore();
-    store.getState().enqueueScoreAnimations([region('a'), region('b'), region('c')]);
+    store.getState().publishWithPresentation({}, { regions: [region('a'), region('b'), region('c')] });
 
     const state = store.getState();
     expect(state.completionAnimations.map((a) => a.region.rootKey)).toEqual(['a']);
@@ -50,7 +46,7 @@ describe('queuedRegionKeys', () => {
 
   it('по ходу очереди ключ уходит из очереди ровно тогда, когда регион становится активным', async () => {
     const store = makeStore();
-    store.getState().enqueueScoreAnimations([region('a'), region('b')]);
+    store.getState().publishWithPresentation({}, { regions: [region('a'), region('b')] });
 
     await vi.advanceTimersByTimeAsync(ANIMATION_TIMING.regionStaggerMs);
     const state = store.getState();
@@ -60,7 +56,7 @@ describe('queuedRegionKeys', () => {
 
   it('когда очередь доиграна, список пуст и анимаций нет', async () => {
     const store = makeStore();
-    store.getState().enqueueScoreAnimations([region('a'), region('b')]);
+    store.getState().publishWithPresentation({}, { regions: [region('a'), region('b')] });
 
     await vi.advanceTimersByTimeAsync(ANIMATION_TIMING.regionMs * 2);
     expect(store.getState().queuedRegionKeys).toEqual([]);
@@ -72,7 +68,7 @@ describe('queuedRegionKeys', () => {
     const first = region('0,0:monastery', 'monastery');
     const second = region('2,0:monastery', 'monastery');
     const startTime = Date.now();
-    store.getState().enqueueScoreAnimations([first, second]);
+    store.getState().publishWithPresentation({}, { regions: [first, second] });
     expect(store.getState().completionAnimations).toMatchObject([{ region: first, startTime }]);
     const batch = store.getState().scoreAnimationBatch;
     expect(batch).toEqual([first, second]);
@@ -89,28 +85,90 @@ describe('queuedRegionKeys', () => {
 
   it('новые регионы дописываются в хвост очереди', () => {
     const store = makeStore();
-    store.getState().enqueueScoreAnimations([region('a'), region('b')]);
+    store.getState().publishWithPresentation({}, { regions: [region('a'), region('b')] });
     const next = region('c');
-    store.getState().enqueueScoreAnimations([next]);
+    store.getState().publishWithPresentation({}, { regions: [next] });
     expect(store.getState().scoreAnimationBatch?.map(item => item.rootKey)).toEqual(['a', 'b']);
     expect(store.getState().queuedRegionKeys).toEqual(['b', 'c']);
   });
 
   it('пропуск и сброс очищают очередь вместе с анимациями', () => {
     const store = makeStore();
-    store.getState().enqueueScoreAnimations([region('a'), region('b')]);
+    store.getState().publishWithPresentation({}, { regions: [region('a'), region('b')] });
     store.getState().skipScoreAnimations();
     expect(store.getState().queuedRegionKeys).toEqual([]);
     expect(store.getState().completionAnimations).toEqual([]);
 
-    store.getState().enqueueScoreAnimations([region('c'), region('d')]);
+    store.getState().publishWithPresentation({}, { regions: [region('c'), region('d')] });
     store.getState().resetScoreAnimations();
     expect(store.getState().queuedRegionKeys).toEqual([]);
   });
 
   it('пустой список регионов очередь не трогает', () => {
     const store = makeStore();
-    store.getState().enqueueScoreAnimations([]);
+    store.getState().publishWithPresentation({}, { regions: [] });
     expect(store.getState().queuedRegionKeys).toEqual([]);
   });
+
+  it('публикует игровой снимок, скрытые очки и всех возвращаемых миплов вместе', async () => {
+    const store = makeStore();
+    const players = ['a', 'b'].map(id => ({
+      id, name: id, color: '#000', score: id === 'a' ? 4 : 0, meepleCount: 8,
+      pointsByCategory: { city: id === 'a' ? 4 : 0, road: 0, monastery: 0, field: 0 },
+    }));
+    const completed = {
+      ...region('0,0:city'), winners: ['a'],
+      meeples: ['a', 'a', 'b'].map((playerId, index) => ({
+        playerId, tileKey: `${index},0`, featureId: 'city', featureType: 'city' as const,
+        rotation: 0, x: 0, y: 0, color: '#000',
+      })),
+    };
+    const seen: GameStore[] = [];
+    const stop = store.subscribe(state => seen.push(state));
+    store.getState().publishWithPresentation({ players }, { regions: [completed], meeplePlaced: true });
+    expect(seen[0]).toMatchObject({
+      players, pendingScore: { a: 4 }, queuedRegionKeys: [completed.rootKey],
+      ghostMeeples: completed.meeples.map(({ playerId }) => ({ playerId, status: 'waiting' })),
+    });
+    const done = store.getState().whenScoreAnimationsIdle();
+    await vi.advanceTimersByTimeAsync(ANIMATION_TIMING.meepleBeatMs + ANIMATION_TIMING.regionMs - 1);
+    expect(store.getState().ghostMeeples).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(done).resolves.toBe(true);
+    expect(store.getState().ghostMeeples).toEqual([]);
+    expect(store.getState().players).toBe(players);
+    stop();
+  });
+
+  it('отменяет старые этапы и ожидания даже при синхронном сбросе из подписчика', async () => {
+    const store = makeStore();
+    const stop = store.subscribe(state => {
+      if (state.queuedRegionKeys.length) state.resetScoreAnimations();
+    });
+    store.getState().publishWithPresentation({}, { regions: [region('a')] });
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+    store.getState().publishWithPresentation({}, { regions: [region('b')], meeplePlaced: false });
+    const cancelled = store.getState().whenScoreAnimationsIdle();
+    store.getState().resetScoreAnimations({ phase: 'lobby' });
+    await expect(cancelled).resolves.toBe(false);
+    await vi.runAllTimersAsync();
+    expect(store.getState()).toMatchObject({ phase: 'lobby', completionAnimations: [], ghostMeeples: [] });
+  });
+
+  it('игнорирует исторические эффекты скрытой вкладки и открывает ожидание после пропуска', async () => {
+    const store = makeStore();
+    vi.stubGlobal('document', { hidden: true });
+    store.getState().publishWithPresentation({ phase: 'endTurn' }, { regions: [region('hidden')], finalScoring: true });
+    expect(store.getState().phase).toBe('endTurn');
+    await expect(store.getState().whenScoreAnimationsIdle()).resolves.toBe(true);
+    vi.unstubAllGlobals();
+
+    store.getState().publishWithPresentation({}, { regions: [region('visible')], finalScoring: true });
+    const skipped = store.getState().whenScoreAnimationsIdle();
+    store.getState().skipScoreAnimations();
+    await expect(skipped).resolves.toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
 });

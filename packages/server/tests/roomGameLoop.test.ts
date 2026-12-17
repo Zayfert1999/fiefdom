@@ -13,7 +13,7 @@ import { logger } from '../src/utils/logger';
 type StateMessage = Parameters<ServerToClientEvents['game:state-update']>[0];
 const timeControl = { baseSeconds: 300, incrementSeconds: 3 };
 const settings: RoomSettings = {
-  maxPlayers: 2, isPublic: false, showRegions: true, showDeadCells: true, enabledDeckView: true,
+  maxPlayers: 2, isPrivate: false, showRegions: true, showDeadCells: true, enabledDeckView: true,
   timeControl, gameConfig: { expansions: [] },
 };
 
@@ -137,6 +137,58 @@ describe('серверная обработка хода', () => {
     expect(loop.getClockSnapshot()?.activePlayerId).toBe('a');
   });
 
+  it('выдаёт прежний ACK после дедлайна только для идентичной команды', () => {
+    prepare();
+    const move = command(1, true);
+    vi.setSystemTime(Date.now() + 299_999);
+    const ack = loop.handleCommitMove('a', move, Date.now());
+    expect(ack.ok).toBe(true);
+    expect(loop.getClockSnapshot()).toMatchObject({ activePlayerId: null, banksMs: { a: 3001 } });
+
+    vi.advanceTimersByTime(5);
+    const before = state.serializePublic(loop.getClockSnapshot());
+    const published = messages.get('a')?.mock.calls.length;
+    expect(loop.handleCommitMove('a', { ...move, tile: { ...move.tile }, meeple: { featureId: 'road_s' } }, Date.now())).toEqual(ack);
+    for (const changed of [
+      { ...move, tile: { ...move.tile, x: -1 } },
+      { ...move, tile: { ...move.tile, rotation: 270 as const } },
+      { ...move, meeple: null },
+      { ...move, turnId: move.turnId + 1 },
+    ]) expect(loop.handleCommitMove('a', changed, Date.now())).toMatchObject({ ok: false, code: 'COMMAND_CONFLICT' });
+    expect(state.serializePublic(loop.getClockSnapshot())).toEqual(before);
+    expect(messages.get('a')?.mock.calls.length).toBe(published);
+  });
+
+  it('не запускает часы нового хода, пока вся комната отключена', () => {
+    prepare();
+    expect(loop.handleCommitMove('a', command(1, false), Date.now()).ok).toBe(true);
+    first.isDisconnected = true;
+    second.isDisconnected = true;
+    loop.onConnectionChanged();
+
+    vi.advanceTimersByTime(resolutionDurationMs({ meeplePlaced: false, regionCount: 0 }) + 1500);
+    expect(state.currentPlayer.id).toBe('b');
+    expect(loop.getClockSnapshot()).toMatchObject({ activePlayerId: null, banksMs: { b: 300000 } });
+    second.isDisconnected = false;
+    loop.onConnectionChanged();
+    expect(loop.getClockSnapshot()).toMatchObject({ activePlayerId: 'b', banksMs: { b: 300000 } });
+  });
+
+  it('завершает партию в паузе, не открывая новый ход после ухода соперника', () => {
+    prepare();
+    expect(loop.handleCommitMove('a', command(1, true), Date.now()).ok).toBe(true);
+    const turnId = state.turnId;
+    loop.onPlayerLeft('b');
+    expect(latest('a')).toMatchObject({
+      gameState: { turnId, phase: 'gameOver', players: [{ score: 2, meepleCount: 8 }, { score: 0, meepleCount: 8 }] },
+      presentation: { kind: 'final', reason: 'forfeit', regions: [{ type: 'road', isComplete: false }] },
+    });
+    vi.advanceTimersByTime(10_000);
+    expect(state.turnId).toBe(turnId);
+    expect(loop.getClockSnapshot()?.activePlayerId).toBeNull();
+    expect(state.finalizeGame()).toEqual([]);
+  });
+
   it('останавливает часы пустой комнаты и сразу возобновляет их при возвращении', () => {
     prepare();
     vi.advanceTimersByTime(250);
@@ -163,4 +215,31 @@ describe('серверная обработка хода', () => {
     });
     expect(state.finalizeGame()).toEqual([]);
   });
+  it('возвращает крестьянина при финальной оценке, если последний тайл ничего не замкнул', () => {
+    prepare(false);
+    state.deck = [];
+    const move = command(1, false);
+    move.meeple = { featureId: state.drawnTile!.features.find(feature => feature.type === 'field')!.id };
+    expect(loop.handleCommitMove('a', move, Date.now()).ok).toBe(true);
+    expect(latest('a').presentation).toMatchObject({
+      kind: 'final', regions: [{ type: 'field', isComplete: false, points: 0 }],
+    });
+    expect(state.players[0].meepleCount).toBe(8);
+    expect([...state.board.values()].every(tile => !tile.meeple)).toBe(true);
+  });
+
+  it('возвращает только что установленного мипла на последнем тайле', () => {
+    prepare(false);
+    expect(loop.handleCommitMove('a', command(1, false), Date.now()).ok).toBe(true);
+    vi.advanceTimersByTime(resolutionDurationMs({ meeplePlaced: false, regionCount: 0 }));
+    expect(loop.handleCommitMove('b', command(-1, true), Date.now()).ok).toBe(true);
+    const moveUpdate = messages.get('b')?.mock.calls.filter(([event]) => event === 'game:state-update').at(-2)?.[1];
+    expect(moveUpdate).toMatchObject({
+      gameState: { players: [{ score: 0, meepleCount: 8 }, { score: 3, meepleCount: 8 }] },
+      presentation: { kind: 'move', regions: [{ meeples: [{ playerId: 'b' }] }] },
+    });
+    expect(state.board.get('-1,0')?.meeple).toBeUndefined();
+    expect(state.phase).toBe('gameOver');
+  });
+
 });

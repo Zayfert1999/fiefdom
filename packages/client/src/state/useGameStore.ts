@@ -1,3 +1,4 @@
+/** Состав игрового Zustand-store и очистка Presentation при замене модуля. */
 import { create } from 'zustand';
 import { createGameSlice, type GameSlice } from './slices/gameSlice';
 import { createClientSlice, type ClientSlice } from './slices/clientSlice';
@@ -18,3 +19,6 @@ export const useGameStore = create<GameStore>()((...a) => ({
   ...createLobbySlice(...a),
   ...createPresentationSlice(...a),
 }));
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => useGameStore.getState().resetScoreAnimations());
+}

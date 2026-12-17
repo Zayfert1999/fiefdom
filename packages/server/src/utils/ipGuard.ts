@@ -6,9 +6,10 @@
 //   • частота HTTP-запросов (REST /api).
 //
 // Всё хранится в памяти процесса. За прокси (nginx, Cloudflare) все клиенты видны
-// с одного адреса — включите TRUST_PROXY=1, тогда берётся первый адрес из X-Forwarded-For.
+// с одного адреса. TRUST_PROXY=1 доверяет только одному ближайшему прокси.
 
 import type { IncomingHttpHeaders } from 'http';
+import { isIP } from 'node:net';
 
 /** Лимиты сервера. Переопределяются переменными окружения. */
 export const SERVER_LIMITS = {
@@ -28,15 +29,15 @@ function envInt(name: string, fallback: number): number {
   return Number.isInteger(value) && value > 0 ? value : fallback;
 }
 
-/** Доверять ли заголовку X-Forwarded-For (сервер стоит за своим прокси) */
+/** Сервер доступен через доверенный прокси, добавляющий ближайший адрес в конец цепочки. */
 export const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 
 /** IP клиента для WebSocket-рукопожатия / HTTP-запроса */
 export function getClientIp(address: string | undefined, headers: IncomingHttpHeaders): string {
   if (TRUST_PROXY) {
     const forwarded = headers['x-forwarded-for'];
-    const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim();
-    if (first) return first;
+    const closest = (Array.isArray(forwarded) ? forwarded.at(-1) : forwarded)?.split(',').at(-1)?.trim();
+    if (closest && isIP(closest)) return closest;
   }
   return address ?? 'unknown';
 }

@@ -6,8 +6,11 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
+// Один шаблон для обычных и динамических импортов, включая относительный
+// импорт из devtools. Классы символов сохраняют разделители внутри селектора esquery.
+const sandboxPath = '^(?:@[/]|(?:[.]{1,2}[/])+)(?:devtools[/])?sandbox(?:[/]|$)'
 const sandboxImport = {
-  regex: '^(?:@/|\\./|(?:\\.\\./)+)sandbox(?:/|$)',
+  regex: sandboxPath,
   message: 'Подключайте песочницу только в dev-ветке app/App.tsx.',
 }
 
@@ -46,7 +49,7 @@ export default defineConfig([
     ignores: ['packages/client/src/devtools/sandbox/**', 'packages/client/src/app/App.tsx'],
     rules: {
       'no-restricted-syntax': ['error', {
-        selector: 'ImportExpression[source.value=/^(?:@[/]|[.][/]|(?:[.][.][/])+)sandbox(?:[/]|$)/]',
+        selector: `ImportExpression[source.value=/${sandboxPath}/]`,
         message: sandboxImport.message,
       }],
     },

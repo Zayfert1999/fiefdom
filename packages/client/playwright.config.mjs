@@ -17,6 +17,7 @@ export default defineConfig({
   // Трассировки содержат HTML. Вне корня Vite они не перезагружают соседний визуальный стенд.
   outputDir: '../../node_modules/.cache/fiefdom-e2e',
   workers: 1,
+  reporter: 'dot',
   timeout: 60_000,
   expect: { timeout: 12_000 },
   use: {

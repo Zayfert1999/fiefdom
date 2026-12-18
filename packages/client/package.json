@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build --logLevel warn",
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -13,7 +13,6 @@
     "test:ui": "node scripts/visual/check.mjs --ui",
     "test:visual": "node scripts/visual/check.mjs",
     "preview": "vite preview",
-    "SVG_handler": "node scripts/SVG_handler.mjs",
     "clean": "rm -rf dist node_modules"
   },
   "dependencies": {
@@ -23,13 +22,10 @@
     "clipper2-ts": "2.0.1-18",
     "clsx": "^2.1.1",
     "earcut": "^3.2.4",
-    "framer-motion": "^12.40.0",
     "howler": "^2.2.4",
     "lucide-react": "0.468.0",
-    "polyclip-ts": "^0.16.8",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
-    "react-zoom-pan-pinch": "^4.0.3",
     "socket.io-client": "^4.7.5",
     "three": "0.179.0",
     "zustand": "^5.0.13"
@@ -42,13 +38,9 @@
     "@types/react-dom": "^19.2.3",
     "@types/three": "0.179.0",
     "@vitejs/plugin-react": "^6.0.1",
-    "cheerio": "^1.2.0",
-    "svgo": "^4.0.1",
     "typescript": "~5.8.3",
-    "typescript-plugin-css-modules": "^5.2.0",
     "vite": "^8.0.12",
     "vite-plugin-svgr": "^5.2.0",
-    "vitest": "^5.0.5",
-    "yaml": "2.4.2"
+    "vitest": "^5.0.5"
   }
 }

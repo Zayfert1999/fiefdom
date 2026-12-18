@@ -14,6 +14,7 @@ const software = process.argv.includes('--software');
 const ui = process.argv.includes('--ui');
 const cameraOnly = process.argv.includes('--camera');
 const output = join(client, ui ? 'ui-results.turbo' : software ? 'visual-software-results.turbo' : 'visual-results.turbo');
+const reportPath = join(output, 'report.json');
 const views = ['city', 'monastery', 'signpost', 'well', 'board', 'wide'];
 const viewports = [
   { name: 'desktop', width: 1280, height: 800, dpr: 1.5, shadowSize: 2048 },
@@ -192,7 +193,6 @@ async function checkBrowser() {
       control.close();
     }
     assert.deepEqual(issues, [], 'Ошибки браузера');
-    console.log('UI checks passed');
     return;
   }
 
@@ -205,7 +205,6 @@ async function checkBrowser() {
     const { data } = await call('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(output, `${name}.png`), Buffer.from(data, 'base64'));
     captures.push({ name, ...state });
-    console.log(`${name}: ${state.calls} draw calls`);
     return state;
   }
 
@@ -369,7 +368,6 @@ async function checkBrowser() {
       const { data } = await call('Page.captureScreenshot', { format: 'png' });
       await writeFile(join(output, `${name}.png`), Buffer.from(data, 'base64'));
       captures.push({ name, ...state });
-      console.log(`${name}: ${state.calls} draw calls, ${state.triangles} triangles, ${state.sceneGeometries} scene geometries, ${state.programs} programs`);
       if (enabled) activeNature = state;
     }
     const restoredNature = await evaluate('window.visualCheck.natureFrame(true)');
@@ -393,7 +391,6 @@ async function checkBrowser() {
       assert.equal(lifecycle.disposed, lifecycle.retired);
       assert.equal(lifecycle.programs, beforeLifecycle);
       captures.push({ name: 'desktop-nature-lifecycle', ...lifecycle });
-      console.log(`nature lifecycle: ${JSON.stringify(lifecycle)}`);
     }
     for (const view of views) {
       const frame = await capture(`${viewport.name}-${view}`, view);
@@ -450,7 +447,6 @@ async function checkBrowser() {
     assert.ok(roadMetrics.withDetails.calls > roadMetrics.baseline.calls);
     assert.ok(roadMetrics.withDetails.triangles > roadMetrics.baseline.triangles);
     captures.push({ name: `${viewport.name}-road-metrics`, ...roadMetrics });
-    console.log(`${viewport.name} roads, without/with: ${roadMetrics.baseline.calls}/${roadMetrics.withDetails.calls} draw calls, ${roadMetrics.baseline.triangles}/${roadMetrics.withDetails.triangles} triangles, ${roadMetrics.materials} materials, ${roadMetrics.terrainPrograms.length} terrain variants`);
     await capture(`${viewport.name}-roads-wide`, 'wide');
     await evaluate('window.visualCheck.roadFrame("open", 0)');
 
@@ -569,7 +565,6 @@ async function checkBrowser() {
           for (const key of ['materials', 'programs', 'gpuGeometries']) assert.equal(snapshot[key], metrics.repeatedBaseline[0][key]);
         }
         captures.push({ name: `desktop-${kind}-completion-resources`, ...metrics });
-        console.log(`${kind} completion resources: ${JSON.stringify(metrics)}`);
       }
     }
   }
@@ -587,7 +582,7 @@ async function checkBrowser() {
     await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))');
     const { data } = await call('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(output, `${name}.png`), Buffer.from(data, 'base64'));
-    console.log(name);
+    captures.push({ name });
   }
 
   async function sandboxCanvasFrame() {
@@ -938,11 +933,13 @@ async function checkBrowser() {
   }
 
   assert.deepEqual(issues, [], 'Browser reported rendering issues');
-  console.log(`Visual check passed. Artifacts: ${output}`);
 }
 
 try {
   await checkBrowser();
+} catch (error) {
+  console.error(`Browser check failed. Report: ${reportPath}`);
+  throw error;
 } finally {
   backend?.kill();
   if (devtools) {
@@ -951,7 +948,8 @@ try {
   devtools?.close();
   browser?.kill();
   await server?.close();
-  await writeFile(join(output, 'report.json'), JSON.stringify({ software, captures, issues }, null, 2));
+  await writeFile(reportPath, JSON.stringify({ software, captures, issues }, null, 2));
   assert.equal(dirname(profileDir), tempRoot);
   await rm(profileDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
 }
+console.log(`${ui ? 'UI' : cameraOnly ? 'Camera' : 'Visual'} checks passed. Report: ${reportPath}`);

@@ -1,0 +1,37 @@
+# Бинарные ресурсы, локальные данные и материалы для профильных задач
+/assets/
+/packages/client/public/
+/.agents/
+/.codex/
+/.agent/
+/.aws/
+**/.env*
+**/*.glb
+**/*.blend*
+**/*.mp3
+**/*.wav
+**/*.ogg
+**/*.ttf
+**/*.woff*
+**/*.png
+**/*.svg
+**/*.webp
+**/*.jpg
+**/*.jpeg
+/docs/
+**/__snapshots__/
+/AGENTS.md
+
+# Выходные файлы сборки, тестов и индексирования
+**/node_modules/
+**/dist/
+**/build/
+**/.cache/
+**/.turbo/
+**/*.turbo/
+**/coverage/
+**/playwright-report/
+**/test-results/
+/graphify-out/
+/PROJECT_CONTEXT.md
+/repomix-output.*

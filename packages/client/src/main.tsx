@@ -14,7 +14,7 @@ import './app/App.css';
 syncCssVariables();
 
 const root = document.getElementById('root')!;
-// Дороги, 2D-карточки и бандлы доски используют один набор метаданных.
+// Дороги, миниатюры и бандлы доски используют один набор метаданных.
 // Монтируем приложение после загрузки GLB, чтобы первый бандл уже знал якоря.
 // Столбики устанавливаются в камни бордюра.
 const loadBollards = GEOMETRY_PARAMS.roadCurbs.enabled && GEOMETRY_PARAMS.roadBollards.enabled;

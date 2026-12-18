@@ -1,18 +1,10 @@
-// packages/client/src/renderer3d/tiles/PreviewTileLayer3D.tsx
-// Предпросмотр поворачивает тайл из руки вместе с природными пропсами.
-// ============================================
-// 👁️ ПРИМЕРКА ТАЙЛА
-// ============================================
-// Тайл парит над выбранной клеткой. Его щиты и штриховка вращаются вместе
-// с ним, а рамка остаётся на земле и светлеет при наведении.
-// ============================================
+/** Размещает и анимирует примерку тайла на доске, добавляя рамку клетки и подсветку регионов. */
 import { memo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { useCursor } from '@react-three/drei';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { tileYaw, type TileBundle } from '@/geometry/tile/tileMesh';
-import { TileMeshObject } from '@/renderer3d/tiles/TileMeshObjects';
 import { useGameStore } from '@/state/useGameStore';
 import { FeatureOverlay } from '../overlays/FeatureOverlay';
 import { FlatSquare, FrameOutline } from '../primitives';
@@ -20,9 +12,7 @@ import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
 import { useRegionHighlights } from '../overlays/useRegionHighlights';
 import { getBundle } from '@/assets/tileGeometry';
 import { getSolidMesh } from './solidTileMesh';
-import { TileNatureProps } from './NatureProps';
-import type { ShieldResources } from '../props/shield/ShieldModel';
-import { TileShields } from '../props/shield/ShieldsLayer3D';
+import { TileVisual3D } from './TileVisual3D';
 
 const CLICK_DRAG_PX = 5;
 /** На сколько тайл приподнят над доской, юниты */
@@ -39,11 +29,10 @@ interface PreviewBodyProps {
   x: number;
   y: number;
   displayRotation: number;
-  shields: ShieldResources;
   onRotate: () => void;
 }
 
-const PreviewBody = memo(({ bundle, templateId, seed, x, y, displayRotation, shields, onRotate }: PreviewBodyProps) => {
+const PreviewBody = memo(({ bundle, templateId, seed, x, y, displayRotation, onRotate }: PreviewBodyProps) => {
   // При смене клетки и повороте меняется только трансформация превью.
   const mesh = getSolidMesh(bundle);
   const showRegions = useGameStore((s) => s.showRegions);
@@ -58,6 +47,7 @@ const PreviewBody = memo(({ bundle, templateId, seed, x, y, displayRotation, shi
   const lift = useRef(0);
   const targetYaw = tileYaw(displayRotation);
 
+  // Щит читает мировой поворот родителя в этом же кадре после анимации.
   useFrame((state, delta) => {
     const group = lifted.current;
     if (!group) return;
@@ -68,7 +58,7 @@ const PreviewBody = memo(({ bundle, templateId, seed, x, y, displayRotation, shi
 
     group.rotation.y = yaw.current;
     group.position.y = lift.current + Math.sin(t * 2) * BOB;
-  });
+  }, -1);
 
   return (
     <group position={[x * TILE_SIZE, 0, y * TILE_SIZE]}>
@@ -91,8 +81,7 @@ const PreviewBody = memo(({ bundle, templateId, seed, x, y, displayRotation, shi
         }}
         onPointerOut={() => setHovered(false)}
       >
-        <TileMeshObject name="preview-tile" mesh={mesh} />
-        <TileNatureProps bundle={bundle} seed={seed} solidMesh={mesh} />
+        <TileVisual3D name="preview-tile" bundle={bundle} mesh={mesh} seed={seed} templateId={templateId} />
 
         {preview.map((highlight) => (
           <FeatureOverlay
@@ -104,14 +93,13 @@ const PreviewBody = memo(({ bundle, templateId, seed, x, y, displayRotation, shi
           />
         ))}
 
-        <TileShields templateId={templateId} resources={shields} />
       </group>
     </group>
   );
 });
 PreviewBody.displayName = 'PreviewBody';
 
-export const PreviewTileLayer3D = memo(({ shields }: { shields: ShieldResources }) => {
+export const PreviewTileLayer3D = memo(() => {
   const previewTile = useGameStore((s) => s.previewTile);
   const rotatePreview = useGameStore((s) => s.rotatePreview);
 
@@ -128,7 +116,6 @@ export const PreviewTileLayer3D = memo(({ shields }: { shields: ShieldResources 
       x={previewTile.x}
       y={previewTile.y}
       displayRotation={previewTile.displayRotation}
-      shields={shields}
       onRotate={rotatePreview}
     />
   );

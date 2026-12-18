@@ -26,8 +26,7 @@
   },
   "shield": {
     "rim": "#e0cba3",
-    "face": "#3e676b",
-    "edge": "#937c58"
+    "face": "#3e676b"
   },
   "roofVariants": [
     "#995038",

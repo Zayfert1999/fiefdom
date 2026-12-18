@@ -1,4 +1,4 @@
-/** Браузерные игровые сценарии используют обычные кнопки, сокеты и HUD на двух viewport. */
+/** Браузерные игровые сценарии проверяют команды, сетевую синхронизацию и миниатюры HUD на двух viewport. */
 import { expect, test } from '@playwright/test';
 
 // Canvas не содержит DOM-локаторов для клеток и фигур. Эти два действия идут
@@ -68,6 +68,50 @@ async function startLocal(page) {
   await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
   await expect(page.getByText('Выберите место')).toBeVisible();
 }
+
+test('миниатюры руки и колоды повторно используют PNG при отмене и изменении остатка', async ({ page }) => {
+  await startLocal(page);
+  const hand = page.locator('[data-thumbnail=instance] img');
+  await expect(hand).toHaveAttribute('src', /^blob:/);
+  const originalHand = await hand.getAttribute('src');
+  await page.evaluate(async path => (await import(path)).useGameStore.getState().startPreview(0, 1), storeModule);
+  await expect(hand).toHaveCount(0);
+  await page.getByRole('button', { name: 'Повернуть тайл' }).click();
+  await page.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await expect(hand).toHaveAttribute('src', originalHand);
+
+  const open = page.getByRole('button', { name: /^Колода/ });
+  const deck = page.getByRole('dialog', { name: 'Колода' });
+  const images = deck.locator('[data-thumbnail=template] img');
+  const count = await page.evaluate(async path => (await import(path)).useGameStore.getState().content.tiles.length, storeModule);
+  const getImages = () => images.evaluateAll(nodes => Object.fromEntries(
+    nodes.map(img => [img.parentElement.dataset.tileId, img.src]),
+  ));
+  await open.click();
+  await expect(images).toHaveCount(count);
+  const catalog = await getImages();
+  await page.keyboard.press('Escape');
+  await expect(deck).toHaveCount(0);
+  await open.click();
+  await expect(images).toHaveCount(count);
+  expect(await getImages()).toEqual(catalog);
+  await page.keyboard.press('Escape');
+
+  await choose(page, 1, 0);
+  await expect(hand).toHaveCount(0);
+  await page.getByRole('button', { name: 'К тайлу', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Разместить', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await expect(hand).toHaveAttribute('src', originalHand);
+  await choose(page, 1, 0);
+  await confirm(page, false);
+  await expect(hand).toHaveAttribute('src', /^blob:/);
+  await expect(hand).not.toHaveAttribute('src', originalHand);
+  await open.click();
+  await expect(deck.getByText('Осталось тайлов · 1 / 72')).toBeVisible();
+  await expect(images).toHaveCount(count);
+  expect(await getImages()).toEqual(catalog);
+});
 
 test('локальная партия: поворот, мипл, завершение дороги и финальная оценка монастыря', async ({ page }) => {
   await startLocal(page);

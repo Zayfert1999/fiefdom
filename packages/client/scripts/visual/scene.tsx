@@ -1,7 +1,8 @@
-/** Игровая сцена для проверки камеры, завершения регионов и жизненного цикла геометрии. */
+/** Игровая сцена для проверки камеры, миниатюр, завершения регионов и жизненного цикла геометрии. */
 import { createRoot } from 'react-dom/client';
 import { getTileModel, loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import { loadCityFlagModel, loadRoadBollardModel } from '@/renderer3d/models/propModelRegistry';
+import { TILE_THUMBNAIL_SIZE } from '@/renderer3d/thumbnails/thumbnailCache';
 import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import type { RootState } from '@react-three/fiber';
@@ -26,7 +27,6 @@ import { makeCompletionBenchmark, makeFixture, SEED } from './fixture';
 
 const VIEW_DISTANCE = { city: 300, monastery: 210, signpost: 180, well: 180, board: 760, wide: 2600 } as const;
 const EPOCH = 1_700_000_000_000;
-const TILE_SVG = 'svg[role="img"][viewBox="-50 -50 100 100"]';
 const fixture = makeFixture(EPOCH);
 let now = EPOCH;
 let root: RootState | undefined;
@@ -150,7 +150,15 @@ function inspect() {
     monasteryCells: [...monasteryCells], fieldMaskCells: [...fieldMaskCells], resources: completionResources().counts,
     badge: badge?.textContent?.trim() ?? null,
     badgeOpacity: badge ? Number(getComputedStyle(badge).opacity) : 0,
-    tileColors: [...document.querySelectorAll(`${TILE_SVG} > rect`)].map((rect) => rect.getAttribute('fill')),
+    thumbnails: Array.from(document.querySelectorAll<HTMLElement>('[data-thumbnail]'), container => {
+      const image = container.querySelector('img');
+      return {
+        source: container.dataset.thumbnail,
+        ready: !!image?.complete && image.naturalWidth === TILE_THUMBNAIL_SIZE &&
+          image.naturalHeight === TILE_THUMBNAIL_SIZE && image.src.startsWith('blob:'),
+      };
+    }),
+    templateCount: fixture.state.content?.tiles.length ?? 0,
   };
 }
 

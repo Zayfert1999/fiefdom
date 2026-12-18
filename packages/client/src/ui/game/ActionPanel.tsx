@@ -1,7 +1,7 @@
-/** Панель хода передаёт команды из интерфейса и отмечает границы перекрытия поля для камеры. */
+/** Панель хода показывает конкретный тайл в руке и отмечает перекрытие поля для камеры. */
 import { Clock, RotateCw } from 'lucide-react';
 import { useGameStore } from '@/state/useGameStore';
-import { ProceduralTile } from '@/ui/tile/ProceduralTile';
+import { TileThumbnail } from '@/ui/tile/TileThumbnail';
 import { MoveButtons } from './MoveButtons';
 import { Button } from '../common/Button';
 import Meeple from '@/assets/svg/meeples/meeple.svg?react';
@@ -58,7 +58,7 @@ export function ActionPanel({ ownsTurn }: { ownsTurn: boolean }) {
       ) : drawnTile && (
         <>
           <div className={styles.tilePreview} data-camera-occluder-child>
-            <ProceduralTile id={drawnTile.id} geometrySeed={drawnTile.geometrySeed} size={112} />
+            <TileThumbnail id={drawnTile.id} geometrySeed={drawnTile.geometrySeed} source="instance" />
           </div>
           <span>Выберите место</span>
         </>

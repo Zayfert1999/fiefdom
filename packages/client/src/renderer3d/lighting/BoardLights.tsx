@@ -1,4 +1,4 @@
-/** Освещение доски и обновление теней для миплов и включённого ветра. */
+/** Общее освещение доски и миниатюр. Для доски также подгоняет тени под область камеры. */
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -15,6 +15,7 @@ const altitude = THREE.MathUtils.degToRad(sunParams.altitudeDeg);
 const TOWARD_SUN = new THREE.Vector3(
   Math.cos(altitude) * Math.sin(azimuth), Math.sin(altitude), Math.cos(altitude) * Math.cos(azimuth),
 );
+const SUN_POSITION = TOWARD_SUN.clone().multiplyScalar(TILE_SIZE);
 const LIGHT_X = new THREE.Vector3().crossVectors(UP, TOWARD_SUN).normalize();
 const LIGHT_Y = new THREE.Vector3().crossVectors(TOWARD_SUN, LIGHT_X);
 const CASTER_HEIGHT = TILE_SIZE;
@@ -199,6 +200,7 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
       <hemisphereLight args={[PAINTERLY_PALETTE.lighting.sky, PAINTERLY_PALETTE.lighting.ground, hemisphere.intensity]} />
       <directionalLight
         ref={sun}
+        position={SUN_POSITION}
         color={PAINTERLY_PALETTE.lighting.sun}
         intensity={sunParams.intensity}
         castShadow={shadows}

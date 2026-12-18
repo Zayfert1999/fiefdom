@@ -1,4 +1,4 @@
-/** Общий доступ к геометрии игровых экземпляров для SVG и 3D-доски. */
+/** Общий доступ к геометрии экземпляров на доске и шаблонов для миниатюр. */
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { clearTileBundleCache, getTileBundle } from '@/geometry/cache/geometryBundleCache';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';

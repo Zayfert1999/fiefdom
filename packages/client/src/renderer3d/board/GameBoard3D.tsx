@@ -1,4 +1,4 @@
-/** Сцена доски и этапы установки тайла и мипла из Presentation. */
+/** Сцена доски, общие маркеры городов и этапы установки тайла и мипла из Presentation. */
 // packages/client/src/renderer3d/board/GameBoard3D.tsx
 // ============================================
 // 🎲 ИГРОВАЯ 3D-ДОСКА (замена SVG Board)
@@ -25,7 +25,6 @@ import { DEFAULT_OFFSET } from '../camera/cameraMotion';
 import { CameraButtons } from '@/ui/game/CameraButtons';
 import { CAMERA_PARAMS, type CameraView } from '../camera/cameraParams';
 import { FrameOutline } from '../primitives';
-import { useShieldResources } from '../props/shield/ShieldModel';
 import { BOARD_DRAG_THRESHOLD_PX, worldToCell } from './boardMath';
 import { clearGameTileBundles } from '@/assets/tileGeometry';
 import { clearBoardCities } from '../cities/boardCities';
@@ -113,7 +112,6 @@ function DebugFrameSampler({ sample }: { sample: (delta: number) => void }) {
 const Scene = ({ onGridClick, validCells, debugFeature }: BoardProps & { debugFeature?: string }) => {
   const roadPlayback = useGameRoadPlayback();
   const setDebugSelectedTile = useGameStore((s) => s.setDebugSelectedTile);
-  const shieldResources = useShieldResources();
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(null);
 
   const hoverValid = hoverCell !== null && validCells.has(`${hoverCell.x},${hoverCell.y}`);
@@ -155,14 +153,14 @@ const Scene = ({ onGridClick, validCells, debugFeature }: BoardProps & { debugFe
       <CompletedRoadsLayer3D roads={roadPlayback.roads} />
       <CityWallsLayer3D />
       <CityTownLayer3D />
-      <ShieldsLayer3D resources={shieldResources} />
+      <ShieldsLayer3D />
       <CellsLayer3D validCells={validCells} hoverCell={hoverCell} />
       <RegionOverlayLayer3D debugFeature={import.meta.env.DEV ? debugFeature : undefined} />
       <CompletionOverlay3D roads={roadPlayback.completions} />
       <LastPlacedLayer3D />
       {import.meta.env.DEV && <DebugLayer3D />}
-      <PreviewTileLayer3D shields={shieldResources} />
-      <PlacedTileAnimation3D shields={shieldResources} />
+      <PreviewTileLayer3D />
+      <PlacedTileAnimation3D />
       <MeepleSelectionLayer3D />
       <MeepleLayer3D />
 
@@ -194,6 +192,11 @@ export const GameBoard3D = ({
   useLayoutEffect(() => { available.current = validCells; }, [validCells]);
   const placementAnimation = useGameStore((s) => s.placementAnimation);
   const setPlacementAnimation = useGameStore((s) => s.setPlacementAnimation);
+
+  // MapControls ищет корень canvas при снятии обработчика клавиатуры.
+  // Очистка внешнего React-дерева проходит до отсоединения холста, а
+  // вложенное дерево R3F может размонтироваться уже после удаления из DOM.
+  useLayoutEffect(() => () => commands.current?.dispose(), []);
 
   useEffect(() => () => {
     clearBoardCities();

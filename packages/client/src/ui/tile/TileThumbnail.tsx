@@ -1,0 +1,78 @@
+/** Связывает HUD с кэшем миниатюр партии и отображает PNG, загрузку или ошибку. */
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { ImageOff } from 'lucide-react';
+import { getTileDefinition } from '@fiefdom/shared/content/tileData';
+import { useGameStore } from '@/state/useGameStore';
+import { ThumbnailCache, thumbnailKey, TILE_THUMBNAIL_SIZE, type ThumbnailInput } from '@/renderer3d/thumbnails/thumbnailCache';
+import styles from './TileThumbnail.module.css';
+
+const ThumbnailContext = createContext<ThumbnailCache | null>(null);
+
+async function loadRenderer() {
+  const { createTileThumbnailRenderer } = await import('@/renderer3d/thumbnails/TileThumbnailRenderer');
+  return createTileThumbnailRenderer();
+}
+
+function afterFrame(callback: () => void, background: boolean): () => void {
+  // Пока колода закрыта, доска получает весь доступный бюджет ближайшего кадра.
+  // Ограничение ожидания позволяет медленно заполнить кэш и на загруженном клиенте.
+  if (background && typeof requestIdleCallback === 'function') {
+    const idle = requestIdleCallback(callback, { timeout: 500 });
+    return () => cancelIdleCallback(idle);
+  }
+  let task: ReturnType<typeof setTimeout> | undefined;
+  // Отдаём кадр доске и браузеру, прежде чем начинать следующую генерацию.
+  const frame = requestAnimationFrame(() => { task = setTimeout(callback, 0); });
+  return () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(task);
+  };
+}
+
+export function TileThumbnailSession({ ownsTurn, children }: { ownsTurn: boolean; children: ReactNode }) {
+  const content = useGameStore(state => state.content);
+  const deckEnabled = useGameStore(state => state.enabledDeckView);
+  const hand = useGameStore(state => {
+    if (!ownsTurn) return null;
+    if (state.phase === 'placeTile') return state.drawnTile;
+    // В фазе мипла откат ещё может вернуть тот же экземпляр в руку.
+    return state.phase === 'placeMeeple' ? state.moveSnapshot?.drawnTile ?? null : null;
+  });
+  const cache = useMemo(() => content ? new ThumbnailCache(loadRenderer, afterFrame) : null, [content]);
+
+  useEffect(() => () => cache?.clear(), [cache]);
+  useEffect(() => {
+    cache?.retainHand(hand ? { source: 'instance', id: hand.id, geometrySeed: hand.geometrySeed } : null);
+  }, [cache, hand]);
+  useEffect(() => {
+    if (cache && deckEnabled) content?.tiles.forEach(({ id }) => cache.request({ id, source: 'template' }));
+  }, [cache, content, deckEnabled]);
+
+  return <ThumbnailContext.Provider value={cache}>{children}</ThumbnailContext.Provider>;
+}
+
+export const TileThumbnail = memo((props: ThumbnailInput) => {
+  const { id, source } = props;
+  const geometrySeed = source === 'instance' ? props.geometrySeed : undefined;
+  const input = useMemo<ThumbnailInput>(() => geometrySeed === undefined
+    ? { id, source: 'template' }
+    : { id, source: 'instance', geometrySeed }, [id, geometrySeed]);
+  const cache = useContext(ThumbnailContext);
+  const key = thumbnailKey(input);
+  const subscribe = useCallback((listener: () => void) => cache?.subscribe(key, listener) ?? (() => {}), [cache, key]);
+  const snapshot = useCallback(() => cache ? cache.get(key) : null, [cache, key]);
+  const image = useSyncExternalStore(subscribe, snapshot);
+  useEffect(() => cache?.show(input), [cache, input]);
+
+  const hasShield = getTileDefinition(id)?.features.some(feature => feature.type === 'city' && feature.shieldSpot);
+  const label = hasShield ? `Тайл ${id}, есть щит` : `Тайл ${id}`;
+  return (
+    <span className={styles.thumbnail} data-thumbnail={source} data-tile-id={id}
+      role={image ? undefined : 'img'} aria-busy={image === undefined || undefined}
+      aria-label={image ? undefined : `${label}. ${image === null ? 'Миниатюра недоступна' : 'Загрузка миниатюры'}`}>
+      {image && <img src={image} alt={label} width={TILE_THUMBNAIL_SIZE} height={TILE_THUMBNAIL_SIZE} draggable={false} />}
+      {image === null && <ImageOff size={20} aria-hidden="true" />}
+    </span>
+  );
+});
+TileThumbnail.displayName = 'TileThumbnail';

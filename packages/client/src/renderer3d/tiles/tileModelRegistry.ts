@@ -1,4 +1,4 @@
-/** Загружает модели тайлов и городских площадей, сопоставляет слоты GLB с палитрой и даёт размеры для размещения. */
+/** Загружает GLB-модели тайлов, включая щиты городов, и публикует геометрию, палитру и габариты. */
 import { setMonasteryModelMetadata } from '@/assets/tileGeometry';
 import type { JunctionKind } from '@/geometry/tile/roads/junctionPlacement';
 import type { ModelMetadata } from '@/geometry/tile/types';
@@ -46,6 +46,10 @@ export const tileModels = {
   signpost: {
     url: `${import.meta.env.BASE_URL}models/signpost.glb`,
     slots: { Wood: 'wood', 'Wood Light': 'lightWood' },
+  },
+  shield: {
+    url: `${import.meta.env.BASE_URL}models/shield.glb`,
+    slots: { 'Shield Face': 'shieldFace', 'Shield Rim': 'shieldRim' },
   },
   monastery: {
     url: `${import.meta.env.BASE_URL}models/monastery.glb`,

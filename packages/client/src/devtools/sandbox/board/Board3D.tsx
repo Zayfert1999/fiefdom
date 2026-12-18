@@ -1,4 +1,4 @@
-// packages/client/src/devtools/sandbox/board/Board3D.tsx
+/** Сцена песочницы собирает доску из игровых мешей, материалов, пропсов и щитов. */
 // ============================================
 // 🧱 3D-ДОСКА: СКЕЛЕТ
 // ============================================
@@ -24,7 +24,6 @@
 // ============================================
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import { TileShields } from '@/renderer3d/props/shield/ShieldsLayer3D';
-import { useShieldResources } from '@/renderer3d/props/shield/ShieldModel';
 import { TileTransform } from '@/renderer3d/tiles/TileTransform';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
@@ -212,7 +211,6 @@ export const Board3D = memo(({
   const wallCache = useRef(new CityWallCache());
   const townCache = useRef(new CityTownCache());
   const roadModel = useRoadBollard(roadRegions.length > 0 && natureParams.roadCurbs.enabled && roadPreview.bollards.enabled && roadPreview.colors.length > 0);
-  const shields = useShieldResources();
   const roadRender = roadPreview.render;
   const roadPlaybacks = useMemo(() => roadRegions.map(({ rootKey, segments }) => {
     const source = roadAnimation?.sources.get(rootKey);
@@ -475,7 +473,7 @@ export const Board3D = memo(({
             if (!bundle || !features.some(feature => feature.type === 'city' && feature.shieldSpot)) return null;
             return (
               <TileTransform key={key} x={col} y={row} rotation={rotation}>
-                <TileShields features={features} meshParams={bundle.meshParams} resources={shields} />
+                <TileShields features={features} meshParams={bundle.meshParams} />
               </TileTransform>
             );
           })}

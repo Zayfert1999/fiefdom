@@ -1,11 +1,9 @@
-// packages/client/src/ui/game/DeckModal.tsx
-// 🎴 Модальное окно просмотра колоды.
-// Показывает шаблоны текущей партии и их возможный остаток в колоде.
+/** Модальное окно колоды показывает шаблонные миниатюры и остаток тайлов текущей партии. */
 
 import { useMemo } from 'react';
 import { useGameStore } from '@/state/useGameStore';
 import { getVirtualDeck } from '@/state/deckUtils';
-import { ProceduralTile } from '@/ui/tile/ProceduralTile';
+import { TileThumbnail } from '@/ui/tile/TileThumbnail';
 import { Modal } from '../common/Modal';
 import styles from './DeckModal.module.css';
 
@@ -64,7 +62,7 @@ export const DeckModal = ({ isOpen, onClose }: DeckModalProps) => {
               >
                 {/* Миниатюра тайла */}
                 <div className={styles.deckTilePreview}>
-                  <ProceduralTile id={tile.id} size={100} />
+                  <TileThumbnail id={tile.id} source="template" />
                 </div>
 
                 {/* Счётчик остатка */}

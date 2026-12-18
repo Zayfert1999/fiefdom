@@ -1,4 +1,4 @@
-/** Браузерная проверка игрового интерфейса, звука, камеры, рендера и Geometry Lab. */
+/** Браузерная проверка интерфейса, PNG-миниатюр, звука, камеры, рендера и Geometry Lab. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -219,6 +219,7 @@ async function checkBrowser() {
     await call('Page.navigate', { url: origin + '/scripts/visual/scene.html' });
     await waitFor(() => evaluate('window.visualCheck?.ready()'), 'game board renderer');
     await waitFor(() => evaluate('window.visualCheck.inspect().monasteryReady'), 'monastery GLB with structure shader');
+    await waitFor(() => evaluate('window.visualCheck.inspect().thumbnails.some(tile => tile.source === "instance" && tile.ready)'), 'hand thumbnail PNG');
   }
 
   const landscape = { name: 'landscape', width: 844, height: 390, dpr: 1.25 };
@@ -399,7 +400,7 @@ async function checkBrowser() {
       assert.equal(frame.dpr, viewport.dpr);
       assert.equal(frame.shadowSize, viewport.shadowSize);
       assert.ok(frame.structures > 0 && Math.abs(frame.depthOffset - 0.025) < 1e-8);
-      assert.deepEqual(frame.tileColors, ['#718d50']);
+      assert.deepEqual(frame.thumbnails, [{ source: 'instance', ready: true }]);
       assert.ok(frame.paintedMeshes > 0);
       if (view === 'city') {
         const clip = await evaluate('window.visualCheck.flagWindFrame(1)');
@@ -547,9 +548,12 @@ async function checkBrowser() {
     assert.equal((await evaluate('window.visualCheck.frame("board")')).preview, null);
 
     await evaluate(`document.querySelector(${JSON.stringify(deckButton)}).click()`);
-    await waitFor(() => evaluate('window.visualCheck.inspect().tileColors.length > 1'), 'deck modal');
+    await waitFor(() => evaluate(`(() => {
+      const { thumbnails, templateCount } = window.visualCheck.inspect();
+      return thumbnails.filter(tile => tile.source === 'template' && tile.ready).length === templateCount;
+    })()`), 'deck thumbnail PNGs');
     const deck = await capture(`${viewport.name}-deck`, 'board');
-    assert.ok(deck.tileColors.every((color) => color === '#718d50'));
+    assert.equal(deck.thumbnails.filter(tile => tile.source === 'template' && tile.ready).length, deck.templateCount);
     if (viewport.name === 'desktop') {
       for (const kind of ['city', 'road']) {
         const metrics = await evaluate(`window.visualCheck.benchmarkCompletion(${JSON.stringify(kind)})`);

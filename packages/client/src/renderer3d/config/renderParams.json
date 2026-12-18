@@ -46,8 +46,6 @@
     },
     "shields": {
       "lift": 16,
-      "faceCamera": true,
-      "worldWidth": 15,
       "minScreenWidth": 10,
       "maxScale": 2.5
     }

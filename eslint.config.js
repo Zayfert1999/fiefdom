@@ -77,8 +77,9 @@ export default defineConfig([
     files: ['packages/client/src/ui/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': ['error', { patterns: [sandboxImport, {
-        regex: '^(?:@/|(?:\\.\\./)+)renderer3d(?:/|$)',
-        message: 'Получайте общие бандлы тайлов из assets/tileGeometry.',
+        // HUD обращается к API снимков. Остальные части сцены остаются внутри renderer3d.
+        regex: '^(?:@/|(?:\\.\\./)+)renderer3d(?:$|/(?!thumbnails/thumbnailCache$))',
+        message: 'Используйте API миниатюр или получайте общие бандлы тайлов из assets/tileGeometry.',
       }] }],
     },
   },

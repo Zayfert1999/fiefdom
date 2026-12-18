@@ -1,4 +1,4 @@
-/** Проверяет полный JSON рендера игры и песочницы. Значения из файла применяются без изменений. */
+/** Проверяет конфигурацию рендера игры, миниатюр и песочницы, включая параметры щитов доски. */
 import { configColor, configRange, validateConfigShape } from '../../configValidation';
 import rawParams from './renderParams.json';
 
@@ -35,8 +35,6 @@ const renderShape = {
     },
     shields: {
       lift: numeric,
-      faceCamera: flag,
-      worldWidth: numeric,
       minScreenWidth: numeric,
       maxScale: numeric
     }
@@ -120,7 +118,6 @@ export function parseRenderParams(input: unknown): { params: RenderParams; warni
   configRange(shadows.intensity, 0, 1, 'renderParams.shadows.intensity');
   configRange(shadows.idleFigureIntervalMs, 0, Infinity, 'renderParams.shadows.idleFigureIntervalMs');
   configRange(props.shields.lift, 0, Infinity, 'renderParams.props.shields.lift');
-  configRange(props.shields.worldWidth, 0.01, Infinity, 'renderParams.props.shields.worldWidth');
   configRange(props.shields.minScreenWidth, 0, Infinity, 'renderParams.props.shields.minScreenWidth');
   configRange(props.shields.maxScale, 1, Infinity, 'renderParams.props.shields.maxScale');
   configRange(materials.surface.roughness, 0, 1, 'renderParams.materials.surface.roughness');

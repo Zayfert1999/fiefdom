@@ -1,5 +1,4 @@
-// packages/client/src/renderer3d/animations/PlacedTileAnimation3D.tsx
-// Анимация использует бандл и природные пропсы экземпляра, который останется на доске.
+/** Анимация постановки использует бандл, пропсы и GLB-щит того же экземпляра, который останется на доске. */
 // ============================================
 // 🎬 АНИМАЦИЯ УСТАНОВКИ ТАЙЛА
 // ============================================
@@ -17,7 +16,6 @@ import { tileYaw, type TileBundle } from '@/geometry/tile/tileMesh';
 import { TileMeshObject } from '@/renderer3d/tiles/TileMeshObjects';
 import { useGameStore } from '@/state/useGameStore';
 import { clamp01, easeOutCubic, lerp } from '../board/boardMath';
-import type { ShieldResources } from '../props/shield/ShieldModel';
 import { getBundle } from '@/assets/tileGeometry';
 import { getSolidMesh } from '../tiles/solidTileMesh';
 import { TileShields } from '../props/shield/ShieldsLayer3D';
@@ -33,10 +31,9 @@ interface DroppingTileProps {
   x: number;
   y: number;
   rotation: number;
-  shields: ShieldResources;
 }
 
-const DroppingTile = memo(({ bundle, templateId, seed, x, y, rotation, shields }: DroppingTileProps) => {
+const DroppingTile = memo(({ bundle, templateId, seed, x, y, rotation }: DroppingTileProps) => {
   const clock = useThree((s) => s.clock);
   // Тот же бандл, что и у превью: анимация двигает группу целиком.
   const mesh = getSolidMesh(bundle);
@@ -49,6 +46,7 @@ const DroppingTile = memo(({ bundle, templateId, seed, x, y, rotation, shields }
 
   const baseYaw = tileYaw(rotation);
 
+  // Billboard щита компенсирует доворот после обновления родительской группы.
   useFrame((state) => {
     const node = group.current;
     if (!node) return;
@@ -73,21 +71,21 @@ const DroppingTile = memo(({ bundle, templateId, seed, x, y, rotation, shields }
     node.position.y = DROP_HEIGHT * (1 - easeOutCubic(p));
     // Положительный CSS-поворот — по часовой, в three это отрицательный yaw
     node.rotation.y = baseYaw - (wobbleDeg * Math.PI) / 180;
-  });
+  }, -1);
 
   return (
     <group position={[x * TILE_SIZE, 0, y * TILE_SIZE]}>
       <group ref={group} scale={0.0001}>
         <TileMeshObject name="placing-tile" mesh={mesh} />
         <TileNatureProps bundle={bundle} seed={seed} solidMesh={mesh} />
-        <TileShields templateId={templateId} resources={shields} />
+        <TileShields templateId={templateId} meshParams={bundle.meshParams} />
       </group>
     </group>
   );
 });
 DroppingTile.displayName = 'DroppingTile';
 
-export const PlacedTileAnimation3D = memo(({ shields }: { shields: ShieldResources }) => {
+export const PlacedTileAnimation3D = memo(() => {
   const animation = useGameStore((s) => s.placementAnimation);
   const tile = animation?.tile;
   const bundle = tile ? getBundle(tile.templateId, tile.geometrySeed) : null;
@@ -102,7 +100,6 @@ export const PlacedTileAnimation3D = memo(({ shields }: { shields: ShieldResourc
       x={tile.x}
       y={tile.y}
       rotation={tile.rotation}
-      shields={shields}
     />
   );
 });

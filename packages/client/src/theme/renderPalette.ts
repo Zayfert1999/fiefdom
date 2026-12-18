@@ -1,4 +1,4 @@
-/** Общая палитра Painterly для доски, воды, природных пропсов и карточек. */
+/** Общая палитра Painterly для доски, воды, пропсов и городских щитов. */
 import type { MeshSurface } from '@/geometry/tile/tileMesh';
 
 import rawPalette from './renderPalette.json';
@@ -28,7 +28,7 @@ const paletteShape = {
   previewBorder: label,
   previewBorderHover: label,
   lighting: { sky: label, ground: label, sun: label },
-  shield: { rim: label, face: label, edge: label },
+  shield: { rim: label, face: label },
   roofVariants: [label, label, label]
 };
 

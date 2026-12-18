@@ -1,4 +1,4 @@
-// packages/client/src/devtools/sandbox/view/Tile3DView.tsx
+/** Детальный вид тайла в песочнице использует игровые меши, пропсы и щиты. */
 // ============================================
 // 🎮 3D ВЬЮПОРТ ОДНОГО ТАЙЛА
 // ============================================
@@ -16,7 +16,6 @@
 //     поэтому одиночный тайл выглядит как кусок той же местности, что и на доске.
 // ============================================
 import { TileShields } from '@/renderer3d/props/shield/ShieldsLayer3D';
-import { useShieldResources } from '@/renderer3d/props/shield/ShieldModel';
 import { memo, useMemo } from 'react';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { BoardCanvas } from '@/renderer3d/board/BoardCanvas';
@@ -62,7 +61,6 @@ export const Tile3DView = memo(({
   result, size, features, meshParams, wireframe = false, seed, roadWidth, roadCurbs, roadPreview,
   natureParams, natureSeed, spots,
 }: Tile3DViewProps) => {
-  const shields = useShieldResources();
   const { bundle, terrain, roads, roadSegments } = useMemo(() => {
     // Одиночный тайл показываем сплошным блоком: стены по периметру нужны,
     // иначе при взгляде сбоку видно «пустоту» под поверхностями
@@ -110,7 +108,7 @@ export const Tile3DView = memo(({
       >
         <TileInstances mesh={bundle.mesh} placements={SINGLE_TILE} wireframe={wireframe}
           roadSegments={roadSegments} roadStates={roadStates} />
-        <TileShields features={features} meshParams={bundle.meshParams} resources={shields} />
+        <TileShields features={features} meshParams={bundle.meshParams} />
         <TileNatureProps bundle={bundle} seed={natureSeed} params={natureParams} terrain={terrain} wireframe={wireframe} />
         {playbacks.map(({ id, segments, wave }) =>
           <RoadRegion3D key={id} segments={segments} colors={roadPreview.colors} bollards={roadPreview.bollards}

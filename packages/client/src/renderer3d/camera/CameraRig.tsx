@@ -1,4 +1,4 @@
-/** Координирует MapControls, профили и клиентские события игровой 3D-доски. */
+/** Координирует MapControls, профили и время жизни обработчиков игровой 3D-доски. */
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { PerspectiveCamera, MOUSE, TOUCH } from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
@@ -28,6 +28,7 @@ import { useCameraSafeArea } from './useCameraSafeArea';
 export interface CameraCommands {
   toggleView: () => void;
   overview: () => void;
+  dispose: () => void;
 }
 
 interface RigCommands extends CameraCommands {
@@ -281,6 +282,7 @@ export function CameraRig({ commands, onViewChange, available }: {
       },
       reset: () => explicitFrame('reset'),
       overview: () => explicitFrame('overview'),
+      dispose,
       move(forward, right, factor) {
         if (dragging) return;
         savedZoom = null;
@@ -435,7 +437,8 @@ export function CameraRig({ commands, onViewChange, available }: {
       }
     });
 
-    return () => {
+    function dispose() {
+      if (rig.current !== rigCommands) return;
       unsubscribe();
       controls.removeEventListener('start', startManual);
       controls.removeEventListener('end', endManual);
@@ -451,7 +454,9 @@ export function CameraRig({ commands, onViewChange, available }: {
       tick.current = null;
       rig.current = null;
       commands.current = null;
-    };
+    }
+
+    return dispose;
   }, [available, canvas, commands, get, invalidate, onViewChange, safe, sceneCamera, set]);
 
   const pan = TILE_SIZE * CAMERA_PARAMS.controls.keyboardPanTiles;

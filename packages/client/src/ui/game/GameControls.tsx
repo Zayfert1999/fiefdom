@@ -1,18 +1,21 @@
-/** Общая компоновка HUD для партии и визуальных проверок. Положение панели не входит в сохранение игры. */
+/** Общая компоновка HUD для партии и визуальных проверок, включая общий кэш миниатюр. */
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { GameHUD } from './GameHUD';
 import { ActionPanel } from './ActionPanel';
+import { TileThumbnailSession } from '../tile/TileThumbnail';
 import '@/theme/tokens.css';
 
 export function GameControls({ ownsTurn }: { ownsTurn: boolean }) {
   return (
     <div className="fief-ui">
-      <ErrorBoundary name="GameHUD">
-        <GameHUD />
-      </ErrorBoundary>
-      <ErrorBoundary name="ActionPanel">
-        <ActionPanel ownsTurn={ownsTurn} />
-      </ErrorBoundary>
+      <TileThumbnailSession ownsTurn={ownsTurn}>
+        <ErrorBoundary name="GameHUD">
+          <GameHUD />
+        </ErrorBoundary>
+        <ErrorBoundary name="ActionPanel">
+          <ActionPanel ownsTurn={ownsTurn} />
+        </ErrorBoundary>
+      </TileThumbnailSession>
     </div>
   );
 }

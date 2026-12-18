@@ -1,6 +1,10 @@
 /* Глобальные стили оболочки приложения и подключение стилей доски. */
 @import '../renderer3d/board/board3d.css';
 
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* Глобальная блокировка выделения */
 body {
   user-select: none;

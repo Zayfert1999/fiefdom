@@ -1,10 +1,12 @@
 /** Точка входа клиента. До запуска React подготавливает модели тайлов и декор регионов. */
+import './pwa/runtime';
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './theme/base.css'
 import App from './app/App.tsx'
 import {syncCssVariables} from '@/theme/cssVariables'
 import { ErrorBoundary } from '@/ui/common/ErrorBoundary';
+import { Button } from '@/ui/common/Button';
 import { loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import { loadCityFlagModel, loadRoadBollardModel } from '@/renderer3d/models/propModelRegistry';
 import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
@@ -31,5 +33,10 @@ void Promise.all([
   );
 }).catch(error => {
   console.error('Ошибка подготовки моделей', error);
-  root.textContent = 'Не удалось загрузить модели. Обновите страницу, чтобы повторить попытку.';
+  createRoot(root).render(
+    <main className="fief-ui">
+      <p role="alert">Не удалось загрузить модели. Для первого запуска подключитесь к интернету.</p>
+      <Button onClick={() => window.location.reload()}>Повторить загрузку</Button>
+    </main>,
+  );
 });

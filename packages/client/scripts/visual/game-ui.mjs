@@ -40,6 +40,22 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   await call('Page.bringToFront');
   await call('Page.navigate',{url:origin});
   await wait(`!!document.querySelector('[aria-label="Профиль игрока"]')`);
+  await evaluate('document.fonts.ready.then(() => true)');
+  for (const [width, height] of [[320,568], [390,844], [568,320], [768,1024], [1440,900]]) {
+    await viewport(width, height);
+    assert.ok(await evaluate(`(() => {
+      const community = document.querySelector('nav[aria-label="Сообщество"]');
+      return [...community.children].every(control => {
+        const label = document.createRange();
+        label.selectNodeContents(control);
+        label.setStartAfter(control.querySelector('svg'));
+        const bounds = control.getBoundingClientRect();
+        const text = label.getBoundingClientRect();
+        return label.getClientRects().length === 1 && text.width > 0 && text.right <= bounds.right &&
+          bounds.left >= 0 && bounds.right <= innerWidth;
+      });
+    })()`), 'Подписи сообщества ' + width + '×' + height);
+  }
   await viewport(320,568);
   assert.equal(await evaluate('audioTracks.size'), 0, 'Музыка ожидает жест пользователя');
   await key('Tab', 'Tab', 9);
@@ -52,6 +68,29 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   await click('dialog [role="switch"]');
   await wait(`audioTracks.get('hearth.mp3').muted && audioTracks.get('orchard.mp3').muted`);
   await click('dialog [role="switch"]');
+  const effects = `document.querySelector('dialog [role=group][aria-label=Звук] label:last-child input')`;
+  await evaluate(`import('/src/audio/audioManager.ts').then(({audioManager})=>{
+    window.tilePreviews=0;
+    const play=audioManager.playSfx.bind(audioManager);
+    audioManager.playSfx=(sound)=>{if(sound==='tile_place') window.tilePreviews++; play(sound);};
+  })`);
+  await evaluate(`${effects}.focus()`);
+  await key('ArrowLeft', 'ArrowLeft', 37);
+  await wait('tilePreviews===1');
+  const slider = await evaluate(`(() => {
+    const {x,y,width,height}=${effects}.getBoundingClientRect();
+    return {start:x+20,end:x+width-36,y:y+height/2};
+  })()`);
+  await call('Input.dispatchMouseEvent', {type:'mousePressed',x:slider.start,y:slider.y,button:'left',buttons:1,clickCount:1});
+  await call('Input.dispatchMouseEvent', {type:'mouseMoved',x:slider.end,y:slider.y,button:'left',buttons:1});
+  assert.equal(await evaluate('tilePreviews'),1);
+  await call('Input.dispatchMouseEvent', {type:'mouseReleased',x:slider.end,y:slider.y,button:'left',buttons:0,clickCount:1});
+  await wait('tilePreviews===2');
+  await call('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x:slider.end,y:slider.y}]});
+  await call('Input.dispatchTouchEvent', {type:'touchMove',touchPoints:[{x:slider.start,y:slider.y}]});
+  assert.equal(await evaluate('tilePreviews'),2);
+  await call('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+  await wait('tilePreviews===3');
   const mainSettings = await evaluate(settingsControls);
   const motionToggle = `[...document.querySelectorAll('dialog[open] label')].find(label =>
     label.textContent.trim() === 'Уменьшить движение интерфейса').querySelector('input')`;
@@ -59,6 +98,17 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   assert.ok(await evaluate(`document.documentElement.hasAttribute('data-reduce-ui')`));
   await escape();
   await closed();
+  await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Как играть?').focus()`);
+  await button('Как играть?');
+  await wait(dialogTitle('Как играть?'));
+  await button('Далее · Миплы');
+  await wait('document.querySelector("dialog button[aria-pressed=true]").textContent === "Миплы"');
+  await button('Очки');
+  await wait('document.querySelector("dialog[open]").textContent.includes("8 очков")');
+  assert.equal(await evaluate('document.querySelector("dialog[open]").scrollTop'),0);
+  await escape();
+  await closed();
+  assert.equal(await evaluate('document.activeElement.textContent.trim()'),'Как играть?');
   await wait(`!audioTracks.get('hearth.mp3').muted && !audioTracks.get('orchard.mp3').muted`);
   // В headless Chromium состояние скрытости эмулируется отдельно от фокуса вкладки.
   await evaluate(`Object.defineProperty(document, 'hidden', { value: true, configurable: true });
@@ -187,16 +237,17 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   await evaluate('uiStore.setState({currentTurn:1})');
   await wait(pressed('true'));
   await evaluate('uiStore.setState({currentTurn:0})');
-  for (const [width, height] of [[320,568], [390,844], [844,390], [768,1024], [1440,900]]) {
+  for (const [width, height] of [[320,568], [390,844], [568,320], [667,375], [844,390], [768,1024], [1440,900]]) {
     await viewport(width, height);
     assert.ok(await evaluate(`(() => {
       const group = document.querySelector('[role=group][aria-label=Камера]');
       const buttons = [...group.querySelectorAll('button')];
-      const dock = document.querySelector('[aria-label="Действия хода"]').getBoundingClientRect();
+      const obstacles = [...document.querySelectorAll('[aria-label="Действия хода"], [class*=playerCard], [class*=topRow]')]
+        .map(el => el.getBoundingClientRect());
       return buttons.length === 2 && buttons.every(button => {
         const r = button.getBoundingClientRect();
         return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight &&
-          (r.right <= dock.left || r.left >= dock.right || r.bottom <= dock.top || r.top >= dock.bottom);
+          obstacles.every(o => r.right <= o.left || r.left >= o.right || r.bottom <= o.top || r.top >= o.bottom);
       });
     })()`), 'Компоновка камеры ' + width + '×' + height);
   }
@@ -236,6 +287,21 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   await evaluate('uiStore.setState({isReconnectingToRoom:false})');
   await closed();
   await click('[aria-label="Меню партии"]');
+  await evaluate(`[...document.querySelectorAll('dialog[open] button')].find(b => b.textContent.trim() === 'Как играть?').focus()`);
+  await button('Как играть?');
+  await wait(dialogTitle('Как играть?'));
+  await key('v', 'KeyV', 86);
+  await deck();
+  await wait(pressed('false'));
+  await evaluate('uiStore.setState({isReconnectingToRoom:true})');
+  await wait('!!document.querySelector("dialog[data-recovery][open]")');
+  await escape();
+  assert.equal(await evaluate('document.querySelectorAll("dialog[open]").length'),3);
+  await evaluate('uiStore.setState({isReconnectingToRoom:false})');
+  await wait('document.querySelectorAll("dialog[open]").length===2');
+  await escape();
+  await wait(dialogTitle('Меню партии'));
+  assert.equal(await evaluate('document.activeElement.textContent.trim()'),'Как играть?');
   await button('Выйти из игры');
   await escape();
   await wait('document.body.innerText.includes("Время партии")');

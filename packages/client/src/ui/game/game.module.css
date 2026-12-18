@@ -188,34 +188,42 @@
 @media (max-height: 460px) {
   :global(body):has(.actionPanel) { --hand-size: 70px; --dock-bottom: max(5px,env(safe-area-inset-bottom)); }
 }
-.entry { position: fixed; top: calc(max(26px,env(safe-area-inset-top)) + 86px); right: 3%; z-index: 980; }
+.entry { position: fixed; top: calc(max(26px,env(safe-area-inset-top)) + 86px); left: 3%; z-index: 980; }
 @media (max-width: 900px), (max-height: 500px) { .entry { display: none; } }
 
 .entry > button { display: grid; place-items: center; width: 46px; height: 46px; color: var(--ui-text); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-panel); cursor: pointer; }
 .entry > button:is(:hover,[aria-expanded=true]) { color: var(--ui-accent); border-color: currentColor; }
 .loading { position: fixed; inset: 0; display: grid; place-items: center; color: #eee6d4; background: #151c18; font: 700 28px Philosopher,serif; }
 
-.cameraButtons {
-  position: fixed;
-  z-index: 851;
-  display: flex;
-  gap: 4px;
-  inset-inline-end: max(12px,env(safe-area-inset-right));
-  bottom: var(--dock-bottom,max(12px,env(safe-area-inset-bottom)));
-}
-.cameraButtons button {
-  display: grid;
-  place-items: center;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
-}
 .cameraButtons button[aria-pressed=true] {
   border-color: var(--ui-accent);
   color: var(--ui-accent);
   box-shadow: inset 0 0 0 1px var(--ui-accent);
 }
-@media (max-width: 600px) {
-  /* На телефоне группа располагается над панелью и выступающим превью. */
-  .cameraButtons { bottom: var(--notice-bottom,max(12px,env(safe-area-inset-bottom))); }
+.cameraButtons {
+  position: fixed;
+  z-index: 851;
+  display: flex;
+  top: calc(max(26px, env(safe-area-inset-top)) + 66px);
+  inset-inline-end: max(3%, env(safe-area-inset-right));
+  flex-direction: column;
+  gap: 6px;
+}
+.cameraButtons button {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  width: 46px;
+  height: 46px;
+  box-shadow: 0 3px 14px #151c1826;
+}
+@media (max-width: 900px), (max-height: 500px) {
+  .cameraButtons { top: calc(154px + env(safe-area-inset-top)); inset-inline-end: max(10px, env(safe-area-inset-right)); gap: 4px; }
+  .cameraButtons button { width: 44px; height: 44px; }
+}
+@media (max-height: 500px) {
+  /* На низком экране пара помещается между HUD и панелью действий. */
+  .cameraButtons { flex-direction: row; }
 }

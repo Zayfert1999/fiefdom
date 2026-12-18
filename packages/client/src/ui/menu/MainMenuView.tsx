@@ -1,5 +1,7 @@
 /** Общее представление главного меню. Профиль и навигация передаются вызывающим экраном. */
-import { ChevronDown, ChevronRight, Users, Play, Globe } from 'lucide-react';
+import { RulesDialog } from '../common/RulesDialog';
+import { InstallApp } from '../../pwa/InstallApp';
+import { BookOpen, ChevronDown, ChevronRight, Users, Play, Globe } from 'lucide-react';
 import { useState } from 'react';
 import { MenuBar } from '../common/MenuBar';
 import { ColorPicker } from '../common/ColorPicker';
@@ -18,6 +20,7 @@ export function MainMenuView({ playerName, playerColor, connection, pending, des
     pending?: boolean; description?: string | null; error?: string | null; onDismissError: () => void; devTools?: ReactNode;
     onProfile: (name: string, color: string) => void; onLocal: () => void; onNetwork: () => void; onResume: () => void;
 }) {
+    const [rules, setRules] = useState(false);
     const [profile, setProfile] = useState(false);
     const [tempName, setTempName] = useState(playerName);
     const [draftColor, setDraftColor] = useState(playerColor);
@@ -59,8 +62,12 @@ export function MainMenuView({ playerName, playerColor, connection, pending, des
                     <Globe aria-hidden="true" />
                     Сетевая игра
                 <ChevronRight aria-hidden="true" /></Button>
+                <Button variant="quiet" className={styles.guide} onClick={() => setRules(true)}><BookOpen aria-hidden="true" />Как играть?</Button>
             </section>
+            {rules && <RulesDialog onClose={() => setRules(false)} />}
             <footer>
+              <div className={styles.links}>
+              <InstallApp />
               <nav className={styles.community} aria-label="Сообщество">
                 <a href="https://github.com/Zayfert1999/fiefdom" target="_blank" rel="noopener noreferrer"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3 19.5v-2c-2 .4-2.5-.8-3-1.6l-1-.9c1-.7 2 .3 2.5 1 .5.6 1 .7 1.7.4l.5-1.2C6 16.8 5 15 5 12.5c0-1 .4-2 1-2.6-.3-1-.3-2 .1-3 1.3 0 2.4.7 3 1 2-.5 3.8-.5 5.8 0 1-.7 2-1 3-1 .4 1 .4 2 .1 3 .6.7 1 1.6 1 2.6 0 2.5-1 4.3-4.7 4.7.6.6.7 1.3.7 2v2.3A10 10 0 0 0 12 2Z"/></svg>GitHub</a>
                 <Button disabled title="Приглашение пока недоступно">
@@ -70,6 +77,7 @@ export function MainMenuView({ playerName, playerColor, connection, pending, des
                   Discord
                 </Button>
               </nav>
+              </div>
               <ConnectionStatus state={connection} compact />
             </footer>
             {profile && <Modal className={styles.profileDialog} title="Профиль" onClose={() => setProfile(false)}

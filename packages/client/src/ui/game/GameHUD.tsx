@@ -1,5 +1,5 @@
 /** Игровой HUD показывает игроков и колоду, даёт доступ к общим настройкам через меню партии. */
-import { Layers, Menu, Keyboard, LogOut, Settings } from 'lucide-react';
+import { BookOpen, Layers, Menu, Keyboard, LogOut, Settings } from 'lucide-react';
 import { useState, useEffect, useMemo, memo, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { useGameStore } from '@/state/useGameStore';
@@ -11,6 +11,7 @@ import { ErrorBoundary } from '@/ui/common/ErrorBoundary';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { SettingsDialog } from '../common/SettingsDialog';
+import { RulesDialog } from '../common/RulesDialog';
 import styles from '@/ui/game/game.module.css';
 import { HudPlayerCard } from './HudPlayerCard';
 
@@ -21,7 +22,7 @@ const DeckModal = lazy(() => import('@/ui/game/DeckModal').then(m => ({ default:
 export const GameHUD = () => {
     const [inspected, inspect] = useState<string | null>(null);
     const [timerHost, setTimerHost] = useState<HTMLSpanElement | null>(null);
-    const [menu, setMenu] = useState<'game' | 'exit' | 'settings' | null>(null);
+    const [menu, setMenu] = useState<'game' | 'exit' | 'settings' | 'rules' | null>(null);
     // ============================================
     // 🎯 Селекторы
     // ============================================
@@ -88,17 +89,19 @@ export const GameHUD = () => {
                     Прогресс текущего хода будет потерян.
                 </Modal>
             )}
-            {(menu === 'game' || menu === 'settings') && (
+            {(menu === 'game' || menu === 'settings' || menu === 'rules') && (
                 <Modal title="Меню партии" onClose={() => setMenu(null)}
                     actions={<Button onClick={() => setMenu('exit')}><LogOut size={20} /> Выйти из игры</Button>}>
                     <div className={styles.menuActions}>
                         <Button variant="primary" onClick={() => setMenu(null)}>Продолжить</Button>
                         <small>Время партии · <span ref={setTimerHost} /></small>
+                        <Button onClick={() => setMenu('rules')}><BookOpen size={20} aria-hidden="true" /> Как играть?</Button>
                         <Button onClick={() => setMenu('settings')}><Settings size={20} aria-hidden="true" /> Настройки</Button>
                         <Button onClick={() => { setMenu(null); hotkeysModal.open(); }}><Keyboard size={20} /> Управление</Button>
                     </div>
                 </Modal>
             )}
+            {menu === 'rules' && <RulesDialog onClose={() => setMenu('game')} />}
             {menu === 'settings' && (
                 <SettingsDialog onClose={() => setMenu('game')} onOpenHotkeys={() => {
                     setMenu(null);

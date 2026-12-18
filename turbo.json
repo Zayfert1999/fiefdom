@@ -4,6 +4,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["GITHUB_ACTIONS", "GITHUB_REPOSITORY"],
       "outputs": ["dist/**"]
     },
     "dev": {

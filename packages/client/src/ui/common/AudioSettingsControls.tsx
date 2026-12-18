@@ -1,4 +1,6 @@
 /** Секция звука в общем диалоге настроек меню, лобби и партии. */
+import { VolumeX, Volume2, Music, Trees, MousePointerClick } from 'lucide-react';
+import { Button } from './Button';
 import { useEffect, useRef } from 'react';
 import { audioManager } from '@/audio/audioManager';
 import type { AudioChannel } from '@/audio/audioConfig';
@@ -7,9 +9,9 @@ import styles from './AudioSettingsControls.module.css';
 
 const channels: Record<AudioChannel, string> = {
   master: 'Общая громкость',
-  sfx: 'Звуковые эффекты',
   music: 'Музыка',
-  ambient: 'Звуки окружения',
+  ambient: 'Окружение',
+  sfx: 'Эффекты',
 };
 
 export function AudioSettingsControls() {
@@ -35,17 +37,21 @@ export function AudioSettingsControls() {
 
   return (
     <div className={styles.controls} role="group" aria-label="Звук">
-      <h3>Звук</h3>
-      <label className={styles.toggle}>
-        <input type="checkbox" role="switch" checked={!settings.muted}
-          onChange={event => setAudioMuted(!event.target.checked)} />
-        Включить звук
-      </label>
+      <div className={styles.header}>
+        <h3>Звук</h3>
+        <Button role="switch" aria-label="Включить звук" aria-checked={!settings.muted}
+          onClick={() => setAudioMuted(!settings.muted)}>
+          {settings.muted ? <VolumeX size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
+          {settings.muted ? 'Включить' : 'Выключить'}
+        </Button>
+      </div>
       {(Object.keys(channels) as AudioChannel[]).map(channel => {
+        const Icon = { master: Volume2, music: Music, ambient: Trees, sfx: MousePointerClick }[channel];
         const level = Math.round(settings[channel] * 100);
         const isEffect = channel === 'sfx';
         return (
           <label key={channel} className={styles.channel}>
+            <Icon size={20} aria-hidden="true" />
             <span>{channels[channel]}</span>
             <span className={styles.percent} aria-hidden="true">{level}%</span>
             <input ref={isEffect ? effectSlider : undefined} type="range" min={0} max={100}

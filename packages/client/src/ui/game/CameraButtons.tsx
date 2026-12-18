@@ -1,5 +1,5 @@
 /** Кнопки камеры наследуют тему игрового экрана и показывают выбранный профиль. */
-import { Box, Grid2X2, Scan } from 'lucide-react';
+import { Box, Grid2X2, LocateFixed } from 'lucide-react';
 import { Button } from '../common/Button';
 import { HOTKEY_DEFINITIONS as keys } from '../hotkeys/hotkeys';
 import styles from './game.module.css';
@@ -19,7 +19,7 @@ export function CameraButtons({ tactical, onToggle, onOverview }: {
         <ViewIcon size={20} aria-hidden="true" />
       </Button>
       <Button aria-label="Обзор всей карты" title={'Обзор всей карты (' + keys.OVERVIEW_CAMERA.key + ')'} onClick={onOverview}>
-        <Scan size={20} aria-hidden="true" />
+        <LocateFixed size={20} aria-hidden="true" />
       </Button>
     </div>
   );

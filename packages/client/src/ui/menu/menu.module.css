@@ -73,6 +73,7 @@
   min-height: 44px;
   padding: 0 14px;
   font: 400 14px var(--ui-body-font);
+  white-space: nowrap;
   background: #17231ef0;
   border: 1px solid #ffffff29;
   border-radius: 10px;
@@ -95,3 +96,16 @@
 .home > footer > [role="status"] { position: absolute; right: 0; bottom: 0; }
 
 .community a:hover { color: var(--ui-accent); border-color: var(--ui-accent); }
+.links {display:grid;gap:8px;max-width:100%}
+.links nav {justify-content:center;flex-wrap:wrap}
+.links nav > * {flex:1;justify-content:center}
+.menu > button.guide {min-height:44px;justify-content:center;gap:8px;font-size:15px;background:#17251fbf}
+.menu > button.guide svg:only-child {margin:0;width:18px;opacity:1}
+@media (max-width:800px) {
+  .home > footer {flex-direction:column}
+  .home > footer > [role="status"] {position:static}
+}
+@media (max-height:680px) {
+  .home {gap:10px}
+  .menu header svg {display:none}
+}

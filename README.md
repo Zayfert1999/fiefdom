@@ -46,6 +46,7 @@
 - **pnpm workspaces** — монорепозиторий
 - **Turborepo** — оркестрация сборок
 - **GitHub Actions** — CI/CD и деплой на GitHub Pages
+- **Render** — деплой сервера из ветки `main`
 
 ## 📁 Структура проекта
 
@@ -98,6 +99,8 @@ Game Debugger открывается кнопкой с иконкой жука �
 | `pnpm dev` | Запуск клиента и сервера в dev-режиме |
 | `pnpm build` | Сборка всех пакетов |
 | `pnpm build:client` | Сборка только клиента |
+| `pnpm --filter @fiefdom/server build` | Проверка типов и сборка сервера |
+| `pnpm --filter @fiefdom/server start` | Запуск собранного сервера |
 | `pnpm lint` | Линтинг кода |
 | `pnpm --filter @fiefdom/client test` | Клиентские тесты |
 | `pnpm -r test` | Модульные и интеграционные тесты всех пакетов |
@@ -136,6 +139,35 @@ Game Debugger открывается кнопкой с иконкой жука �
 Сценарии экранов описаны в [проверках интерфейса](docs/UI_IMPLEMENTATION_PLAN.md).
 Флаг `--diagnose-shadows` добавляет крупные планы с раздельным отключением
 теней, отбрасывания теней землёй и приёма теней зданиями.
+
+## Деплой сервера на Render
+
+Конфигурация [Render Blueprint](render.yaml) задаёт один экземпляр Node.js во
+Франкфурте на тарифе Free. Render собирает сервер и Shared из корня монорепозитория,
+выделяет `PORT` и проверяет готовность по `/health`. Автодеплой запускается после
+обновления `main`.
+
+1. После переноса изменений из `dev` в `main` выберите **New → Blueprint**
+   в [Render Dashboard](https://dashboard.render.com/). Подключите GitHub-репозиторий
+   `Zayfert1999/fiefdom` и выберите ветку `main` для Blueprint. Проверьте конфигурацию
+   и подтвердите создание сервиса. [Инструкция Render](https://render.com/docs/infrastructure-as-code)
+2. Откройте `https://<имя-сервиса>.onrender.com/health`. После успешного деплоя
+   сервер должен вернуть HTTP 200 и JSON с полем `"status": "ok"`.
+3. В GitHub откройте **Settings → Secrets and variables → Actions → Variables**
+   и создайте переменную репозитория `VITE_SERVER_URL` с выданным Render адресом
+   `https://<имя-сервиса>.onrender.com`. Вручную запустите **Deploy Client to GitHub Pages**
+   для `main`, чтобы адрес попал в сборку клиента. [Переменные GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables)
+4. Откройте GitHub Pages в двух вкладках. Создайте сетевую комнату и войдите в неё
+   из второй вкладки. В инструментах разработчика проверьте соединение Socket.IO
+   по `wss://` с сервера Render. [WebSocket на Render](https://render.com/docs/websocket)
+
+`CORS_ORIGINS` в Blueprint разрешает `https://zayfert1999.github.io`. Если у клиента
+другой домен, укажите его origin целиком со схемой. Несколько origin перечисляются
+через запятую. Указывайте только схему, домен и порт, если он задан.
+
+Комнаты и партии хранятся в памяти одного экземпляра и теряются при перезапуске.
+На Free сервис засыпает после 15 минут без входящего трафика. Первый запрос
+после простоя может ждать около минуты. [Ограничения Free](https://render.com/docs/free)
 
 ## 🎮 Управление
 

@@ -14,7 +14,7 @@ import { registerGameHandlers } from './handlers/gameHandlers';
 import { registerRoomBrowserHandlers, bindRoomBrowserBroadcast } from './handlers/roomBrowserHandlers';
 import { registerSystemHandlers } from './handlers/systemHandlers';
 import { logger } from './utils/logger';
-import { ipGuard, getClientIp, TRUST_PROXY } from './utils/ipGuard';
+import { ipGuard, getClientIp } from './utils/ipGuard';
 
 // 🌟 Разрешённые источники. Для продакшена: CORS_ORIGINS="https://game.example.com,https://example.github.io"
 const ALLOWED_ORIGINS = (process.env.CORS_ORIGINS ?? 'http://localhost:5173,http://127.0.0.1:5173')
@@ -25,6 +25,11 @@ const ALLOWED_ORIGINS = (process.env.CORS_ORIGINS ?? 'http://localhost:5173,http
 const app = express();
 // REST и Socket.IO используют один и тот же список источников
 app.use(cors({ origin: ALLOWED_ORIGINS }));
+
+// Проверка готовности для балансировщика использует отдельный маршрут вне лимита REST.
+app.get('/health', (_req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
 
 // 🛡️ Частота HTTP-запросов с одного адреса
 app.use((req, res, next) => {
@@ -69,11 +74,6 @@ const roomManager = new RoomManager();
 // 🌟 Изменения в списке комнат → рассылка подписчикам браузера комнат
 bindRoomBrowserBroadcast(io, roomManager);
 
-// 🌟 Health check
-app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
-});
-
 // 🌟 Список публичных комнат (REST-вариант того же списка, что приходит по сокету)
 app.get('/api/rooms', (_req, res) => {
   res.json(roomManager.listPublicRooms());
@@ -90,9 +90,9 @@ io.on('connection', (socket) => {
   socket.on('net:protocol', ack => { if (typeof ack === 'function') ack(PROTOCOL_VERSION); });
 });
 
-const PORT = process.env.PORT || 3001;
-httpServer.listen(PORT, () => {
-  logger.info('[Server]', `🚀 Запущен на http://localhost:${PORT}`);
+const PORT = Number(process.env.PORT || 3001);
+httpServer.listen(PORT, '0.0.0.0', () => {
+  logger.info('[Server]', `🚀 Запущен на http://0.0.0.0:${PORT}`);
   logger.info('[Server]', `🔌 Socket.IO готов к подключениям (CORS: ${ALLOWED_ORIGINS.join(', ')})`);
 });
 

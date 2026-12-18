@@ -133,6 +133,9 @@ importers:
       '@types/node':
         specifier: ^20.14.0
         version: 20.19.43
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       tsx:
         specifier: ^4.16.0
         version: 4.23.13

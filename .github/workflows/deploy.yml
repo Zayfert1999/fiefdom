@@ -37,6 +37,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build client
+        env:
+          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
         run: pnpm run build:client
 
       - name: Setup Pages

@@ -1,0 +1,27 @@
+# Сборка сервера и пакета Shared из корня монорепозитория.
+services:
+  - type: web
+    name: fiefdom-server
+    runtime: node
+    branch: main
+    plan: free
+    region: frankfurt
+    numInstances: 1
+    autoDeployTrigger: commit
+    buildCommand: >-
+      npm exec --yes --package="$(node -p 'require("./package.json").packageManager')" --
+      sh -c 'pnpm --filter @fiefdom/server... install --frozen-lockfile --prod=false &&
+      pnpm --filter @fiefdom/server build'
+    startCommand: node packages/server/dist/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: ">=24 <25"
+      - key: NODE_ENV
+        value: production
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+      - key: CORS_ORIGINS
+        value: https://zayfert1999.github.io
+      - key: TRUST_PROXY
+        value: "1"

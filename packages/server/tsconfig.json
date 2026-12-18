@@ -11,13 +11,7 @@
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "types": ["node"],
-
-    "baseUrl": ".",
-    "paths": {
-      "@fiefdom/shared": ["../shared/src/index.ts"],
-      "@fiefdom/shared/*": ["../shared/src/*"]
-    }
+    "types": ["node"]
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"]

@@ -1,0 +1,165 @@
+/* Общие панели локальной партии, сетевых комнат и восстановления соединения. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  isolation: isolate;
+  padding: max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));
+  overflow: auto;
+  scroll-padding-bottom: 90px;
+}
+.overlay::before {
+  content: '';
+  position: fixed;
+  inset: -10px;
+  transform: scaleX(-1);
+  background: linear-gradient(#10191291,#10191291),url('../menu/world.png') center/cover;
+  filter: blur(5px);
+  z-index: -1;
+}
+.card {
+  margin: auto;
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  width: min(100%,480px);
+  gap: 14px;
+  padding: 28px;
+  border: 1px solid var(--ui-panel-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  box-shadow: 0 14px 50px #10181244;
+}
+.title,.reconnectTitle { margin: 0 0 8px; font: 700 28px var(--ui-heading-font); text-align: left; }
+.sectionTitle { display: flex; align-items: center; gap: 12px; color: var(--ui-accent); margin: 8px 0 14px; font: 700 19px var(--ui-heading-font); }
+.card button,.input,.editInput {
+  cursor: pointer;
+  min-height: var(--ui-target);
+  min-width: 44px;
+  padding: 8px 12px;
+  border-radius: var(--ui-radius);
+  border: 1px solid var(--ui-control-border);
+  background: #28352eef;
+  color: var(--ui-text);
+  font: 600 var(--ui-font-control) var(--ui-body-font);
+}
+.card button:is(.buttonPrimary,.buttonSuccess) { min-height: var(--ui-primary-target); background: var(--ui-gold); border-color: #f5dcad; color: var(--ui-background); }
+.card .buttonSecondary,.card .removeButton { background: transparent; }
+.card .removeButton { color: #f1a294; }
+.card button:hover:enabled { border-color: var(--ui-accent); filter: brightness(1.1); }
+.card button:disabled { opacity: .55; cursor: not-allowed; }
+.card .addButton { width: 100%; margin-top: 8px; }
+.input,.editInput { width: 100%; cursor: text; background: var(--ui-background); }
+.playersList { display: grid; grid-template-columns: minmax(0,1fr); }
+.local .playersList { gap: 8px; }
+.playerRow,.settingRow,.roomCodeRow { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.playerRow {
+  display: grid;
+  grid-template-columns: 10px minmax(0,1fr) 76px 46px;
+  min-height: 54px;
+  gap: 10px;
+  padding-inline: 2px;
+}
+.playerRow + .playerRow { box-shadow: inset 0 1px #ffffff12; }
+.playerRow .playerStatus { text-align: right; white-space: nowrap; }
+.playerName,.card .editable,.card .copyButton,.card .addButton { display: flex; align-items: center; gap: 6px; }
+.playerName strong,.editable span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.card .copyButton,.card .addButton { justify-content: center; }
+.card .removeButton,.crown { justify-self: center; border-color: transparent; padding: 0; }
+.crown { color: var(--ui-accent); }
+.playerRow > .playerColor { width: 10px; height: 10px; }
+.playerColor { display: block; flex: none; width: 20px; height: 20px; border-radius: 50%; }
+.playerName { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.card .editable { min-width: 0; text-align: left; padding: 4px; border: 1px solid transparent; }
+.editable svg { flex: none; opacity: .55; }
+.playerBadge,.playerStatus,.roomInfo,.reconnectSubtitle { color: var(--ui-text-muted); font-size: 12px; }
+.playerBadge { flex: none; }
+.ready { color: #b6de9e; }
+.notReady { color: var(--ui-warning); }
+.disconnected .playerStatus { color: #edb095; }
+.settingsPanel,.roomCodeContainer { padding: 10px; background: #151c1899; border-radius: var(--ui-radius); }
+.settingRow { cursor: pointer; }
+.settingCheckbox { width: 20px; height: 20px; accent-color: var(--ui-accent); flex: none; }
+.settingLabel { flex: 1; }
+.roomCodeRow { justify-content: center; flex-wrap: wrap; }
+.roomCode,.roomInfo { margin: 0; text-align: center; }
+.roomCodeValue { color: var(--ui-accent); font-size: 24px; letter-spacing: 2px; }
+.card .copyButton { font-size: 14px; }
+.errorBox { color: #ffb5a9; overflow-wrap: anywhere; }
+dialog.recovery {
+  width: min(460px,95vw);
+  text-align: center;
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-panel-border);
+  border-radius: var(--ui-radius-panel);
+  padding: 28px;
+}
+.recovery::backdrop { background: #0b1410aa; backdrop-filter: blur(5px); }
+.reconnectSpinner { margin: 0 auto 16px; width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--ui-border); border-top-color: var(--ui-accent); }
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion:no-preference) {
+  .reconnectSpinner { animation: turn 1s linear infinite; }
+}
+@media (min-width: 801px) {
+  .local { width: min(100%,780px); }
+  .localContent { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+.local .playerRow { grid-template-columns: 48px minmax(0,1fr) 44px; gap: 8px; box-shadow: none; padding: 0; background: transparent; min-height: 46px; }
+.local .removeButton { border-color: transparent; color: var(--ui-text-muted); }
+.card .editable { background: transparent; justify-content: space-between; }
+.settingsPanel summary { min-height: 44px; padding: 12px 0; cursor: pointer; }
+details.settingsPanel { padding-block: 0; }
+.overlay > div:first-child:not(.card) { flex-shrink: 0; }
+.roomActions { display: grid; gap: 8px; background: #1c2721; }
+
+
+.joinCode { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+
+.local .playerColor { margin: auto; }
+.card > div { min-width: 0; }
+.card .buttonSuccess,.card .addButton { display: flex; justify-content: center; align-items: center; gap: 10px; }
+.card .removeButton:hover:enabled { color: #ec9d91; border-color: #c2766955; background: #c276691a; }
+.reconnectTitle { text-align: center; }
+@media (max-width: 800px), (max-height: 500px) {
+  .card { padding: 13px; }
+  .roomActions { border-radius: var(--ui-radius); }
+
+  .roomCodeValue { font-size: 19px; }
+  .card .copyButton { padding: 4px 6px; font-size: 13px; }
+  .roomCodeContainer { padding: 6px; }
+  .card:has(.roomActions) { gap: 10px; }
+
+  .card:not(.local) > .buttonPrimary:last-child {
+    position: sticky;
+    bottom: max(8px,env(safe-area-inset-bottom));
+    z-index: 1;
+    box-shadow: 0 6px 15px #10181388;
+  }
+  .card button:disabled:is(.buttonSuccess,.buttonPrimary) { background: #38433a; color: var(--ui-text-muted); opacity: 1; border-color: var(--ui-border); }
+}
+@media (max-width: 420px) {
+  .playerRow { grid-template-columns: 10px minmax(0,1fr) 62px 46px; gap: 6px; }
+}
+
+/* Настройки прокручиваются отдельно, зона запуска всегда остаётся в потоке. */
+.local,.waiting { flex: 0 1 auto; min-height: 0; grid-template-rows: auto minmax(0,1fr) auto; }
+.localContent,.roomContent { display: grid; align-items: start; gap: 12px 26px; overflow: auto; padding: 4px; scroll-padding: 6px; }
+.localContent > div { min-width: 0; }
+@media (max-height: 500px) {
+  .overlay { gap: 8px; }
+  .local,.waiting { gap: 6px; padding-block: 8px; }
+  .local .title { margin: 0; font-size: 22px; }
+}
+
+.waiting { grid-template-rows: minmax(0,1fr) auto auto; }
+.roomContent { grid-template-columns: minmax(0,1fr); align-content: start; gap: 8px; }
+.roomContent .sectionTitle { margin-bottom: 0; }
+.overlay[data-screen="waiting"] { gap: 8px; }
+.overlay [data-notices] { flex: none; }
+.overlay [data-notices]:empty { display: none; }
+@media (max-height: 450px) {
+  .waiting { grid-template-rows: auto auto auto; flex: none; }
+}

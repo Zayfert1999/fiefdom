@@ -1,0 +1,22 @@
+/* Общие часы лобби. Ручная настройка раскрывается поверх выбранного пресета. */
+.panel.panel { padding: 0; background: transparent; margin-block: 12px; }
+.toggle, .slider { min-height: var(--ui-target); }
+.summary { font-size: 13px; color: var(--ui-text-muted); margin-bottom: 8px; }
+.sliderRow { display: block; margin-top: 12px; }
+.sliderLabel { font-size: 14px; }
+.slider { width: 100%; margin: 0; accent-color: var(--ui-accent); }
+.presets { display: flex; gap: 5px; flex-wrap: wrap; }
+.presets .preset {
+  flex: 1;
+  cursor: pointer;
+  min-height: 46px;
+  min-width: 46px;
+  padding: 4px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  color: var(--ui-text);
+  background: #28352eef;
+  font: 600 14px var(--ui-body-font);
+}
+.presets .presetActive { background: var(--ui-surface-raised); border-color: var(--ui-accent); }
+.panel :disabled { opacity: .6; cursor: not-allowed; }

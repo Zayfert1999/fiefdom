@@ -1,0 +1,20 @@
+/* Глобальные стили оболочки приложения и подключение стилей доски. */
+@import '../renderer3d/board/board3d.css';
+
+/* Глобальная блокировка выделения */
+body {
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+}
+
+/* Разрешаем выделение в input/textarea */
+input,
+textarea,
+[contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+}

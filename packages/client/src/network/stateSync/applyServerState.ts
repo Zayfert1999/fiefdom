@@ -1,30 +1,46 @@
 // packages/client/src/network/stateSync/applyServerState.ts
-// 🌟 Применение сериализованного состояния сервера к клиентскому store.
+// Применение серверного снимка и подготовка показа новых ходов соперников.
 // Используется в gameHandlers при получении game:started / game:state-update.
 
-import { useGameStore } from '@/state/useGameStore';
-import { RegionManager } from '@fiefdom/shared/core/regionManager';
-import type { PlacedTile, PlacedMeeple } from '@fiefdom/shared/core/types';
-import type { SerializedGameState } from '@fiefdom/shared/core/serialization';
+import { useGameStore, type GameStore } from '@/state/useGameStore';
+import { restoreGameContent } from '@fiefdom/shared/content/resolveGameContent';
+import type { ResolvedGameContent } from '@fiefdom/shared/content/types';
+import { toast } from '@/state/useToastStore';
+import { RegionManager } from '@fiefdom/shared/game/regionManager';
+import type { GamePresentation } from '@fiefdom/shared/protocol/events';
+import type { PlacedTile } from '@fiefdom/shared/game/types';
+import type { SerializedGameState } from '@fiefdom/shared/serialization/serialization';
+import type { GamePhase } from '@/state/types';
+import { netLog } from '@/network/netLog';
 
-/**
- * 🌟 Применяет состояние сервера к клиентскому store.
- *
- * Особенности:
- * - Десериализует board (Record → Map) и regionManager
- * - Сохраняет миплов с isCompleting, если есть активные анимации
- * - Сбрасывает клиентское preview-состояние
- *
- * @param gameState Сериализованное состояние от сервера
- * @param options.animate Запускать ли анимацию для нового тайла/мипла
- */
+/** Применяет полный серверный снимок. Результат хода содержит данные только для показа. */
 export function applyServerState(
   gameState: SerializedGameState,
-  options?: { animate?: boolean }
-): void {
-  const animate = options?.animate ?? false;
+  presentation?: GamePresentation,
+  preservePlacement = false
+): boolean {
+  const currentState = useGameStore.getState();
+  let content: ResolvedGameContent;
+  try {
+    const previous = currentState.content;
+    const reuseContent = previous && currentState.serverVersion?.gameId === gameState.gameId &&
+      previous.expansions.length === gameState.expansions.length &&
+      previous.expansions.every((ref, i) => ref.id === gameState.expansions[i].id && ref.version === gameState.expansions[i].version);
+    content = reuseContent ? previous : restoreGameContent(gameState.expansions);
+  } catch (error) {
+    // Сохраняем токен сессии, чтобы совместимый клиент мог вернуться в комнату.
+    // Переподключение без данных комнаты запускает обычную проверку активной сессии.
+    currentState.disconnectFromServer();
+    currentState.exitToLobby();
+    useGameStore.setState({ isReconnectingToRoom: false });
+    const message = error instanceof Error ? error.message : String(error);
+    currentState.setReconnectError(message);
+    toast.error(message, { dedupeKey: 'game-content', duration: 8000 });
+    currentState.connectToServer();
+    return false;
+  }
 
-  console.log(`📥 [StateSync] Применение состояния сервера к store`);
+  netLog(`📥 [StateSync] Применение состояния сервера к store`);
 
   // ============================================
   // 🗺️ ДЕСЕРИАЛИЗАЦИЯ ДОСКИ
@@ -45,100 +61,76 @@ export function applyServerState(
     Object.entries(gameState.lastPlacedTiles)
   );
 
-  // ============================================
-  // 🎬 ПОИСК НОВОГО ТАЙЛА/МИПЛА ЧЕРЕЗ lastPlacedTiles
-  // ============================================
-  const currentState = useGameStore.getState();
+  const placed = presentation?.kind === 'move' ? presentation.placedTile : null;
+  const placementAnimation = presentation
+    ? placed && presentation.kind === 'move' && presentation.playerId !== currentState.playerId
+      ? { tile: placed, meeple: placed.meeple ?? null, startTime: Date.now() }
+      : currentState.placementAnimation
+    : preservePlacement ? currentState.placementAnimation : null;
+  const phase: GamePhase = gameState.phase === 'playing'
+    ? gameState.drawnTile ? 'placeTile' : gameState.turnOpen ? 'startTurn' : 'endTurn'
+    : presentation?.kind === 'final' ? 'endTurn' : gameState.phase;
 
-  if (animate) {
-    let animatedTile: PlacedTile | null = null;
-    let animatedMeeple: PlacedMeeple | null = null;
+  const version = currentState.serverVersion;
+  const draft = currentState.moveSnapshot;
+  const activePreview = draft?.previewTile ?? currentState.previewTile;
+  const hand = draft?.drawnTile ?? currentState.drawnTile;
+  const authoritativeBoard = draft?.board ?? currentState.board;
+  // Пауза или отправленная команда переводят клиент в endTurn. Даже при прежнем
+  // turnId такой снимок должен разрешить исход команды и очистить примерку.
+  // В рамках открытого хода топология DSU определяется текущей доской.
+  // Сравниваем с доской до примерки, чтобы не перенести черновик на изменённый снимок.
+  const keepDraft = !!activePreview && !!hand && !!gameState.drawnTile &&
+    phase === 'placeTile' && gameState.turnOpen && gameState.players[gameState.currentTurn]?.id === currentState.playerId &&
+    currentState.playerId !== null && !gameState.timedOutPlayerIds.includes(currentState.playerId) &&
+    (!gameState.clock || (gameState.clock.banksMs[currentState.playerId] ?? 0) > 0) &&
+    (currentState.phase === 'placeTile' || currentState.phase === 'placeMeeple') &&
+    version?.gameId === gameState.gameId && version.turnId === gameState.turnId &&
+    hand.id === gameState.drawnTile.id && hand.geometrySeed === gameState.drawnTile.geometrySeed &&
+    !presentation && board.size === authoritativeBoard.size &&
+    [...board].every(([key, tile]) => JSON.stringify(tile) === JSON.stringify(authoritativeBoard.get(key)));
 
-    // Сравниваем старый и новый lastPlacedTiles
-    for (const [playerId, newLast] of Object.entries(gameState.lastPlacedTiles)) {
-      const oldLast = currentState.lastPlacedTiles.get(playerId);
-
-      // Проверяем, изменились ли координаты
-      if (!oldLast || oldLast.x !== newLast.x || oldLast.y !== newLast.y) {
-        const tileKey = `${newLast.x},${newLast.y}`;
-        const oldTile = currentState.board.get(tileKey);
-        const newTile = board.get(tileKey);
-
-        if (newTile) {
-          if (!oldTile) {
-            // Тайл НОВЫЙ — анимировать тайл (и мипла если есть)
-            animatedTile = newTile;
-            animatedMeeple = newTile.meeple ?? null;
-            console.log(`🎬 [StateSync] Новый тайл найден: (${newLast.x}, ${newLast.y})`);
-          } else if (!oldTile.meeple && newTile.meeple) {
-            // Тайл уже есть, но мипл новый (я поставил тайл, сервер подтвердил мипла)
-            animatedMeeple = newTile.meeple;
-            console.log(`🎬 [StateSync] Новый мипл найден на тайле (${newLast.x}, ${newLast.y})`);
-          }
-        }
-        break;  // За один ход только один игрок делает ход
-      }
-    }
-
-    if (animatedTile || animatedMeeple) {
-      currentState.setPlacementAnimation({
-        tile: animatedTile,
-        meeple: animatedMeeple,
-        startTime: Date.now(),
-      });
-      console.log(`🎬 [StateSync] Анимация установки запущена`);
-    }
-  }
-
-  // ============================================
-  // 🛡️ СОХРАНЕНИЕ МИПЛОВ С АНИМАЦИЕЙ ЗАВЕРШЕНИЯ
-  // Если есть активные анимации — переносим isCompleting миплов
-  // на серверные тайлы, чтобы анимация не прервалась
-  // ============================================
-  const hasActiveAnimations = currentState.completionAnimations.length > 0;
-
-  if (hasActiveAnimations) {
-    console.log(`📥 [StateSync] Есть активные анимации — сохраняем isCompleting миплы`);
-    for (const [key, currentTile] of currentState.board) {
-      if (currentTile.meeple?.isCompleting) {
-        const serverTile = board.get(key);
-        if (serverTile) {
-          // Переносим мипла с isCompleting на серверный тайл
-          board.set(key, {
-            ...serverTile,
-            meeple: currentTile.meeple,
-          });
-        }
-      }
-    }
-  }
-
-  // ============================================
-  // 💾 ПРИМЕНЕНИЕ К STORE
-  // ============================================
-  useGameStore.setState({
-    board,
-    regionManager,
+  const now = Date.now();
+  const update: Partial<GameStore> = {
+    content,
+    deck: [],
+    board: keepDraft && draft ? currentState.board : board,
+    regionManager: keepDraft && draft ? currentState.regionManager : regionManager,
     players: gameState.players,
     currentTurn: gameState.currentTurn,
-    phase: gameState.phase as any,
-    drawnTile: gameState.drawnTile,
+    phase: keepDraft ? currentState.phase : phase,
+    serverVersion: { gameId: gameState.gameId, turnId: gameState.turnId, revision: gameState.revision },
+    clockSnapshot: gameState.clock ? { ...gameState.clock, receivedAt: now } : null,
+    timedOutPlayerIds: gameState.timedOutPlayerIds,
+    drawnTile: keepDraft && draft ? null : gameState.drawnTile,
     totalTiles: gameState.totalTiles,
+    deckCount: gameState.deckCount ?? 0,
     lastPlacedTiles,
-    // Сбрасываем клиентское preview-состояние
-    previewTile: null,
-    previewRegionManager: null,
-    moveSnapshot: null,
-  });
+    placementAnimation,
+    previewTile: keepDraft ? currentState.previewTile : null,
+    previewRegionManager: keepDraft ? currentState.previewRegionManager : null,
+    moveSnapshot: keepDraft && draft ? { ...draft, players: gameState.players, board, regionManager } : null,
+  };
+
+  if (presentation) {
+    currentState.publishWithPresentation(update, {
+      regions: presentation.regions, finalScoring: presentation.kind === 'final', meeplePlaced: !!placed?.meeple,
+    });
+  } else if (preservePlacement) {
+    useGameStore.setState(update);
+  } else {
+    currentState.resetScoreAnimations(update);
+  }
 
   // ============================================
   // 📋 ЛОГ ИТОГА
   // ============================================
-  console.log(
+  netLog(
     `📥 [StateSync] Состояние применено: ` +
     `board=${board.size} тайлов, ` +
     `players=${gameState.players.length}, ` +
     `phase=${gameState.phase}, ` +
     `drawnTile=${gameState.drawnTile?.id ?? 'null'}`
   );
+  return true;
 }

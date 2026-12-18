@@ -4,9 +4,9 @@
 
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
-import type { Player } from '@fiefdom/shared/core/types';
-import { AVAILABLE_COLORS } from '@fiefdom/shared/core/constants';
-import { RegionManager } from '@fiefdom/shared/core/regionManager';
+import type { Player } from '@fiefdom/shared/game/types';
+import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
+import { RegionManager } from '@fiefdom/shared/game/regionManager';
 
 export interface LobbySlice {
     // === Состояние локального лобби ===
@@ -36,7 +36,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
                 // 🌟 Первый игрок — из профиля (главное меню)
                 { id: 'p1', name: profileName, color: profileColor },
                 // 🌟 Второй игрок — по умолчанию, первый свободный цвет
-                { id: 'p2', name: 'Игрок 2', color: AVAILABLE_COLORS.find(c => c !== profileColor) || '#5555ff' },
+                { id: 'p2', name: 'Игрок 2', color: AVAILABLE_COLORS.find(c => c !== profileColor) || AVAILABLE_COLORS[0] },
             ],
         });
     },
@@ -109,8 +109,15 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
         }
 
         // Инициализируем игру с игроками из лобби
-        get().initGame(state.lobbyPlayers);
-        set({ phase: 'startTurn', gameStartTime: Date.now() });
+        get().initGame(state.lobbyPlayers, { expansions: [] });
+        // 🕐 Контроль времени фиксируется на старте партии (null — играем без таймера)
+        set({
+            phase: 'startTurn',
+            gameStartTime: Date.now(),
+            gameTimeControl: state.localTimeControl,
+            clockSnapshot: null,
+            timedOutPlayerIds: [],
+        });
         console.log(`🎮 [Store] Игра начата с ${state.lobbyPlayers.length} игроками`);
     },
 
@@ -120,11 +127,21 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
     exitToLobby: () => {
         console.log('🚪 [Store] Выход в лобби');
 
-        // Сбрасываем всё игровое состояние
-        set({
+        // 🌟 Сетевая игра: выходя в меню, нужно ещё и покинуть комнату.
+        // Раньше сбрасывалось только локальное состояние: roomId оставался,
+        // сервер считал игрока «в игре», и первое же game:state-update
+        // возвращало его из меню обратно на игровое поле.
+        if (get().roomId !== null) {
+            get().leaveRoom();
+        }
+
+        // Сбрасываем всё игровое состояние (и очередь анимаций подсчёта очков)
+        get().resetScoreAnimations({
             lobbyPlayers: [],
+            content: null,
             deck: [],
             totalTiles: 0,
+            deckCount: 0,
             board: new Map(),
             players: [],
             currentTurn: 0,
@@ -132,10 +149,15 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
             phase: 'lobby',
             regionManager: new RegionManager(),
             debugSelectedTile: null,
-            completionAnimations: [],
+            previewTile: null,
+            previewRegionManager: null,
+            moveSnapshot: null,
             lastPlacedTiles: new Map(),
             gameStartTime: null,
             gameEndTime: null,
+            clockSnapshot: null,
+            gameTimeControl: null,
+            timedOutPlayerIds: [],
         });
         // Возвращаемся в главное меню
         get().setLobbyScreen('modeSelect');

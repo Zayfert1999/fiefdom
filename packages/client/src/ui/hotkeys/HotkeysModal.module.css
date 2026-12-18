@@ -1,0 +1,9 @@
+/* Подсказки управления в общей прокручиваемой панели. */
+.hotkeysContent,.hotkeysList { display: grid; gap: 8px; }
+.hotkeysSection { min-width: 0; }
+.hotkeysSectionTitle { display: flex; align-items: center; gap: 8px; color: var(--ui-accent); font: 700 19px var(--ui-heading-font); margin: 8px 0; }
+.hotkeyRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.hotkeyDescription { overflow-wrap: anywhere; }
+.hotkeysContent kbd { background: var(--ui-background); border: 1px solid var(--ui-border); border-radius: 8px; padding: 10px; font: inherit; }
+.hotkeyKey { flex: none; white-space: nowrap; }
+.hotkeysHint { color: var(--ui-text-muted); margin: 16px 0; }

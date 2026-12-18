@@ -1,0 +1,38 @@
+/* Кнопки установки и обновления в главном меню, ручные подсказки для браузеров. */
+.install {
+  display: grid;
+  gap: 6px;
+}
+.install > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  min-height: 44px;
+  background: #1c2721ed;
+}
+.guide {
+  line-height: 1.45;
+}
+.guide ol {
+  padding-left: 22px;
+}
+.guide li + li {
+  margin-top: 8px;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.tabs button {
+  flex: auto;
+  padding-inline: 6px;
+  font-size: 14px;
+}
+.tabs button[aria-pressed='true'],
+.guide li::marker {
+  color: var(--ui-accent);
+  border-color: currentColor;
+}

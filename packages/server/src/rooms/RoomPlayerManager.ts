@@ -1,12 +1,9 @@
 // packages/server/src/rooms/RoomPlayerManager.ts
-// 🌟 Управление игроками в комнате.
-// Отделён от Room для чёткого разделения ответственности.
+// Управляет подключениями и цветами игроков для серверной комнаты.
 
-import type { Socket } from 'socket.io';
-import type { Player } from '@fiefdom/shared/core/types';
-import type { RoomSettings, LobbyPlayer } from '@fiefdom/shared/protocol/events';
-import type { SerializedGameState } from '@fiefdom/shared/core/serialization';
-import { AVAILABLE_COLORS } from '@fiefdom/shared/core/constants';
+import type { GameSocket } from '../types';
+import type { RoomSettings } from '@fiefdom/shared/protocol/events';
+import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import type { PlayerConnection } from '../state/PlayerConnection';
 import type { ServerGameState } from '../state/ServerGameState';
 import type { RoomBroadcaster } from './RoomBroadcaster';
@@ -82,7 +79,9 @@ export class RoomPlayerManager {
 
     // Передача хоста, если ушёл хост
     if (currentHostId === playerId && this.players.size > 0) {
-      const newHost = Array.from(this.players.values())[0];
+      // Предпочитаем игрока онлайн: хост-призрак не сможет начать игру
+      const remaining = Array.from(this.players.values());
+      const newHost = remaining.find(p => !p.isDisconnected) ?? remaining[0];
       logger.info('[PlayerManager]', `Новый хост: ${newHost.name}`);
       return newHost.id;
     }
@@ -122,7 +121,8 @@ export class RoomPlayerManager {
    */
   reconnectPlayer(
     oldPlayerId: string,
-    newSocket: Socket,
+    newSocket: GameSocket,
+    sessionToken: string,
     hostId: string,
     getSnapshot: (viewerId: string) => RoomSnapshot
   ): {
@@ -137,6 +137,27 @@ export class RoomPlayerManager {
       return { success: false, reason: 'Игрок не найден в комнате' };
     }
 
+    // 🔐 Без верного токена место не отдаём. Причина в ответе намеренно такая же,
+    // как для «не найден»: по ответу нельзя понять, существует ли playerId.
+    if (!conn.verifySessionToken(sessionToken)) {
+      logger.warn('[PlayerManager]', `🔐 Reconnect отклонён: неверный токен сессии (игрок ${oldPlayerId}, комната ${this.roomId})`);
+      return { success: false, reason: 'Игрок не найден в комнате' };
+    }
+
+    // 🌟 Если у игрока ещё жив старый сокет (сервер не успел заметить обрыв) —
+    // отвязываем его: «последнее подключение побеждает», а запоздалый disconnect
+    // старого сокета не должен помечать игрока отключённым.
+    const oldSocket = conn.socket;
+    if (oldSocket && oldSocket.id !== newSocket.id) {
+      oldSocket.leave(this.roomId);
+      delete oldSocket.data.roomId;
+      delete oldSocket.data.playerId;
+    }
+
+    // 🔐 Токен меняется при каждом успешном возврате: снапшот ниже уже несёт новый.
+    // Если ответ потеряется, прежний токен ещё минуту будет принят.
+    conn.rotateSessionToken();
+
     // Восстанавливаем подключение
     newSocket.join(this.roomId);
     conn.markReconnected(newSocket);
@@ -145,19 +166,13 @@ export class RoomPlayerManager {
 
     logger.info('[PlayerManager]', `✅ Игрок ${conn.player.name} восстановлен в комнате ${this.roomId}`);
 
-    // Уведомляем остальных игроков
-    this.broadcaster.broadcast('lobby:player-reconnected', { playerId: oldPlayerId });
+    // Уведомляем ОСТАЛЬНЫХ игроков (самому вернувшемуся это событие не нужно)
+    this.broadcaster.broadcastExcept(oldPlayerId, 'lobby:player-reconnected', { playerId: oldPlayerId });
 
-    // 🌟 Создаём единый snapshot
+    // 🌟 Единый snapshot. Если сейчас ход этого игрока, drawnTile уже внутри snapshot
+    // (и в snapshot.gameState) — клиент сам переводит фазу в placeTile,
+    // Окно хода и тайл уже включены в снимок партии.
     const snapshot = getSnapshot(oldPlayerId);
-
-    // Если сейчас ход этого игрока и у него есть drawnTile — отправляем отдельно
-    // (для совместимости с game:your-turn обработчиком)
-    if (snapshot.drawnTile) {
-      setTimeout(() => {
-        conn.emit('game:your-turn', { drawnTile: snapshot.drawnTile! });
-      }, 100);
-    }
 
     return { success: true, snapshot };
   }

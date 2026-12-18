@@ -4,12 +4,14 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["GITHUB_ACTIONS", "GITHUB_REPOSITORY", "VITE_SERVER_URL"],
       "outputs": ["dist/**"]
     },
     "dev": {
       "cache": false,
       "persistent": true
     },
+    "test": {},
     "lint": {
       "dependsOn": ["^build"]
     },

@@ -1,0 +1,11 @@
+/* Вход через карточку публичной комнаты с серверным статусом и числом мест. */
+.toolbar { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.toolbar .refreshButton { display: flex; align-items: center; gap: 6px; justify-content: center; font-size: 15px; }
+.placeholder { padding: 16px; color: var(--ui-text-muted); text-align: center; }
+.list { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.list .row { display: grid; grid-template-columns: 20px minmax(0,1fr) auto 20px; align-items: center; gap: 10px; width: 100%; min-height: 62px; text-align: left; }
+.info { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row small { display: block; font-size: 13px; font-weight: 400; color: var(--ui-text-muted); }
+.slots { white-space: nowrap; font-size: 14px; text-align: right; flex: none; }
+@media (max-width: 440px) { .slots { font-size: 12px; } .list .row { gap: 6px; padding-inline: 8px; } .refreshLabel { display: none; } }
+.info small { overflow: hidden; text-overflow: ellipsis; }

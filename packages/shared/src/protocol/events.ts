@@ -1,10 +1,14 @@
+/** Контракт Socket.IO для снимков комнаты, игровых команд и подтверждений. */
+import type { MovePlacement } from '../game/applyMove';
+import type { PlacedTile } from '../game/types';
 // packages/shared/src/protocol/events.ts
 // 🌟 Определения всех сетевых событий Client ↔ Server
 // Единый источник истины для обоих сторон
 
-import type { Player, Tile } from '../core/types';
-import type { SerializedGameState } from '../core/serialization';
-import type { CompletedRegion } from '../core/scoring'
+import type { GameConfig } from '../game/gameConfig';
+import type { SerializedGameState } from '../serialization/serialization';
+import type { CompletedRegion } from '../game/scoring';
+import type { TimeControl } from '../game/fischerClock';
 
 // ============================================
 // 📦 ТИПЫ ДАННЫХ
@@ -12,8 +16,10 @@ import type { CompletedRegion } from '../core/scoring'
 
 /** Настройки комнаты (задаются при создании) */
 export interface RoomSettings {
+  gameConfig: GameConfig;
   isPrivate: boolean;       // Приватная (по коду) или публичная
-  turnTimerSeconds: number; // Таймер на ход (0 = без таймера)
+  /** Часы Фишера: основное время + инкремент за ход. Отключить нельзя (онлайн-игра). */
+  timeControl: TimeControl;
   maxPlayers: number;       // Максимум игроков (2-5)
   showRegions: boolean;
   showDeadCells: boolean;
@@ -36,6 +42,7 @@ export interface RoomInfo {
   hostName: string;
   playerCount: number;
   maxPlayers: number;
+  timeControl: TimeControl;
   isPrivate: boolean;
   isPlaying: boolean;
 }
@@ -87,8 +94,45 @@ export interface RoomSnapshot {
 
   // === Для текущего игрока (приватные данные) ===
   yourPlayerId: string;
-  drawnTile?: Tile | null;  // Только если сейчас его ход
+  /**
+   * 🔐 Секрет сессии. Отправляется ТОЛЬКО владельцу (снапшот всегда формируется
+   * под конкретного viewerId) и никогда не попадает в публичные структуры
+   * (LobbyPlayer, SnapshotPlayer, рассылки комнате). Нужен для lobby:reconnect.
+   */
+  yourSessionToken: string;
 }
+
+// ============================================
+// ✅ ACK ХОДА
+// ============================================
+
+/**
+ * Ответ сервера на game:commit-move (socket.io acknowledgement).
+ * ok: true — ход принят (новое состояние придёт отдельным game:state-update);
+ * ok: false — ход отклонён, состояние игры не изменилось.
+ */
+export const PROTOCOL_VERSION = 2;
+
+export interface TurnIdentity {
+  gameId: string;
+  turnId: number;
+}
+
+export interface MoveCommand extends TurnIdentity {
+  commandId: string;
+  tile: MovePlacement;
+  meeple: { featureId: string } | null;
+}
+
+export type GameEndReason = 'completed' | 'abandoned' | 'forfeit';
+
+export type GamePresentation =
+  | { kind: 'move'; playerId: string; placedTile: PlacedTile; regions: CompletedRegion[] }
+  | { kind: 'final'; reason: GameEndReason; regions: CompletedRegion[] };
+
+export type MoveAck =
+  | { ok: true; revision: number }
+  | { ok: false; code: string; message: string };
 
 // ============================================
 // 📤 CLIENT → SERVER (исходящие события)
@@ -111,38 +155,44 @@ export interface ClientToServerEvents {
   'lobby:reconnect': (data: {
     playerId: string;
     roomId: string;
+    sessionToken: string;
   }) => void;
 
   'lobby:leave-room': () => void;
+
+  // --- Браузер комнат ---
+  /** Подписаться на live-обновления списка публичных комнат (сервер сразу пришлёт текущий список) */
+  'lobby:subscribe-rooms': () => void;
+  /** Отписаться от обновлений списка */
+  'lobby:unsubscribe-rooms': () => void;
+  /** Разовый запрос списка (кнопка «Обновить») */
+  'lobby:list-rooms': () => void;
+
   'lobby:set-ready': (ready: boolean) => void;
   'lobby:kick-player': (data: { playerId: string }) => void;
   'lobby:start-game': () => void;  // Только хост
 
   // --- Игра ---
-  'game:commit-move': (data: {
-    tile: {
-      x: number;
-      y: number;
-      rotation: 0 | 90 | 180 | 270;
-    };
-    meeple: {
-      featureId: string;
-      x: number;
-      y: number;
-    } | null;  // null = пропуск мипла
-  }) => void;
+  'game:commit-move': (data: MoveCommand, ack?: (result: MoveAck) => void) => void;
 
-  // --- Reconnection ---
-  'reconnect': (data: {
-    roomId: string;
-    playerId: string;
-  }) => void;
+  /** Запросить актуальное состояние игры (если клиент подозревает рассинхрон) */
+  'game:request-sync': () => void;
 
-  // --- Чат (последняя очередь) ---
-  'chat:message': (text: string) => void;
+  /**
+   * «Я на месте»: клиент шлёт при любом действии игрока (движение мыши, клавиши, касания)
+   * во время своего хода, не чаще раза в пару секунд. Без активности ход пропускается (AFK).
+   */
+  'game:activity': () => void;
+
+  // --- Служебное ---
+  /** Замер задержки: сервер сразу вызывает ack */
+  'net:protocol': (ack: (version: number) => void) => void;
+  'net:ping': (ack: () => void) => void;
+
 
   'session:check-active': (data: {
     playerId: string;
+    sessionToken: string;
   }) => void;
 
 }
@@ -173,9 +223,12 @@ export interface ServerToClientEvents {
   }) => void;
 
   'lobby:player-joined': (player: LobbyPlayer) => void;
-  'lobby:player-left': (data: { playerId: string; newHostId?: string }) => void;
+  /**
+   * Игрок покинул лобби. newHostId — если вместе с ним сменился хост.
+   * reason: timeout — игрок потерял соединение и не вернулся за 15 секунд.
+   */
+  'lobby:player-left': (data: { playerId: string; newHostId?: string; reason?: 'timeout' }) => void;
   'lobby:player-ready': (data: { playerId: string; isReady: boolean }) => void;
-  'lobby:settings-changed': (settings: RoomSettings) => void;
   'lobby:room-list': (rooms: RoomInfo[]) => void;
   'lobby:player-disconnected': (data: { playerId: string }) => void;
   'lobby:player-reconnected': (data: { playerId: string }) => void;
@@ -189,60 +242,62 @@ export interface ServerToClientEvents {
   }) => void;
 
   'game:state-update': (data: {
+    roomId: string;
     gameState: SerializedGameState;
+    presentation?: GamePresentation;
+    resync?: true;
   }) => void;
 
-  'game:your-turn': (data: {
-    drawnTile: Tile;
-  }) => void;
-
-  'game:move-committed': (data: {
+  /**
+   * Ход пропущен сервером (тайл из руки выбрасывается).
+   * absent — игрок отключён, afk — игрок на связи, но бездействует.
+   * (Закончившееся время на часах — не пропуск хода: игрок становится зрителем, см. game:player-abandoned.)
+   * missedTurns / maxMissedTurns — сколько ходов подряд пропущено игроком
+   * (по достижении максимума он считается покинувшим игру).
+   */
+  'game:turn-skipped': (data: {
+    gameId: string;
     playerId: string;
-    tile: { x: number; y: number; rotation: number; tileId: string };
-    meeple: { featureId: string; x: number; y: number } | null;
+    reason: 'absent' | 'afk';
+    missedTurns: number;
+    maxMissedTurns: number;
   }) => void;
 
-  'game:regions-completed': (data: {
-    regions: Array<{
-      rootKey: string;
-      type: string;
-      points: number;
-      winners: string[];
-      allMeepleOwners: string[];
-      featureKeys: string[];
-    }>;
+  /**
+   * Игрок выбыл из игры: left — вышел сам, missed-turns — пропустил слишком много ходов
+   * подряд (офлайн или по бездействию), timeout — у него закончилось время на часах:
+   * играть дальше он не может и остаётся зрителем (может вернуться и наблюдать).
+   * Его ходы больше не ждут, он пропускается в очереди; очки и миплы на доске сохраняются.
+   */
+  'game:player-abandoned': (data: {
+    gameId: string;
+    playerId: string;
+    reason: 'left' | 'missed-turns' | 'timeout';
   }) => void;
 
-  'game:next-turn': (data: {
-    nextPlayerId: string;
-    turnIndex: number;
+  /**
+   * Состояние шахматных часов (шлётся раз в секунду во время хода, а также в начале
+   * и в конце хода). banksMs — остаток банка каждого игрока в миллисекундах НА МОМЕНТ
+   * отправки; у активного игрока банк продолжает тикать — клиент досчитывает сам
+   * от момента получения (не полагаясь на синхронность часов клиента и сервера).
+   */
+  'game:timer-update': (data: TurnIdentity & {
+    revision: number;
+    banksMs: Record<string, number>;
+    /** Чьи часы идут сейчас; null — часы остановлены (пауза между ходами) */
+    activePlayerId: string | null;
   }) => void;
 
-  'game:final-scoring': (data: {
-    regions: CompletedRegion[];
-  }) => void;
-
-  'game:over': (data: {
-    finalScores: Player[];
-  }) => void;
-
-  'game:timer-update': (data: {
-    remainingSeconds: number;
-    deadline?: number;
+  /** Предупреждение лично игроку: бездействует, ход скоро будет пропущен */
+  'game:afk-warning': (data: TurnIdentity & {
+    secondsLeft: number;
   }) => void;
 
   // --- Ошибки ---
+  // code — один из ErrorCode (см. errors.ts), message — текст на русском
   'error': (data: {
     code: string;
     message: string;
-  }) => void;
-
-  // --- Чат (последняя очередь) ---
-  'chat:message': (data: {
-    playerId: string;
-    playerName: string;
-    text: string;
-    timestamp: number;
   }) => void;
 
   'session:active-games': (data: {

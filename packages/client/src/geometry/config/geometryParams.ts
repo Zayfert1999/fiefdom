@@ -1,0 +1,365 @@
+/** Контракт, проверка и сериализация порогов площадей и общей конфигурации геометрии игры и песочницы. */
+import type { ShapeParams } from '../tile/generators/shapeParams';
+import type { JunctionProps } from '../tile/roads/junctionPlacement';
+import type { PlazaParams } from '../tile/roads/plaza';
+import type { SpotParams } from '../tile/spots';
+import type { CommonNoiseSettings, CityNoiseSettings, RoadNoiseSettings } from '../tile/geometryPostProcessor';
+import type { TessellationParams } from '../tile/tessellate';
+import type { MeshParams } from '../tile/tileMesh';
+import type { WallParams } from '../city/walls/wallParams';
+import type { TownParams } from '../city/town/townParams';
+import type { RoadCurbParams, RoadBollardParams } from '../tile/roads/curbParams';
+import type { NatureParams } from '../tile/naturePlacement';
+import { HALF } from '../tile/generators/sides';
+import { configRange, configRecord, validateConfigShape } from '../../configValidation';
+
+export interface GeometryParams {
+    /** Формы городов, монастырей и дорог */
+    shapes: ShapeParams;
+    tessellation: TessellationParams;
+    noise: CommonNoiseSettings;
+    noiseByType: { city: CityNoiseSettings; road: RoadNoiseSettings };
+    plaza: PlazaParams;
+    junctionProps: JunctionProps;
+    roadCurbs: RoadCurbParams;
+    roadBollards: RoadBollardParams;
+    nature: NatureParams;
+    spots: SpotParams;
+    mesh: MeshParams;
+    /** Городские стены: башни, ворота, зубцы. В хэш бандлов тайлов не входят */
+    walls: WallParams;
+    /** Застройка городов: площадь, улицы, дома. В хэш бандлов тайлов не входит */
+    town: TownParams;
+}
+
+export const cloneGeometryParams = (params: GeometryParams): GeometryParams => structuredClone(params);
+
+// ============================================
+// 🔍 РАЗБОР ВНЕШНЕГО JSON
+// ============================================
+
+export interface ParseGeometryParamsResult {
+    readonly params: GeometryParams;
+    /** Допустимые диагностические замечания для редактора. */
+    readonly warnings: string[];
+}
+
+const numeric = 0;
+const flag = false;
+const label = '';
+
+const geometryShape = {
+  shapes: {
+    city: { capDepth: numeric, roadArcDepth: numeric, diagBulge: numeric },
+    monastery: { size: numeric, groundLevel: numeric, flattenStrength: numeric, flattenFade: numeric },
+    road: {
+      width: numeric,
+      cornerRadius: numeric,
+      cornerTension: numeric,
+      endOverlap: numeric,
+      entranceWidthRatio: numeric,
+      entranceTaperLength: numeric,
+    }
+  },
+  tessellation: {
+    curveDensity: numeric,
+    minCurveSegments: numeric,
+    maxCurveSegments: numeric,
+    lineDensity: numeric,
+    citySampleSpacing: numeric,
+    roadSampleSpacing: numeric,
+    lineSubdivideThreshold: numeric,
+    subdivideBoundaryEdges: flag,
+    minRingPoints: numeric,
+    maxRingPoints: numeric,
+    minLinePoints: numeric,
+  },
+  noise: { useSeedOffset: flag, offsetX: numeric, offsetY: numeric },
+  noiseByType: {
+    city: { areaAmplitude: numeric, areaFrequency: numeric, fadeDistance: numeric },
+    road: {
+      lineAmplitude: numeric,
+      lineFrequency: numeric,
+      widthVariation: numeric,
+      endpointLockLength: numeric,
+      fadeDistance: numeric,
+    }
+  },
+  plaza: { depth: numeric, cornerRadius: numeric, cornerRoundness: numeric, clusterTolerance: numeric },
+  junctionProps: { enabled: flag, wellSizeRatio: numeric, signpostSizeRatio: numeric },
+  roadCurbs: {
+    enabled: flag,
+    blockLengthRatio: numeric,
+    widthRatio: numeric,
+    heightRatio: numeric,
+    gapRatio: numeric,
+    lengthVariation: numeric,
+    heightVariation: numeric,
+  },
+  roadBollards: { enabled: flag, heightRatio: numeric, endClearanceRatio: numeric },
+  spots: { meepleRadius: numeric, centerBias: numeric, precision: numeric, roadSampleStep: numeric },
+  nature: {
+    enabled: flag,
+    trees: { count: [numeric, numeric], scale: [numeric, numeric] },
+    bushes: { count: [numeric, numeric], scale: [numeric, numeric] },
+    rocks: { count: [numeric, numeric], scale: [numeric, numeric] },
+    clearance: {
+      road: numeric,
+      city: numeric,
+      monastery: numeric,
+      tileEdge: numeric,
+      meeple: numeric,
+    }
+  },
+  mesh: {
+    baseHeight: numeric,
+    heights: { field: numeric, road: numeric, plaza: numeric, city: numeric },
+    wallCreaseAngle: numeric,
+    boundaryWalls: flag,
+    terrain: {
+      enabled: flag,
+      seed: label,
+      amplitude: numeric,
+      frequency: numeric,
+      octaves: numeric,
+      lacunarity: numeric,
+      gain: numeric,
+      contrast: numeric,
+      featureFade: numeric,
+      gridStep: numeric,
+      maxVertices: numeric,
+    }
+  },
+  walls: {
+    enabled: flag,
+    innerRings: flag,
+    wall: { width: numeric, height: numeric, sink: numeric, creaseAngle: numeric },
+    tower: { radius: numeric, height: numeric, segments: numeric },
+    gate: {
+      width: numeric,
+      height: numeric,
+      archWidth: numeric,
+      archHeight: numeric,
+      archSegments: numeric,
+      extraDepth: numeric,
+      towerRadius: numeric,
+      towerHeight: numeric,
+    },
+    merlon: {
+      enabled: flag,
+      width: numeric,
+      gap: numeric,
+      height: numeric,
+      depth: numeric,
+    }
+  },
+  town: {
+    enabled: flag,
+    seed: label,
+    edgeInset: numeric,
+    centerProps: { wellMinRadius: numeric, fountainMinRadius: numeric },
+    square: {
+      minCityArea: numeric,
+      fullSizeArea: numeric,
+      minRadius: numeric,
+      maxRadius: numeric,
+      gap: numeric,
+      approachRatio: numeric,
+      approachMin: numeric,
+      approachMax: numeric,
+      passWidth: numeric,
+    },
+    streets: {
+      blockSize: numeric,
+      keepFraction: numeric,
+      mainSmoothing: numeric,
+      sideSmoothing: numeric,
+      archRun: numeric,
+      entranceMinSep: numeric,
+      maxRays: numeric,
+      raySep: numeric,
+      wobble: numeric,
+      mainWidth: numeric,
+      sideWidth: numeric,
+      minLength: numeric,
+    },
+    houses: {
+      fill: numeric,
+      scale: numeric,
+      widthMin: numeric,
+      widthMax: numeric,
+      depthMin: numeric,
+      depthMax: numeric,
+      wallHeightMin: numeric,
+      wallHeightMax: numeric,
+      roofHeightMin: numeric,
+      roofHeightMax: numeric,
+      setback: numeric,
+      gapMin: numeric,
+      gapMax: numeric,
+      yawJitter: numeric,
+      apexJitter: numeric,
+      roofOverhang: numeric,
+      sink: numeric,
+      squareRing: flag,
+    },
+    sdf: { texelsPerUnit: numeric, maxSize: numeric }
+  }
+} satisfies GeometryParams;
+
+function configInteger(value: number, min: number, max: number, path: string): void {
+    if (!Number.isSafeInteger(value)) throw new Error(path + ': ожидалось безопасное целое число');
+    configRange(value, min, max, path);
+}
+
+function configSeed(value: string, path: string): void {
+    if (!value || value !== value.trim()) throw new Error(path + ': ожидалось непустое зерно без крайних пробелов');
+}
+
+function validateNumbers<T extends object>(
+    section: T, path: string, rules: { [K in keyof T]?: readonly [number, number] },
+): void {
+    for (const [key, value] of Object.entries(section)) {
+        if (typeof value !== 'number') continue;
+        const [min, max] = rules[key as keyof T] ?? [0, Infinity];
+        configRange(value, min, max, path + '.' + key);
+    }
+}
+
+function validateNoiseByType(profile: GeometryParams['noiseByType'], path: string): void {
+    validateNumbers(profile.city, path + '.city', { areaFrequency: [Number.MIN_VALUE, Infinity] });
+    validateNumbers(profile.road, path + '.road', {
+        lineFrequency: [Number.MIN_VALUE, Infinity], widthVariation: [0, HALF],
+        endpointLockLength: [0, HALF], fadeDistance: [Number.MIN_VALUE, Infinity],
+    });
+}
+
+/** Принимает полную конфигурацию и возвращает её без изменения значений. */
+export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
+    const path = 'geometryParams';
+    validateConfigShape(raw, geometryShape, path);
+    const params = raw as GeometryParams;
+    const { shapes, tessellation, noiseByType, plaza, junctionProps, roadCurbs, roadBollards, nature, spots, mesh, walls, town } = params;
+    const positive = [Number.MIN_VALUE, Infinity] as const;
+    const fraction = [0, 1] as const;
+    validateNumbers(shapes.city, path + '.shapes.city', { capDepth: [0, HALF], roadArcDepth: [0, HALF], diagBulge: [0, HALF] });
+    validateNumbers(shapes.monastery, path + '.shapes.monastery', {
+        size: [Number.MIN_VALUE, 2 * HALF], groundLevel: fraction, flattenStrength: fraction,
+    });
+    validateNumbers(shapes.road, path + '.shapes.road', {
+        width: [0.1, HALF], endOverlap: [0, HALF],
+        cornerRadius: [Number.MIN_VALUE, HALF - 0.1], cornerTension: [0.01, 0.99],
+        entranceWidthRatio: [Number.MIN_VALUE, 1],
+    });
+    validateNumbers(tessellation, path + '.tessellation', {
+        curveDensity: [0.01, 100], lineDensity: [0.01, 100], citySampleSpacing: [0.1, Infinity], roadSampleSpacing: [0.1, Infinity],
+    });
+    // Ограничение рабочего бюджета: тесселяция выделяет массивы по числу вершин.
+    const tessPath = path + '.tessellation';
+    configInteger(tessellation.minCurveSegments, 1, 16384, tessPath + '.minCurveSegments');
+    configInteger(tessellation.maxCurveSegments, tessellation.minCurveSegments, 16384, tessPath + '.maxCurveSegments');
+    configInteger(tessellation.minRingPoints, 3, 16384, tessPath + '.minRingPoints');
+    configInteger(tessellation.maxRingPoints, tessellation.minRingPoints, 16384, tessPath + '.maxRingPoints');
+    configInteger(tessellation.minLinePoints, 2, 16384, tessPath + '.minLinePoints');
+
+    validateNoiseByType(noiseByType, path + '.noiseByType');
+    validateNumbers(plaza, path + '.plaza', { depth: positive, cornerRoundness: fraction });
+    validateNumbers(junctionProps, path + '.junctionProps', { wellSizeRatio: positive, signpostSizeRatio: positive });
+    validateNumbers(roadCurbs, path + '.roadCurbs', {
+        // Массив камней выделяется пропорционально длине контура / длине блока.
+        blockLengthRatio: [0.1 / shapes.road.width, Infinity], widthRatio: positive, heightRatio: positive,
+        lengthVariation: [0, 1 - Number.EPSILON], heightVariation: [0, 1 - Number.EPSILON],
+    });
+    validateNumbers(roadBollards, path + '.roadBollards', { heightRatio: positive });
+    validateNumbers(spots, path + '.spots', { precision: [0.01, Infinity], roadSampleStep: [0.1, Infinity], centerBias: fraction });
+
+    validateNumbers(nature.clearance, path + '.nature.clearance', {});
+    for (const category of ['trees', 'bushes', 'rocks'] as const) {
+        const base = path + '.nature.' + category;
+        const { count, scale } = nature[category];
+        // Каждая заявленная модель порождает до 18 попыток размещения на тайле.
+        configInteger(count[0], 0, 256, base + '.count.0');
+        configInteger(count[1], count[0], 256, base + '.count.1');
+        configRange(scale[0], Number.MIN_VALUE, Infinity, base + '.scale.0');
+        configRange(scale[1], scale[0], Infinity, base + '.scale.1');
+    }
+
+    validateNumbers(mesh, path + '.mesh', { wallCreaseAngle: [0, 180] });
+    // Нулевая база допустима. Толщина поверхностей требуется для построения боковых стен.
+    for (const [surface, height] of Object.entries(mesh.heights)) {
+        configRange(height, ...positive, path + '.mesh.heights.' + surface);
+    }
+    validateNumbers(mesh.terrain, path + '.mesh.terrain', {
+        frequency: positive, lacunarity: positive, gain: fraction, contrast: positive, gridStep: [0.1, Infinity],
+    });
+    configInteger(mesh.terrain.octaves, 1, 6, path + '.mesh.terrain.octaves');
+    configInteger(mesh.terrain.maxVertices, 3, 30000, path + '.mesh.terrain.maxVertices');
+    configSeed(mesh.terrain.seed, path + '.mesh.terrain.seed');
+
+    validateNumbers(walls.wall, path + '.walls.wall', { width: positive, height: positive, creaseAngle: [0, 180] });
+    validateNumbers(walls.tower, path + '.walls.tower', { radius: positive, height: positive });
+    configInteger(walls.tower.segments, 3, 1024, path + '.walls.tower.segments');
+    const gate = walls.gate;
+    validateNumbers(gate, path + '.walls.gate', {
+        width: [gate.archWidth + 2 * gate.towerRadius + 1, Infinity],
+        // Над полукруглым сводом нужна перемычка толщиной в одну единицу.
+        height: positive, archWidth: positive, archHeight: [gate.archWidth / 2, gate.height - 1],
+        towerRadius: positive, towerHeight: positive,
+    });
+    configInteger(gate.archSegments, 2, 1024, path + '.walls.gate.archSegments');
+    validateNumbers(walls.merlon, path + '.walls.merlon', {
+        width: [0.1, Infinity], height: positive, depth: positive,
+    });
+
+    validateNumbers(town, path + '.town', {});
+    configSeed(town.seed, path + '.town.seed');
+    validateNumbers(town.centerProps, path + '.town.centerProps', { wellMinRadius: positive, fountainMinRadius: positive });
+    if (town.centerProps.fountainMinRadius <= town.centerProps.wellMinRadius) {
+        throw new Error(path + '.town.centerProps.fountainMinRadius: значение должно быть больше wellMinRadius');
+    }
+    validateNumbers(town.square, path + '.town.square', {
+        fullSizeArea: [town.square.minCityArea, Infinity], maxRadius: [town.square.minRadius, Infinity],
+        approachMax: [town.square.approachMin, Infinity],
+    });
+    validateNumbers(town.streets, path + '.town.streets', {
+        blockSize: [1, Infinity], keepFraction: fraction, mainWidth: positive, sideWidth: positive,
+    });
+    configInteger(town.streets.maxRays, 0, Number.MAX_SAFE_INTEGER, path + '.town.streets.maxRays');
+    validateNumbers(town.houses, path + '.town.houses', {
+        fill: fraction, scale: positive, widthMin: positive, widthMax: [town.houses.widthMin, Infinity],
+        depthMin: positive, depthMax: [town.houses.depthMin, Infinity],
+        wallHeightMin: positive, wallHeightMax: [town.houses.wallHeightMin, Infinity],
+        roofHeightMin: positive, roofHeightMax: [town.houses.roofHeightMin, Infinity],
+        gapMax: [town.houses.gapMin, Infinity],
+    });
+    // Улица обходится шагом в ширину дома, поэтому эта длина ограничивает число итераций.
+    configRange(town.houses.widthMin * town.houses.scale, 0.1, Infinity, path + '.town.houses.widthMin');
+    configRange(town.sdf.texelsPerUnit, 0.01, Infinity, path + '.town.sdf.texelsPerUnit');
+    configInteger(town.sdf.maxSize, 1, 4096, path + '.town.sdf.maxSize');
+    return { params, warnings: [] };
+}
+
+function fnv1a(text: string): string {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+        h ^= text.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h.toString(16).padStart(8, '0');
+}
+
+/** Текст пресета для сохранения из песочницы. */
+export function serializeGeometryParams(params: GeometryParams): string {
+    return JSON.stringify(params, null, 2) + '\n';
+}
+
+/** Стены, застройка, природа и столбики строятся поверх бандла и имеют собственные зависимости. */
+export function hashGeometryParams(params: GeometryParams, mode: 'all' | 'tile' = 'all'): string {
+    const { shapes, tessellation, noise, noiseByType, plaza, junctionProps, roadCurbs, spots, mesh } = params;
+    const source = mode === 'tile'
+        ? { shapes, tessellation, noise, noiseByType, plaza, junctionProps, roadCurbs, spots, mesh }
+        : params;
+    return fnv1a(JSON.stringify(source, (_, value: unknown) =>
+        configRecord(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value
+    ));
+}

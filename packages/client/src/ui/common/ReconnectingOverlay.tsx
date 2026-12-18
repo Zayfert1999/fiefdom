@@ -1,0 +1,42 @@
+/** Блокирует управление на любом экране до завершения восстановления сессии. */
+import { useLayoutEffect, useRef } from 'react';
+import { useGameStore } from '@/state/useGameStore';
+import styles from '../lobby/lobby.module.css';
+
+export function ReconnectingOverlay() {
+  const restoring = useGameStore(s => s.isReconnectingToRoom);
+  const reconnecting = useGameStore(s => s.isReconnecting && s.roomId !== null);
+  const roomId = useGameStore(s => s.roomId);
+  const error = useGameStore(s => s.connectionError);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const visible = restoring || reconnecting;
+
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!visible || !element) return;
+    // Нативный верхний слой сохраняет открытый ранее диалог и его фокус.
+    // При нескольких окнах браузер может отправить неотменяемый cancel.
+    // Состоянием восстановления распоряжается только клиент.
+    element.setAttribute('closedby', 'none');
+    element.showModal();
+    return () => element.close();
+  }, [visible]);
+
+  if (!visible) return null;
+  return (
+    <dialog ref={dialog} data-recovery aria-labelledby="recovery-title"
+      className={`fief-ui ${styles.recovery}`}
+      onCancel={event => event.preventDefault()} onKeyDown={event => {
+        if (event.key === 'Escape') event.preventDefault();
+        event.stopPropagation();
+      }}>
+      <div role="status">
+        <div className={styles.reconnectSpinner} />
+        <h2 id="recovery-title" className={styles.reconnectTitle}>
+          {restoring ? 'Восстановление игры…' : 'Восстановление связи…'}
+        </h2>
+        <p className={styles.reconnectSubtitle}>{roomId ? 'Комната · ' + roomId : error || 'Подключение к серверу'}</p>
+      </div>
+    </dialog>
+  );
+}

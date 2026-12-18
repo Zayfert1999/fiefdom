@@ -1,0 +1,63 @@
+/* Токены нового интерфейса. Область fief-ui позволяет внедрять тему по одному экрану. */
+@font-face {
+  font-family: Philosopher;
+  src: url('./fonts/Philosopher-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Golos Text';
+  src: url('./fonts/GolosText.ttf') format('truetype');
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+.fief-ui {
+  --ui-panel: #1c2721fa;
+  --ui-panel-border: #556054;
+  --ui-gold: linear-gradient(#e9cf98, #d4b77e);
+  --ui-background: #151c18;
+  --ui-surface: #242e27;
+  --ui-surface-raised: #364239;
+  --ui-border: #536050;
+  --ui-control-border: #ffffff29;
+  --ui-accent: #d4b77e;
+  --ui-text: #eee6d4;
+  --ui-text-muted: #a5ae9f;
+  --ui-success: #8baa78;
+  --ui-warning: #d3a05e;
+  --ui-error: #c27669;
+  --ui-heading-font: Philosopher, Georgia, serif;
+  --ui-body-font: 'Golos Text', system-ui, sans-serif;
+  --ui-font-body: 0.875rem;
+  --ui-font-control: .9375rem;
+  --ui-font-heading: 1.75rem;
+  --ui-space-2: 8px;
+  --ui-space-4: 16px;
+  --ui-space-6: 24px;
+  --ui-radius: 10px;
+  --ui-radius-panel: 16px;
+  --ui-target: 46px;
+  --ui-primary-target: 50px;
+  color-scheme: dark;
+  background: var(--ui-background);
+  color: var(--ui-text);
+  font: var(--ui-font-body)/1.5 var(--ui-body-font);
+  font-variant-numeric: tabular-nums;
+}
+
+.fief-ui :focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fief-ui { scroll-behavior: auto; }
+}
+
+/* Сокращаем только визуальные эффекты UI, сохраняя таймеры и анимации игрового мира. */
+[data-reduce-ui] .fief-ui :is(button, input, dialog, button rect) {
+  transition: none;
+  animation: none;
+}

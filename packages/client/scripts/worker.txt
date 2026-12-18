@@ -1,0 +1,91 @@
+/** Изолирует статический кэш по области установки и версии клиента. */
+const scope = self.registration.scope;
+const prefix = 'fiefdom:' + scope + ':';
+const cacheName = prefix + version;
+const known = new Map(Object.entries(assets).map(([path, integrity]) => [new URL(path, scope).href, integrity]));
+const isAudio = url => /\.(wav|mp3|ogg|m4a|opus|webm)$/i.test(url);
+
+async function olderCaches() {
+  const keys = await caches.keys();
+  return keys.filter(key => key.startsWith(prefix) && !key.slice(prefix.length).includes('/') && key !== cacheName);
+}
+
+async function cacheAsset(cache, previous, url) {
+  const integrity = known.get(url);
+  if (await cache.match(url)) return;
+  const old = await previous?.match(url);
+  if (old) {
+    // Файлы с постоянными именами тоже переиспользуем только при совпадении байтов.
+    const digest = await crypto.subtle.digest('SHA-256', await old.clone().arrayBuffer());
+    if ('sha256-' + btoa(String.fromCharCode(...new Uint8Array(digest))) === integrity) {
+      await cache.put(url, old);
+      return;
+    }
+  }
+  await cache.add(new Request(url, { cache: 'no-cache', credentials: 'omit', integrity }));
+}
+
+async function populate(cache, previous, urls, required) {
+  for (let i = 0; i < urls.length; i += 16) {
+    const results = await Promise.allSettled(urls.slice(i, i + 16).map(url => cacheAsset(cache, previous, url)));
+    const failure = results.find(result => result.status === 'rejected');
+    if (failure && required) throw failure.reason;
+  }
+}
+
+self.addEventListener('install', event => event.waitUntil((async () => {
+  const previousName = (await olderCaches()).at(-1);
+  const previous = previousName ? await caches.open(previousName) : undefined;
+  const existed = await caches.has(cacheName);
+  const cache = await caches.open(cacheName);
+  const urls = [...known.keys()];
+  try {
+    await populate(cache, previous, urls.filter(url => !isAudio(url)), true);
+  } catch (error) {
+    // При откате на ту же версию её кэш может всё ещё обслуживать открытые вкладки.
+    if (!existed) await caches.delete(cacheName);
+    throw error;
+  }
+  // Нехватка места под звук не должна ломать локальную игру.
+  await populate(cache, previous, urls.filter(isAudio), false);
+})()));
+
+// Worker ждёт закрытия всех клиентов версии, которая сейчас управляет вкладками.
+self.addEventListener('activate', event => event.waitUntil((async () => {
+  await Promise.all((await olderCaches()).map(key => caches.delete(key)));
+  await self.clients.claim();
+})()));
+
+async function serve(request, key) {
+  const hit = await (await caches.open(cacheName)).match(key);
+  const range = request.headers.get('Range');
+  if (!hit) {
+    if (range) return fetch(request);
+    return fetch(key, { credentials: 'omit', integrity: known.get(key) });
+  }
+  if (!range) return hit;
+
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(range);
+  if (!match || (!match[1] && !match[2])) return fetch(request);
+  const data = await hit.blob();
+  const start = match[1] ? Number(match[1]) : Math.max(0, data.size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(Number(match[2]), data.size - 1) : data.size - 1;
+  if (start > end) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + data.size } });
+  }
+  return new Response(data.slice(start, end + 1), { status: 206, headers: {
+    'Content-Range': `bytes ${start}-${end}/${data.size}`,
+    'Content-Type': data.type,
+    'Accept-Ranges': 'bytes',
+    'Content-Length': String(end - start + 1),
+  } });
+}
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET' || !request.url.startsWith(scope)) return;
+  const path = request.url.split('?')[0];
+  const home = request.mode === 'navigate' && (path === scope || path === scope + 'index.html');
+  const key = home ? scope + 'index.html' : request.url;
+  if (known.has(key)) event.respondWith(serve(request, key));
+});

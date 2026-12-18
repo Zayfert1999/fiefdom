@@ -7,17 +7,26 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./core": "./src/core/index.ts",
-    "./core/*": "./src/core/*",
+    "./game/*": "./src/game/*.ts",
+    "./content/*": "./src/content/*.ts",
+    "./geometry/types": "./src/geometry/types.ts",
+    "./serialization/serialization": "./src/serialization/serialization.ts",
+    "./utils/coordUtils": "./src/utils/coordUtils.ts",
     "./protocol": "./src/protocol/index.ts",
-    "./protocol/*": "./src/protocol/*",
-    "./prng/*": "./src/prng/*"
+    "./protocol/*": "./src/protocol/*.ts",
+    "./prng": "./src/prng/index.ts",
+    "./prng/*": "./src/prng/*.ts"
+  },
+  "scripts": {
+    "test": "vitest run"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
-    "typescript": "~5.8.0"
+    "fast-check": "^4.11.0",
+    "typescript": "~5.8.0",
+    "vitest": "^5.0.5"
   },
   "dependencies": {
-    "zod": "^4.4.3"
+    "zod": "^4.6.6"
   }
 }

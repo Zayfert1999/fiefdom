@@ -1,17 +1,42 @@
 // packages/server/src/rooms/RoomManager.ts
-// 🌟 Реестр всех активных комнат. Создание, поиск, удаление.
+// Реестр серверных комнат. Управляет списком публичных комнат, уведомлениями
+// подписчиков и поиском последней игры при переподключении.
 
+import type { RoomInfo } from '@fiefdom/shared/protocol/events';
 import type { Room } from './Room';
 import { logger } from '../utils/logger';
+
+/** Максимум комнат в одном ответе браузера */
+const MAX_LISTED_ROOMS = 50;
+
+/** Окно склейки уведомлений: серия изменений → одна рассылка */
+const NOTIFY_DEBOUNCE_MS = 300;
+
+/** Можно ли сейчас войти в комнату из списка */
+const isJoinable = (info: RoomInfo): boolean =>
+  !info.isPlaying && info.playerCount < info.maxPlayers;
+
+interface ActiveGameInfo {
+  roomId: string;
+  playerName: string;
+  playerColor: string;
+  isHost: boolean;
+  gameStarted: boolean;
+  playerCount: number;
+}
 
 export class RoomManager {
   private rooms = new Map<string, Room>();
 
-  // 🌟 НОВОЕ: Интервал очистки (каждые 60 секунд)
+  // 🌟 Интервал очистки (каждые 60 секунд)
   private cleanupInterval: ReturnType<typeof setInterval>;
 
   // Таймаут: если все игроки отключены более 5 минут — удаляем комнату
   private readonly DISCONNECT_TIMEOUT_MS = 5 * 60 * 1000;
+
+  // 🌟 Подписчики на изменение списка комнат + debounce-таймер
+  private changeListeners = new Set<() => void>();
+  private notifyTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     this.cleanupInterval = setInterval(() => this.cleanupZombieRooms(), 60_000);
@@ -22,7 +47,7 @@ export class RoomManager {
   generateRoomId(): string {
     // Исключаем похожие символы (0/O, 1/I) для удобства ввода
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let id = '';
+    let id: string;
     do {
       id = '';
       for (let i = 0; i < 6; i++) {
@@ -34,7 +59,26 @@ export class RoomManager {
 
   addRoom(room: Room): void {
     this.rooms.set(room.id, room);
+
+    // 🌟 Игрок исключён из лобби по таймауту (потерял соединение > 15 с):
+    // пустую комнату удаляем, иначе просто обновляем список комнат
+    room.onLobbyEviction = () => {
+      if (room.players.size === 0) {
+        room.dispose();
+        this.removeRoom(room.id);
+        logger.info('[RoomManager]', `🗑️ Комната ${room.id} удалена (все игроки исключены по таймауту)`);
+      } else {
+        this.notifyRoomsChanged();
+      }
+    };
+
     logger.info('[RoomManager]', `Комната ${room.id} создана (всего: ${this.rooms.size})`);
+    this.notifyRoomsChanged();
+  }
+
+  /** Сколько комнат сейчас существует */
+  get roomCount(): number {
+    return this.rooms.size;
   }
 
   getRoom(roomId: string): Room | undefined {
@@ -44,14 +88,64 @@ export class RoomManager {
   removeRoom(roomId: string): void {
     this.rooms.delete(roomId);
     logger.info('[RoomManager]', `Комната ${roomId} удалена (осталось: ${this.rooms.size})`);
+    this.notifyRoomsChanged();
   }
 
-  /** Список публичных комнат для браузера лобби */
-  listPublicRooms() {
+  // ============================================
+  // 🔎 БРАУЗЕР КОМНАТ
+  // ============================================
+
+  /**
+   * Список публичных комнат для браузера лобби.
+   * - приватные и «пустые» (все игроки отключены) комнаты скрыты
+   * - сначала комнаты, в которые можно войти, затем — по числу игроков
+   * - не больше MAX_LISTED_ROOMS записей
+   */
+  listPublicRooms(): RoomInfo[] {
     return Array.from(this.rooms.values())
-      .filter(r => !r.settings.isPrivate)
-      .map(r => r.toRoomInfo());
+      .filter(r => !r.settings.isPrivate && r.hasConnectedPlayers)
+      .map(r => r.toRoomInfo())
+      .sort((a, b) =>
+        Number(isJoinable(b)) - Number(isJoinable(a)) ||
+        b.playerCount - a.playerCount
+      )
+      .slice(0, MAX_LISTED_ROOMS);
   }
+
+  /**
+   * Подписаться на изменения списка комнат.
+   * @returns функция отписки
+   */
+  onRoomsChanged(listener: () => void): () => void {
+    this.changeListeners.add(listener);
+    return () => {
+      this.changeListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Сообщить, что список комнат мог измениться
+   * (создание/удаление, вход/выход, старт игры, disconnect/reconnect).
+   * Уведомления склеиваются: серия вызовов за NOTIFY_DEBOUNCE_MS → один вызов слушателей.
+   */
+  notifyRoomsChanged(): void {
+    if (this.notifyTimer) return;
+
+    this.notifyTimer = setTimeout(() => {
+      this.notifyTimer = null;
+      for (const listener of this.changeListeners) {
+        try {
+          listener();
+        } catch (err) {
+          logger.error('[RoomManager]', 'Ошибка в слушателе изменения списка комнат', err);
+        }
+      }
+    }, NOTIFY_DEBOUNCE_MS);
+  }
+
+  // ============================================
+  // 🧹 ОЧИСТКА
+  // ============================================
 
   private cleanupZombieRooms(): void {
     const now = Date.now();
@@ -79,9 +173,9 @@ export class RoomManager {
     }
 
     for (const roomId of roomsToRemove) {
-      const room = this.rooms.get(roomId);
-      room?.dispose();
-      this.rooms.delete(roomId);
+      this.rooms.get(roomId)?.dispose();
+      // 🌟 removeRoom (а не rooms.delete) — чтобы подписчики браузера получили обновление
+      this.removeRoom(roomId);
     }
 
     if (roomsToRemove.length > 0) {
@@ -92,37 +186,36 @@ export class RoomManager {
   // 🌟 Вызывается при остановке сервера
   dispose(): void {
     clearInterval(this.cleanupInterval);
+    if (this.notifyTimer) {
+      clearTimeout(this.notifyTimer);
+      this.notifyTimer = null;
+    }
+    this.changeListeners.clear();
+    for (const room of this.rooms.values()) {
+      room.dispose();
+    }
   }
 
   /**
- * Находим последнюю активную игру игрока.
- * Возвращаем имя и цвет из данных сервера.
- */
-  findLastActiveGameForPlayer(playerId: string): {
-    roomId: string;
-    playerName: string;
-    playerColor: string;
-    isHost: boolean;
-    gameStarted: boolean;
-    playerCount: number;
-  } | null {
-    let lastGame: {
-      roomId: string;
-      playerName: string;
-      playerColor: string;
-      isHost: boolean;
-      gameStarted: boolean;
-      playerCount: number;
-      disconnectedAt: number;
-    } | null = null;
+   * Находим последнюю активную игру игрока.
+   * Возвращаем имя и цвет из данных сервера.
+   */
+  findLastActiveGameForPlayer(playerId: string, sessionToken: string): ActiveGameInfo | null {
+    let lastGame: ActiveGameInfo | null = null;
+    // Время отключения нужно только для выбора комнаты. Клиенту возвращаем данные для восстановления игры.
+    let latestDisconnect = 0;
 
     for (const [roomId, room] of this.rooms) {
       const conn = room.players.get(playerId);
-      if (!conn) continue;
+      // 🔐 Чужие игры не раскрываем: нужен и playerId, и токен сессии
+      if (!conn || !conn.verifySessionToken(sessionToken)) continue;
+      // 🚪 Из этой партии игрок выбыл — «Продолжить» предлагать нечего
+      if (room.isGameStarted && room.isPlayerAbandoned(playerId)) continue;
 
       const disconnectedAt = conn.disconnectedAt ?? 0;
 
-      if (!lastGame || disconnectedAt > lastGame.disconnectedAt) {
+      if (!lastGame || disconnectedAt > latestDisconnect) {
+        latestDisconnect = disconnectedAt;
         lastGame = {
           roomId,
           playerName: conn.player.name,
@@ -131,17 +224,11 @@ export class RoomManager {
           gameStarted: room.isGameStarted,
           playerCount: Array.from(room.players.values())
             .filter(p => !p.isDisconnected).length,
-          disconnectedAt,
         };
       }
     }
 
-    if (lastGame) {
-      const { disconnectedAt, ...result } = lastGame;
-      return result;
-    }
-
-    return null;
+    return lastGame;
   }
 
 }

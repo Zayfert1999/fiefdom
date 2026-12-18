@@ -8,7 +8,7 @@
 ![React](https://img.shields.io/badge/React-19-61dafb)
 ![Vite](https://img.shields.io/badge/Vite-8-646cff)
 ![Socket.IO](https://img.shields.io/badge/Socket.IO-4-black)
-![pnpm](https://img.shields.io/badge/pnpm-9-f69220)
+![pnpm](https://img.shields.io/badge/pnpm-11-f69220)
 
 ## ✨ Возможности
 
@@ -31,66 +31,41 @@
 - **Vite 8** — сборка и dev-сервер
 - **Zustand 5** — управление состоянием (разбито на slices)
 - **Socket.IO Client** — сетевое взаимодействие
-- **SVG** — векторная графика тайлов и миплов
+- **Three.js** — трёхмерная доска и PNG-миниатюры тайлов из общих моделей и материалов
 
 ### Сервер
-- **Node.js** + **Express 4**
+- **Node.js** + **Express 5**
 - **Socket.IO 4** — real-time коммуникации
 - **Zod 4** — runtime-валидация клиентских запросов
 
 ### Общие пакеты
 - **TypeScript** — единая типизация между клиентом и сервером
-- **Mulberry32 PRNG** — детерминированная генерация колоды из seed
+- **Сеяемый PRNG** — детерминированная генерация колоды
 
 ### Инфраструктура
 - **pnpm workspaces** — монорепозиторий
 - **Turborepo** — оркестрация сборок
 - **GitHub Actions** — CI/CD и деплой на GitHub Pages
+- **Render** — деплой сервера из ветки `main`
 
 ## 📁 Структура проекта
 
-```
-fiefdom/
-├── packages/
-│   ├── client/          # React-приложение (Vite + Zustand)
-│   │   ├── src/
-│   │   │   ├── assets/       # SVG-графика (тайлы, иконки, миплы)
-│   │   │   ├── components/   # UI-компоненты (меню, лобби, HUD)
-│   │   │   ├── core/         # Утилиты (камера, сохранения, CSS-переменные)
-│   │   │   ├── hooks/        # Кастомные хуки (hotkeys, camera, patterns)
-│   │   │   ├── network/      # Socket.IO + state sync
-│   │   │   ├── renderer/     # SVG-рендеринг доски
-│   │   │   └── state/        # Zustand slices (game, client, network, ui, lobby)
-│   │   └── vite.config.ts
-│   │
-│   ├── server/          # Node.js сервер (Express + Socket.IO)
-│   │   ├── src/
-│   │   │   ├── handlers/     # Обработчики событий лобби и игры
-│   │   │   ├── rooms/        # Room, RoomManager, GameLoop, Broadcaster
-│   │   │   ├── services/     # TurnTimer
-│   │   │   ├── state/        # ServerGameState, PlayerConnection
-│   │   │   └── utils/        # Логгер
-│   │   └── tsconfig.json
-│   │
-│   └── shared/          # Общая логика (isomorphic)
-│       ├── src/
-│       │   ├── core/         # Типы, тайлы, DSU-регионы, подсчёт очков
-│       │   ├── data/         # JSON-определения тайлов (72 шт.)
-│       │   ├── prng/         # Seed-based PRNG
-│       │   └── protocol/     # События Socket.IO + Zod-схемы
-│       └── package.json
-│
-├── .github/workflows/   # GitHub Actions (деплой на Pages)
-├── package.json         # Корневой workspace
-└── turbo.json           # Конфигурация Turborepo
-```
+- `packages/client` — React-приложение. `app` компонует экраны и доску, `ui`
+  содержит меню, лобби и HUD, `theme` хранит общую графику и палитру.
+  `geometry` строит процедурные формы и меши, `renderer3d` отображает их,
+  `devtools` содержит Geometry Lab и Game Debugger.
+- `packages/server` — авторитарное состояние игры, комнаты и обработчики Socket.IO.
+- `packages/shared` — игровые правила, реестр контента, сериализация и сетевой протокол.
+
+Направления зависимостей и расположение алгоритмов описаны в
+[архитектуре проекта](docs/architecture.md).
 
 ## 🚀 Быстрый старт
 
 ### Требования
 
-- **Node.js** ≥ 20
-- **pnpm** ≥ 9 (установка: `npm install -g pnpm`)
+- **Node.js** 24 LTS (как в CI) или Node.js 22 начиная с 22.13
+- **pnpm** 11.20.0 (установка: `npm install -g pnpm@11.20.0`)
 
 ### Установка
 
@@ -114,6 +89,9 @@ pnpm dev:client    # Vite на http://localhost:5173
 pnpm dev:server    # Node на http://localhost:3001
 ```
 
+Geometry Lab открывается кнопкой с шестиугольником в главном меню или клавишей F2.
+Game Debugger открывается кнопкой с иконкой жука во время партии. Оба инструмента доступны в режиме разработки.
+
 ## 📜 Основные команды
 
 | Команда | Описание |
@@ -121,8 +99,46 @@ pnpm dev:server    # Node на http://localhost:3001
 | `pnpm dev` | Запуск клиента и сервера в dev-режиме |
 | `pnpm build` | Сборка всех пакетов |
 | `pnpm build:client` | Сборка только клиента |
+| `pnpm --filter @fiefdom/server build` | Проверка типов и сборка сервера |
+| `pnpm --filter @fiefdom/server start` | Запуск собранного сервера |
 | `pnpm lint` | Линтинг кода |
+| `pnpm --filter @fiefdom/client test` | Клиентские тесты |
+| `pnpm -r test` | Модульные и интеграционные тесты всех пакетов |
+| `pnpm --filter @fiefdom/client test:e2e` | Сценарии Playwright в настольном и мобильном Chromium |
+| `pnpm --filter @fiefdom/server typecheck` | Проверка типов сервера |
+| `pnpm --filter @fiefdom/client test:ui --software` | Браузерные сценарии меню, лобби, HUD и итогов |
+| `pnpm --filter @fiefdom/client test:visual` | Визуальная проверка 3D-доски в Chrome или Edge |
 | `pnpm clean` | Очистка `node_modules` и `dist` |
+
+Для одного сценария Playwright передайте `-g "имя сценария"`, для Vitest —
+путь к файлу после `test`. Компактный прогон с выводом логов упавших тестов:
+`pnpm -r test --reporter=minimal --silent=passed-only`. Для исследования
+предупреждений или журнала успешного теста используйте обычный `test`.
+
+### Установка и офлайн-режим
+
+Производственная сборка создаёт `packages/client/dist/sw.js` со списком и контрольными суммами ресурсов. Service worker регистрируется на HTTPS и localhost. Для локальной проверки используйте `pnpm run build:client` и `pnpm --filter @fiefdom/client preview`. Чтобы проверить сборку для `/fiefdom/`, задайте `GITHUB_ACTIONS=true` и `GITHUB_REPOSITORY=Zayfert1999/fiefdom` перед сборкой и откройте `/fiefdom/` на preview.
+
+Для установки на телефоне отдавайте производственную сборку по HTTPS с сертификатом, которому доверяет телефон. `vite --host` открывает dev-сервер для локальной сети. В dev service worker отключён, а обычный HTTP-адрес компьютера в локальной сети не считается защищённым контекстом.
+
+Один раз откройте игру с подключением и дождитесь появления сообщения о готовности офлайн-режима в диалоге установки. Если запускаете игру с ярлыка, первый запуск из ярлыка тоже выполните с подключением. После подготовки кэша локальную партию можно начать или продолжить без сети. Для сетевой партии нужен сервер. Новая версия вступит в силу после закрытия всех вкладок и окон Fiefdom. Для выпуска исправления сохраните прежний URL `sw.js`.
+
+### Визуальная проверка 3D-доски
+
+Для прогона нужны Node.js 22.13+ и установленный Chrome, Chromium или Edge.
+Сценарий сам запускает локальный Vite. Для нестандартного пути к браузеру
+укажите `VISUAL_BROWSER`. На машине без GPU передайте флаг `--software`.
+
+Сценарий строит доску из 58 тайлов с seed `72183`, снимает её с нескольких ракурсов
+на desktop и мобильном viewport, затем фиксирует подсветку завершения, плашку
+очков и колоду. В песочнице он проверяет одиночный тайл, город на 3D-доске,
+настройки теней и каркаса и загрузку старого пресета геометрии. Снимки и
+`report.json` появляются в `packages/client/visual-results.turbo/` (с флагом
+`--software` в `visual-software-results.turbo/`). Скрипт проверяет ошибки WebGL
+и шейдеров, параметры теней, миниатюры руки и колоды и анимации завершения региона.
+Сценарии экранов описаны в [проверках интерфейса](docs/UI_IMPLEMENTATION_PLAN.md).
+Флаг `--diagnose-shadows` добавляет крупные планы с раздельным отключением
+теней, отбрасывания теней землёй и приёма теней зданиями.
 
 ## 🎮 Управление
 
@@ -145,35 +161,21 @@ pnpm dev:server    # Node на http://localhost:3001
 - **ЛКМ** по preview-тайлу — повернуть
 - **Ctrl + ЛКМ** по тайлу — открыть Debug Panel
 
-## 🏗 Архитектура
+## Навигация по проекту
 
-### Разделение ответственности
+[AGENTS.md](AGENTS.md) задаёт рабочий процесс. [Архитектура](docs/architecture.md)
+описывает игровое состояние, синхронизацию, генерацию и рендеринг.
 
-```
-┌─────────────┐         Socket.IO         ┌─────────────┐
-│   Client    │ ◄───────────────────────► │   Server    │
-│  (React)    │                           │  (Express)  │
-└──────┬──────┘                           └──────┬──────┘
-       │                                         │
-       └──────────── @fiefdom/shared ────────────┘
-           (типы, правила, подсчёт очков, PRNG)
-```
+Для архитектурных вопросов по существующему графу используйте
+`node_modules/.graphify/bin/graphify.exe query "вопрос" --budget 800`.
+После структурных изменений `node_modules/.graphify/bin/graphify.exe update .`
+обновляет связи кода без обращения к модели. Область графа задаёт
+`.graphifyignore`. Если границы индекса изменились, проверьте, остались ли
+исключённые пути в существующем графе.
 
-### Ключевые решения
-
-1. **Авторитарный сервер** — вся игровая логика валидируется на сервере, клиент только отправляет намерения
-2. **Isomorphic shared-пакет** — правила подсчёта очков и проверки валидности ходов работают одинаково на клиенте (для preview) и сервере (для валидации)
-3. **Zustand slices** — состояние разделено на изолированные модули (`gameSlice`, `clientSlice`, `networkSlice`, `uiSlice`, `lobbySlice`)
-4. **DSU (Disjoint Set Union)** — для объединения регионов тайлов (городов, дорог, полей) с поддержкой сериализации
-5. **Seed-based PRNG (Mulberry32)** — детерминированная генерация колоды, одинаковая для всех игроков в комнате
-6. **SVG-графика** — все тайлы хранятся как векторные SVG-компоненты, масштабируются без потери качества
-
-### Синхронизация состояния
-
-Сервер отправляет `SerializedGameState` клиентам через событие `game:state-update`. Клиент применяет его через `applyServerState()`, который:
-- Десериализует `Record → Map` (board) и `JSON → RegionManager`
-- Сохраняет анимации `isCompleting` миплов между обновлениями
-- Запускает анимацию для новых тайлов через `lastPlacedTiles`
+Repomix применяется по запросу. Ограничивайте область через
+`repomix --include "packages/shared/src/game/**"`. По умолчанию снимок
+записывается в локальный `PROJECT_CONTEXT.md`.
 
 ## 📜 Правила игры (кратко)
 

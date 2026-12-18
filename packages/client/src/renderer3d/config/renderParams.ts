@@ -1,0 +1,164 @@
+/** Проверяет конфигурацию рендера игры, миниатюр и песочницы, включая параметры щитов доски. */
+import { configColor, configRange, validateConfigShape } from '../../configValidation';
+import rawParams from './renderParams.json';
+
+const numeric = 0;
+const label = '';
+const flag = false;
+
+const renderShape = {
+  renderer: { toneMappingExposure: numeric },
+  quality: {
+    desktop: { dpr: numeric, shadowSize: numeric },
+    mobile: { dpr: numeric, shadowSize: numeric }
+  },
+  lighting: {
+    sun: { intensity: numeric, azimuthDeg: numeric, altitudeDeg: numeric },
+    hemisphere: { intensity: numeric }
+  },
+  shadows: { depthOffset: numeric, normalBias: numeric, intensity: numeric, idleFigureIntervalMs: numeric },
+  props: {
+    flags: {
+      enabled: flag,
+      scale: numeric,
+      appearFrom: numeric,
+      wind: {
+        enabled: flag,
+        directionDegrees: numeric,
+        amplitude: numeric,
+        frequency: numeric,
+        speed: numeric,
+        secondaryAmplitude: numeric,
+        secondaryFrequency: numeric,
+        secondarySpeed: numeric
+      }
+    },
+    shields: {
+      lift: numeric,
+      minScreenWidth: numeric,
+      maxScale: numeric
+    }
+  },
+  effects: {
+    completion: {
+      color: label,
+      opacity: numeric,
+      pulseMs: numeric,
+      road: {
+        leadMs: numeric,
+        wave: flag,
+        buildFraction: numeric,
+        minSpreadMs: numeric,
+        maxSpreadMs: numeric,
+        riseMs: numeric
+      },
+      city: {
+        leadMs: numeric,
+        walls: { riseFraction: numeric },
+        town: { riseFraction: numeric, startDelay: numeric, stagger: numeric, buckets: numeric }
+      },
+      monastery: { waveDelayMs: numeric, tileDurationMs: numeric }
+    }
+  },
+  materials: {
+    surface: { roughness: numeric, metalness: numeric },
+    townRoads: { softness: numeric, lift: numeric }
+  }
+};
+
+export type RenderParams = typeof renderShape;
+export type FlagParams = RenderParams['props']['flags'];
+export type FlagWindParams = FlagParams['wind'];
+export type CompletionRenderParams = RenderParams['effects']['completion'];
+export type RoadRenderParams = CompletionRenderParams['road'];
+export type TownAnimationParams = CompletionRenderParams['city']['town'];
+
+export const ROAD_RENDER_LIMITS = {
+  buildFraction: [0.2, 1], minSpreadMs: [0, 1400], maxSpreadMs: [0, 2500], riseMs: [80, 650],
+} as const;
+
+export const CITY_ANIMATION_LIMITS = {
+  riseFraction: [0.1, 1], startDelay: [0, 0.9], stagger: [0, 0.9], buckets: [1, 16],
+} as const;
+
+export const TOWN_ROAD_STYLE_LIMITS = { softness: [0.05, 3], lift: [0.02, 2] } as const;
+
+export const FLAG_LIMITS = {
+  scale: [0.25, 2],
+  appearFrom: [0, 0.99],
+  amplitude: [0, 0.3],
+  frequency: [0, 20],
+  speed: [0, 15],
+  secondaryAmplitude: [0, 0.15],
+  secondaryFrequency: [0, 30],
+  secondarySpeed: [0, 20],
+} as const;
+
+export const RENDER_PARAMS_FILE = 'src/renderer3d/config/renderParams.json';
+export const RENDER_PARAMS_ROUTE = '__render-params';
+
+
+export function parseRenderParams(input: unknown): { params: RenderParams; warnings: readonly string[] } {
+  validateConfigShape(input, renderShape, 'renderParams');
+  const params = input as RenderParams;
+  const { renderer, quality, lighting, shadows, materials, props, effects } = params;
+  configRange(renderer.toneMappingExposure, 0, Infinity, 'renderParams.renderer.toneMappingExposure');
+  for (const [name, profile] of Object.entries(quality)) {
+    const path = 'renderParams.quality.' + name;
+    configRange(profile.dpr, 0.1, 4, path + '.dpr');
+    configRange(profile.shadowSize, 1, 16384, path + '.shadowSize');
+    if (!Number.isInteger(profile.shadowSize)) throw new Error(path + '.shadowSize: ожидалось целое число');
+  }
+  configRange(lighting.sun.intensity, 0, Infinity, 'renderParams.lighting.sun.intensity');
+  configRange(lighting.sun.azimuthDeg, -180, 180, 'renderParams.lighting.sun.azimuthDeg');
+  configRange(lighting.sun.altitudeDeg, 0, 90, 'renderParams.lighting.sun.altitudeDeg');
+  configRange(lighting.hemisphere.intensity, 0, Infinity, 'renderParams.lighting.hemisphere.intensity');
+  configRange(shadows.depthOffset, 0, Infinity, 'renderParams.shadows.depthOffset');
+  configRange(shadows.normalBias, 0, Infinity, 'renderParams.shadows.normalBias');
+  configRange(shadows.intensity, 0, 1, 'renderParams.shadows.intensity');
+  configRange(shadows.idleFigureIntervalMs, 0, Infinity, 'renderParams.shadows.idleFigureIntervalMs');
+  configRange(props.shields.lift, 0, Infinity, 'renderParams.props.shields.lift');
+  configRange(props.shields.minScreenWidth, 0, Infinity, 'renderParams.props.shields.minScreenWidth');
+  configRange(props.shields.maxScale, 1, Infinity, 'renderParams.props.shields.maxScale');
+  configRange(materials.surface.roughness, 0, 1, 'renderParams.materials.surface.roughness');
+  configRange(materials.surface.metalness, 0, 1, 'renderParams.materials.surface.metalness');
+  configRange(materials.townRoads.softness, ...TOWN_ROAD_STYLE_LIMITS.softness, 'renderParams.materials.townRoads.softness');
+  configRange(materials.townRoads.lift, ...TOWN_ROAD_STYLE_LIMITS.lift, 'renderParams.materials.townRoads.lift');
+  const { flags } = props;
+  configRange(flags.scale, ...FLAG_LIMITS.scale, 'renderParams.props.flags.scale');
+  configRange(flags.appearFrom, ...FLAG_LIMITS.appearFrom, 'renderParams.props.flags.appearFrom');
+  configRange(flags.wind.directionDegrees, 0, 360, 'renderParams.props.flags.wind.directionDegrees');
+  for (const key of ['amplitude', 'frequency', 'speed', 'secondaryAmplitude', 'secondaryFrequency', 'secondarySpeed'] as const) {
+    configRange(flags.wind[key], FLAG_LIMITS[key][0], FLAG_LIMITS[key][1], 'renderParams.props.flags.wind.' + key);
+  }
+  const { completion } = effects;
+  const path = 'renderParams.effects.completion';
+  configColor(completion.color, path + '.color');
+  configRange(completion.opacity, 0, 1, path + '.opacity');
+  configRange(completion.pulseMs, 80, 1000, path + '.pulseMs');
+  configRange(completion.road.leadMs, 0, 400, path + '.road.leadMs');
+  configRange(completion.city.leadMs, 0, 400, path + '.city.leadMs');
+  for (const key of ['buildFraction', 'minSpreadMs', 'maxSpreadMs', 'riseMs'] as const) {
+    configRange(completion.road[key], ROAD_RENDER_LIMITS[key][0], ROAD_RENDER_LIMITS[key][1], path + '.road.' + key);
+  }
+  if (completion.road.minSpreadMs > completion.road.maxSpreadMs) {
+    throw new Error(path + '.road.minSpreadMs: минимум превышает максимум');
+  }
+  configRange(completion.city.walls.riseFraction, ...CITY_ANIMATION_LIMITS.riseFraction, path + '.city.walls.riseFraction');
+  configRange(completion.city.town.riseFraction, ...CITY_ANIMATION_LIMITS.riseFraction, path + '.city.town.riseFraction');
+  configRange(completion.city.town.startDelay, ...CITY_ANIMATION_LIMITS.startDelay, path + '.city.town.startDelay');
+  configRange(completion.city.town.stagger, ...CITY_ANIMATION_LIMITS.stagger, path + '.city.town.stagger');
+  configRange(completion.city.town.buckets, ...CITY_ANIMATION_LIMITS.buckets, path + '.city.town.buckets');
+  if (!Number.isInteger(completion.city.town.buckets)) throw new Error(path + '.city.town.buckets: ожидалось целое число');
+  configRange(completion.monastery.waveDelayMs, 0, 3000, path + '.monastery.waveDelayMs');
+  configRange(completion.monastery.tileDurationMs, 80, 3000, path + '.monastery.tileDurationMs');
+  return { params, warnings: [] };
+}
+
+export function serializeRenderParams(params: RenderParams): string {
+  return JSON.stringify(params, null, 2) + '\n';
+}
+
+export const RENDER_PARAMS = parseRenderParams(rawParams).params;
+
+if (import.meta.hot) import.meta.hot.accept();

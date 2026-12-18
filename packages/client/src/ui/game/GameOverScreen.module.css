@@ -1,0 +1,73 @@
+/* Итоги поверх действующей 3D-доски. Свёрнутая строка оставляет поле доступным. */
+.gameOverOverlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  padding: max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));
+  overflow: auto;
+  z-index: 950;
+  background: #10191499;
+}
+.gameOverContainer,.gameOverCollapsed {
+  border-radius: var(--ui-radius-panel);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-panel);
+  box-shadow: 0 16px 48px #0005;
+  padding: 28px;
+}
+.gameOverContainer { margin: auto; width: min(100%,820px); min-width: 0; text-align: center; }
+.collapsedInfo,.gameOverCollapsed { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gameOverTitle { font: 700 28px var(--ui-heading-font); margin: 0; }
+.inspect { width: 100%; margin-bottom: 10px; }
+.collapsedChevron svg { width: 20px; height: 20px; }
+.leader { display: flex; gap: 12px; align-items: center; padding: 16px 0; color: var(--ui-accent); font: 700 26px var(--ui-heading-font); }
+.leader strong { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.gameOverContainer small,.collapsedLabel,.scoreSuffix { color: var(--ui-text-muted); font-size: 12px; }
+.tableSection { margin-block: 16px; border: 1px solid var(--ui-border); border-radius: 10px; overflow: auto; }
+.tableSection table { width: 100%; border-collapse: collapse; }
+.tableSection th,.tableSection td { padding: 15px 9px; border-bottom: 1px solid #53605066; }
+.tableSection thead { background: var(--ui-background); color: var(--ui-text-muted); font-size: 13px; }
+.tableSection tr[data-first=true] { background: #d4b77e10; }
+.playerTd { display: block; max-width: 180px; text-align: left; overflow-wrap: anywhere; }
+.playerTd i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.tableSection table:first-child td:last-child,.compact tr:last-child td,.collapsedScore { color: var(--ui-accent); font-weight: 700; }
+.compact { display: none; font-variant-numeric: tabular-nums; }
+@media (max-width: 800px) {
+  .tableSection table:first-child { display: none; }
+  .compact { display: table; }
+  .gameOverContainer { padding: 13px; }
+  .compact .playerTd { max-width: 105px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .compact th:first-child { position: sticky; left: 0; background: #202b24; text-align: left; z-index: 1; }
+  .compact th,.compact td { padding: 11px 6px; font-size: 13px; font-weight: 400; }
+  .compact tbody tr:last-child > * { background: #33392d; color: var(--ui-accent); font-weight: 600; }
+  .leader { font-size: 20px; gap: 7px; }
+}
+.exitBtn { width: 100%; }
+.gameOverCollapsed { position: fixed; top: max(12px,env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(460px,95vw); padding: 12px; z-index: 950; cursor: pointer; }
+.gameOverCollapsed:hover { filter: brightness(1.12); }
+.collapsedInfo { min-width: 0; flex: 1; }
+.resultIcon,.collapsedScore { font-size: 20px; }
+.scoreSuffix { margin-left: 4px; }
+.collapsedWinner { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.collapsedDuration { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 12px; }
+@media (max-width:420px) {
+  .gameOverTitle { font-size: 22px; }
+  .resultIcon { display: none; }
+}
+
+.tableSection table:first-child { font-size: 15px; }
+.tableSection table:first-child tbody td:last-child { font-size: 18px; }
+.tableSection tr[data-first=true] td:first-child { color: var(--ui-accent); font-weight: 600; }
+.leader b { white-space: nowrap; }
+
+.scoreLabel { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.scoreLabel svg { color: var(--ui-accent); }
+@media (min-width: 801px) and (max-width: 920px) {
+  .tableSection :is(th,td) { padding-inline: 5px; }
+  .playerTd { max-width: 120px; }
+}
+@media (max-width: 420px) {
+  .compact .playerTd { max-width: 72px; }
+  .compact tr > * { padding-inline: 4px; }
+  .scoreLabel { gap: 4px; }
+}

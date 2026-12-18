@@ -1,27 +1,71 @@
-# Logs
-logs
+# Зависимости, сборки и кэши
+node_modules/
+dist/
+dist-ssr/
+.turbo/
+*.turbo/
+*.tsbuildinfo
+.eslintcache
+.cache/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Локальные журналы и временные файлы
+logs/
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+.tmp/
+*.tmp
 
-node_modules
-dist
-dist-ssr
+# Переменные окружения и персональные настройки
 *.local
-*.turbo
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+!.env.*.example
+!.env.*.sample
+!.env.*.template
+/.aws/
+/.agent/
+/.codex/
+AGENTS.override.md
 
-# Editor directories and files
+# Только проверенные общие навыки из локального каталога агента
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/fiefdom-game-logic/
+!/.agents/skills/fiefdom-low-poly-props/
+!/.agents/skills/fiefdom-ui-design/
+/.agents/skills/*/*
+!/.agents/skills/*/SKILL.md
+
+# Снимки контекста и графы
+/PROJECT_CONTEXT.md
+/repomix-output.*
+/graphify-out/
+!/.graphifyignore
+
+# Редакторы и системные файлы
 .vscode/*
 !.vscode/extensions.json
-.idea
+.idea/
 .DS_Store
+Thumbs.db
+Desktop.ini
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
 
-PROJECT_CONTEXT.md
+# В рабочем каталоге Blender храним только исходные модели
+/assets/*
+!/assets/blender/
+/assets/blender/**/*
+!/assets/blender/**/
+!/assets/blender/**/*.blend
+*.blend[0-9]*

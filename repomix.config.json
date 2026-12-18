@@ -3,18 +3,18 @@
     "filePath": "PROJECT_CONTEXT.md",
     "style": "xml"
   },
-  "include": [
-    "packages/**/*.{ts,tsx,json,css}",
-    "package.json",
-    "tsconfig.json",
-    "vite.config.ts"
-  ],
   "ignore": {
     "useGitignore": true,
     "customPatterns": [
-      "node_modules",
-      "dist",
-      ".git"
+      "**/*.test.{ts,tsx}",
+      "**/*.fixture.{ts,tsx}",
+      "**/__snapshots__/**",
+      "**/src/assets/svg/**",
+      ".agents/**",
+      "assets/**",
+      "docs/**",
+      "packages/client/public/**",
+      "pnpm-lock.yaml"
     ]
   }
 }

@@ -1,0 +1,229 @@
+/* Островки управления над игровой сценой. Пустое пространство пропускает указатель к полю. */
+.gameHud {
+  position: fixed;
+  z-index: 900;
+  top: max(26px,env(safe-area-inset-top));
+  inset-inline: 3%;
+  pointer-events: none;
+}
+.topRow,.controlsSection,.deckWidget,.playersSection,.playerStats,.reserve,.actionPanel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.topRow { justify-content: space-between; }
+.deckWidget,.controlButton,.playerCard,.actionPanel,.cameraButtons > button {
+  color: var(--ui-text);
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: #1c2721f5;
+  box-shadow: 0 2px 6px #10181222;
+  font: inherit;
+  padding: 8px;
+}
+.deckWidget,.controlButton { min-width: 44px; min-height: 46px; cursor: pointer; pointer-events: auto; }
+.deckWidget:disabled { cursor: default; }
+.gameHud button:hover:enabled { border-color: var(--ui-accent); }
+.deckCount { font-size: 18px; font-weight: 600; }
+.deckTotal,.playerMeeples,.playerClock { color: var(--ui-text-muted); font-size: 12px; }
+
+.menuActions { display: grid; gap: 8px; margin-bottom: 12px; }
+.controlsSection { gap: 4px; }
+.controlButton { font-size: 18px; }
+.connectionDot,.playerColor { width: 10px; height: 10px; border-radius: 50%; background: var(--ui-success); }
+.connectionDotOffline,.disconnectBadge { background: var(--ui-error); }
+.connectionDotReconnecting { background: var(--ui-warning); }
+.playersSection { position: absolute; inset: 0 120px auto; justify-content: center; }
+.breakdown { display: grid; grid-template-columns: 1fr auto; row-gap: 8px; }
+.playerCard {
+  cursor: pointer;
+  text-align: left;
+  position: relative;
+  min-width: 0;
+  width: 152px;
+  min-height: 60px;
+  display: grid;
+  grid-template-columns: 10px minmax(0,1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 6px;
+  pointer-events: auto;
+}
+.playerCardActive { background: #233029; border-color: var(--ui-accent); }
+
+.playerCardDisconnected { border-style: dashed; }
+.disconnectBadge { position: absolute; top: -6px; right: -4px; border-radius: 4px; }
+.playerName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.playerNameSelf,.playerClockRunning { color: var(--ui-accent); }
+.playerStats { grid-area: 2/1/3/3; min-width: 0; gap: 4px; }
+.playerScore { grid-area: 1/3/3/4; }
+.playerClock,.playerMeeples { flex: none; white-space: nowrap; }
+.playerStatus { font-size: 12px; color: var(--ui-text-muted); }
+.playerCardDisconnected .playerStatus { color: #edb095; }
+.playerStats:has(.playerStatus) { flex-wrap: wrap; row-gap: 1px; }
+.playerStats:has(.playerStatus) .playerMeeples { margin-left: 0; }
+.playerMeeples { order: 1; margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
+.deckWidget svg { flex: none; }
+.controlButton { display: grid; place-items: center; }
+.playerScore { font-size: 23px; font-weight: 700; color: var(--ui-accent); }
+.playerCard .playerClockLow { color: #ffb48e; }
+/* Уведомления монтируются рядом с AppScreens. Общий отступ учитывает
+   выступающее превью и исчезает вместе с панелью, в том числе в лобби. */
+:global(body):has(.actionPanel) {
+  --hand-size: 112px;
+  --dock-bottom: max(22px,env(safe-area-inset-bottom));
+  --notice-bottom: calc(var(--dock-bottom) + 86px);
+}
+:global(body):has(.tilePreview) {
+  --notice-bottom: calc(var(--dock-bottom) + var(--hand-size) + 24px);
+}
+.actionPanel {
+  position: fixed;
+  z-index: 850;
+  bottom: var(--dock-bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 16px);
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+.actionPanel button { min-height: 50px; }
+.actionPanel > span:not(.reserve) { padding: 12px; border: 1px dashed var(--ui-border); border-radius: 8px; }
+.reserve { gap: 0; }
+.reserve[data-empty=true] { opacity: .6; }
+.tilePreview { height: 50px; width: var(--hand-size); position: relative; }
+.tilePreview > :first-child { position: absolute; bottom: 0; left: 0; width: 100%; height: auto; border: 3px solid var(--ui-accent); border-radius: 10px; box-shadow: 0 0 0 5px #1c2721, 0 6px 18px #1119; overflow: hidden; }
+.detail { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; color: var(--ui-accent); font: 700 19px var(--ui-heading-font); }
+.detail i { flex: none; }
+.breakdown dd { text-align: right; margin: 0; font-weight: 600; }
+.menuActions small { color: var(--ui-text-muted); }
+@media (min-width: 901px) and (min-height: 501px) {
+  .playerCardActive { padding: 12px 18px; font-size: 17px; width: 190px; }
+  .playerCardActive .playerScore { font-size: 26px; }
+  .playerCardActive :is(.playerClock,.playerMeeples) { font-size: 15px; }
+}
+/* При пяти игроках счёт и имя делят верхнюю строку, оставляя часам всю ширину. */
+@media (min-width: 901px) and (max-width: 1139px) and (min-height: 501px) {
+  .playersSection[data-count="5"] { gap: 5px; inset-inline: 112px; }
+  .playersSection[data-count="5"] .playerCard { padding: 5px 7px; column-gap: 4px; }
+  .playersSection[data-count="5"] .playerScore { grid-row: 1; font-size: 19px; }
+  .playersSection[data-count="5"] .playerStats { grid-column: 1 / -1; }
+}
+@media (max-width: 900px), (max-height: 500px) {
+  .gameHud { inset-inline: max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); }
+  .topRow { height: 58px; }
+  .deckTotal { display: none; }
+  .deckWidget { gap: 3px; padding: 4px; }
+  .deckCount { font-size: 14px; }
+  .connectionDot { position: absolute; top: 6px; right: 0; }
+  .playersSection { position: static; margin-top: 6px; gap: 4px; }
+  .playerCard { flex: 0 1 158px; padding: 4px 8px; min-height: 46px; column-gap: 4px; }
+  .playerCardActive {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(265px, calc(100% - 118px));
+    height: 58px;
+    padding: 4px 12px;
+    column-gap: 6px;
+    font-size: 16px;
+  }
+  .playerCardActive .playerScore { font-size: 24px; }
+  .deckWidget { width: 53px; justify-content: center; }
+  .playerCard:not(.playerCardActive) .playerScore { color: var(--ui-text); font-size: 18px; }
+  .playerCardActive :is(.playerClock,.playerMeeples) { font-size: 15px; }
+  .playerCard:not(.playerCardActive) .playerStatus { font-size: 11px; }
+  .playerCard:not(.playerCardActive) .playerMeeples svg { width: 14px; height: 14px; }
+}
+@media (max-width: 580px) {
+  .playersSection:is([data-count="4"],[data-count="5"]) .playerCard:not(.playerCardActive) {
+    grid-template-columns: 8px minmax(0,1fr);
+    gap: 0 4px;
+    font-size: 12px;
+    padding: 4px;
+    line-height: 1.25;
+  }
+  .playersSection:is([data-count="4"],[data-count="5"]) .playerCard:not(.playerCardActive) .playerScore {
+    grid-area: 2/1/3/3;
+    text-align: center;
+    font-size: 16px;
+  }
+  .playersSection:is([data-count="4"],[data-count="5"]) .playerCard:not(.playerCardActive) .playerStats {
+    grid-area: 3/1/4/3;
+    justify-content: center;
+    text-align: center;
+  }
+}
+.actionPanel[data-step] {
+  width: min(327px,calc(100vw - 24px));
+  height: 76px;
+  gap: 10px;
+  border-radius: var(--ui-radius-panel);
+}
+.actionPanel:is([data-step="tile"],[data-step="preview"]) {
+  display: grid;
+  grid-template-columns: 46px calc(var(--hand-size) - 56px) minmax(0,1fr);
+}
+.tilePreview { grid-column: span 2; }
+.actionPanel[data-step="waiting"] { width: max-content; height: auto; }
+.actionPanel[data-step="meeple"] { width: min(360px,calc(100vw - 16px)); gap: 7px; }
+.actionPanel button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 6px; white-space: nowrap; }
+.actionPanel button:last-child,.actionPanel[data-step="tile"] > span { flex: 1; text-align: center; }
+.actionPanel[data-step="tile"] > span { background: #ffffff06; border-color: #ffffff38; }
+.tilePreview { flex: none; }
+@media (max-width: 560px), (max-height: 559px) {
+  :global(body):has(.actionPanel) { --hand-size: clamp(76px,22vw,92px); --dock-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .actionPanel[data-step]:not([data-step="waiting"]) { width: min(360px,calc(100vw - 16px)); height: 66px; padding: 7px; gap: 7px; font-size: 13px; }
+  .actionPanel button,.tilePreview { height: 48px; min-height: 48px; font-size: 14px; }
+  .actionPanel:is([data-step="tile"],[data-step="preview"]) { grid-template-columns: 44px 44px minmax(0,1fr); }
+  .actionPanel[data-step="preview"] button { min-width: 44px; }
+  .actionPanel[data-step="tile"] .tilePreview { justify-self: center; }
+}
+@media (max-width: 370px) {
+  .actionPanel button { font-size: 12px; padding-inline: 3px; gap: 2px; }
+  .actionPanel button:last-child svg { display: none; }
+}
+@media (max-height: 460px) {
+  :global(body):has(.actionPanel) { --hand-size: 70px; --dock-bottom: max(5px,env(safe-area-inset-bottom)); }
+}
+.entry { position: fixed; top: calc(max(26px,env(safe-area-inset-top)) + 86px); left: 3%; z-index: 980; }
+@media (max-width: 900px), (max-height: 500px) { .entry { display: none; } }
+
+.entry > button { display: grid; place-items: center; width: 46px; height: 46px; color: var(--ui-text); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-panel); cursor: pointer; }
+.entry > button:is(:hover,[aria-expanded=true]) { color: var(--ui-accent); border-color: currentColor; }
+.loading { position: fixed; inset: 0; display: grid; place-items: center; color: #eee6d4; background: #151c18; font: 700 28px Philosopher,serif; }
+
+.cameraButtons button[aria-pressed=true] {
+  border-color: var(--ui-accent);
+  color: var(--ui-accent);
+  box-shadow: inset 0 0 0 1px var(--ui-accent);
+}
+.cameraButtons {
+  position: fixed;
+  z-index: 851;
+  display: flex;
+  top: calc(max(26px, env(safe-area-inset-top)) + 66px);
+  inset-inline-end: max(3%, env(safe-area-inset-right));
+  flex-direction: column;
+  gap: 6px;
+}
+.cameraButtons button {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  width: 46px;
+  height: 46px;
+  box-shadow: 0 3px 14px #151c1826;
+}
+@media (max-width: 900px), (max-height: 500px) {
+  .cameraButtons { top: calc(154px + env(safe-area-inset-top)); inset-inline-end: max(10px, env(safe-area-inset-right)); gap: 4px; }
+  .cameraButtons button { width: 44px; height: 44px; }
+}
+@media (max-height: 500px) {
+  /* На низком экране пара помещается между HUD и панелью действий. */
+  .cameraButtons { flex-direction: row; }
+}

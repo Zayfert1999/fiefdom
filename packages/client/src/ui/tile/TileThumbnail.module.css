@@ -1,0 +1,19 @@
+/* Квадратная область миниатюры сохраняет размер панели до декодирования PNG. */
+.thumbnail {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  color: var(--ui-text-muted);
+}
+
+.thumbnail img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.thumbnail[aria-busy="true"] { background: var(--ui-surface); }

@@ -1,0 +1,144 @@
+/** Проверяет ключи, порядок очереди и владение PNG без создания WebGL-контекста. */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ThumbnailCache, thumbnailKey, type ThumbnailInput } from './thumbnailCache';
+
+const hand = { source: 'instance', id: 'tile_FFFF-M', geometrySeed: 'seed-1' } as const;
+const catalog = { source: 'template', id: hand.id } as const;
+const nextHand = { ...hand, geometrySeed: 'seed-2' };
+const blob = new Blob(['image']);
+
+function deferredBlob() {
+  let resolve!: (value: Blob) => void;
+  const promise = new Promise<Blob>(finish => { resolve = finish; });
+  return { promise, resolve };
+}
+
+function setup(capture = vi.fn<(input: ThumbnailInput) => Promise<Blob>>().mockResolvedValue(blob)) {
+  const dispose = vi.fn();
+  const factory = vi.fn(() => ({ capture, dispose }));
+  const frames = new Set<() => void>();
+  const cache = new ThumbnailCache(factory, run => {
+    frames.add(run);
+    return () => { frames.delete(run); };
+  });
+  const advance = async () => {
+    const frame = frames.values().next().value;
+    if (frame) {
+      frames.delete(frame);
+      frame();
+    }
+    await Promise.resolve();
+  };
+  let serial = 0;
+  const createUrl = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:test-${++serial}`);
+  const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  return { cache, capture, dispose, factory, frames, advance, createUrl, revokeUrl };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('миниатюры тайлов', () => {
+  it('различает шаблоны и оригинальные зерна экземпляров', () => {
+    expect(thumbnailKey(catalog)).toBe('template:tile_FFFF-M');
+    expect(thumbnailKey(hand)).toBe('instance:["tile_FFFF-M","seed-1"]');
+    expect(new Set([
+      thumbnailKey(hand), thumbnailKey(nextHand), thumbnailKey(catalog),
+      thumbnailKey({ ...hand, geometrySeed: hand.id }),
+      thumbnailKey({ ...catalog, id: 'tile_RFRF' }),
+    ]).size).toBe(5);
+  });
+
+  it('даёт приоритет руке, затем открытому каталогу и переиспользует готовые снимки', async () => {
+    const { cache, advance, capture, factory } = setup();
+    const visible = { ...catalog, id: 'tile_RFRF' };
+    cache.request(catalog);
+    cache.request(visible);
+    const hide = cache.show(visible);
+    const notify = vi.fn();
+    const unsubscribe = cache.subscribe(thumbnailKey(hand), notify);
+    cache.retainHand(hand);
+    cache.request(hand);
+    await advance();
+    await advance();
+    await advance();
+    expect(capture.mock.calls.map(([input]) => input)).toEqual([hand, visible, catalog]);
+    expect(factory).toHaveBeenCalledOnce();
+    expect(notify).toHaveBeenCalledOnce();
+    const url = cache.get(thumbnailKey(visible));
+    hide();
+    cache.show(visible);
+    await advance();
+    expect(cache.get(thumbnailKey(visible))).toBe(url);
+    expect(capture).toHaveBeenCalledTimes(3);
+    unsubscribe();
+  });
+
+  it('возвращает состояние ошибки и продолжает очередь после сбоя', async () => {
+    const { cache, capture, advance } = setup();
+    capture.mockRejectedValueOnce(new Error('WebGL недоступен'));
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    cache.request(hand);
+    cache.request(catalog);
+    await advance();
+    await advance();
+    expect(cache.get(thumbnailKey(hand))).toBeNull();
+    expect(cache.get(thumbnailKey(catalog))).toBe('blob:test-1');
+    cache.request(hand);
+    await advance();
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(warning).toHaveBeenCalledOnce();
+  });
+
+  it('после ошибки создания WebGL не открывает контекст для каждой карточки', async () => {
+    const { cache, factory, advance } = setup();
+    factory.mockImplementationOnce(() => { throw new Error('WebGL недоступен'); });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    cache.request(hand);
+    cache.request(catalog);
+    await advance();
+    await advance();
+    expect(cache.get(thumbnailKey(hand))).toBeNull();
+    expect(cache.get(thumbnailKey(catalog))).toBeNull();
+    expect(factory).toHaveBeenCalledOnce();
+  });
+
+  it('отбрасывает запоздалый кадр при смене экземпляра', async () => {
+    const { cache, capture, advance, createUrl, revokeUrl } = setup();
+    const first = deferredBlob();
+    capture.mockReturnValueOnce(first.promise);
+    cache.retainHand(hand);
+    await advance();
+    cache.retainHand(nextHand);
+    first.resolve(blob);
+    await Promise.resolve();
+    expect(createUrl).not.toHaveBeenCalled();
+    await advance();
+    expect(cache.get(thumbnailKey(hand))).toBeUndefined();
+    expect(cache.get(thumbnailKey(nextHand))).toBe('blob:test-1');
+    cache.retainHand(null);
+    expect(revokeUrl).toHaveBeenCalledWith('blob:test-1');
+  });
+
+  it('сбрасывает кадры и очередь партии, включая активную задачу с тем же ключом', async () => {
+    const { cache, capture, advance, createUrl, revokeUrl, dispose, frames } = setup();
+    cache.request(catalog);
+    await advance();
+    const stale = deferredBlob();
+    capture.mockReturnValueOnce(stale.promise);
+    cache.request(hand);
+    await advance();
+    cache.clear();
+    expect(revokeUrl).toHaveBeenCalledWith('blob:test-1');
+    expect(dispose).toHaveBeenCalledOnce();
+
+    cache.request(catalog);
+    cache.clear();
+    expect(frames.size).toBe(0);
+    cache.retainHand(hand);
+    await advance();
+    stale.resolve(blob);
+    await Promise.resolve();
+    expect(cache.get(thumbnailKey(hand))).toBe('blob:test-2');
+    expect(createUrl).toHaveBeenCalledTimes(2);
+  });
+});

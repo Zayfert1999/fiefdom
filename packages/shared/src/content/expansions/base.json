@@ -1,0 +1,688 @@
+{
+  "$schema": "./expansionSchema.json",
+  "id": "base",
+  "name": "Fiefdom Base Game",
+  "version": "2.1.0",
+  "description": "Базовый набор тайлов Fiefdom (72 тайла) — 12-портовая система. Система координат: [-50, 50], центр = (0, 0).",
+  "setup": { "startTileId": "tile_CRFR" },
+  "pieces": { "meeple": 8 },
+  "tiles": [
+    {
+      "id": "tile_CCCC-S",
+      "quantity": 1,
+      "features": [
+        {
+          "id": "city_nesw",
+          "type": "city",
+          "hasShield": true,
+          "shieldSpot": { "x": -34, "y": -34 },
+          "ports": [1, 4, 7, 10],
+          "meepleSpot": { "x": 0, "y": 0 }
+        }
+      ]
+    },
+    {
+      "id": "tile_CCFC-S",
+      "quantity": 1,
+      "features": [
+        {
+          "id": "city_new",
+          "type": "city",
+          "hasShield": true,
+          "shieldSpot": { "x": -34, "y": -34 },
+          "ports": [1, 4, 10],
+          "meepleSpot": { "x": 0, "y": 0 }
+        },
+        {
+          "id": "field_s",
+          "type": "field",
+          "ports": [7],
+          "meepleSpot": { "x": 0, "y": 40 },
+          "adjacentCities": ["city_new"]
+        }
+      ]
+    },
+    {
+      "id": "tile_CCFC",
+      "quantity": 3,
+      "features": [
+        {
+          "id": "city_new",
+          "type": "city",
+          "ports": [1, 4, 10],
+          "meepleSpot": { "x": 0, "y": 0 }
+        },
+        {
+          "id": "field_s",
+          "type": "field",
+          "ports": [7],
+          "meepleSpot": { "x": 0, "y": 40 },
+          "adjacentCities": ["city_new"]
+        }
+      ]
+    },
+    {
+      "id": "tile_CCFF-S",
+      "quantity": 2,
+      "features": [
+        {
+          "id": "city_ne",
+          "type": "city",
+          "hasShield": true,
+          "shieldSpot": { "x": 34, "y": -34 },
+          "ports": [1, 4],
+          "meepleSpot": { "x": 15, "y": -15 }
+        },
+        {
+          "id": "field_sw",
+          "type": "field",
+          "ports": [7, 10],
+          "meepleSpot": { "x": -25, "y": 25 },
+          "adjacentCities": ["city_ne"]
+        }
+      ]
+    },
+    {
+      "id": "tile_CCFF",
+      "quantity": 3,
+      "features": [
+        {
+          "id": "city_ne",
+          "type": "city",
+          "ports": [1, 4],
+          "meepleSpot": { "x": 15, "y": -15 }
+        },
+        {
+          "id": "field_sw",
+          "type": "field",
+          "ports": [7, 10],
+          "meepleSpot": { "x": -25, "y": 25 },
+          "adjacentCities": ["city_ne"]
+        }
+      ]
+    },
+    {
+      "id": "tile_CCRC-S",
+      "quantity": 2,
+      "features": [
+        {
+          "id": "city_new",
+          "type": "city",
+          "hasShield": true,
+          "shieldSpot": { "x": -34, "y": -34 },
+          "ports": [1, 4, 10],
+          "meepleSpot": { "x": 0, "y": -10 }
+        },
+        {
+          "id": "road_s",
+          "type": "road",
+          "ports": [7],
+          "meepleSpot": { "x": 0, "y": 35 }
+        },
+        {
+          "id": "field_se",
+          "type": "field",
+          "ports": [6],
+          "meepleSpot": { "x": 25, "y": 40 },
+          "adjacentCities": ["city_new"]
+        },
+        {
+          "id": "field_sw",
+          "type": "field",
+          "ports": [8],
+          "meepleSpot": { "x": -25, "y": 40 },
+          "adjacentCities": ["city_new"]
+        }
+      ]
+    },
+    {
+      "id": "tile_CCRC",
+      "quantity": 1,
+      "features": [
+        {
+          "id": "city_new",
+          "type": "city",
+          "ports": [1, 4, 10],
+          "meepleSpot": { "x": 0, "y": -10 }
+        },
+        {
+          "id": "road_s",
+          "type": "road",
+          "ports": [7],
+          "meepleSpot": { "x": 0, "y": 35 }
+        },
+        {
+          "id": "field_se",
+          "type": "field",
+          "ports": [6],
+          "meepleSpot": { "x": 25, "y": 40 },
+          "adjacentCities": ["city_new"]
+        },
+        {
+          "id": "field_sw",
+          "type": "field",
+          "ports": [8],
+          "meepleSpot": { "x": -25, "y": 40 },
+          "adjacentCities": ["city_new"]
+        }
+      ]
+    },
+    {
+      "id": "tile_CFCF",
+      "quantity": 3,
+      "features": [
+        {
+          "id": "city_n",
+          "type": "city",
+          "ports": [1],
+          "meepleSpot": { "x": 0, "y": -40 }
+        },
+        {
+          "id": "field_ew",
+          "type": "field",
+          "ports": [4, 10],
+          "meepleSpot": { "x": 0, "y": 0 },
+          "adjacentCities": ["city_n", "city_s"]
+        },
+        {
+          "id": "city_s",
+          "type": "city",
+          "ports": [7],
+          "meepleSpot": { "x": 0, "y": 40 }
+        }
+      ]
+    },
+    {
+      "id": "tile_CFFC",
+      "quantity": 2,
+      "features": [
+        {
+          "id": "city_n",
+          "type": "city",
+          "ports": [1],
+          "meepleSpot": { "x": 0, "y": -40 }
+        },
+        {
+          "id": "field_se",
+          "type": "field",
+          "ports": [4, 7],
+          "meepleSpot": { "x": 0, "y": 0 },
+          "adjacentCities": ["city_n", "city_w"]
+        },
+        {
+          "id": "city_w",
+          "type": "city",
+          "ports": [10],
+          "meepleSpot": { "x": -40, "y": 0 }
+        }
+      ]
+    },
+    {
+      "id": "tile_CFFF",
+      "quantity": 5,
+      "features": [
+        {
+          "id": "city_n",
+          "type": "city",
+          "ports": [1],
+          "meepleSpot": { "x": 0, "y": -40 }
+        },
+        {
+          "id": "field_esw",
+          "type": "field",
+          "ports": [4, 7, 10],
+          "meepleSpot": { "x": 0, "y": 0 },
+          "adjacentCities": ["city_n"]
+        }
+      ]
+    },
+    {
+      "id": "tile_CFRR",
+      "quantity": 3,
+      "features": [
+        {
+          "id": "city_n",
+          "type": "city",
+          "ports": [1],
+          "meepleSpot": { "x": 0, "y": -40 }
+        },
+        {
+          "id": "road_sw",
+          "type": "road",
+          "ports": [7, 10],
+          "meepleSpot": { "x": -7, "y": 7 }
+        },
+        {
+          "id": "field_e-nw",
+          "type": "field",
+          "ports": [ 4, 6, 11],
+          "meepleSpot": { "x": 30, "y": 0 },
+          "adjacentCities": ["city_n"]
+        },
+        {
+          "id": "field_sw",
+          "type": "field",
+          "ports": [8, 9],
+          "meepleSpot": { "x": -30, "y": 30 }
+        }
+      ]
+    },
+    {
+      "id": "tile_CRFR",
+      "quantity": 4,
+      "features": [
+        {
+          "id": "city_n",
+          "type": "city",
+          "ports": [1],
+          "meepleSpot": { "x": 0, "y": -40 }
+        },
+        {
+          "id": "field_ne-nw",
+          "type": "field",
+          "ports": [3, 11],
+          "meepleSpot": { "x": 35, "y": -25 },
+          "adjacentCities": ["city_n"]
+        },
+        {
+          "id": "road_ew",
+          "type": "road",
+          "ports": [4, 10],
+          "meepleSpot": { "x": 0, "y": 0 }
+        },
+        {
+          "id": "field_s",
+          "type": "field",
+          "ports": [5, 7, 9],
+          "meepleSpot": { "x": 0, "y": 30 }
+        }
+      ]
+    },
+    {
+      "id": "tile_CRRC-S",
+      "quantity": 2,
+      "features": [
+        {
+          "id": "city_nw",
+          "type": "city",
+          "hasShield": true,
+          "shieldSpot": { "x": -34, "y": -34 },
+          "ports": [1, 10],
+          "meepleSpot": { "x": -25, "y": -25 }
+          
+        },
+        {
+          "id": "field_ne-sw",
+          "type": "field",
+          "ports": [3, 8],
+          "meepleSpot": { "x": 35, "y": -25 },
+          "adjacentCities": ["city_nw"]
+        },
+        {
+          "id": "road_se",
+          "type": "road",
+          "ports": [4, 7],
+          "meepleSpot": { "x": 7, "y": 7 }
+        },
+        {
+          "id": "field_se",
+          "type": "field",
+          "ports": [5, 6],
+          "meepleSpot": { "x": 35, "y": 35 }
+        }
+      ]
+    },
+    {
+      "id": "tile_CRRC",
+      "quantity": 3,
+      "features": [
+          {
+          "id": "city_nw",
+          "type": "city",
+          "ports": [1, 10],
+          "meepleSpot": { "x": -25, "y": -25 }
+          
+        },
+        {
+          "id": "field_ne-sw",
+          "type": "field",
+          "ports": [3, 8],
+          "meepleSpot": { "x": 35, "y": -25 },
+          "adjacentCities": ["city_nw"]
+        },
+        {
+          "id": "road_se",
+          "type": "road",
+          "ports": [4, 7],
+          "meepleSpot": { "x": 7, "y": 7 }
+        },
+        {
+          "id": "field_se",
+          "type": "field",
+          "ports": [5, 6],
+          "meepleSpot": { "x": 35, "y": 35 }
+        }
+      ]
+    },
+    {
+      "id": "tile_CRRF",
+      "quantity": 3,
+      "features": [
+        {
+          "id": "city_n",
+          "type": "city",
+          "ports": [1],
+          "meepleSpot": { "x": 0, "y": -40 }
+        },
+        {
+          "id": "road_se",
+          "type": "road",
+          "ports": [4, 7],
+          "meepleSpot": { "x": 7, "y": 7 }
+        },
+        {
+          "id": "field_ne-w",
+          "type": "field",
+          "ports": [3, 8, 10],
+          "meepleSpot": { "x": -30, "y": 0 },
+          "adjacentCities": ["city_n"]
+        },
+        {
+          "id": "field_se",
+          "type": "field",
+          "ports": [5, 6],
+          "meepleSpot": { "x": 30, "y": 30 }
+        }
+      ]
+    },
+    {
+      "id": "tile_CRRR",
+      "quantity": 3,
+      "features": [
+        {
+          "id": "city_n",
+          "type": "city",
+          "ports": [1],
+          "meepleSpot": { "x": 0, "y": -40 }
+        },
+        {
+          "id": "field_ne-nw",
+          "type": "field",
+          "ports": [3, 11],
+          "meepleSpot": { "x": 40, "y": -25 },
+          "adjacentCities": ["city_n"]
+        },
+        {
+          "id": "road_e",
+          "type": "road",
+          "ports": [4],
+          "meepleSpot": { "x": 30, "y": 0 }
+        },
+        {
+          "id": "field_sw",
+          "type": "field",
+          "ports": [8, 9],
+          "meepleSpot": { "x": -30, "y": 30 }
+        },
+        {
+          "id": "road_s",
+          "type": "road",
+          "ports": [7],
+          "meepleSpot": { "x": 0, "y": 30 }
+        },
+        {
+          "id": "field_se",
+          "type": "field",
+          "ports": [5, 6],
+          "meepleSpot": { "x": 30, "y": 30 }
+        },
+        {
+          "id": "road_w",
+          "type": "road",
+          "ports": [10],
+          "meepleSpot": { "x": -30, "y": 0 }
+        }
+      ]
+    },
+    {
+      "id": "tile_FCFC-S",
+      "quantity": 2,
+      "features": [
+        {
+          "id": "field_n",
+          "type": "field",
+          "ports": [1],
+          "meepleSpot": { "x": 0, "y": -40 },
+          "adjacentCities": ["city_ew"]
+        },
+        {
+          "id": "city_ew",
+          "type": "city",
+          "hasShield": true,
+          "shieldSpot": { "x": 34, "y": 0 },
+          "ports": [4, 10],
+          "meepleSpot": { "x": 0, "y": 0 }
+        },
+        {
+          "id": "field_s",
+          "type": "field",
+          "ports": [7],
+          "meepleSpot": { "x": 0, "y": 40 },
+          "adjacentCities": ["city_ew"]
+        }
+      ]
+    },
+    {
+      "id": "tile_FCFC",
+      "quantity": 1,
+      "features": [
+        {
+          "id": "field_n",
+          "type": "field",
+          "ports": [1],
+          "meepleSpot": { "x": 0, "y": -40 },
+          "adjacentCities": ["city_ew"]
+        },
+        {
+          "id": "city_ew",
+          "type": "city",
+          "ports": [4, 10],
+          "meepleSpot": { "x": 0, "y": 0 }
+        },
+        {
+          "id": "field_s",
+          "type": "field",
+          "ports": [7],
+          "meepleSpot": { "x": 0, "y": 40 },
+          "adjacentCities": ["city_ew"]
+        }
+      ]
+    },
+    {
+      "id": "tile_FFFF-M",
+      "quantity": 4,
+      "features": [
+        {
+          "id": "monastery",
+          "type": "monastery",
+          "ports": [],
+          "meepleSpot": { "x": 0, "y": 0 }
+        },
+        {
+          "id": "field_nesw",
+          "type": "field",
+          "ports": [ 1, 4, 7, 10 ],
+          "meepleSpot": { "x": 30, "y": -30 }
+        }
+      ]
+    },
+    {
+      "id": "tile_FFRF-M",
+      "quantity": 2,
+      "features": [
+        {
+          "id": "monastery",
+          "type": "monastery",
+          "ports": [],
+          "meepleSpot": { "x": 0, "y": 0 }
+        },
+        {
+          "id": "field_new",
+          "type": "field",
+          "ports": [ 1, 4, 6, 8, 10],
+          "meepleSpot": { "x": 30, "y": -30 }
+        },
+        {
+          "id": "road_s",
+          "type": "road",
+          "ports": [7],
+          "meepleSpot": { "x": 0, "y": 30 }
+        }
+      ]
+    },
+    {
+      "id": "tile_FRRF",
+      "quantity": 9,
+      "features": [
+        {
+          "id": "road_se",
+          "type": "road",
+          "ports": [4, 7],
+          "meepleSpot": { "x": 7, "y": 7 }
+        },
+        {
+          "id": "field_nw",
+          "type": "field",
+          "ports": [1, 3, 8, 10],
+          "meepleSpot": { "x": -20, "y": -20 }
+        },
+        {
+          "id": "field_se",
+          "type": "field",
+          "ports": [5, 6],
+          "meepleSpot": { "x": 30, "y": 30 }
+        }
+      ]
+    },
+    {
+      "id": "tile_FRRR",
+      "quantity": 4,
+      "features": [
+        {
+          "id": "field_n",
+          "type": "field",
+          "ports": [1, 3, 11],
+          "meepleSpot": { "x": 0, "y": -30 }
+        },
+        {
+          "id": "road_e",
+          "type": "road",
+          "ports": [4],
+          "meepleSpot": { "x": 35, "y": 0 }
+        },
+        {
+          "id": "field_sw",
+          "type": "field",
+          "ports": [8, 9],
+          "meepleSpot": { "x": -30, "y": 30 }
+        },
+        {
+          "id": "road_s",
+          "type": "road",
+          "ports": [7],
+          "meepleSpot": { "x": 0, "y": 35 }
+        },
+        {
+          "id": "field_se",
+          "type": "field",
+          "ports": [5, 6],
+          "meepleSpot": { "x": 30, "y": 30 }
+        },
+        {
+          "id": "road_w",
+          "type": "road",
+          "ports": [10],
+          "meepleSpot": { "x": -35, "y": 0 }
+        }
+      ]
+    },
+    {
+      "id": "tile_RFRF",
+      "quantity": 8,
+      "features": [
+        {
+          "id": "road_ns",
+          "type": "road",
+          "ports": [1, 7],
+          "meepleSpot": { "x": 0, "y": 0 }
+        },
+        {
+          "id": "field_w",
+          "type": "field",
+          "ports": [0, 8, 10],
+          "meepleSpot": { "x": -30, "y": 0 }
+        },
+        {
+          "id": "field_e",
+          "type": "field",
+          "ports": [2, 4, 6],
+          "meepleSpot": { "x": 30, "y": 0 }
+        }
+      ]
+    },
+    {
+      "id": "tile_RRRR",
+      "quantity": 1,
+      "features": [
+        {
+          "id": "road_n",
+          "type": "road",
+          "ports": [1],
+          "meepleSpot": { "x": 0, "y": -35 }
+        },
+        {
+          "id": "field_ne",
+          "type": "field",
+          "ports": [2, 3],
+          "meepleSpot": { "x": 30, "y": -30 }
+        },
+        {
+          "id": "road_e",
+          "type": "road",
+          "ports": [4],
+          "meepleSpot": { "x": 35, "y": 0 }
+        },
+        {
+          "id": "field_sw",
+          "type": "field",
+          "ports": [8, 9],
+          "meepleSpot": { "x": -30, "y": 30 }
+        },
+        {
+          "id": "road_s",
+          "type": "road",
+          "ports": [7],
+          "meepleSpot": { "x": 0, "y": 35 }
+        },
+        {
+          "id": "field_se",
+          "type": "field",
+          "ports": [5, 6],
+          "meepleSpot": { "x": 30, "y": 30 }
+        },
+        {
+          "id": "road_w",
+          "type": "road",
+          "ports": [10],
+          "meepleSpot": { "x": -35, "y": 0 }
+        },
+        {
+          "id": "field_nw",
+          "type": "field",
+          "ports": [0, 11],
+          "meepleSpot": { "x": -30, "y": -30 }
+        }
+      ]
+    }
+  ]
+}

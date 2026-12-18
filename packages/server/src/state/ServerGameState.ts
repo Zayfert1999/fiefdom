@@ -1,26 +1,17 @@
 // packages/server/src/state/ServerGameState.ts
-// 🌟 Авторитарное состояние игры на сервере.
-// Переиспользует чистую логику из @fiefdom/shared.
-// ВАЖНО: drawnTile отправляется ТОЛЬКО текущему игроку.
+// Авторитарное состояние партии. Общий инициализатор строит её состав, доску и колоду.
+// Тайл в руке видит только текущий игрок, зерно колоды остаётся на сервере.
 
-import type { Player, PlacedTile, Tile } from '@fiefdom/shared/core/types';
-import type { FeatureKey } from '@fiefdom/shared/core/regionManager';
-import { RegionManager } from '@fiefdom/shared/core/regionManager';
-import { createDeck, drawPlayableTile } from '@fiefdom/shared/core/deck';
-import {
-  applyTileToBoardAndRM,
-  getTileSides,
-  getValidPlacementCells,
-  rotateFeatures,      // 🌟 НОВОЕ: для валидации
-  isValidPlacement,    // 🌟 НОВОЕ: для валидации
-} from '@fiefdom/shared/core/tileUtils';
-import {
-  findCompletedRegionsOnTile,
-  findAllIncompleteRegionsWithMeeples,
-  type CompletedRegion,
-} from '@fiefdom/shared/core/scoring';
-import type { SerializedGameState } from '@fiefdom/shared/core/serialization';
-import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
+import { createHmac, randomUUID } from 'node:crypto';
+import type { Player, PlayerProfile, PlacedTile, TileInstance } from '@fiefdom/shared/game/types';
+import { RegionManager } from '@fiefdom/shared/game/regionManager';
+import { drawPlayableTile } from '@fiefdom/shared/game/deck';
+import { initializeGame } from '@fiefdom/shared/game/initializeGame';
+import type { GameConfig } from '@fiefdom/shared/game/gameConfig';
+import type { ResolvedGameContent } from '@fiefdom/shared/content/types';
+import { finalizeRegions } from '@fiefdom/shared/game/applyRegions';
+import { applyMove, type MovePlacement } from '@fiefdom/shared/game/applyMove';
+import type { ClockState, SerializedGameState } from '@fiefdom/shared/serialization/serialization';
 import { logger } from '../utils/logger';
 
 export type ServerPhase = 'lobby' | 'playing' | 'gameOver';
@@ -29,13 +20,28 @@ export class ServerGameState {
   public board = new Map<string, PlacedTile>();
   public regionManager = new RegionManager();
   public players: Player[] = [];
-  public deck: Tile[] = [];
+  public deck: TileInstance[] = [];
   public totalTiles: number = 0;
   public currentTurn = 0;
-  public drawnTile: Tile | null = null;
+  public gameId = '';
+  public turnId = 0;
+  public revision = 0;
+
+  /**
+   * 🚪 Игроки, выбывшие из партии (вышли сами или пропустили слишком много ходов
+   * офлайн). В очереди ходов они пропускаются автоматически и без таймера,
+   * но их очки и миплы на доске остаются и учитываются в финальном подсчёте.
+   */
+  private leftPlayerIds = new Set<string>();
+
+  /** ⏰ Игроки, у которых закончилось время: зрители (подмножество leftPlayerIds) */
+  private timedOutPlayerIds = new Set<string>();
+  public drawnTile: TileInstance | null = null;
   public phase: ServerPhase = 'lobby';
-  public seed: string = '';
+  private seed = '';
+  private content: ResolvedGameContent | null = null;
   public lastPlacedTiles: Record<string, { x: number; y: number; color: string }> = {};
+  /** Клетка последнего поставленного тайла (явно, а не «последний в Map») */
   // 🌟 НОВОЕ: время начала игры
   public gameStartTime: number | null = null;
   // 🌟 НОВОЕ: флаг старта игры
@@ -45,36 +51,25 @@ export class ServerGameState {
 
 
   /** Инициализация новой игры */
-  initialize(players: Player[], seed: string): void {
+  initialize(players: readonly PlayerProfile[], config: GameConfig, seed: string): void {
     this.seed = seed;
-    this.players = players.map(p => ({
-      ...p,
-      meepleCount: 8,
-      score: 0,
-      pointsByCategory: { road: 0, city: 0, field: 0, monastery: 0 },
-    }));
-    this.deck = createDeck(seed);
-    this.totalTiles = this.deck.length;
-    this.board = new Map();
-    this.regionManager = new RegionManager();
-    this.currentTurn = 0;
+    this.gameId = randomUUID();
+    this.turnId = 0;
+    this.revision = 0;
+    // HMAC сохраняет воспроизводимость геометрии и защищает зерно перемешивания.
+    const initial = initializeGame({
+      config,
+      players,
+      seed: this.seed,
+      deriveGeometrySeed: instanceSeed => createHmac('sha256', this.seed).update(instanceSeed).digest('hex'),
+    });
+    Object.assign(this, initial);
     this.phase = 'playing';
+    this.gameStartTime = null;
     this.lastPlacedTiles = {};
-
-    // 🌟 Стартовый тайл в центре (0,0)
-    const startingTile = this.deck.pop();
-    if (startingTile) {
-      this.board.set('0,0', {
-        templateId: startingTile.id,
-        x: 0, y: 0, rotation: 0,
-        features: startingTile.features,
-        derivedSides: getTileSides(startingTile),
-      });
-      for (const feature of startingTile.features) {
-        this.regionManager.makeSet(`0,0:${feature.id}`, feature.type, feature.shieldSpot !== undefined);
-      }
-    }
-    logger.info('[GameState]', `Игра инициализирована: ${this.players.length} игроков, колода ${this.deck.length}, seed=${seed}`);
+    this.leftPlayerIds.clear();
+    this.timedOutPlayerIds.clear();
+    logger.info('[GameState]', `Игра инициализирована: ${this.players.length} игроков, колода ${this.deck.length}`);
   }
 
   get currentPlayer(): Player {
@@ -83,14 +78,8 @@ export class ServerGameState {
 
   /** Выдать тайл текущему игроку. false → конец игры */
   drawTile(): boolean {
-    // 🌟 ИСПОЛЬЗУЕМ ОБЩУЮ ФУНКЦИЮ ИЗ SHARED
-    // Передаём seed-based PRNG для детерминизма
-    const { drawnTile, newDeck } = drawPlayableTile(
-      this.deck,
-      this.board,
-      // 🌟 Детерминированный PRNG на основе seed
-      createSeededRandom(`${this.seed}-draw-${this.deck.length}`)
-    );
+    // 🌟 ОБЩАЯ ФУНКЦИЯ ИЗ SHARED: детерминированный поиск играбельного тайла сверху колоды
+    const { drawnTile, newDeck } = drawPlayableTile(this.deck, this.board);
 
     this.deck = newDeck;
 
@@ -101,162 +90,97 @@ export class ServerGameState {
     }
 
     this.drawnTile = drawnTile;
+    this.turnId++;
     logger.info('[GameState]', `Тайл выдан: ${drawnTile.id} игроку ${this.currentPlayer.name}`);
     return true;
   }
 
-  // 🌟 ИСПРАВЛЕНО: объединяем placeTile и placeMeeple
-  commitMove(
-    playerId: string,
-    tileData: { x: number; y: number; rotation: 0 | 90 | 180 | 270 },
-    meepleData: { featureId: string; x: number; y: number } | null
-  ): { error?: string } {
-    logger.info('[GameState]', `🎴 commitMove: игрок=${playerId}`);
-
-    // Валидация: чей ход?
-    if (playerId !== this.currentPlayer.id) {
-      return { error: 'NOT_YOUR_TURN' };
-    }
-    if (!this.drawnTile) {
-      return { error: 'NO_TILE_DRAWN' };
-    }
-    if (this.board.has(`${tileData.x},${tileData.y}`)) {
-      return { error: 'CELL_OCCUPIED' };
-    }
-
-    // Валидация размещения тайла
-    const rotatedFeatures = rotateFeatures(this.drawnTile.features, tileData.rotation);
-    if (!isValidPlacement(this.board, tileData.x, tileData.y, rotatedFeatures)) {
-      return { error: 'INVALID_PLACEMENT' };
-    }
-
-    // Применяем тайл
-    const { newBoard, newRM } = applyTileToBoardAndRM(
-      this.board, this.regionManager, this.drawnTile,
-      tileData.x, tileData.y, tileData.rotation
-    );
-    this.board = newBoard;
-    this.regionManager = newRM;
+  /** Успешный результат Shared публикуется целиком в одном синхронном шаге. */
+  commitMove(playerId: string, placement: MovePlacement, featureId: string | null) {
+    if (this.phase !== 'playing') return { ok: false, error: 'GAME_NOT_STARTED' } as const;
+    const result = applyMove(this, playerId, placement, featureId);
+    if (!result.ok) return result;
+    this.board = result.board;
+    this.regionManager = result.regionManager;
+    this.players = result.players;
     this.drawnTile = null;
-
-    this.lastPlacedTiles[playerId] = {
-      x: tileData.x,
-      y: tileData.y,
-      color: this.currentPlayer.color,
+    this.lastPlacedTiles = {
+      ...this.lastPlacedTiles,
+      [playerId]: { x: placement.x, y: placement.y, color: this.currentPlayer.color },
     };
-
-    logger.info('[GameState]', `✅ Тайл установлен: (${tileData.x}, ${tileData.y})`);
-
-    // Применяем мипла (если есть)
-    if (meepleData) {
-      const player = this.currentPlayer;
-      if (player.meepleCount <= 0) {
-        return { error: 'NO_MEEPLES' };
-      }
-
-      const featureKey: FeatureKey = `${tileData.x},${tileData.y}:${meepleData.featureId}`;
-      const owners = this.regionManager.getFeatureOwners(featureKey);
-      if (owners.length > 0) {
-        return { error: 'FEATURE_OCCUPIED' };
-      }
-
-      const tile = this.board.get(`${tileData.x},${tileData.y}`);
-      if (!tile) {
-        return { error: 'TILE_NOT_FOUND' };
-      }
-
-      tile.meeple = {
-        playerId: player.id,
-        featureId: meepleData.featureId,
-        color: player.color,
-        x: meepleData.x,
-        y: meepleData.y,
-      };
-      player.meepleCount -= 1;
-      this.regionManager.addMeeple(featureKey, player.id);
-      this.regionManager.addOwner(featureKey, player.id);
-
-      logger.info('[GameState]', `✅ Мипл размещён: ${meepleData.featureId}`);
-    } else {
-      logger.info('[GameState]', `⏭️ Мипл пропущен`);
-    }
-
-    return {};
+    return result;
   }
 
-  /** Пропуск хода (таймаут или автопропуск). Возвращает тайл в колоду */
+  /**
+   * Пропуск хода (таймаут или автопропуск).
+   * 🗑️ Тайл из руки ВЫБРАСЫВАЕТСЯ (в колоду не возвращается): иначе при игроках,
+   * которые не ходят, один и тот же тайл вечно ходил бы по кругу, а партия не заканчивалась.
+   */
   skipTurn(): void {
     if (this.drawnTile) {
-      this.deck.push(this.drawnTile);
+      logger.info('[GameState]', `Тайл ${this.drawnTile.id} выброшен из-за пропуска хода`);
       this.drawnTile = null;
-      logger.info('[GameState]', `Тайл возвращён в колоду из-за пропуска хода`);
     }
     this.nextTurn();
   }
 
-  /** Проверка завершённых регионов после установки тайла */
-  findCompletedRegions(): CompletedRegion[] {
-    const tiles = Array.from(this.board.values());
-    const lastTile = tiles[tiles.length - 1];
-    if (!lastTile) return [];
-    return findCompletedRegionsOnTile(this.board, this.regionManager, lastTile);
+  // ============================================
+  // 🚪 ВЫБЫВШИЕ ИГРОКИ
+  // ============================================
+
+  /** Пометить игрока выбывшим. @returns false, если он уже был выбывшим / не найден */
+  markPlayerLeft(playerId: string): boolean {
+    if (this.leftPlayerIds.has(playerId)) return false;
+    if (!this.players.some(p => p.id === playerId)) return false;
+    this.leftPlayerIds.add(playerId);
+    return true;
   }
 
-  /** Применение завершённых регионов: очки + возврат миплов */
-  applyCompletedRegions(regions: CompletedRegion[]): void {
-    for (const region of regions) {
-      this.regionManager.markComplete(region.rootKey, region.points);
-      // Очки победителям
-      for (const winnerId of region.winners) {
-        const player = this.players.find(p => p.id === winnerId);
-        if (player) {
-          player.score += region.points;
-          player.pointsByCategory[region.type] += region.points;
-        }
-      }
-      // Возврат миплов
-      for (const ownerId of region.allMeepleOwners) {
-        const player = this.players.find(p => p.id === ownerId);
-        const meta = this.regionManager.getMetadata(region.rootKey);
-        if (player && meta) {
-          player.meepleCount += meta.meepleCounts.get(ownerId) ?? 0;
-        }
-      }
-
-      // Удаляем миплы с board
-      for (const featureKey of region.featureKeys) {
-        const [tileCoord, featureId] = featureKey.split(':');
-        const tile = this.board.get(tileCoord);
-        if (tile?.meeple?.featureId === featureId) {
-          tile.meeple = undefined;
-          logger.info('[GameState]', `🗑️ Мипл удалён с тайла ${tileCoord} (фича ${featureId})`);
-        }
-      }
-
-      logger.info('[GameState]', `Регион ${region.type} завершён: +${region.points}, победители: ${region.winners.join(',')}`);
-    }
+  /**
+   * У игрока закончилось время: играть дальше он не может — становится зрителем
+   * (пропускается в очереди). Очки и миплы на доске сохраняются, место в итогах обычное.
+   */
+  markPlayerTimedOut(playerId: string): boolean {
+    if (!this.markPlayerLeft(playerId)) return false;
+    this.timedOutPlayerIds.add(playerId);
+    return true;
   }
 
-  /** Финальный подсчёт очков в конце игры */
-  finalizeGame(): CompletedRegion[] {
-    logger.info('[GameState]', '🏁 === КОНЕЦ ИГРЫ: финальный подсчёт ===');
+  /** Игроки, ставшие зрителями из-за времени */
+  get timedOutIds(): string[] {
+    return Array.from(this.timedOutPlayerIds);
+  }
 
-    // 🌟 Используем shared-функцию
-    const regionsWithMeeples = findAllIncompleteRegionsWithMeeples(
-      this.board,
-      this.regionManager
-    );
+  /** Игрок стал зрителем из-за времени (в отличие от вышедшего: может вернуться и наблюдать) */
+  isPlayerTimedOut(playerId: string): boolean {
+    return this.timedOutPlayerIds.has(playerId);
+  }
 
-    // Применяем через тот же applyCompletedRegions
-    this.applyCompletedRegions(regionsWithMeeples);
+  isPlayerLeft(playerId: string): boolean {
+    return this.leftPlayerIds.has(playerId);
+  }
 
-    logger.info('[GameState]', `🏁 Финальный подсчёт: ${regionsWithMeeples.length} регионов`);
-    return regionsWithMeeples;
+  /** Сколько игроков ещё участвуют в партии */
+  get activePlayerCount(): number {
+    return this.players.length - this.leftPlayerIds.size;
+  }
+
+  /** Применяет финальный подсчёт теми же правилами, что и локальный режим. */
+  finalizeGame() {
+    const result = finalizeRegions(this.board, this.regionManager, this.players);
+    this.board = result.board;
+    this.regionManager = result.regionManager;
+    this.players = result.players;
+    return result.regions;
   }
 
   /** Переход к следующему игроку */
   nextTurn(): void {
-    this.currentTurn = (this.currentTurn + 1) % this.players.length;
+    // Выбывшие игроки пропускаются автоматически (без таймера и без выдачи тайла)
+    for (let i = 0; i < this.players.length; i++) {
+      this.currentTurn = (this.currentTurn + 1) % this.players.length;
+      if (!this.leftPlayerIds.has(this.currentPlayer.id)) break;
+    }
     logger.info('[GameState]', `Ход передан: ${this.currentPlayer.name}`);
   }
 
@@ -264,21 +188,30 @@ export class ServerGameState {
    * 🌟 Сериализация с учётом приватности.
    * drawnTile виден ТОЛЬКО игроку, чей сейчас ход.
    */
-  serializeForPlayer(viewerId: string): SerializedGameState {
+  serializeForPlayer(viewerId: string, common: Omit<SerializedGameState, 'drawnTile'>): SerializedGameState {
+    return { ...common, drawnTile: this.currentPlayer.id === viewerId ? this.drawnTile : null };
+  }
+
+  serializePublic(clock: ClockState | null): Omit<SerializedGameState, 'drawnTile'> {
+    if (!this.content) throw new Error('Партия ещё не инициализирована');
     const boardRecord: Record<string, PlacedTile> = {};
     this.board.forEach((tile, key) => { boardRecord[key] = tile; });
 
-    const isCurrentPlayer = this.currentPlayer.id === viewerId;
-
     return {
+      gameId: this.gameId,
+      turnId: this.turnId,
+      revision: this.revision,
+      turnOpen: this.drawnTile !== null,
+      clock,
+      timedOutPlayerIds: this.timedOutIds,
       board: boardRecord,
       regionManager: this.regionManager.serialize(),
       players: this.players,
-      deck: [], // 🌟 Колоду НЕ отправляем (секретная информация)
+      expansions: this.content.expansions.map(ref => ({ ...ref })),
       currentTurn: this.currentTurn,
       phase: this.phase,
-      drawnTile: isCurrentPlayer ? this.drawnTile : null, // 🌟 приватно
       totalTiles: this.totalTiles,
+      deckCount: this.deck.length,
       lastPlacedTiles: this.lastPlacedTiles,
     };
   }

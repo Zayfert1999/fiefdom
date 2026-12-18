@@ -1,0 +1,102 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`ориентация и стены > снимок размеров мешей: рост числа треугольников виден в диффе 1`] = `
+{
+  "tile_CCCC-S": [
+    36,
+    18,
+  ],
+  "tile_CCFC": [
+    286,
+    166,
+  ],
+  "tile_CCFC-S": [
+    286,
+    166,
+  ],
+  "tile_CCFF": [
+    336,
+    196,
+  ],
+  "tile_CCFF-S": [
+    336,
+    196,
+  ],
+  "tile_CCRC": [
+    436,
+    252,
+  ],
+  "tile_CCRC-S": [
+    426,
+    246,
+  ],
+  "tile_CFCF": [
+    536,
+    314,
+  ],
+  "tile_CFFC": [
+    536,
+    314,
+  ],
+  "tile_CFFF": [
+    286,
+    166,
+  ],
+  "tile_CFRR": [
+    706,
+    414,
+  ],
+  "tile_CRFR": [
+    726,
+    426,
+  ],
+  "tile_CRRC": [
+    756,
+    444,
+  ],
+  "tile_CRRC-S": [
+    756,
+    444,
+  ],
+  "tile_CRRF": [
+    706,
+    414,
+  ],
+  "tile_CRRR": [
+    982,
+    574,
+  ],
+  "tile_FCFC": [
+    536,
+    314,
+  ],
+  "tile_FCFC-S": [
+    536,
+    314,
+  ],
+  "tile_FFFF-M": [
+    36,
+    18,
+  ],
+  "tile_FFRF-M": [
+    256,
+    148,
+  ],
+  "tile_FRRF": [
+    456,
+    266,
+  ],
+  "tile_FRRR": [
+    732,
+    426,
+  ],
+  "tile_RFRF": [
+    476,
+    278,
+  ],
+  "tile_RRRR": [
+    964,
+    562,
+  ],
+}
+`;

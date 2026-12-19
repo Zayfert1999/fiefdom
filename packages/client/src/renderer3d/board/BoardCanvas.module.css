@@ -1,0 +1,14 @@
+/* Размещает панель сбоя в свободном прямоугольнике игрового поля. */
+:global(.board-3d) > .failure {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  touch-action: pan-y;
+}
+
+:global(.board-3d) > .failure > * {
+  flex: none;
+  margin: auto;
+}

@@ -112,7 +112,6 @@ export function SandboxParamsBar<T>({
 
   const handleCopy = (): void => {
     const text = serialize(params);
-    console.log(`📋 [Sandbox] ${filePath}\n` + text);
     void navigator.clipboard?.writeText(text);
     setStatus({ kind: 'info', text: 'JSON скопирован в буфер обмена' });
   };

@@ -1,4 +1,5 @@
 /** Клиентские действия на доске: примерка, выбор мипла, обратная связь при отказе и откат хода. */
+import { logger } from '@/utils/logger';
 import type { StateCreator } from 'zustand';
 import type { PreviewTile } from '@fiefdom/shared/game/types';
 import type { RegionManager } from '@fiefdom/shared/game/regionManager';
@@ -48,19 +49,19 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
 
         // 🌟 НОВОЕ: валидация фазы
         if (state.phase !== 'placeTile') {
-            console.warn(`⚠️ [Store] startPreview вызван не в фазе placeTile (текущая: ${state.phase})`);
+            logger.warn('game', 'client-slice-warn', 'startPreview вызван не в фазе placeTile');
             return;
         }
 
         if (!state.drawnTile || state.phase !== 'placeTile') {
-            console.warn('⚠️ [Store] Нельзя начать примерку: нет тайла или неверная фаза');
+            logger.warn('game', 'client-slice-warn-2', 'Нельзя начать примерку: нет тайла или неверная фаза');
             return;
         }
 
         // 🌟 Получаем все валидные повороты для этой позиции
         const validRotations = getValidRotations(state.drawnTile, state.board, x, y);
         if (validRotations.length === 0) {
-            console.warn(`⚠️ [Store] Нет валидных поворотов для (${x}, ${y})`);
+            logger.warn('game', 'client-slice-warn-3', 'Для клетки нет допустимых поворотов');
             return;
         }
 
@@ -85,8 +86,6 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
             },
             previewRegionManager: previewTileRM,
         });
-
-        console.log(`👁️ [Store] Примерка начата: (${x}, ${y}), поворот ${rotation}°, валидных поворотов: ${validRotations.length}`);
     },
 
     // ============================================
@@ -101,7 +100,6 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
 
         // 🌟 Если только один валидный поворот — поворачивать некуда
         if (validRotations.length <= 1) {
-            console.log(`🔄 [Store] Поворот заблокирован: только 1 валидный поворот (${validRotations[0]}°)`);
             return;
         }
 
@@ -134,8 +132,6 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
             },
             previewRegionManager: previewTileRM,
         });
-
-        console.log(`🔄 [Store] Поворот примерки: ${newRotation}° (${nextIndex + 1}/${validRotations.length})`);
     },
 
     // ============================================
@@ -147,7 +143,6 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
             previewTile: null,
             previewRegionManager: null,
         });
-        console.log(`❌ [Store] Примерка отменена`);
     },
 
     // ============================================
@@ -159,12 +154,12 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
         const state = get();
 
         if (state.phase !== 'placeMeeple') {
-            console.warn('⚠️ [Store] Откат возможен только в фазе placeMeeple');
+            logger.warn('game', 'client-slice-warn-4', 'Откат возможен только в фазе placeMeeple');
             return;
         }
 
         if (!state.moveSnapshot) {
-            console.warn('⚠️ [Store] Нет snapshot для отката');
+            logger.warn('game', 'client-slice-warn-5', 'Нет snapshot для отката');
             return;
         }
 
@@ -191,8 +186,6 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
             phase: 'placeTile',
             moveSnapshot: null,
         });
-
-        console.log(`↩️ [Store] Ход откатён, preview восстановлен на (${previewTile.x}, ${previewTile.y})`);
     },
 
     // ============================================
@@ -244,7 +237,6 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
     debugForceEndGame: () => {
         const state = get();
         if (!import.meta.env.DEV || state.roomId !== null || state.phase === 'lobby') return;
-        console.log('🐛 [DEBUG] Принудительный конец игры');
         const nextTurn = (state.currentTurn + 1) % state.players.length;
 
         // Очищаем колоду

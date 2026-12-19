@@ -3,13 +3,14 @@
 // Подтверждённые итоги отмечают завершение партии в клиентском состоянии.
 // Один снимок с ревизией передаёт доску, часы и необязательный результат для Presentation.
 
+import { logger } from '@/utils/logger';
 import type { GameSocket } from '@/network/socket';
 import { useGameStore } from '@/state/useGameStore';
 import { toast } from '@/state/useToastStore';
 import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
 import { applyServerState } from './applyServerState';
 import { FEATURE_LABELS, getDisplayName, isMe } from './helpers';
-import { netLog } from '@/network/netLog';
+
 
 /**
  * 🌟 Мы сейчас в сетевой комнате?
@@ -49,7 +50,7 @@ export function registerGameHandlers(socket: GameSocket): void {
   // 🎮 НАЧАЛО ИГРЫ
   // ============================================
   socket.on('game:started', ({ snapshot }) => {
-    netLog(`🎮 [StateSync] Игра началась! myId=${snapshot.yourPlayerId}`);
+    logger.info('network', 'network-game-started', 'Сетевая партия началась');
 
     const store = useGameStore.getState();
 
@@ -102,6 +103,9 @@ export function registerGameHandlers(socket: GameSocket): void {
       toast.info('🎴 Ваш ход', { dedupeKey: 'your-turn', duration: 2500 });
     }
     if (presentation?.kind === 'move') {
+      logger.info('game', 'network-board-advanced', 'Сетевой ход принят', {
+        fields: { tiles: useGameStore.getState().board.size },
+      });
       if (!isMe(presentation.playerId)) {
         const name = getDisplayName(presentation.playerId);
         toast.info(`${name} поставил тайл${presentation.placedTile.meeple ? ' и мипла' : ''}`, { duration: 2500 });
@@ -239,7 +243,7 @@ export function registerGameHandlers(socket: GameSocket): void {
   // «ничего не происходит» (например, ход отклонён).
   // ============================================
   socket.on('error', ({ code, message }) => {
-    console.error(`🚫 [StateSync] Ошибка сервера: [${code}] ${message}`);
+    logger.error('network', 'server-request-failed', 'Сервер отклонил запрос');
     toast.error(message || getErrorMessage(code), { dedupeKey: `error:${code}` });
   });
 }

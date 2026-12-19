@@ -1,0 +1,41 @@
+/* Общая панель критического сбоя для запуска приложения и игровой сцены. */
+.panel {
+  box-sizing: border-box;
+  width: min(100% - 24px, 500px);
+  margin: 20px auto;
+  padding: clamp(12px, 5vw, 24px);
+  background: linear-gradient(135deg, #2c1810, #3d1f1f);
+  border: 2px solid #e74c3c;
+  border-radius: 12px;
+  color: #fff;
+  text-align: center;
+  box-shadow: 0 8px 24px rgb(231 76 60 / 30%);
+}
+
+.panel h2 { color: #ff8478; font-size: 20px; }
+.panel p { color: #ddd; }
+.panel strong { color: #ffd700; }
+.panel details { overflow-wrap: anywhere; text-align: start; }
+.panel summary { cursor: pointer; min-height: 44px; }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.actions button {
+  flex: 1 1 max-content;
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: #285d97;
+  cursor: pointer;
+  color: #fff;
+  font-weight: 600;
+}
+
+.actions button:nth-child(2) { background: #a93429; }
+.actions button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

@@ -1,6 +1,7 @@
 // packages/client/src/state/slices/networkSlice.ts
 // Состояние подключения и комнаты, отправка игровых намерений и обработка подтверждений.
 
+import { logger } from '@/utils/logger';
 import type { StateCreator } from 'zustand';
 import type {
   RoomSettings,
@@ -21,7 +22,7 @@ import {
   savePlayerName,
   loadPlayerName,
 } from '@/network/persistence';
-import { netLog } from '@/network/netLog';
+
 import { audioManager } from '@/audio/audioManager';
 
 const MOVE_REJECTION_CODES = new Set([
@@ -130,7 +131,6 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
   isBrowsingRooms: false,
 
   setLobbyScreen: (screen) => {
-    netLog(`🎮 [Network] Экран лобби: ${screen}`);
     set({ lobbyScreen: screen });
   },
 
@@ -139,7 +139,6 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
   // ============================================
 
   connectToServer: () => {
-    netLog(`🔌 [Network] Подключение к серверу...`);
     const socket = getSocket();
 
     // 🌟 КЛЮЧЕВОЕ: регистрируем обработчики ПЕРЕД socket.connect()
@@ -152,7 +151,6 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
   },
 
   disconnectFromServer: () => {
-    netLog(`🔌 [Network] Отключение от сервера`);
     destroySocket();
     unregisterStateSync();
     set({
@@ -178,7 +176,6 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
   createRoom: (playerName, settings, preferredColor) => {
     const socket = getSocket();
     if (!ensureConnected(socket)) return;
-    netLog(`🏠 [Network] Создание комнаты: ${playerName} (цвет: ${preferredColor})`, settings);
     savePlayerName(playerName);
     socket.emit('lobby:create-room', { playerName, settings, preferredColor });
   },
@@ -186,14 +183,12 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
   joinRoom: (roomId, playerName, preferredColor) => {
     const socket = getSocket();
     if (!ensureConnected(socket)) return;
-    netLog(`🚪 [Network] Присоединение к комнате ${roomId}: ${playerName} (цвет: ${preferredColor})`);
     savePlayerName(playerName);
     socket.emit('lobby:join-room', { roomId, playerName, preferredColor });
   },
 
   leaveRoom: () => {
     const socket = getSocket();
-    netLog(`👋 [Network] Выход из комнаты`);
     // Без связи выход всё равно выполняем локально (сервер сам пометит отключение)
     if (socket.connected) socket.emit('lobby:leave-room');
     // Очищаем данные комнаты при выходе
@@ -215,21 +210,18 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
   setReady: (ready) => {
     const socket = getSocket();
     if (!ensureConnected(socket)) return;
-    netLog(`✅ [Network] Готовность: ${ready}`);
     socket.emit('lobby:set-ready', ready);
   },
 
   kickPlayer: (playerId) => {
     const socket = getSocket();
     if (!ensureConnected(socket)) return;
-    netLog(`👢 [Network] Кик игрока: ${playerId}`);
     socket.emit('lobby:kick-player', { playerId });
   },
 
   startNetworkGame: () => {
     const socket = getSocket();
     if (!ensureConnected(socket)) return;
-    netLog(`🚀 [Network] Запрос старта игры`);
     socket.emit('lobby:start-game');
   },
 
@@ -275,7 +267,6 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
     // 🌟 Не буферизуем ход: после реконнекта сервер пришлёт снапшот,
     // и клиент вернётся в фазу размещения тайла (сервер этот ход так и не получил)
     if (!ensureConnected(socket)) return;
-    netLog(`📤 [Network] commit-move → тайл (${tile.x}, ${tile.y}), мипл: ${meeple ? 'да' : 'нет'}`);
     const { roomId, serverVersion } = get();
     if (!roomId || !serverVersion) return;
     const { gameId, turnId } = serverVersion;
@@ -296,7 +287,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
           if ((get().serverVersion?.revision ?? -1) < result.revision) socket.emit('game:request-sync');
         } else {
           if (get().roomId === roomId && MOVE_REJECTION_CODES.has(result.code)) audioManager.playSfx('invalid');
-          console.warn(`🚫 [Network] Ход отклонён: [${result.code}] ${result.message}`);
+          logger.warn('network', 'move-rejected', 'Сервер отклонил ход');
           toast.error(result.message || getErrorMessage(result.code), { dedupeKey: `error:${result.code}` });
 
           // Обычные отказы сервер сопровождает ресинком сам. Но при лимите запросов или
@@ -311,7 +302,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
       .catch(() => {
         if (!isSameGame() || !socket.connected || get().serverVersion?.revision !== serverVersion.revision) return;
         // Ответа нет: ход мог дойти, а мог нет — просим сервер прислать актуальное состояние.
-        console.warn('⚠️ [Network] Нет ack на commit-move — запрашиваем синхронизацию');
+        logger.warn('network', 'move-ack-timeout', 'Нет ack на commit-move — запрашиваем синхронизацию');
         toast.error('Сервер не ответил на ход. Синхронизируем состояние…', { dedupeKey: 'commit-timeout' });
         socket.emit('game:request-sync');
       });
@@ -325,7 +316,6 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
   _setReconnecting: (reconnecting) => set({ isReconnecting: reconnecting }),
   _setConnectionError: (error) => set({ connectionError: error }),
   _setRoomInfo: (roomId, playerId) => {
-    netLog(`📥 [Network] _setRoomInfo: room=${roomId}, player=${playerId}`);
     // В localStorage пишет _saveConnectionInfo — после получения снапшота с токеном
     set(state => ({ roomId, playerId, serverVersion: state.roomId === roomId ? state.serverVersion : null }));
   },

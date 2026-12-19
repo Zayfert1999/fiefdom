@@ -172,7 +172,6 @@ const GameTimer = memo(({ host }: { host: HTMLSpanElement | null }) => {
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
-    console.log(`⏱️ [GameTimer] Таймер запущен, gameStartTime=${gameStartTime}`);
 
     // 🌟 Локальная игра: считаем секунды от монтирования
     if (gameStartTime === null) {

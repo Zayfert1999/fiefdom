@@ -4,6 +4,7 @@
 // ============================================
 // Тесселирует города и дороги, проверяет деформации и привязывает поля и декорации к окончательной геометрии тайла.
 // ============================================
+import { logger } from '@/utils/logger';
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/geometry/types';
 import {
@@ -129,7 +130,6 @@ export function processTileGeometry(
     features: readonly TileFeature[],
     options: ProcessOptions
 ): TileGeometryResult {
-    console.log(`🏭 [GeometryProcessor] Начало обработки ${features.length} фич`);
 
     const { noiseSeed: seed, cityNoise: citySettings, roadNoise: roadSettings } = options;
     const { citySampleSpacing, roadSampleSpacing } = options.tessellation;
@@ -499,8 +499,6 @@ function generateDecorations(
             plazaCuts.set(cut.roadId, list);
         }
     });
-
-    console.log(`🏛️ [Decorations] Сгенерировано ${plazas.length} площадей`);
     return { junctions, plazaGeometries, plazas, plazaCuts };
 }
 
@@ -518,14 +516,12 @@ function clipLines(
         for (const polygon of mp) areaObstacles.push(polygon);
     }
 
-    console.log(`✂️ [Clip] Препятствий: ${areaObstacles.length + decorations.plazas.length}`);
-
     for (const [id, tess] of tessellation.lines) {
         const cuts = decorations.plazaCuts.get(id) ?? [];
         // Площади, которые уже срезали эту дорогу, булевой операцией не вычитаем
         const ring = buildRoadPolygon(tess, cuts);
         if (!ring) {
-            console.warn(`⚠️ [Clip] Дорога "${id}" полностью вырезана`);
+            logger.warn('geometry', 'road-clipped-away', 'Полигон дороги полностью вырезан');
             continue;
         }
 
@@ -552,7 +548,7 @@ function clipLines(
         if (clipped.length > 0) {
             clippedLines.set(id, clipped);
         } else {
-            console.warn(`⚠️ [Clip] Дорога "${id}" полностью вырезана`);
+            logger.warn('geometry', 'road-clipped-away', 'Полигон дороги полностью вырезан');
         }
     }
 

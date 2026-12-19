@@ -8,9 +8,9 @@ import styles from './TileThumbnail.module.css';
 
 const ThumbnailContext = createContext<ThumbnailCache | null>(null);
 
-async function loadRenderer() {
+async function loadRenderer(isCurrent: () => boolean) {
   const { createTileThumbnailRenderer } = await import('@/renderer3d/thumbnails/TileThumbnailRenderer');
-  return createTileThumbnailRenderer();
+  return isCurrent() ? createTileThumbnailRenderer() : undefined;
 }
 
 function afterFrame(callback: () => void, background: boolean): () => void {
@@ -40,7 +40,14 @@ export function TileThumbnailSession({ ownsTurn, children }: { ownsTurn: boolean
   });
   const cache = useMemo(() => content ? new ThumbnailCache(loadRenderer, afterFrame) : null, [content]);
 
-  useEffect(() => () => cache?.clear(), [cache]);
+  useEffect(() => {
+    if (!cache) return;
+    const unsubscribe = cache.watchBoardRecovery();
+    return () => {
+      unsubscribe();
+      cache.clear();
+    };
+  }, [cache]);
   useEffect(() => {
     cache?.retainHand(hand ? { source: 'instance', id: hand.id, geometrySeed: hand.geometrySeed } : null);
   }, [cache, hand]);

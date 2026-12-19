@@ -16,6 +16,7 @@
  * darkenColor('#ff5555', 0.5) // '#7f2a2a' (50% темнее)
  * darkenColor('#ffffff', 0.4) // '#999999'
  */
+import { logger } from '@/utils/logger';
 export function darkenColor(hex: string, amount = 0.35): string {
   // Поддержка короткой формы '#RGB'
   let c = hex.replace('#', '');
@@ -25,7 +26,7 @@ export function darkenColor(hex: string, amount = 0.35): string {
 
   // Валидация
   if (c.length !== 6 || !/^[0-9a-fA-F]{6}$/.test(c)) {
-    console.warn(`⚠️ [color] Некорректный HEX-цвет: ${hex}`);
+    logger.warn('app', 'color-warn', 'Некорректный HEX-цвет');
     return hex;
   }
 
@@ -54,7 +55,7 @@ export function colorWithAlpha(hex: string, alpha: number): string {
   }
 
   if (c.length !== 6 || !/^[0-9a-fA-F]{6}$/.test(c)) {
-    console.warn(`⚠️ [color] Некорректный HEX-цвет: ${hex}`);
+    logger.warn('app', 'color-warn-2', 'Некорректный HEX-цвет');
     return hex;
   }
 

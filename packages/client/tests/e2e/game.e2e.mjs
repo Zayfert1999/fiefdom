@@ -1,4 +1,5 @@
 /** Браузерные игровые сценарии проверяют команды, сетевую синхронизацию и миниатюры HUD на двух viewport. */
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 // Canvas не содержит DOM-локаторов для клеток и фигур. Эти два действия идут
@@ -6,6 +7,38 @@ import { expect, test } from '@playwright/test';
 const storeModule = '/src/state/useGameStore.ts';
 const socketModule = '/src/network/socket.ts';
 const hudPlayer = (page, index) => page.getByRole('button', { name: /^Статистика ·/ }).nth(index);
+const reportsKey = 'fiefdom.diagnostics.v1';
+const recoveryHistory = page => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').report, reportsKey);
+
+async function trackWebGL(page) {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    window.testGL = { board: null, thumbnail: null, blockBoard: false };
+    HTMLCanvasElement.prototype.getContext = function (type, options) {
+      if (type !== 'webgl2') return getContext.call(this, type, options);
+      const key = this.isConnected ? 'board' : 'thumbnail';
+      if (key === 'board' && window.testGL.blockBoard) return null;
+      const gl = getContext.call(this, type, options);
+      if (gl) window.testGL[key] = gl;
+      return gl;
+    };
+  });
+}
+
+async function loseBoard(page, alsoThumbnail = false) {
+  return page.evaluate(async alsoThumbnail => {
+    const { board, thumbnail } = window.testGL;
+    const extension = board?.getExtension('WEBGL_lose_context');
+    if (!extension) return false;
+    const lost = new Promise(resolve => board.canvas.addEventListener('webglcontextlost', resolve, { once: true }));
+    extension.loseContext();
+    if (alsoThumbnail) thumbnail?.getExtension('WEBGL_lose_context')?.loseContext();
+    await lost;
+    await new Promise(resolve => setTimeout(resolve, 50));
+    extension.restoreContext();
+    return true;
+  }, alsoThumbnail);
+}
 
 async function observe(page) {
   return page.evaluate(async path => {
@@ -113,6 +146,87 @@ test('миниатюры руки и колоды повторно исполь�
   expect(await getImages()).toEqual(catalog);
 });
 
+test('восстановление WebGL сохраняет PNG и партию и позволяет выгрузить отчёт', async ({ page }) => {
+  await trackWebGL(page);
+  await startLocal(page);
+  const hand = page.locator('[data-thumbnail=instance] img');
+  await expect(hand).toHaveAttribute('src', /^blob:/);
+  const open = page.getByRole('button', { name: /^Колода/ });
+  const images = page.getByRole('dialog', { name: 'Колода' }).locator('[data-thumbnail=template] img');
+  await open.click();
+  const count = await page.evaluate(async path => (await import(path)).useGameStore.getState().content.tiles.length, storeModule);
+  await expect(images).toHaveCount(count);
+  const catalogPng = await images.first().getAttribute('src');
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => Boolean(window.testGL.board && window.testGL.thumbnail))).toBe(true);
+  const supported = await page.evaluate(() => {
+    const { board, thumbnail } = window.testGL;
+    if (!board?.getExtension('WEBGL_lose_context') || !thumbnail?.getExtension('WEBGL_lose_context')) return false;
+    // Потеря контекста синхронно с readback новой миниатюры руки.
+    const fenceSync = thumbnail.fenceSync;
+    thumbnail.fenceSync = function (...args) {
+      const fence = fenceSync.apply(this, args);
+      this.fenceSync = fenceSync;
+      this.getExtension('WEBGL_lose_context').loseContext();
+      return fence;
+    };
+    return true;
+  });
+  test.skip(!supported, 'Браузер не предоставляет WEBGL_lose_context для обоих контекстов');
+  await choose(page, 1, 0);
+  await confirm(page, false);
+  await expect.poll(() => page.evaluate(() => {
+    const diagnostics = JSON.parse(localStorage.getItem('fiefdom.diagnostics.v1') ?? '{}');
+    return diagnostics.history?.some(({ event }) => event === 'thumbnail-context-lost');
+  })).toBe(true);
+  await expect(hand).toHaveAttribute('src', /^blob:/);
+  const png = await hand.getAttribute('src');
+  await open.click();
+  await expect(images.first()).toHaveAttribute('src', catalogPng);
+  await page.keyboard.press('Escape');
+  const before = await observe(page);
+
+  await loseBoard(page, true);
+  await expect.poll(async () => (await recoveryHistory(page))?.recovery?.map(({ event }) => event))
+    .toContain('board-recovered');
+  await expect(hand).toHaveAttribute('src', png);
+  expect(await observe(page)).toEqual(before);
+  await expect(page.getByRole('heading', { name: 'Что-то пошло не так' })).toHaveCount(0);
+
+  await page.evaluate(() => {
+    window.testGL.blockBoard = true;
+    window.testGL.board.getExtension('WEBGL_lose_context').loseContext();
+  });
+  const tryAgain = page.getByRole('button', { name: 'Попробовать снова' });
+  await expect(tryAgain).toBeVisible({ timeout: 15_000 });
+  const panel = page.getByRole('alert').filter({ has: tryAgain });
+  await expect.poll(() => panel.evaluate(element => {
+    const panel = element.getBoundingClientRect();
+    const board = element.closest('.board-3d').getBoundingClientRect();
+    return Math.abs(panel.left + panel.right - board.left - board.right) < 2 &&
+      [...document.querySelectorAll('[data-camera-occluder], [data-camera-occluder-child] > :first-child')]
+      .every(overlay => {
+        const hud = overlay.getBoundingClientRect();
+        return panel.right <= hud.left || panel.left >= hud.right || panel.bottom <= hud.top || panel.top >= hud.bottom;
+      });
+  })).toBe(true);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Скачать отчёт об ошибке' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^fiefdom-error-\d{8}-\d{6}\.json$/);
+  expect(JSON.parse(await readFile(await file.path(), 'utf8'))).toMatchObject({
+    origin: { event: 'board-context-lost', error: { stack: expect.any(String) } },
+    context: { board: { lost: true }, game: { tiles: 2, phase: 'placeTile' } },
+    recovery: expect.arrayContaining([expect.objectContaining({ event: 'board-recovery-exhausted' })]),
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.evaluate(() => { window.testGL.blockBoard = false; });
+  await tryAgain.click();
+  await expect.poll(async () => (await recoveryHistory(page))?.recovery?.at(-1)?.event).toBe('board-recovered');
+  await expect(hand).toHaveAttribute('src', png);
+  expect(await observe(page)).toEqual(before);
+});
+
 test('локальная партия: поворот, мипл, завершение дороги и финальная оценка монастыря', async ({ page }) => {
   await startLocal(page);
   await page.evaluate(async path => {
@@ -180,6 +294,7 @@ test('локальная партия: поворот, мипл, заверше�
 });
 
 test('сетевая партия: отдельные контексты, приватная рука и переподключение до и после принятия', async ({ page, browser, viewport, isMobile, hasTouch }) => {
+  await trackWebGL(page);
   const peer = await browser.newContext({ viewport, isMobile, hasTouch });
   try {
     const guest = await peer.newPage();
@@ -196,6 +311,17 @@ test('сетевая партия: отдельные контексты, при
     await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFRF-M', deck: 0 });
     const first = await observe(page);
     await expect.poll(() => observe(guest)).toMatchObject({ active: first.playerId, board: ['0,0'], drawn: undefined, deck: 0 });
+    await expect(page.locator('.board-3d canvas')).toBeVisible();
+    const connection = () => page.evaluate(async path => {
+      const socket = (await import(path)).getSocket();
+      return { connected: socket.connected, id: socket.id };
+    }, socketModule);
+    const originalConnection = await connection();
+    if (await loseBoard(page)) {
+      await expect.poll(async () => (await recoveryHistory(page))?.recovery?.at(-1)?.event).toBe('board-recovered');
+      expect(await connection()).toEqual(originalConnection);
+      expect(await observe(page)).toEqual(first);
+    }
 
     await choose(page, 1, 0, 'road_s');
     const sync = await page.evaluate(async path => {
@@ -297,6 +423,7 @@ test('сетевая партия: отдельные контексты, при
   }
 });
 test('один тайл завершает город и два монастыря, их анимации перекрываются', async ({ page }) => {
+  await trackWebGL(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Локальная игра', exact: true }).click();
   await page.evaluate(async path => {
@@ -313,6 +440,7 @@ test('один тайл завершает город и два монастыр
   await page.evaluate(async path => {
     const { useGameStore } = await import(path);
     window.regionsPlayedTogether = null;
+    window.cityContextLost = false;
     const unsubscribe = useGameStore.subscribe(state => {
       if (state.completionAnimations.length !== 3) return;
       window.regionsPlayedTogether = {
@@ -321,6 +449,15 @@ test('один тайл завершает город и два монастыр
         ghosts: state.ghostMeeples.length,
         players: state.players.map(({ score, meepleCount }) => ({ score, meepleCount })),
       };
+      const board = window.testGL.board;
+      const extension = board?.getExtension('WEBGL_lose_context');
+      if (extension) {
+        window.cityContextLost = true;
+        board.canvas.addEventListener('webglcontextlost', () => {
+          setTimeout(() => extension.restoreContext(), 300);
+        }, { once: true });
+        extension.loseContext();
+      }
       unsubscribe();
     });
   }, storeModule);
@@ -336,6 +473,9 @@ test('один тайл завершает город и два монастыр
       { pointsByCategory: { monastery: 9 } },
     ],
   });
+  if (await page.evaluate(() => window.cityContextLost)) {
+    await expect.poll(async () => (await recoveryHistory(page))?.recovery?.at(-1)?.event).toBe('board-recovered');
+  }
 });
 
 test('сервер отклоняет несовместимую версию и WebSocket с чужим Origin', async ({ page, context }) => {

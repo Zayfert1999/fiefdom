@@ -2,6 +2,7 @@
 // 🌟 Состояние локального лобби: список игроков, старт игры, выход.
 // НЕ содержит игровую логику — только управление лобби.
 
+import { logger } from '@/utils/logger';
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
 import type { Player } from '@fiefdom/shared/game/types';
@@ -29,7 +30,6 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
     // 🎮 ИНИЦИАЛИЗАЦИЯ ЛОКАЛЬНОГО ЛОББИ
     // ============================================
     initLocalLobby: (profileName, profileColor) => {
-        console.log(`🎮 [GameSlice] Инициализация локального лобби: ${profileName} (${profileColor})`);
 
         set({
             lobbyPlayers: [
@@ -47,7 +47,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
     addPlayer: () => {
         const state = get();
         if (state.lobbyPlayers.length >= 5) {
-            console.warn('⚠️ [GameSlice] Максимум 5 игроков');
+            logger.warn('game', 'lobby-slice-warn', 'Максимум 5 игроков');
             return;
         }
 
@@ -61,7 +61,6 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
         set({
             lobbyPlayers: [...state.lobbyPlayers, { id: newId, name: newName, color: freeColor }]
         });
-        console.log(`✅ [GameSlice] Игрок добавлен: ${newName} (${freeColor})`);
     },
 
     // ============================================
@@ -70,14 +69,13 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
     removePlayer: (id) => {
         const state = get();
         if (state.lobbyPlayers.length <= 2) {
-            console.warn('⚠️ [Store] Минимум 2 игрока');
+            logger.warn('game', 'lobby-slice-warn-2', 'Минимум 2 игрока');
             return;
         }
 
         set({
             lobbyPlayers: state.lobbyPlayers.filter(p => p.id !== id)
         });
-        console.log(`❌ [Store] Игрок удалён: ${id}`);
     },
 
     // ============================================
@@ -86,7 +84,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
     renamePlayer: (id, newName) => {
         const trimmed = newName.trim();
         if (!trimmed) {
-            console.warn('⚠️ [GameSlice] Имя не может быть пустым');
+            logger.warn('game', 'lobby-slice-warn-3', 'Имя не может быть пустым');
             return;
         }
 
@@ -95,7 +93,6 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
                 p.id === id ? { ...p, name: trimmed } : p
             )
         });
-        console.log(`✏️ [GameSlice] Игрок ${id} переименован в "${trimmed}"`);
     },
 
     // ============================================
@@ -104,7 +101,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
     startGame: () => {
         const state = get();
         if (state.lobbyPlayers.length < 2) {
-            console.warn('⚠️ [Store] Нужно минимум 2 игрока');
+            logger.warn('game', 'lobby-slice-warn-4', 'Нужно минимум 2 игрока');
             return;
         }
 
@@ -118,14 +115,13 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
             clockSnapshot: null,
             timedOutPlayerIds: [],
         });
-        console.log(`🎮 [Store] Игра начата с ${state.lobbyPlayers.length} игроками`);
+        logger.info('game', 'local-game-started', 'Локальная партия началась');
     },
 
     // ============================================
     // 🚪 ВЫХОД В ЛОББИ
     // ============================================
     exitToLobby: () => {
-        console.log('🚪 [Store] Выход в лобби');
 
         // 🌟 Сетевая игра: выходя в меню, нужно ещё и покинуть комнату.
         // Раньше сбрасывалось только локальное состояние: roomId оставался,

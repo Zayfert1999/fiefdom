@@ -40,6 +40,7 @@
 //
 // 📦 ЗАВИСИМОСТЬ: пакет `earcut` (+ `@types/earcut`)
 // ============================================
+import { logger } from '@/utils/logger';
 import earcut from 'earcut';
 import type { JunctionKind } from './roads/junctionPlacement';
 import type { Point, Polygon, Ring } from '@fiefdom/shared/geometry/types';
@@ -759,9 +760,7 @@ export function buildFieldRegionMesh(
     const mesh = builder.finish();
     // Запасной путь даёт заметно худшую сетку (неравномерную, «кашу»): пусть это не проходит молча
     if ((mesh.stats.terrainFallbacks ?? 0) > 0) {
-        console.warn(
-            `[terrain] регион ${regionId}: равномерная сетка не построилась (${mesh.stats.terrainFallbacks} полиг.), взят запасной путь`
-        );
+        logger.warn('geometry', 'tile-grid-fallback', 'Для региона построена запасная сетка');
     }
     return mesh;
 }

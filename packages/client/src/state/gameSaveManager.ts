@@ -3,6 +3,7 @@
 // Инкапсулирует сериализацию/десериализацию состояния
 // и работу с localStorage по ключам.
 
+import { logger } from '@/utils/logger';
 import type { PlacedTile, TileInstance, Player } from '@fiefdom/shared/game/types';
 import type { ExpansionRef, ResolvedGameContent } from '@fiefdom/shared/content/types';
 import { resolveGameContent, restoreGameContent } from '@fiefdom/shared/content/resolveGameContent';
@@ -250,9 +251,8 @@ export function saveGameState(key: SaveKey, state: GameStateForSave): void {
     try {
         const serialized = serializeGameState(state);
         localStorage.setItem(key, JSON.stringify(serialized));
-        console.log(`💾 [SaveManager] Сохранено: ${key}`);
     } catch (e) {
-        console.error(`❌ [SaveManager] Ошибка сохранения (${key}):`, e);
+        logger.error('storage', 'game-save-manager-error', 'Ошибка сохранения', { error: e });
     }
 }
 
@@ -264,13 +264,13 @@ export function loadGameState(key: SaveKey): Omit<DeserializedGameState, 'region
     try {
         const json = localStorage.getItem(key);
         if (!json) {
-            console.warn(`⚠️ [SaveManager] Нет сохранения: ${key}`);
+            logger.warn('storage', 'game-save-manager-warn-2', 'Нет сохранения');
             return null;
         }
         const data: SavedGameInput = JSON.parse(json);
         return deserializeGameState(data);
     } catch (e) {
-        console.error(`❌ [SaveManager] Ошибка загрузки (${key}):`, e);
+        logger.error('storage', 'game-save-manager-error-3', 'Ошибка загрузки', { error: e });
         toast.error(`Не удалось загрузить сохранение. ${e instanceof Error ? e.message : String(e)}`);
         return null;
     }
@@ -282,9 +282,8 @@ export function loadGameState(key: SaveKey): Omit<DeserializedGameState, 'region
 export function clearGameState(key: SaveKey): void {
     try {
         localStorage.removeItem(key);
-        console.log(`🗑️ [SaveManager] Удалено: ${key}`);
     } catch (e) {
-        console.warn(`⚠️ [SaveManager] Ошибка удаления (${key}):`, e);
+        logger.warn('storage', 'game-save-manager-warn-4', 'Ошибка удаления', { error: e });
     }
 }
 

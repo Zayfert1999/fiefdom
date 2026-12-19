@@ -299,7 +299,6 @@ export function findDeadCells(
         if (!board.has(key)) emptyNeighbors.add(key);
       }
     }
-    console.log(`💀 [TileUtils] Колода пуста — все ${emptyNeighbors.size} соседей мёртвые`);
     return emptyNeighbors;
   }
 
@@ -333,11 +332,6 @@ export function findDeadCells(
 
     if (!canBePlaced) deadCells.add(cellKey);
   }
-
-  console.log(
-    `💀 [TileUtils] Мёртвых клеток: ${deadCells.size} из ${candidateCells.size} ` +
-    `(колода: ${deck.length} тайлов)`
-  );
 
   return deadCells;
 }

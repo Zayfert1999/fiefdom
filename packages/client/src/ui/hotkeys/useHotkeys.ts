@@ -49,7 +49,6 @@ export const useHotkeys = (hotkeys: HotkeyConfig[]) => {
         if (keyMatch && ctrlMatch && shiftMatch && altMatch) {
           e.preventDefault(); // Предотвращаем дефолтное поведение
           hotkey.action();
-          console.log(`⌨️ [Hotkey] ${hotkey.key.toUpperCase()} → ${hotkey.description}`);
           return;
         }
       }

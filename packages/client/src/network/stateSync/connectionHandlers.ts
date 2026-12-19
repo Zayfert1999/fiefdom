@@ -8,7 +8,7 @@ import type { GameSocket } from '@/network/socket';
 import { useGameStore } from '@/state/useGameStore';
 import { loadConnectionInfo } from '@/network/persistence';
 import { toast } from '@/state/useToastStore';
-import { netLog } from '@/network/netLog';
+
 
 /** Ключ дедупликации для toast-ов статуса соединения (один toast, а не стопка) */
 const CONNECTION_TOAST = 'connection';
@@ -89,9 +89,6 @@ export function registerConnectionHandlers(socket: GameSocket): void {
 
     if (store.roomId && store.playerId && store.sessionToken) {
       useGameStore.setState({ isReconnectingToRoom: true });
-      // 🌟 Мы были в комнате → просим сервер вернуть нас на место.
-      // Ответ: lobby:reconnect-success (снапшот) или lobby:reconnect-failed.
-      netLog(`🔄 [StateSync] Связь восстановлена — возвращаемся в комнату ${store.roomId}`);
       socket.emit('lobby:reconnect', {
         playerId: store.playerId,
         roomId: store.roomId,
@@ -180,7 +177,6 @@ export function registerConnectionHandlers(socket: GameSocket): void {
   // 🔍 ПРОВЕРКА АКТИВНЫХ ИГР (кнопка "Продолжить")
   // ============================================
   socket.on('session:active-games', ({ game }) => {
-    netLog(`🔍 [StateSync] Активная игра: ${game ? game.roomId : 'нет'}`);
     useGameStore.getState().setActiveGame(game);
   });
 }

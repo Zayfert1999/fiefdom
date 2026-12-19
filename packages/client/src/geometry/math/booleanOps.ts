@@ -85,10 +85,6 @@ function fromClipPaths(paths: ClipPaths): MultiPolygon {
     const parent = outers.find(o => pointInRing(hole[0], o.ring));
     if (parent) {
       parent.holes.push(hole);
-    } else {
-      // При корректных входных данных недостижимо —
-      // предупреждаем, а не молча рисуем артефакт
-      console.warn('⚠️ [booleanOps] Дырка без внешнего контура — пропущена');
     }
   }
 

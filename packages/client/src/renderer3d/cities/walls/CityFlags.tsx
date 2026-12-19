@@ -1,4 +1,5 @@
 /** Размещает флаги на крышах. Игра и песочница используют общие геометрии и один ветер на сцену. */
+import { logger } from '@/utils/logger';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -37,7 +38,7 @@ export function CityFlagScene({ params, children }: { params: FlagParams; childr
     void loadCityFlagModel().then(loaded => {
       if (active) setModel(loaded);
     }).catch(error => {
-      if (active) console.error('Не удалось загрузить модель флага', error);
+      if (active) logger.error('renderer', 'city-flags-error', 'Не удалось загрузить модель флага', { error });
     });
     return () => { active = false; };
   }, [enabled, model]);

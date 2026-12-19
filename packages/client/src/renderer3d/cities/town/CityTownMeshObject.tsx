@@ -21,6 +21,7 @@ import { RENDER_PARAMS, type RenderParams } from '../../config/renderParams';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { logger } from '@/utils/logger';
 import type { CityTownModel } from '@/geometry/city/town/cityTown';
 import type { TownBucket } from '@/geometry/city/town/townMesh';
 import type { TownSdfPlane } from '@/geometry/city/town/townSdf';
@@ -123,6 +124,11 @@ interface RoadsProps {
 
 /** Площадь и улицы одним плейном с текстурой расстояний; при появлении плавно проявляются */
 const TownRoadsPlane = memo(({ roads, style, progress, wireframe }: RoadsProps) => {
+  useLayoutEffect(() => {
+    logger.info('renderer', 'city-sdf-texture', 'Подготовлена SDF-текстура улиц города', {
+      fields: { width: roads.width, height: roads.height },
+    });
+  }, [roads]);
   const texture = useMemo(() => {
     const t = new THREE.DataTexture(roads.data, roads.width, roads.height, THREE.RGBAFormat, THREE.UnsignedByteType);
     t.minFilter = THREE.LinearFilter;

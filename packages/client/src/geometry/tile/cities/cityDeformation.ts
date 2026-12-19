@@ -1,4 +1,5 @@
 /** Строит кандидаты городских колец из эталона и проверяет их до обрезки дорог. */
+import { logger } from '@/utils/logger';
 import type { MultiPolygon, Point, Polygon, Ring } from '@fiefdom/shared/geometry/types';
 import { intersectPolygons } from '../../math/booleanOps';
 import { pointInRing } from '../../math/pointInPolygon';
@@ -82,7 +83,7 @@ export function deformCities(
 ): { areas: CityAreas; diagnostic: CityDiagnostic } {
     const invalid = checkAreas(base, base);
     if (invalid) {
-        console.error(`[Город] Невалидный эталон (${[...base.keys()].join(', ')}): ${invalid.reason}`);
+        logger.error('geometry', 'city-deformation-error', 'Невалидный эталон');
         return { areas: base, diagnostic: { scale: 0, maxOffset: 0, ...invalid, reason: 'базовая геометрия' } };
     }
     if (!noise || areaAmplitude === 0 || !base.size) return { areas: base, diagnostic: { scale: 0, maxOffset: 0 } };

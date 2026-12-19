@@ -2,6 +2,7 @@
 // 🌟 Отдельный модуль для работы с localStorage.
 // Используется и в networkSlice, и в stateSync.
 
+import { logger } from '@/utils/logger';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import { DEFAULT_TIME_CONTROL, normalizeTimeControl, type TimeControl } from '@fiefdom/shared/game/fischerClock';
 
@@ -28,7 +29,7 @@ export function saveConnectionInfo(
     localStorage.setItem(STORAGE_KEYS.ROOM_ID, roomId);
     localStorage.setItem(STORAGE_KEYS.PLAYER_NAME, playerName);
   } catch (e) {
-    console.warn('⚠️ [Persistence] Не удалось сохранить:', e);
+    logger.warn('storage', 'persistence-warn', 'Не удалось сохранить', { error: e });
   }
 }
 
@@ -48,7 +49,7 @@ export function loadConnectionInfo(): {
       return { playerId, roomId, playerName, sessionToken };
     }
   } catch (e) {
-    console.warn('⚠️ [Persistence] Не удалось прочитать:', e);
+    logger.warn('storage', 'persistence-warn-2', 'Не удалось прочитать', { error: e });
   }
   return null;
 }
@@ -60,7 +61,7 @@ export function clearConnectionInfo(): void {
     localStorage.removeItem(STORAGE_KEYS.ROOM_ID);
     localStorage.removeItem(STORAGE_KEYS.PLAYER_NAME);
   } catch (e) {
-    console.warn('⚠️ [Persistence] Не удалось очистить:', e);
+    logger.warn('storage', 'persistence-warn-3', 'Не удалось очистить', { error: e });
   }
 }
 
@@ -68,7 +69,7 @@ export function savePlayerName(playerName: string): void {
   try {
     localStorage.setItem(STORAGE_KEYS.PLAYER_NAME, playerName);
   } catch (e) {
-    console.warn('⚠️ [Persistence] Не удалось сохранить имя:', e);
+    logger.warn('storage', 'persistence-warn-4', 'Не удалось сохранить имя', { error: e });
   }
 }
 
@@ -84,7 +85,7 @@ export function savePlayerColor(color: string): void {
   try {
     localStorage.setItem(STORAGE_KEYS.PLAYER_COLOR, color);
   } catch (e) {
-    console.warn('⚠️ [Persistence] Не удалось сохранить цвет:', e);
+    logger.warn('storage', 'persistence-warn-5', 'Не удалось сохранить цвет', { error: e });
   }
 }
 

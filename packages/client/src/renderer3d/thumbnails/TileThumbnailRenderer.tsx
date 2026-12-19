@@ -10,7 +10,9 @@ import { BoardSurfaceMaterialsContext, createBoardSurfaceMaterials } from '../ma
 import { loadTileModels } from '../tiles/tileModelRegistry';
 import { TileVisual3D } from '../tiles/TileVisual3D';
 import type { TileBundle } from '@/geometry/tile/tileMesh';
-import { thumbnailKey, TILE_THUMBNAIL_SIZE, type ThumbnailInput } from './thumbnailCache';
+import { thumbnailKey, ThumbnailContextError, TILE_THUMBNAIL_SIZE, type ThumbnailInput } from './thumbnailCache';
+import { rendererStats } from '../rendererStats';
+import { diagnosticSource, logger } from '@/utils/logger';
 
 const CAPTURE_TIMEOUT_MS = 15_000;
 
@@ -126,19 +128,38 @@ export function createTileThumbnailRenderer() {
   });
   const materials = createBoardSurfaceMaterials();
   let unavailable = false;
+  let disposed = false;
   let rejectShot: ((error: unknown) => void) | undefined;
-  const loseContext = () => {
+  const unsubscribe = diagnosticSource('thumbnailRenderer', () => rendererStats(gl));
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
     unavailable = true;
-    rejectShot?.(new Error('Потерян WebGL-контекст миниатюр'));
+    unsubscribe();
+    rejectShot?.(new ThumbnailContextError('Сеанс миниатюр завершён'));
+    canvas.removeEventListener('webglcontextlost', loseContext);
+    void ready.catch(() => undefined).then(() => {
+      root.unmount();
+      materials.dispose();
+      readback.dispose();
+      gl.dispose();
+      if (!gl.getContext().isContextLost()) gl.forceContextLoss();
+    });
+  };
+  const loseContext = (event: Event) => {
+    event.preventDefault();
+    unavailable = true;
+    logger.warn('thumbnails', 'thumbnail-context-lost', 'Потерян WebGL-контекст миниатюр', {
+      fields: rendererStats(gl),
+    });
+    rejectShot?.(new ThumbnailContextError('Потерян WebGL-контекст миниатюр'));
+    dispose();
   };
   canvas.addEventListener('webglcontextlost', loseContext);
 
   return {
     async capture(input: ThumbnailInput): Promise<Blob> {
-      await Promise.all([ready, loadTileModels()]);
-      if (unavailable) throw new Error('WebGL-контекст миниатюр недоступен');
-      const bundle = input.source === 'instance' ? getBundle(input.id, input.geometrySeed) : getTemplateBundle(input.id);
-      if (!bundle) throw new Error('Геометрия миниатюры недоступна');
+      if (unavailable) throw new ThumbnailContextError('WebGL-контекст миниатюр недоступен');
 
       let timeout: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -146,7 +167,7 @@ export function createTileThumbnailRenderer() {
           rejectShot = reject;
           timeout = setTimeout(() => {
             unavailable = true;
-            reject(new Error('Истекло время захвата миниатюры'));
+            reject(new ThumbnailContextError('Истекло время захвата миниатюры'));
           }, CAPTURE_TIMEOUT_MS);
           const committed = (advance: RootState['advance']) => {
             if (unavailable) return;
@@ -154,7 +175,7 @@ export function createTileThumbnailRenderer() {
               // Один кадр применяет обычную ориентацию щитов и привязывает их
               // к камере миниатюры. Глобальные эффекты R3F доски не запускаются.
               advance(0, false);
-              if (gl.getContext().isContextLost()) throw new Error('Потерян WebGL-контекст миниатюр');
+              if (gl.getContext().isContextLost()) throw new ThumbnailContextError('Потерян WebGL-контекст миниатюр');
               // Копируем уже сглаженный sRGB-кадр с текущим tone mapping.
               // GPU-копия ставится в очередь сразу, чтение не блокирует ввод.
               gl.copyFramebufferToTexture(readback.texture);
@@ -165,6 +186,7 @@ export function createTileThumbnailRenderer() {
                 writeImage(pixels, image);
                 context.putImageData(image, 0, 0);
                 png.toBlob(blob => {
+                  if (unavailable) return;
                   if (blob?.size) resolve(blob);
                   else reject(new Error('Браузер не закодировал PNG миниатюры'));
                 }, 'image/png');
@@ -173,7 +195,12 @@ export function createTileThumbnailRenderer() {
               reject(error);
             }
           };
-          root.render(<ThumbnailScene materials={materials} shot={{ bundle, input, committed, reject }} />);
+          void Promise.all([ready, loadTileModels()]).then(() => {
+            if (unavailable) return;
+            const bundle = input.source === 'instance' ? getBundle(input.id, input.geometrySeed) : getTemplateBundle(input.id);
+            if (!bundle) throw new Error('Геометрия миниатюры недоступна');
+            root.render(<ThumbnailScene materials={materials} shot={{ bundle, input, committed, reject }} />);
+          }).catch(reject);
         });
       } finally {
         clearTimeout(timeout);
@@ -181,17 +208,6 @@ export function createTileThumbnailRenderer() {
         if (!unavailable) root.render(<ThumbnailScene materials={materials} />);
       }
     },
-    dispose() {
-      unavailable = true;
-      rejectShot?.(new Error('Сеанс миниатюр завершён'));
-      canvas.removeEventListener('webglcontextlost', loseContext);
-      void ready.catch(() => undefined).then(() => {
-        root.unmount();
-        materials.dispose();
-        readback.dispose();
-        gl.dispose();
-        gl.forceContextLoss();
-      });
-    },
+    dispose,
   };
 }

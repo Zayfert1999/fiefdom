@@ -2,6 +2,7 @@
 // 🌟 Обработчики событий лобби.
 // create / join / leave / ready / kick / disconnect / reconnect / room-list
 
+import { logger } from '@/utils/logger';
 import type { GameSocket } from '@/network/socket';
 import { useGameStore } from '@/state/useGameStore';
 import { clearConnectionInfo } from '@/network/persistence';
@@ -9,7 +10,7 @@ import { toast } from '@/state/useToastStore';
 import { applyServerState } from './applyServerState';
 import { getPlayerName, isMe } from './helpers';
 import type { RoomSnapshot, LobbyPlayer } from '@fiefdom/shared/protocol/events';
-import { netLog } from '@/network/netLog';
+
 
 /**
  * 🌟 Применяет RoomSnapshot к клиентскому store.
@@ -52,7 +53,6 @@ function applySnapshot(snapshot: RoomSnapshot): boolean {
 
   // 6. Игровое состояние (если игра началась)
   if (snapshot.gameState) {
-    netLog(`🎮 [StateSync] Игра уже началась — восстанавливаем состояние`);
     if (!applyServerState(snapshot.gameState)) return false;
   } else {
     // В лобби — переключаемся на waiting
@@ -83,13 +83,11 @@ export function registerLobbyHandlers(socket: GameSocket): void {
   // 🏠 СОЗДАНИЕ И ПРИСОЕДИНЕНИЕ К КОМНАТЕ
   // ============================================
   socket.on('lobby:room-created', ({ roomId, playerId }) => {
-    netLog(`🏠 [StateSync] Комната создана: ${roomId}`);
     useGameStore.getState()._setRoomInfo(roomId, playerId);
     useGameStore.getState()._setHost(true);
   });
 
   socket.on('lobby:room-joined', ({ snapshot }) => {
-    netLog(`🚪 [StateSync] Присоединились к комнате ${snapshot.roomId}`);
     applySnapshot(snapshot);
   });
 
@@ -104,7 +102,6 @@ export function registerLobbyHandlers(socket: GameSocket): void {
   // 👥 ИЗМЕНЕНИЯ СПИСКА ИГРОКОВ
   // ============================================
   socket.on('lobby:player-joined', (player) => {
-    netLog(`➕ [StateSync] Игрок присоединился: ${player.name}`);
     const store = useGameStore.getState();
 
     // Защита от дублей (например, повторная доставка события)
@@ -115,7 +112,6 @@ export function registerLobbyHandlers(socket: GameSocket): void {
   });
 
   socket.on('lobby:player-left', ({ playerId, newHostId, reason }) => {
-    netLog(`➖ [StateSync] Игрок вышел: ${playerId}`);
     const store = useGameStore.getState();
 
     // Имя нужно взять ДО удаления игрока из списка
@@ -163,7 +159,6 @@ export function registerLobbyHandlers(socket: GameSocket): void {
   // 👢 КИК ИГРОКОВ
   // ============================================
   socket.on('lobby:player-kicked', ({ playerId }) => {
-    netLog(`👢 [StateSync] Игрок кикнут: ${playerId}`);
     const store = useGameStore.getState();
     const name = getPlayerName(playerId);
 
@@ -174,7 +169,6 @@ export function registerLobbyHandlers(socket: GameSocket): void {
   });
 
   socket.on('lobby:kicked', () => {
-    netLog(`👢 [StateSync] Вас кикнули из комнаты`);
     const store = useGameStore.getState();
     store.leaveRoom();
     useGameStore.setState({ isReconnectingToRoom: false });
@@ -185,7 +179,6 @@ export function registerLobbyHandlers(socket: GameSocket): void {
   // 🔌 ОТКЛЮЧЕНИЕ ДРУГИХ ИГРОКОВ (лобби + игра)
   // ============================================
   socket.on('lobby:player-disconnected', ({ playerId }) => {
-    netLog(`⚠️ [StateSync] Игрок отключился: ${playerId}`);
     const store = useGameStore.getState();
 
     // Обновляем список лобби (для экрана ожидания и карточек игроков в HUD)
@@ -207,7 +200,6 @@ export function registerLobbyHandlers(socket: GameSocket): void {
   });
 
   socket.on('lobby:player-reconnected', ({ playerId }) => {
-    netLog(`✅ [StateSync] Игрок переподключился: ${playerId}`);
     const store = useGameStore.getState();
 
     // Обновляем список лобби
@@ -228,7 +220,7 @@ export function registerLobbyHandlers(socket: GameSocket): void {
   socket.on('lobby:reconnect-success', ({ snapshot }) => {
     const state = useGameStore.getState();
     if (!state.isReconnectingToRoom || (state.roomId && state.roomId !== snapshot.roomId)) return;
-    netLog(`✅ [StateSync] Успешное восстановление в комнате ${snapshot.roomId}`);
+    logger.info('network', 'network-game-resumed', 'Сетевая партия восстановлена');
     if (!applySnapshot(snapshot)) return;
     toast.success('Вы снова в комнате', { dedupeKey: 'session' });
   });
@@ -237,7 +229,7 @@ export function registerLobbyHandlers(socket: GameSocket): void {
   // (комната удалена, игрок не найден) пользователь молча оставался ни с чем
   // — кнопка «Продолжить» просто переставала реагировать.
   socket.on('lobby:reconnect-failed', ({ reason }) => {
-    console.warn(`❌ [StateSync] Не удалось восстановиться: ${reason}`);
+    logger.warn('network', 'room-resume-failed', 'Не удалось восстановиться');
     const store = useGameStore.getState();
     if (!store.isReconnectingToRoom) return;
     const wasInRoom = store.roomId !== null;

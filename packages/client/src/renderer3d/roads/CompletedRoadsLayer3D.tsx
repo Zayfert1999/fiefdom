@@ -1,4 +1,5 @@
 /** Связывает дорожное строительство с общим фронтом и передаёт подсветке только текущие волны. */
+import { logger } from '@/utils/logger';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -160,7 +161,7 @@ export function useRoadBollard(enabled: boolean) {
     let mounted = true;
     void loadRoadBollardModel().then(result => {
       if (mounted) setModel(result);
-    }).catch((error: unknown) => console.error('Не удалось загрузить модель дорожного столбика', error));
+    }).catch((error: unknown) => logger.error('renderer', 'completed-roads-layer3-d-error', 'Не удалось загрузить модель дорожного столбика', { error }));
     return () => { mounted = false; };
   }, [enabled, model]);
   return enabled ? model : undefined;

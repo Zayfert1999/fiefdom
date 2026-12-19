@@ -20,21 +20,6 @@ export interface TileGenerationOptions {
     readonly noiseEnabled?: boolean;
     readonly onRoadDiagnostic?: (id: string, diagnostic: RoadDiagnostic) => void;
     readonly onCityDiagnostic?: (diagnostic: CityDiagnostic) => void;
-    /** Заглушить консольные логи пайплайна (по умолчанию true) */
-    readonly quiet?: boolean;
-}
-
-/** При массовом пересчёте тайлов подавляем подробные логи генераторов. */
-function withQuietConsole<T>(fn: () => T): T {
-    const { log, warn } = console;
-    console.log = () => undefined;
-    console.warn = () => undefined;
-    try {
-        return fn();
-    } finally {
-        console.log = log;
-        console.warn = warn;
-    }
 }
 
 export function generateTileGeometry(tile: TileGeometryInput, params: GeometryParams, options: TileGenerationOptions = {}) {
@@ -75,5 +60,5 @@ export function generateTileGeometry(tile: TileGeometryInput, params: GeometryPa
         };
     };
 
-    return (options.quiet ?? true) ? withQuietConsole(run) : run();
+    return run();
 }

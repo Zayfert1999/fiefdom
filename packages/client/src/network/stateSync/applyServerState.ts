@@ -11,7 +11,7 @@ import type { GamePresentation } from '@fiefdom/shared/protocol/events';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
 import type { SerializedGameState } from '@fiefdom/shared/serialization/serialization';
 import type { GamePhase } from '@/state/types';
-import { netLog } from '@/network/netLog';
+
 
 /** Применяет полный серверный снимок. Результат хода содержит данные только для показа. */
 export function applyServerState(
@@ -39,8 +39,6 @@ export function applyServerState(
     currentState.connectToServer();
     return false;
   }
-
-  netLog(`📥 [StateSync] Применение состояния сервера к store`);
 
   // ============================================
   // 🗺️ ДЕСЕРИАЛИЗАЦИЯ ДОСКИ
@@ -121,16 +119,5 @@ export function applyServerState(
   } else {
     currentState.resetScoreAnimations(update);
   }
-
-  // ============================================
-  // 📋 ЛОГ ИТОГА
-  // ============================================
-  netLog(
-    `📥 [StateSync] Состояние применено: ` +
-    `board=${board.size} тайлов, ` +
-    `players=${gameState.players.length}, ` +
-    `phase=${gameState.phase}, ` +
-    `drawnTile=${gameState.drawnTile?.id ?? 'null'}`
-  );
   return true;
 }

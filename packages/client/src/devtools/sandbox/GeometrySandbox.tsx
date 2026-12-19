@@ -123,13 +123,8 @@ export const GeometrySandbox = () => {
   }, [tileKey, setSeedOverrides]);
 
   // ============================================
-  // 🧪 ЛОГИ И СИНХРОНИЗАЦИЯ
+  // СИНХРОНИЗАЦИЯ
   // ============================================
-  useEffect(() => {
-    console.log('🧪 [Sandbox] Компонент смонтирован');
-    return () => { console.log('🧪 [Sandbox] Компонент размонтирован'); };
-  }, []);
-
   useEffect(() => {
     setVersion((v) => v + 1);
   }, [definitions]);
@@ -139,13 +134,11 @@ export const GeometrySandbox = () => {
   // ============================================
   const handleTileClick = useCallback((id: string) => {
     setSelectedTileKey(id);
-    console.log(`🧪 [Sandbox] Выбран тайл: ${id}`);
   }, []);
 
   const handleOpenFromGallery = useCallback((id: string) => {
     setSelectedTileKey(id);
     setViewMode('tile');
-    console.log(`🧪 [Sandbox] Открыт из галереи: ${id}`);
   }, []);
 
   const handleToggleLayer = useCallback((key: keyof TileLayers, value: boolean) => {
@@ -153,7 +146,6 @@ export const GeometrySandbox = () => {
   }, []);
 
   const handleClose = useCallback(() => {
-    console.log('🔙 [Sandbox] Закрытие песочницы');
     setLobbyScreen('modeSelect');
   }, [setLobbyScreen]);
 

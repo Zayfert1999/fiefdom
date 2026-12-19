@@ -1,4 +1,5 @@
 /** Загружает и проверяет JSON-наборы для песочницы независимо от каталога игры. */
+import { logger } from '@/utils/logger';
 import { createContentRegistry } from '@fiefdom/shared/content/contentRegistry';
 import type { TileDefinition } from '@fiefdom/shared/game/types';
 
@@ -51,7 +52,7 @@ async function loadTiles(): Promise<void> {
         files = next;
         for (const listener of listeners) listener();
     } catch (error) {
-        console.error('Ошибка загрузки наборов песочницы:', error);
+        logger.error('devtools', 'tile-data-loader-error', 'Ошибка загрузки наборов песочницы', { error });
     }
 }
 

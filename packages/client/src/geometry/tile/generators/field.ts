@@ -14,6 +14,7 @@
 //      поэтому споты можно считать автоматически (spots.ts), а не рисовать вручную.
 //    • ЗАПАСНОЙ способ — по meepleSpot (для полей без совпавших портов).
 // ============================================
+import { logger } from '@/utils/logger';
 import type { Point, Polygon, MultiPolygon } from '@fiefdom/shared/geometry/types';
 import type { TileFeature, Spot } from '@fiefdom/shared/game/types';
 import { subtractPolygons } from '../../math/booleanOps';
@@ -36,17 +37,10 @@ export function computeFieldPolygons(obstacles: Polygon[]): MultiPolygon {
     const tileMultiPolygon: MultiPolygon = [TILE_SQUARE];
     
     if (obstacles.length === 0) {
-        console.log(`🌾 [FieldGenerator] Нет препятствий, всё поле — одно целое`);
         return tileMultiPolygon;
     }
 
     const fieldPolygons = subtractPolygons(tileMultiPolygon, obstacles);
-    
-    console.log(
-        `🌾 [FieldGenerator] Вычислены поля: ` +
-        `вычтено ${obstacles.length} препятствий, ` +
-        `осталось ${fieldPolygons.length} полигон(ов)`
-    );
     
     return fieldPolygons;
 }
@@ -105,17 +99,8 @@ export function assignFieldFeaturesDetailed(
     const fieldFeatures = features.filter(f => f.type === 'field');
 
     if (fieldFeatures.length === 0 || fieldPolygons.length === 0) {
-        console.log(
-            `🔗 [FieldGenerator] Пропуск привязки: ` +
-            `${fieldFeatures.length} полей, ${fieldPolygons.length} полигонов`
-        );
         return { fieldGeometries, methods };
     }
-
-    console.log(
-        `🔗 [FieldGenerator] Привязка ${fieldFeatures.length} полей к ` +
-        `${fieldPolygons.length} полигонам`
-    );
 
     // --- Шаг 1: по портам ---
     for (const field of fieldFeatures) {
@@ -132,9 +117,6 @@ export function assignFieldFeaturesDetailed(
         fieldGeometries.set(field.id, matched.map(i => fieldPolygons[i]));
         methods.set(field.id, 'ports');
         matched.forEach(i => used.add(i));
-        console.log(
-            `🔗 [FieldGenerator] Поле "${field.id}" → полигоны #${matched.join(', #')} (по портам ${field.ports.join(',')})`
-        );
     }
 
     // --- Шаг 2: запасной вариант по спотам ---
@@ -155,28 +137,23 @@ export function assignFieldFeaturesDetailed(
                     methods.set(field.id, 'spot');
                     used.add(i);
                     assigned = true;
-                    console.log(
-                        `🔗 [FieldGenerator] Поле "${field.id}" → полигон #${i} ` +
-                        `(запасной способ, spot: ${spot!.x}, ${spot!.y})`
-                    );
                     break;
                 }
             }
         }
 
         if (!assigned) {
-            console.warn(
-                `⚠️ [FieldGenerator] Не найден полигон для поля "${field.id}" ` +
-                `(порты: ${field.ports.join(',')}). Проверьте геометрию.`
-            );
+            logger.warn('geometry', 'field-polygon-missing', 'Не найден полигон для поля', {
+                fields: { portCount: field.ports.length },
+            });
         }
     }
 
     const unusedCount = fieldPolygons.length - used.size;
     if (unusedCount > 0) {
-        console.warn(
-            `⚠️ [FieldGenerator] Осталось нераспределённых полигонов: ${unusedCount}`
-        );
+        logger.warn('geometry', 'field-polygons-unused', 'Остались нераспределённые полигоны', {
+            fields: { count: unusedCount },
+        });
     }
 
     return { fieldGeometries, methods };

@@ -32,6 +32,7 @@
 //   Центр размещения декорации вычисляется по принятым окончаниям осей;
 //   плотность скруглений управляется параметрами тесселяции.
 // ============================================
+import { logger } from '@/utils/logger';
 import type { Point, AreaGeometry, OutlineSegment } from '@fiefdom/shared/geometry/types';
 import type { TessellatedLine } from '../tessellate';
 
@@ -574,15 +575,10 @@ export function generateJunctions(
 
         const plaza = buildValidPlaza(arms, p);
         if (!plaza) {
-            console.warn('🏛️ [PlazaGenerator] Контур площади самопересекается даже без скругления — площадь пропущена');
+            logger.warn('geometry', 'plaza-warn', 'Контур площади самопересекается даже без скругления — площадь пропущена');
             continue;
         }
         junctions.push({ geometry: plaza, cuts, center: [x / arms.length, y / arms.length] });
-
-        console.log(
-            `🏛️ [PlazaGenerator] Площадь: ${arms.length} дорог, ` +
-            `depth=${p.depth}, radius=${p.cornerRadius}`
-        );
     }
 
     return junctions;

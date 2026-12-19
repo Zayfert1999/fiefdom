@@ -67,7 +67,6 @@ const statusColor = (audit: TileAudit): string =>
   audit.errorCount > 0 ? COLOR_ERROR : audit.warnCount > 0 ? COLOR_WARN : COLOR_OK;
 
 const copyText = (text: string): void => {
-  console.log(text);
   void navigator.clipboard?.writeText(text);
 };
 

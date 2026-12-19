@@ -93,7 +93,7 @@ export interface UISlice {
 
 }
 
-export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set, get) => ({
+export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set) => ({
   // Начальное состояние
   playerName: loadPlayerName() || DEFAULT_NAME,
   playerColor: loadPlayerColor(),
@@ -162,14 +162,11 @@ export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set, get
 
   toggleRegions: () => {
     set((state) => ({ showRegions: !state.showRegions }));
-    console.log(`📦 [UISlice] Показ регионов: ${!get().showRegions ? 'ВКЛ' : 'ВЫКЛ'}`);
   },
   toggleDeadCells: () => {
     set((state) => ({ showDeadCells: !state.showDeadCells }));
-    console.log(`💀 [UISlice] Показ мёртвых клеток: ${!get().showDeadCells ? 'ВКЛ' : 'ВЫКЛ'}`);
   },
   toggleDeckView: () => {
     set((state) => ({ enabledDeckView: !state.enabledDeckView }));
-    console.log(`📦 [UISlice] Показ колоды: ${!get().enabledDeckView ? 'ВКЛ' : 'ВЫКЛ'}`);
   },
 });

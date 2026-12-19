@@ -1,210 +1,100 @@
-# 🏰 Fiefdom
+<div align="center">
 
-> **your medieval domain, tile by tile**
+# Fiefdom
 
-Веб-адаптация классической настольной игры [Carcassonne](https://en.wikipedia.org/wiki/Carcassonne_(board_game)) с поддержкой локальной и сетевой игры в реальном времени.
+*Your medieval domain, tile by tile.*
 
-![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue)
-![React](https://img.shields.io/badge/React-19-61dafb)
-![Vite](https://img.shields.io/badge/Vite-8-646cff)
-![Socket.IO](https://img.shields.io/badge/Socket.IO-4-black)
-![pnpm](https://img.shields.io/badge/pnpm-11-f69220)
+A medieval tile-placement strategy game with a procedurally generated 3D world.
 
-## ✨ Возможности
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?style=flat-square&logo=react)
+![Three.js](https://img.shields.io/badge/Three.js-333333?style=flat-square&logo=threedotjs)
+![Socket.IO](https://img.shields.io/badge/Socket.IO-333333?style=flat-square&logo=socketdotio)
+![PWA](https://img.shields.io/badge/PWA-5A0FC8?style=flat-square)
 
-- 🎮 **Локальная игра** — до 5 игроков за одним экраном
-- 🌐 **Сетевая игра** — приватные и публичные комнаты с кодом приглашения
-- 🔄 **Reconnection** — восстановление соединения при обрыве связи (без потери прогресса)
-- 📷 **Умная камера** — зум, панорамирование, автофокус на важных событиях
-- 🗺️ **Подсветка регионов** — визуализация владений игроков с анимированной штриховкой
-- 💀 **Мёртвые клетки** — подсветка клеток, куда уже нельзя поставить тайл
-- 🎴 **Просмотр колоды** — отслеживание оставшихся тайлов
-- ⌨️ **Горячие клавиши** — полноценное управление с клавиатуры
-- 💾 **Автосохранение** — локальные игры сохраняются между сессиями
-- ⏱️ **Таймер хода** — настраиваемое время на ход в сетевой игре
-- 🏆 **Финальный подсчёт** — детальная статистика по категориям очков
+**[Play Fiefdom](https://zayfert1999.github.io/fiefdom/)** · [Report a bug](https://github.com/Zayfert1999/fiefdom/issues/new) · [Roadmap & feedback](https://github.com/Zayfert1999/fiefdom/issues)
 
-## 🛠 Технологический стек
+</div>
 
-### Клиент
-- **React 19** + **TypeScript 5.8**
-- **Vite 8** — сборка и dev-сервер
-- **Zustand 5** — управление состоянием (разбито на slices)
-- **Socket.IO Client** — сетевое взаимодействие
-- **Three.js** — трёхмерная доска и PNG-миниатюры тайлов из общих моделей и материалов
+<!-- Add a real gameplay screenshot here when available. -->
 
-### Сервер
-- **Node.js** + **Express 5**
-- **Socket.IO 4** — real-time коммуникации
-- **Zod 4** — runtime-валидация клиентских запросов
+## About
 
-### Общие пакеты
-- **TypeScript** — единая типизация между клиентом и сервером
-- **Сеяемый PRNG** — детерминированная генерация колоды
+Fiefdom is an independent browser-based strategy game inspired by Carcassonne. Build a medieval landscape one tile at a time, connect roads, complete cities, claim territories and compete for points with friends.
 
-### Инфраструктура
-- **pnpm workspaces** — монорепозиторий
-- **Turborepo** — оркестрация сборок
-- **GitHub Actions** — CI/CD и деплой на GitHub Pages
-- **Render** — деплой сервера из ветки `main`
+Every match creates a different low-poly landscape, with procedural geometry and visual changes that reflect the progress of construction.
 
-## 📁 Структура проекта
+## Features
 
-- `packages/client` — React-приложение. `app` компонует экраны и доску, `ui`
-  содержит меню, лобби и HUD, `theme` хранит общую графику и палитру.
-  `geometry` строит процедурные формы и меши, `renderer3d` отображает их,
-  `devtools` содержит Geometry Lab и Game Debugger.
-- `packages/server` — авторитарное состояние игры, комнаты и обработчики Socket.IO.
-- `packages/shared` — игровые правила, реестр контента, сериализация и сетевой протокол.
+- **Procedural 3D world** — cities, roads and terrain generated from tile layouts.
+- **Living landscape** — completed structures change their appearance, with animated construction feedback and ownership indicators.
+- **Local multiplayer** — play with up to five players on one device, with automatic saves.
+- **Online multiplayer** — public and private rooms, invitation codes and reconnection support.
+- **Responsive interface** — designed for desktop and mobile browsers.
+- **Installable web app** — PWA support and offline local play after initial setup.
+- **Soundscape** — background music, ambient audio and sound effects.
+- **Game tools** — camera controls, remaining tile overview and detailed final scoring.
 
-Направления зависимостей и расположение алгоритмов описаны в
-[архитектуре проекта](docs/architecture.md).
+## Gameplay
 
-## 🚀 Быстрый старт
+Players take turns drawing and placing tiles to expand the shared landscape. Place followers to claim features, complete roads, cities and monasteries, and earn points for your territories. The player with the highest score at the end of the match wins.
 
-### Требования
+<!-- Optional gallery: add actual desktop gameplay, mobile gameplay and lobby screenshots. -->
 
-- **Node.js** 24 LTS (как в CI) или Node.js 22 начиная с 22.13
-- **pnpm** 11.20.0 (установка: `npm install -g pnpm@11.20.0`)
+## Technology
 
-### Установка
+| Layer | Technologies |
+| --- | --- |
+| Client | React, TypeScript, Vite, Zustand |
+| 3D rendering | Three.js, React Three Fiber, Drei |
+| Audio | Howler.js |
+| Server | Node.js, Express, Socket.IO |
+| Tooling | pnpm workspaces, Turborepo, Vitest, Playwright |
+| Infrastructure | GitHub Actions, GitHub Pages, Render |
+
+## Getting started
+
+Requirements: Node.js 24 LTS (or Node.js 22.13+ within the 22.x series) and pnpm 11.20.0.
 
 ```bash
-# Клонировать репозиторий
-git clone https://github.com/your-username/fiefdom.git
+npm install -g pnpm@11.20.0
+git clone https://github.com/Zayfert1999/fiefdom.git
 cd fiefdom
-
-# Установить зависимости
 pnpm install
-```
-
-### Запуск в режиме разработки
-
-```bash
-# Запустить клиент + сервер параллельно
 pnpm dev
-
-# Или по отдельности:
-pnpm dev:client    # Vite на http://localhost:5173
-pnpm dev:server    # Node на http://localhost:3001
 ```
 
-Geometry Lab открывается кнопкой с шестиугольником в главном меню или клавишей F2.
-Game Debugger открывается кнопкой с иконкой жука во время партии. Оба инструмента доступны в режиме разработки.
+The development client runs at `http://localhost:5173` and the server at `http://localhost:3001`.
 
-## 📜 Основные команды
+| Command | Description |
+| --- | --- |
+| `pnpm dev` | Start the client and server |
+| `pnpm build` | Build all packages |
+| `pnpm lint` | Run lint checks |
+| `pnpm -r test` | Run package tests |
+| `pnpm --filter @fiefdom/client test:e2e` | Run browser tests |
 
-| Команда | Описание |
-|---------|----------|
-| `pnpm dev` | Запуск клиента и сервера в dev-режиме |
-| `pnpm build` | Сборка всех пакетов |
-| `pnpm build:client` | Сборка только клиента |
-| `pnpm --filter @fiefdom/server build` | Проверка типов и сборка сервера |
-| `pnpm --filter @fiefdom/server start` | Запуск собранного сервера |
-| `pnpm lint` | Линтинг кода |
-| `pnpm --filter @fiefdom/client test` | Клиентские тесты |
-| `pnpm -r test` | Модульные и интеграционные тесты всех пакетов |
-| `pnpm --filter @fiefdom/client test:e2e` | Сценарии Playwright в настольном и мобильном Chromium |
-| `pnpm --filter @fiefdom/server typecheck` | Проверка типов сервера |
-| `pnpm --filter @fiefdom/client test:ui --software` | Браузерные сценарии меню, лобби, HUD и итогов |
-| `pnpm --filter @fiefdom/client test:visual` | Визуальная проверка 3D-доски в Chrome или Edge |
-| `pnpm clean` | Очистка `node_modules` и `dist` |
+## Architecture
 
-Для одного сценария Playwright передайте `-g "имя сценария"`, для Vitest —
-путь к файлу после `test`. Компактный прогон с выводом логов упавших тестов:
-`pnpm -r test --reporter=minimal --silent=passed-only`. Для исследования
-предупреждений или журнала успешного теста используйте обычный `test`.
+```text
+packages/
+├── client/    # Interface, procedural geometry, rendering and audio
+├── server/    # Multiplayer rooms and authoritative game state
+└── shared/    # Game rules, tile definitions and network protocol
+```
 
-### Установка и офлайн-режим
+The client and server share game rules and types. Online matches use server-authoritative game state, while seeded deck generation enables deterministic tile sequences.
 
-Производственная сборка создаёт `packages/client/dist/sw.js` со списком и контрольными суммами ресурсов. Service worker регистрируется на HTTPS и localhost. Для локальной проверки используйте `pnpm run build:client` и `pnpm --filter @fiefdom/client preview`. Чтобы проверить сборку для `/fiefdom/`, задайте `GITHUB_ACTIONS=true` и `GITHUB_REPOSITORY=Zayfert1999/fiefdom` перед сборкой и откройте `/fiefdom/` на preview.
+See the [architecture documentation](docs/architecture.md) for implementation details.
 
-Для установки на телефоне отдавайте производственную сборку по HTTPS с сертификатом, которому доверяет телефон. `vite --host` открывает dev-сервер для локальной сети. В dev service worker отключён, а обычный HTTP-адрес компьютера в локальной сети не считается защищённым контекстом.
+## Development & feedback
 
-Один раз откройте игру с подключением и дождитесь появления сообщения о готовности офлайн-режима в диалоге установки. Если запускаете игру с ярлыка, первый запуск из ярлыка тоже выполните с подключением. После подготовки кэша локальную партию можно начать или продолжить без сети. Для сетевой партии нужен сервер. Новая версия вступит в силу после закрытия всех вкладок и окон Fiefdom. Для выпуска исправления сохраните прежний URL `sw.js`.
-
-### Визуальная проверка 3D-доски
-
-Для прогона нужны Node.js 22.13+ и установленный Chrome, Chromium или Edge.
-Сценарий сам запускает локальный Vite. Для нестандартного пути к браузеру
-укажите `VISUAL_BROWSER`. На машине без GPU передайте флаг `--software`.
-
-Сценарий строит доску из 58 тайлов с seed `72183`, снимает её с нескольких ракурсов
-на desktop и мобильном viewport, затем фиксирует подсветку завершения, плашку
-очков и колоду. В песочнице он проверяет одиночный тайл, город на 3D-доске,
-настройки теней и каркаса и загрузку старого пресета геометрии. Снимки и
-`report.json` появляются в `packages/client/visual-results.turbo/` (с флагом
-`--software` в `visual-software-results.turbo/`). Скрипт проверяет ошибки WebGL
-и шейдеров, параметры теней, миниатюры руки и колоды и анимации завершения региона.
-Сценарии экранов описаны в [проверках интерфейса](docs/UI_IMPLEMENTATION_PLAN.md).
-Флаг `--diagnose-shadows` добавляет крупные планы с раздельным отключением
-теней, отбрасывания теней землёй и приёма теней зданиями.
-
-## 🎮 Управление
-
-### Горячие клавиши
-
-| Клавиша | Действие |
-|---------|----------|
-| `R` | Повернуть тайл |
-| `Enter` / `Space` | Подтвердить действие |
-| `Z` | Отменить / Откатить ход |
-| `+` / `-` | Зум камеры |
-| `0` | Сброс камеры |
-| `↑ ↓ ← →` | Панорамирование |
-| `F1` | Показать список хоткеев |
-| `D` | Открыть просмотр колоды |
-| `Alt + ЛКМ` / `СКМ` | Перетаскивание камеры |
-
-### Мышь
-- **ЛКМ** по клетке — начать примерку тайла
-- **ЛКМ** по preview-тайлу — повернуть
-- **Ctrl + ЛКМ** по тайлу — открыть Debug Panel
-
-## Навигация по проекту
-
-[AGENTS.md](AGENTS.md) задаёт рабочий процесс. [Архитектура](docs/architecture.md)
-описывает игровое состояние, синхронизацию, генерацию и рендеринг.
-
-Для архитектурных вопросов по существующему графу используйте
-`node_modules/.graphify/bin/graphify.exe query "вопрос" --budget 800`.
-После структурных изменений `node_modules/.graphify/bin/graphify.exe update .`
-обновляет связи кода без обращения к модели. Область графа задаёт
-`.graphifyignore`. Если границы индекса изменились, проверьте, остались ли
-исключённые пути в существующем графе.
-
-Repomix применяется по запросу. Ограничивайте область через
-`repomix --include "packages/shared/src/game/**"`. По умолчанию снимок
-записывается в локальный `PROJECT_CONTEXT.md`.
-
-## 📜 Правила игры (кратко)
-
-Игроки по очереди вытягивают тайл и размещают его на поле, соблюдая правило совпадения граней:
-- 🛣️ **Дорога** — должна продолжаться дорогой
-- 🏰 **Город** — стена к стене
-- 🌾 **Поле** — соединяется через углы
-- ⛪ **Монастырь** — завершается при 8 соседях
-
-После установки тайла можно поставить **мипла (вассала)** на одну из фич:
-- Дорога: 1 очко за тайл
-- Город: 2 очка за тайл (×2 если замкнут), +2 за щит
-- Монастырь: 9 очков при завершении
-- Поле: 3 очка за каждый замкнутый город (только в конце игры)
-
-## 🤝 Вклад
-
-Проект открыт для предложений и pull request'ов. Перед крупными изменениями создайте issue для обсуждения.
-
-## 📄 Лицензия
-
-Проект создан в образовательных целях. Оригинальная игра Carcassonne © Hans im Glück.
+Fiefdom is under active development. Bug reports, gameplay feedback and feature suggestions are welcome through [GitHub Issues](https://github.com/Zayfert1999/fiefdom/issues). Please discuss substantial changes before submitting a pull request.
 
 ---
 
 <div align="center">
 
-**Fiefdom** — *your medieval domain, tile by tile* 🏰
-
-[Demo](https://zayfert1999.github.io/fiefdom/) • [Issues](https://github.com/zayfert1999/fiefdom/issues) • [Contributing](CONTRIBUTING.md)
+**Fiefdom** — *your medieval domain, tile by tile.*
 
 </div>

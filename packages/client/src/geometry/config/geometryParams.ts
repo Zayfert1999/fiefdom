@@ -34,9 +34,7 @@ export interface GeometryParams {
 
 export const cloneGeometryParams = (params: GeometryParams): GeometryParams => structuredClone(params);
 
-// ============================================
 // 🔍 РАЗБОР ВНЕШНЕГО JSON
-// ============================================
 
 export interface ParseGeometryParamsResult {
     readonly params: GeometryParams;

@@ -1,4 +1,3 @@
-// packages/server/src/index.ts
 // 🌟 Точка входа сервера: HTTP + Socket.IO + регистрация handlers
 
 import express from 'express';
@@ -96,10 +95,8 @@ httpServer.listen(PORT, '0.0.0.0', () => {
   logger.info('[Server]', `🔌 Socket.IO готов к подключениям (CORS: ${ALLOWED_ORIGINS.join(', ')})`);
 });
 
-// ============================================
-// 🛑 GRACEFUL SHUTDOWN
+// Завершение работы сервера
 // Останавливаем таймеры комнат и интервалы, закрываем соединения.
-// ============================================
 let shuttingDown = false;
 const shutdown = (signal: string): void => {
   if (shuttingDown) return;

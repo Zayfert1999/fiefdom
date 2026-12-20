@@ -1,7 +1,4 @@
-// packages/client/src/geometry/city/cityRegions.test.ts
-// ============================================
 // 🧪 ТЕСТЫ РЕГИОНОВ ГОРОДОВ: КОНТУР, ЗАМКНУТОСТЬ, ВОРОТА
-// ============================================
 import { describe, it, expect } from 'vitest';
 import type { MultiPolygon, Point } from '@fiefdom/shared/geometry/types';
 import { buildCityRegions, collectCityRefs, getCityRefs, type CitySource } from './cityRegions';
@@ -100,9 +97,7 @@ describe('buildCityRegions', () => {
     });
 });
 
-// ============================================
 // 🔎 СБОР ГОРОДОВ И ТУПИКОВ ТАЙЛА
-// ============================================
 const lineSource = (center: Point[], cityPolygon: Point[] = threeSidedCity()): CitySource => ({
     features: [
         { id: 'city_1', type: 'city' },

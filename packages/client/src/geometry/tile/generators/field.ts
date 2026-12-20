@@ -1,7 +1,4 @@
-// packages/client/src/geometry/tile/generators/field.ts
-// ============================================
 // 🌾 ГЕНЕРАЦИЯ И ПРИВЯЗКА ПОЛЕЙ
-// ============================================
 // Поля не имеют явной геометрии в base.json.
 // Они вычисляются как "остаток" тайла после вычитания всех остальных фич
 // (городов, дорог, площадей).
@@ -13,7 +10,6 @@
 //      границы тайла там, где лежат порты поля. Не зависит от meepleSpot,
 //      поэтому споты можно считать автоматически (spots.ts), а не рисовать вручную.
 //    • ЗАПАСНОЙ способ — по meepleSpot (для полей без совпавших портов).
-// ============================================
 import { logger } from '@/utils/logger';
 import type { Point, Polygon, MultiPolygon } from '@fiefdom/shared/geometry/types';
 import type { TileFeature, Spot } from '@fiefdom/shared/game/types';
@@ -23,9 +19,7 @@ import { getPortPoint, HALF } from './sides';
 
 const TILE_SQUARE: Polygon = [[[-HALF, -HALF], [HALF, -HALF], [HALF, HALF], [-HALF, HALF]]];
 
-// ============================================
 // 🧮 ВЫЧИСЛЕНИЕ ПОЛИГОНОВ ПОЛЕЙ
-// ============================================
 /**
  * Вычисляет геометрию полей как остаток от квадрата тайла
  * после вычитания всех препятствий (городов, дорог, площадей).
@@ -45,9 +39,7 @@ export function computeFieldPolygons(obstacles: Polygon[]): MultiPolygon {
     return fieldPolygons;
 }
 
-// ============================================
 // 🔗 ПРИВЯЗКА ПОЛЕЙ К ФИЧАМ
-// ============================================
 
 /** Как поле нашло свой полигон */
 export type FieldBindingMethod = 'ports' | 'spot';
@@ -102,7 +94,7 @@ export function assignFieldFeaturesDetailed(
         return { fieldGeometries, methods };
     }
 
-    // --- Шаг 1: по портам ---
+    // Шаг 1: по портам
     for (const field of fieldFeatures) {
         const matched: number[] = [];
         for (const port of field.ports) {
@@ -119,7 +111,7 @@ export function assignFieldFeaturesDetailed(
         matched.forEach(i => used.add(i));
     }
 
-    // --- Шаг 2: запасной вариант по спотам ---
+    // Шаг 2: запасной вариант по спотам
     for (const field of fieldFeatures) {
         if (fieldGeometries.has(field.id)) continue;
 

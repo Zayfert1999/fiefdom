@@ -1,8 +1,5 @@
-// packages/client/src/renderer3d/terrain/fieldTerrain.ts
 // Собирает рельеф полей по фактическим контурам экземпляров на доске.
-// ============================================
 // ⛰️ ПОЛЯ ДОСКИ: ОБЩИЕ МЕШИ РЕГИОНОВ С РЕЛЬЕФОМ
-// ============================================
 // Когда включён mesh.terrain (geometryParams.json), бандлы тайлов строятся БЕЗ полей
 // (TileBundle.fieldsOmitted), а поля соседних тайлов сшиваются в общие меши регионов
 // (geometry/terrain/fieldRegions.ts): один меш на регион, высота — мировой шум, затухающий
@@ -16,7 +13,6 @@
 //
 // Тайл, у которого идёт анимация падения (skipTileKey), в регионы не входит: он рисуется
 // отдельно плоским, а регионы пересобираются, когда анимация закончилась.
-// ============================================
 import type { PlacedTile } from '@fiefdom/shared/game/types';
 import {
   FieldRegionMeshCache,
@@ -91,9 +87,7 @@ export function getBoardFieldTerrain(
   return result;
 }
 
-// ============================================
 // 📏 ВЫСОТА ПОЛЯ В ТОЧКЕ
-// ============================================
 interface Bounds {
   readonly minX: number;
   readonly maxX: number;

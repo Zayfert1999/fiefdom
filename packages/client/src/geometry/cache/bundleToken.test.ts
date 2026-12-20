@@ -1,7 +1,4 @@
-// packages/client/src/geometry/cache/bundleToken.test.ts
-// ============================================
 // 🧪 ТЕСТЫ ТОКЕНА БАНДЛА И ИНВАЛИДАЦИИ КЭШЕЙ РЕГИОНОВ
-// ============================================
 import { GEOMETRY_PARAMS } from '../config/loadedGeometryParams';
 import { describe, it, expect } from 'vitest';
 import { bundleToken, geometryTileId } from './bundleToken';

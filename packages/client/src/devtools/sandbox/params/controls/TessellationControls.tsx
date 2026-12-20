@@ -1,4 +1,3 @@
-// packages/client/src/devtools/sandbox/params/controls/TessellationControls.tsx
 // Регуляторы шага городских контуров, осей дорог и тесселяции прочих фич.
 import { memo } from 'react';
 import { ParamNumber, ParamCheckbox, ResetButton } from './base';
@@ -7,9 +6,7 @@ import type {
   TessellationParams,
 } from '@/geometry/index.ts';
 
-// ============================================
 // 📐 ТЕССЕЛЯЦИЯ
-// ============================================
 
 interface TessellationControlsProps {
   category: "all" | "general" | "city" | "road";

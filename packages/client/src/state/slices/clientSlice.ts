@@ -9,19 +9,14 @@ import type { MoveSnapshot, PlacementAnimation } from '../types';
 import { audioManager } from '@/audio/audioManager';
 
 export interface ClientSlice {
-    // Preview (клиентское)
     previewTile: PreviewTile | null;
     previewRegionManager: RegionManager | null;
     moveSnapshot: MoveSnapshot | null;
 
-    // Дебаг
     debugSelectedTile: { x: number; y: number } | null;
-
-    // 🌟 НОВОЕ: Анимация установки тайла/мипла
     placementAnimation: PlacementAnimation | null;
     setPlacementAnimation: (animation: PlacementAnimation | null) => void;
 
-    // Действия
     startPreview: (x: number, y: number) => void;
     rotatePreview: () => void;
     cancelPreview: () => void;
@@ -33,21 +28,14 @@ export interface ClientSlice {
 }
 
 export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (set, get) => ({
-    // Начальное состояние
     previewTile: null,
     previewRegionManager: null,
     moveSnapshot: null,
     debugSelectedTile: null,
     placementAnimation: null,
 
-    // ============================================
-    // 👁️ НАЧАЛО ПРИМЕРКИ
-    // Вызывается при клике на валидную ячейку
-    // ============================================
     startPreview: (x, y) => {
         const state = get();
-
-        // 🌟 НОВОЕ: валидация фазы
         if (state.phase !== 'placeTile') {
             logger.warn('game', 'client-slice-warn', 'startPreview вызван не в фазе placeTile');
             return;
@@ -58,7 +46,6 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
             return;
         }
 
-        // 🌟 Получаем все валидные повороты для этой позиции
         const validRotations = getValidRotations(state.drawnTile, state.board, x, y);
         if (validRotations.length === 0) {
             logger.warn('game', 'client-slice-warn-3', 'Для клетки нет допустимых поворотов');
@@ -67,7 +54,6 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
 
         const rotation = validRotations[0];
 
-        // 🌟 Используем общую утилиту
         const { newRM: previewTileRM } = applyTileToBoardAndRM(
             state.board,
             state.regionManager,
@@ -88,25 +74,18 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
         });
     },
 
-    // ============================================
-    // 🔄 ПОВОРОТ ПРИМЕРКИ
-    // Вызывается при клике на preview-тайл
-    // ============================================
     rotatePreview: () => {
         const state = get();
         if (!state.previewTile) return;
 
         const { tile, x, y, rotation, displayRotation, validRotations, currentRotationIndex } = state.previewTile;
 
-        // 🌟 Если только один валидный поворот — поворачивать некуда
         if (validRotations.length <= 1) {
             return;
         }
 
         const nextIndex = (currentRotationIndex + 1) % validRotations.length;
         const newRotation = validRotations[nextIndex];
-        
-        // 🌟 НОВОЕ: вычисляем кратчайшую дельту
         // По часовой: 0→90 = +90, 270→0 = +90
         // Против часовой: 0→270 = -90, 90→0 = -90
         let delta = (newRotation - rotation + 360) % 360;
@@ -115,7 +94,6 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
         }
         const newDisplayRotation = displayRotation + delta;
 
-        // 🌟 Используем общую утилиту
         const { newRM: previewTileRM } = applyTileToBoardAndRM(
             state.board,
             state.regionManager,
@@ -133,11 +111,6 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
             previewRegionManager: previewTileRM,
         });
     },
-
-    // ============================================
-    // ❌ НОВОЕ: ОТМЕНА ПРИМЕРКИ
-    // Возвращает тайл в руку
-    // ============================================
     cancelPreview: () => {
         set({
             previewTile: null,
@@ -145,11 +118,7 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
         });
     },
 
-    // ============================================
-    // ↩️ ОТКАТ УСТАНОВКИ ТАЙЛА
-    // Восстанавливает состояние ДО confirmPreview,
-    // ВКЛЮЧАЯ preview-тайл на той же позиции
-    // ============================================
+    // Откат восстанавливает примерку на той же клетке.
     rollbackMove: () => {
         const state = get();
 
@@ -179,7 +148,6 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
             regionManager,
             drawnTile,
             deck,
-            // 🌟 Возвращаем игроков: иначе мипл, взятый для временной постановки, терялся бы при откате
             players,
             previewTile,
             previewRegionManager: previewTileRegionManager,
@@ -187,11 +155,6 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
             moveSnapshot: null,
         });
     },
-
-    // ============================================
-    // 🔶 НОВОЕ: ВЫБОР СПОТА ДЛЯ ВРЕМЕННОГО МИПЛА
-    // Ставит временный мипл в board с isTemporary: true
-    // ============================================
     selectMeepleSpot: (featureId, mx, my) => {
         const state = get();
         const preview = state.moveSnapshot?.previewTile;
@@ -231,18 +194,13 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
         set({ board, previewRegionManager: null });
     },
 
-    // ============================================
-    // 🎨 UI-действия
-    // ============================================
     debugForceEndGame: () => {
         const state = get();
         if (!import.meta.env.DEV || state.roomId !== null || state.phase === 'lobby') return;
         const nextTurn = (state.currentTurn + 1) % state.players.length;
 
-        // Очищаем колоду
         set({ deck: [] });
 
-        // Запускаем процесс конца игры
         get().processEndGameInStore(nextTurn);
     },
 

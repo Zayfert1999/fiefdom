@@ -25,8 +25,6 @@ export const MainMenu = () => {
     const setPlayerName = useGameStore(s => s.setPlayerName);
     const setPlayerColor = useGameStore(s => s.setPlayerColor);
     const loadLocalGame = useGameStore(s => s.loadLocalGame);
-
-    // 🌟 НОВОЕ: проверяем локальное сохранение
     const localSaveMeta = useMemo(() => {
         return getSaveMeta(SAVE_KEYS.LOCAL);
     }, []);
@@ -49,9 +47,7 @@ export const MainMenu = () => {
         if (isReconnecting) return;
         clearError();
 
-        // ============================================
         // 🌟 ПРИОРИТЕТ 1: Сетевая игра
-        // ============================================
         if (resumableRoom) {
             const saved = loadConnectionInfo();
             if (!saved) {
@@ -73,7 +69,7 @@ export const MainMenu = () => {
             });
 
             // Страховка на случай, если сервер так и не ответил: снимаем «крутилку»
-            // и говорим об этом явно (раньше кнопка молча «оживала» через 5 сек)
+            // и показываем ошибку.
             setTimeout(() => {
                 if (useGameStore.getState().isReconnectingToRoom) {
                     useGameStore.setState({ isReconnectingToRoom: false });
@@ -83,9 +79,7 @@ export const MainMenu = () => {
             return;
         }
 
-        // ============================================
         // 🌟 ПРИОРИТЕТ 2: Локальная игра
-        // ============================================
         if (localSaveMeta) {
             const success = loadLocalGame();
             if (!success) {

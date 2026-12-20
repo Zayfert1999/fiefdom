@@ -19,9 +19,7 @@ export function GameResultsView({ players, matchDuration, exitToLobby }: {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // ============================================
   // 👁️ Состояние свёрнутости
-  // ============================================
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   const collapsedRef = useRef<HTMLDivElement>(null);
@@ -90,9 +88,7 @@ export function GameResultsView({ players, matchDuration, exitToLobby }: {
     );
   }
 
-  // ============================================
   // 🎬 РАЗВЁРНУТЫЙ ЭКРАН
-  // ============================================
   return (
     <div className={styles.gameOverOverlay}>
       <div className={`${styles.gameOverContainer} ${layout.modalLayout}`}>

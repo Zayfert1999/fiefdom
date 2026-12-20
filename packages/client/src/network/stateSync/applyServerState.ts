@@ -1,4 +1,3 @@
-// packages/client/src/network/stateSync/applyServerState.ts
 // Применение серверного снимка и подготовка показа новых ходов соперников.
 // Используется в gameHandlers при получении game:started / game:state-update.
 
@@ -40,21 +39,15 @@ export function applyServerState(
     return false;
   }
 
-  // ============================================
   // 🗺️ ДЕСЕРИАЛИЗАЦИЯ ДОСКИ
-  // ============================================
   const board = new Map<string, PlacedTile>(
     Object.entries(gameState.board)
   );
 
-  // ============================================
   // 🌐 ДЕСЕРИАЛИЗАЦИЯ REGION MANAGER
-  // ============================================
   const regionManager = RegionManager.deserialize(gameState.regionManager);
 
-  // ============================================
   // 🎨 ДЕСЕРИАЛИЗАЦИЯ ПОДСВЕТКИ ПОСЛЕДНИХ ТАЙЛОВ
-  // ============================================
   const lastPlacedTiles = new Map<string, { x: number; y: number; color: string }>(
     Object.entries(gameState.lastPlacedTiles)
   );

@@ -1,4 +1,3 @@
-// packages/client/src/network/stateSync/gameHandlers.ts
 // События сетевой игры. Старт и обновления применяются после проверки состава партии.
 // Подтверждённые итоги отмечают завершение партии в клиентском состоянии.
 // Один снимок с ревизией передаёт доску, часы и необязательный результат для Presentation.
@@ -46,9 +45,7 @@ function toastCompletedRegions(
 
 /** Применяет снимки игры и запускает показ только для новой версии партии. */
 export function registerGameHandlers(socket: GameSocket): void {
-  // ============================================
   // 🎮 НАЧАЛО ИГРЫ
-  // ============================================
   socket.on('game:started', ({ snapshot }) => {
     logger.info('network', 'network-game-started', 'Сетевая партия началась');
 
@@ -86,9 +83,7 @@ export function registerGameHandlers(socket: GameSocket): void {
     toast.success('🎮 Игра началась!');
   });
 
-  // ============================================
   // 🔄 ОБНОВЛЕНИЕ СОСТОЯНИЯ
-  // ============================================
   socket.on('game:state-update', ({ roomId, gameState, presentation, resync }) => {
     const state = useGameStore.getState();
     const version = state.serverVersion;
@@ -130,9 +125,7 @@ export function registerGameHandlers(socket: GameSocket): void {
     }
   });
 
-  // ============================================
   // ⏰ ХОД ПРОПУЩЕН СЕРВЕРОМ
-  // ============================================
   socket.on('game:turn-skipped', ({ gameId, playerId, reason, missedTurns, maxMissedTurns }) => {
     if (!inGame(gameId)) return;
 
@@ -161,9 +154,7 @@ export function registerGameHandlers(socket: GameSocket): void {
     });
   });
 
-  // ============================================
   // 🚪 ИГРОК ВЫБЫЛ ИЗ ИГРЫ
-  // ============================================
   socket.on('game:player-abandoned', ({ gameId, playerId, reason }) => {
     if (!inGame(gameId)) return;
 
@@ -201,9 +192,7 @@ export function registerGameHandlers(socket: GameSocket): void {
     );
   });
 
-  // ============================================
   // ⏱️ ОБНОВЛЕНИЕ ТАЙМЕРА
-  // ============================================
   socket.on('game:timer-update', ({ gameId, turnId, revision, banksMs, activePlayerId }) => {
     const store = useGameStore.getState();
     if (!inGame(gameId) || !store.serverVersion ||
@@ -237,11 +226,6 @@ export function registerGameHandlers(socket: GameSocket): void {
     }
   });
 
-  // ============================================
-  // ⚠️ ОШИБКИ СЕРВЕРА
-  // Раньше только писались в console — пользователь не видел, почему
-  // «ничего не происходит» (например, ход отклонён).
-  // ============================================
   socket.on('error', ({ code, message }) => {
     logger.error('network', 'server-request-failed', 'Сервер отклонил запрос');
     toast.error(message || getErrorMessage(code), { dedupeKey: `error:${code}` });

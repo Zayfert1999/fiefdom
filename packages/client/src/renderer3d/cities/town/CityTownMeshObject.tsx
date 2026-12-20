@@ -1,7 +1,4 @@
-// packages/client/src/renderer3d/cities/town/CityTownMeshObject.tsx
-// ============================================
 // 🏘 THREE-ОБЪЕКТ ДЛЯ ЗАСТРОЙКИ ОДНОГО ГОРОДА
-// ============================================
 // Обвязка над мешами из geometry/city/town/townMesh.ts.
 //
 //   • roads — площадь и улицы SDF-плейном: один плоский четырёхугольник над городом, цвета слоёв
@@ -13,8 +10,7 @@
 //
 // `progress` — линейный прогресс анимации 0–1; числом (песочница) или функцией, которую зовут
 // каждый кадр (игра: время считается по часам, без перерисовки React).
-// Застройка не участвует в рейкасте: пикинг клеток и фич под ней работает как раньше.
-// ============================================
+// Застройка не участвует в рейкасте: пикинг клеток и фич под ней остаётся доступен.
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { getTileModel, junctionModelScale } from '../../tiles/tileModelRegistry';
 import { RENDER_PARAMS, type RenderParams } from '../../config/renderParams';

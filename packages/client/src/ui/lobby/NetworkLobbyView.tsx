@@ -68,9 +68,7 @@ export function NetworkLobbyView({
     joinRoom(roomId.trim().toUpperCase(), profileName.trim(), profileColor);
   };
 
-  // ============================================
   // 📋 КОПИРОВАНИЕ КОДА КОМНАТЫ
-  // ============================================
   const handleCopyRoomCode = async () => {
     if (!currentRoomId) return;
 
@@ -102,9 +100,7 @@ export function NetworkLobbyView({
     }
   };
 
-  // ============================================
   // 🔌 ЭКРАН ПОДКЛЮЧЕНИЯ
-  // ============================================
   if (!isConnected) {
     return (
       <div className={`fief-ui ${styles.overlay}`}>
@@ -124,7 +120,6 @@ export function NetworkLobbyView({
     );
   }
 
-  // ============================================
   if (screen === 'create') {
     return (
       <div className={`fief-ui ${styles.overlay}`}>
@@ -171,9 +166,7 @@ export function NetworkLobbyView({
     );
   }
 
-  // ============================================
   // БРАУЗЕР КОМНАТ
-  // ============================================
   if (screen === 'browse') {
     return (
       <RoomBrowser connectionError={connectionError} roomList={roomList} playerName={profileName} playerColor={profileColor}

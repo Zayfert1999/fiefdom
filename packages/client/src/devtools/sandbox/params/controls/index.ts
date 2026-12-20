@@ -1,4 +1,3 @@
-// packages/client/src/devtools/sandbox/params/controls/index.ts
 // Все панели параметров песочницы одним импортом.
 export { ParamCheckbox, ParamSelect, ParamNumber } from './base';
 export { MeshControls } from './MeshControls';

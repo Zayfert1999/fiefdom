@@ -1,11 +1,7 @@
-// packages/client/src/state/slices/presentationSlice.test.ts
-// ============================================
 /** Проверяет этапы очереди подсчёта очков и очистку временного состояния. */
-// ============================================
 // queuedRegionKeys нужен городским стенам: регион завершён уже в состоянии, а показ идёт по
 // очереди — пока регион ждёт своей очереди, его стены не растут.
 // Регионы одного хода перекрываются во времени.
-// ============================================
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStore } from 'zustand/vanilla';
 import type { CompletedRegion } from '@fiefdom/shared/game/scoring';

@@ -1,11 +1,7 @@
-// packages/client/src/devtools/sandbox/board/TileGeometryLayers.tsx
-// ============================================
 // 🎨 SVG-СЛОИ ГЕОМЕТРИИ ТАЙЛА
-// ============================================
 // Рисует результат процессора в локальных координатах тайла
 // (центр в 0,0; сторона 100). Используется галереей и доской швов.
 // Порядок слоёв: поля → дороги → города/монастыри → площади.
-// ============================================
 import { memo } from 'react';
 import { toPathD, ringToPathD } from '@/geometry/index.ts';
 import type { TileAudit } from '@/geometry/diagnostics/geometryAudit';

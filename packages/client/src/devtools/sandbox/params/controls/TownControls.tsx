@@ -5,9 +5,7 @@ import { TEXT, FIELD_BG, FIELD_BORDER, ParamNumber, ParamCheckbox, ResetButton }
 import { ParamSection } from '../ParamGroup';
 import { type TownParams } from '@/geometry/city/town/townParams';
 
-// ============================================
 // 🏘 ЗАСТРОЙКА ГОРОДОВ
-// ============================================
 
 import type { TownParamsPatch } from '../../state/useSandboxParams';
 

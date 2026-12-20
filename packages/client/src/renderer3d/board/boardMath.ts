@@ -1,7 +1,4 @@
-// packages/client/src/renderer3d/board/boardMath.ts
-// ============================================
 // 📐 МАТЕМАТИКА 3D-ДОСКИ
-// ============================================
 // Чистые функции без three и React (тестируются в node).
 // Единый порог перетаскивания для камеры, тайлов и выбора мипла.
 //
@@ -13,7 +10,6 @@
 //     из shared, поэтому споты 3D совпадают с гексами правил;
 //   • мипл в сторе хранит координаты в SVG-системе тайла [0, 100]
 //     (toSvg/fromSvg) — протокол не менялся.
-// ============================================
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { fromSvg, toSvg } from '@fiefdom/shared/utils/coordUtils';
 import type { FeatureType } from '@fiefdom/shared/game/types';
@@ -33,9 +29,7 @@ export interface WorldPoint {
 
 export const BOARD_DRAG_THRESHOLD_PX = 5;
 
-// ============================================
 // 🔲 КЛЕТКИ
-// ============================================
 
 /** Центр тайла клетки (x, y) в мире */
 export const cellToWorld = (x: number, y: number): WorldPoint => ({
@@ -52,9 +46,7 @@ export const worldToCell = (worldX: number, worldZ: number): { x: number; y: num
 
 export const cellKey = (x: number, y: number): string => `${x},${y}`;
 
-// ============================================
 // 🔄 ПОВОРОТЫ
-// ============================================
 
 /** Поворот локальной точки на rotation° по часовой стрелке (точно для кратных 90°) */
 export function rotateLocal(x: number, y: number, rotation: number): LocalPoint {
@@ -85,9 +77,7 @@ export function localToWorld(
   };
 }
 
-// ============================================
 // 🔁 SVG ↔ ЛОГИЧЕСКИЕ КООРДИНАТЫ ТАЙЛА
-// ============================================
 
 /** Логическая точка [-50, 50] → точка в системе стора/сервера [0, 100] */
 export const toStorePoint = (p: LocalPoint): LocalPoint => ({ x: toSvg(p.x), y: toSvg(p.y) });
@@ -95,9 +85,7 @@ export const toStorePoint = (p: LocalPoint): LocalPoint => ({ x: toSvg(p.x), y: 
 /** Точка из стора/сервера [0, 100] → логическая [-50, 50] */
 export const fromStorePoint = (p: LocalPoint): LocalPoint => ({ x: fromSvg(p.x), y: fromSvg(p.y) });
 
-// ============================================
 // 🏔️ ВЫСОТЫ ПОВЕРХНОСТЕЙ
-// ============================================
 
 export function featureSurface(type: FeatureType): Exclude<MeshSurface, 'base'> {
   switch (type) {
@@ -122,9 +110,7 @@ export const surfaceTopY = (params: HeightParams, surface: Exclude<MeshSurface, 
 export const maxTopY = (params: HeightParams): number =>
   Math.max(...Object.values(params.heights)) + params.baseHeight;
 
-// ============================================
 // 🔑 КЛЮЧИ ФИЧ
-// ============================================
 
 export interface FeatureKeyParts {
   readonly x: number;
@@ -143,9 +129,7 @@ export function parseFeatureKey(key: string): FeatureKeyParts | null {
   return { x, y, featureId: key.slice(sep + 1) };
 }
 
-// ============================================
 // 🎞 ПЛАВНОСТЬ
-// ============================================
 
 export const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 

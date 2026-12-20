@@ -1,9 +1,5 @@
-// packages/client/src/geometry/tile/geometryProcessor.ts
-// ============================================
 // 🏭 ГЕОМЕТРИЧЕСКИЙ ПРОЦЕССОР ТАЙЛОВ
-// ============================================
 // Тесселирует города и дороги, проверяет деформации и привязывает поля и декорации к окончательной геометрии тайла.
-// ============================================
 import { logger } from '@/utils/logger';
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/geometry/types';
@@ -82,9 +78,7 @@ export interface ProcessOptions {
     readonly onCityDiagnostic?: (diagnostic: CityDiagnostic) => void;
 }
 
-// ============================================
 // 🛠️ ХЕЛПЕРЫ
-// ============================================
 /** Индексы первого и последнего поперечника после срезов площадей. */
 export function roadSectionRange(line: TessellatedLine, cuts: readonly PlazaRoadCut[]): readonly [number, number] {
     let from = 0;
@@ -123,9 +117,7 @@ function taperRoadApproach(
     return { ...line, left: edge(line.left), right: edge(line.right) };
 }
 
-// ============================================
 // 🏭 ГЛАВНАЯ ФУНКЦИЯ
-// ============================================
 export function processTileGeometry(
     features: readonly TileFeature[],
     options: ProcessOptions
@@ -470,9 +462,7 @@ function findFieldConflict(
     return undefined;
 }
 
-// ============================================
 // ЭТАП 3: ДЕКОРАЦИИ
-// ============================================
 function generateDecorations(
     tessellation: TessellationResult,
     params: TessellationParams,
@@ -502,9 +492,7 @@ function generateDecorations(
     return { junctions, plazaGeometries, plazas, plazaCuts };
 }
 
-// ============================================
 // ЭТАП 4: ОБРЕЗКА ДОРОГ
-// ============================================
 function clipLines(
     tessellation: TessellationResult,
     decorations: DecorationResult
@@ -555,9 +543,7 @@ function clipLines(
     return { clippedLines };
 }
 
-// ============================================
 // ЭТАП 5: ВЫЧИСЛЕНИЕ ПОЛЕЙ
-// ============================================
 function computeFields(
     tessellation: TessellationResult,
     clipping: ClippingResult,
@@ -579,9 +565,7 @@ function computeFields(
     return { fieldPolygons };
 }
 
-// ============================================
 // ЭТАП 6: ПРИВЯЗКА
-// ============================================
 function assignFieldPolygons(
     features: readonly TileFeature[],
     fields: FieldComputationResult
@@ -590,6 +574,4 @@ function assignFieldPolygons(
     return { fieldGeometries, fieldBinding: methods };
 }
 
-// ============================================
 // 📤 ОБРАТНАЯ СОВМЕСТИМОСТЬ
-// ============================================

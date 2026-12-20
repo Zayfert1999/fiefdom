@@ -20,7 +20,7 @@ export interface LastPlacedTile {
     color: string;  // Цвет игрока
 }
 
-// 🌟 НОВОЕ: Snapshot содержит ВСЁ состояние до confirmPreview
+// Снимок для атомарного применения хода содержит состояние до confirmPreview.
 export interface MoveSnapshot {
     board: Map<string, PlacedTile>;
     regionManager: RegionManager;
@@ -32,10 +32,8 @@ export interface MoveSnapshot {
     previewTileRegionManager: RegionManager;
 }
 
-// ============================================
 // 🎬 АНИМАЦИЯ УСТАНОВКИ ТАЙЛА/МИПЛА
 // Запускается при получении обновления от сервера (ход другого игрока)
-// ============================================
 export interface PlacementAnimation {
     meepleStarted?: boolean;
     /** Тайл для анимации (если новый), иначе null */

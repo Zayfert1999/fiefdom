@@ -10,7 +10,7 @@ const EDGE = TILE_SIZE / 2 - 5;
 const LENGTH = 15;
 const WIDTH = 2.6;
 const BORDER = 0.7;
-// Enough room for the outline and its antialiased edge.
+// Запас для контура и сглаживания его края.
 const MIN = EDGE - LENGTH - BORDER - 1;
 const MAX = EDGE + BORDER + 1;
 
@@ -20,7 +20,7 @@ function overlapsCornerAxis(a: number, b: number, c: number): boolean {
   return (min <= MAX && max >= MIN) || (min <= -MIN && max >= -MAX);
 }
 
-/** Copy the actual ground triangles under the four corners, including stitched relief. */
+/** Копирует треугольники земли под углами, включая сшитый рельеф. */
 export function createLastTileMarkerGeometry(
   tile: PlacedTile,
   tileMesh: TileMeshData,
@@ -36,7 +36,7 @@ export function createLastTileMarkerGeometry(
       if (normals[a + 1] <= 0.01 || normals[b + 1] <= 0.01 || normals[c + 1] <= 0.01) continue;
       if (!overlapsCornerAxis(source[a] - centerX, source[b] - centerX, source[c] - centerX)
         || !overlapsCornerAxis(source[a + 2] - centerZ, source[b + 2] - centerZ, source[c + 2] - centerZ)) continue;
-      // The corner mask is invariant under right-angle tile rotations.
+      // Угловая маска не меняется при поворотах тайла на прямой угол.
       for (const vertex of [a, b, c]) {
         const point = rotateLocal(source[vertex] - centerX, source[vertex + 2] - centerZ, rotation);
         positions.push(point.x, source[vertex + 1], point.y);

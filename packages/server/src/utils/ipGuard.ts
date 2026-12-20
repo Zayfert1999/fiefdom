@@ -1,4 +1,3 @@
-// packages/server/src/utils/ipGuard.ts
 // 🛡️ Ограничения по IP-адресу (rate limiting на сокет защищает от одного соединения,
 // но не от десятка соединений с одного адреса):
 //   • число одновременных соединений с одного IP;
@@ -54,7 +53,6 @@ export class IpGuard {
     this.cleanupTimer.unref();
   }
 
-  // ---------- Соединения ----------
 
   /** @returns false — лимит соединений с этого IP исчерпан, соединение нужно отклонить */
   tryAcquireConnection(ip: string): boolean {
@@ -70,7 +68,6 @@ export class IpGuard {
     else this.connections.set(ip, current - 1);
   }
 
-  // ---------- Создание комнат ----------
 
   /** Разрешено ли создать комнату (и если да — засчитывает попытку) */
   tryCreateRoom(ip: string, now = Date.now()): boolean {
@@ -85,7 +82,6 @@ export class IpGuard {
     return true;
   }
 
-  // ---------- HTTP ----------
 
   /** Фиксированное окно в минуту; false — 429 Too Many Requests */
   allowHttpRequest(ip: string, now = Date.now()): boolean {

@@ -1,8 +1,5 @@
-// packages/client/src/devtools/sandbox/board/GeometryGallery.tsx
 // Галерея, проверка стыков и запуск эффектов завершения на 3D-доске.
-// ============================================
 // 🖼 ГАЛЕРЕЯ ТАЙЛОВ И ДОСКА ШВОВ
-// ============================================
 // Три режима поверх текущих параметров песочницы:
 //   • gallery — экземпляры тайлов сеткой, с фильтром по типу и метриками аудита
 //   • seams   — случайная доска из совпадающих по портам тайлов;
@@ -14,7 +11,6 @@
 //
 // Любое движение ползунка в левой панели пересчитывает всё сразу —
 // видно, как параметр влияет на ВСЕ тайлы, а не на один.
-// ============================================
 import type { RenderParams } from '@/renderer3d/config/renderParams';
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { meshChecks } from './seamMeshes';
@@ -45,9 +41,7 @@ import { pickRoadWaveSources } from './roadAnimation';
 import type { RoadPreview } from '../params/controls/RoadControls';
 import type { GeometryParams } from '@/geometry/config/geometryParams';
 
-// ============================================
 // 🎨 СТИЛИ
-// ============================================
 const COLOR_ERROR = '#ef4444';
 const COLOR_WARN = '#f59e0b';
 const COLOR_OK = '#22c55e';
@@ -70,9 +64,7 @@ const copyText = (text: string): void => {
   void navigator.clipboard?.writeText(text);
 };
 
-// ============================================
 // 🧩 ГЛАВНЫЙ КОМПОНЕНТ
-// ============================================
 interface GeometryGalleryProps {
   natureParams: GeometryParams;
   flagParams: FlagParams;
@@ -156,9 +148,7 @@ export const GeometryGallery = ({
   );
 };
 
-// ============================================
 // 🖼 СЕТКА ТАЙЛОВ
-// ============================================
 interface GalleryGridProps {
   audits: readonly TileAudit[];
   selectedTileId?: string;
@@ -254,9 +244,7 @@ const GalleryGrid = ({ audits, selectedTileId, spotRadius, onOpenTile }: Gallery
   );
 };
 
-// ============================================
 // 🔲 ЯЧЕЙКА ГАЛЕРЕИ
-// ============================================
 interface GalleryCellProps {
   audit: TileAudit;
   showVertices: boolean;
@@ -305,9 +293,7 @@ const GalleryCell = memo(({ audit, showVertices, showSpots, spotRadius, onOpen }
 });
 GalleryCell.displayName = 'GalleryCell';
 
-// ============================================
 // 🧵 ДОСКА ШВОВ
-// ============================================
 interface SeamBoardProps {
   natureParams: GeometryParams;
   flagParams: FlagParams;

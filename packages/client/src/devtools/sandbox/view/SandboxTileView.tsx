@@ -1,13 +1,9 @@
-// packages/client/src/devtools/sandbox/view/SandboxTileView.tsx
-// ============================================
 // 👁️ ВЬЮ ОДНОГО ТАЙЛА В ПЕСОЧНИЦЕ
-// ============================================
 // Генерирует геометрию экземпляра по текущим параметрам (фичи → тесселяция + шум →
 // аудит), передаёт зерно моделям независимо от шума, собирает диагностику дороги по запросу и передаёт результат в представления:
 //   • TileSvgView     — 2D схема
 //   • Tile3DView      — 3D меш, кладка и природные пропсы
 //   • TileDiagnostics — метрики, споты, проблемы
-// ============================================
 import { logger } from '@/utils/logger';
 import { memo, useMemo, useState } from 'react';
 import { generateFeatureGeometries, processTileGeometry } from '@/geometry/index.ts';
@@ -48,15 +44,11 @@ export const SandboxTileView = memo(({
   roadPreview,
 }: SandboxTileViewProps) => {
   const [wireframe, setWireframe] = useState(false);
-  // ============================================
   // 🔑 SEED (для шума, не для генераторов)
-  // ============================================
   const seed = seedOverride?.trim() || tile.geometrySeed;
   const { shapes } = params;
 
-  // ============================================
   // 🧬 ГЕНЕРАЦИЯ ГЕОМЕТРИИ (БЕЗ seed и jitter)
-  // ============================================
   const generation = useMemo(() => {
 
     // Геометрия всегда генерируется из портов (нарисованная в данных — лишь запасная)
@@ -76,9 +68,7 @@ export const SandboxTileView = memo(({
     return { features, warnings: gen.warnings, generatedIds };
   }, [tile, shapes]);
 
-  // ============================================
   // 🏭 ПРОЦЕССОР С ШУМОМ ПЕРЛИНА
-  // ============================================
   const { result, roadDiagnostics, cityDiagnostic } = useMemo(() => {
 
     // 🌟 Все параметры приходят из панелей песочницы
@@ -102,9 +92,7 @@ export const SandboxTileView = memo(({
     return { result, roadDiagnostics, cityDiagnostic };
   }, [generation.features, seed, noiseEnabled, params.noise, params.noiseByType, params.tessellation, params.plaza, params.junctionProps, shapes, layers.roadDiagnostics]);
 
-  // ============================================
   // 🧱 ПОРЯДОК ОТРИСОВКИ
-  // ============================================
   const orderedFeatures = useMemo(
     () => [...generation.features].sort(
       (a, b) => getFeatureLayer(a.type) - getFeatureLayer(b.type)

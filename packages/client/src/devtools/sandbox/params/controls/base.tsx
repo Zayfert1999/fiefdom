@@ -1,10 +1,7 @@
-// packages/client/src/devtools/sandbox/params/controls/base.tsx
 // Базовые контролы панелей параметров: числовое поле, чекбокс, выпадающий список, кнопка сброса.
 import { useState } from 'react';
 
-// ============================================
 // 🎨 СТИЛИ
-// ============================================
 export const TEXT = 'var(--ui-text-muted)';
 export const MUTED = 'var(--ui-text-muted)';
 export const FIELD_BG = 'var(--ui-background)';
@@ -20,9 +17,7 @@ export const numberInputStyle = {
   fontSize: 12,
 } as const;
 
-// ============================================
 // 🧱 БАЗОВЫЕ КОНТРОЛЫ
-// ============================================
 
 interface ParamNumberProps {
   label: string;

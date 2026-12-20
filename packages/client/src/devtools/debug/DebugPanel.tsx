@@ -9,9 +9,7 @@ import { useGameStore } from '@/state/useGameStore';
 import { calculateMonasteryPoints, getAdjacentCitiesForField } from '@fiefdom/shared/game/scoring';
 import styles from './debug.module.css';
 
-// ============================================
 // 🏷️ Конфигурация меток типов фич
-// ============================================
 const FEATURE_TAGS: Record<string, { label: string; className: string }> = {
   city: { label: '[City]', className: styles.debugFeatureTagCity },
   field: { label: '[Field]', className: styles.debugFeatureTagField },
@@ -26,9 +24,7 @@ export const DebugPanel = ({ onClose, renderer, frames, onSampling, onHighlight,
   frames: RefObject<{ count: number; seconds: number }>; onSampling: (value: boolean) => void;
   onHighlight: (key?: string) => void; highlighted?: string;
 }) => {
-  // ============================================
   // 🎯 Селекторы
-  // ============================================
   const debugSelectedTile = useGameStore(s => s.debugSelectedTile);
   const board = useGameStore(s => s.board);
   const regionManager = useGameStore(s => s.regionManager);

@@ -6,9 +6,7 @@ import type {
   ShapeParams,
 } from '@/geometry/index.ts';
 
-// ============================================
 // 🏗 ФОРМЫ: ГОРОД, МОНАСТЫРЬ, ДОРОГА
-// ============================================
 
 interface ShapeControlsProps {
   params: ShapeParams;

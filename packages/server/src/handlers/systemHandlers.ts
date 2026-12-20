@@ -1,4 +1,3 @@
-// packages/server/src/handlers/systemHandlers.ts
 // 🌟 Служебные события: замер задержки (ping) для индикатора в меню.
 
 import type { GameServer, GameSocket } from '../types';

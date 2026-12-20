@@ -1,12 +1,8 @@
-// packages/client/src/geometry/city/town/cityTown.ts
-// ============================================
 // 🏘 ЗАСТРОЙКА ГОРОДОВ ДОСКИ: РЕГИОН → РАСКЛАДКА → МЕШ (с кэшем)
-// ============================================
 // Чистый модуль. Связывает cityRegions (контур, замкнутость, ворота),
 // townGeometry (площадь, улицы, дома) и townMesh (буферы). Устроен так же, как cityWalls.ts.
 //
 // Застройка, декор площадей и подсветка используют одну раскладку, в том числе в городе без домов.
-// ============================================
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import { wells } from '../../tile/roads/junctionPlacement';
 import type { CityRegion } from '../cityRegions';

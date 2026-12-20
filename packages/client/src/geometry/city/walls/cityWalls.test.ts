@@ -1,9 +1,5 @@
-// packages/client/src/geometry/city/walls/cityWalls.test.ts
-// ============================================
 // 🧪 ТЕСТЫ ГОРОДСКИХ СТЕН: ПАРАМЕТРЫ, РАСКЛАДКА, МЕШ, КЭШ
-// ============================================
 // Тайлы синтетические (wallTestFixtures.ts): тест проверяет сами стены, а не пайплайн геометрии.
-// ============================================
 import { GEOMETRY_PARAMS } from '../../config/loadedGeometryParams';
 import { describe, it, expect } from 'vitest';
 import { buildCityRegions } from '../cityRegions';
@@ -91,9 +87,7 @@ function outwardRatio(mesh: TileMeshData): number {
     return good / total;
 }
 
-// ============================================
 // ⚙️ ПАРАМЕТРЫ
-// ============================================
 describe('ключ геометрии стен', () => {
     it('wallParamsKey меняется при любой правке', () => {
         expect(wallParamsKey(params)).toBe(wallParamsKey(GEOMETRY_PARAMS.walls));
@@ -122,9 +116,7 @@ describe('рост из земли', () => {
     });
 });
 
-// ============================================
 // 🧭 РАСКЛАДКА
-// ============================================
 describe('layoutCityWalls', () => {
     it('«глаз» из двух шапок: замкнутая стена и две башни на стыках тайлов', () => {
         const layout = layoutCityWalls(regionOf(lensTiles()), params);
@@ -272,9 +264,7 @@ describe('layoutCityWalls', () => {
     });
 });
 
-// ============================================
 // 🧱 МЕШ
-// ============================================
 describe('buildWallMesh', () => {
     it('меш замкнутой стены без ворот валиден, группы идут в порядке wall, tower, merlon', () => {
         const mesh = buildWallMesh(layoutCityWalls(regionOf(lensTiles()), params), params)!;
@@ -338,9 +328,7 @@ describe('buildWallMesh', () => {
     });
 });
 
-// ============================================
 // 🏰 МОДЕЛИ И КЭШ
-// ============================================
 describe('buildCityWallModels', () => {
     const all = new Set(['0,0:city_1', '0,-1:city_1', '-1,0:city_1', '1,0:city_1']);
 

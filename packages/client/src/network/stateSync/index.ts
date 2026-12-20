@@ -1,4 +1,3 @@
-// packages/client/src/network/stateSync/index.ts
 // 🌟 Точка входа модуля синхронизации состояния.
 // Регистрирует все обработчики серверных событий.
 
@@ -12,9 +11,7 @@ import { registerGameHandlers } from './gameHandlers';
 // Реэкспортируем applyServerState для внешнего использования (если нужно)
 export { applyServerState } from './applyServerState';
 
-// ============================================
 // 🛡️ ФЛАГ ЗАЩИТЫ ОТ ПОВТОРНОЙ РЕГИСТРАЦИИ
-// ============================================
 let handlersRegistered = false;
 
 /**
@@ -28,9 +25,7 @@ let handlersRegistered = false;
  * @param socket Типизированный socket
  */
 export function registerStateSync(socket: GameSocket): void {
-  // ============================================
   // 🛡️ ЗАЩИТА: если уже зарегистрированы — пропускаем
-  // ============================================
   if (handlersRegistered) {
 
     // Всё равно проверяем текущее состояние подключения
@@ -42,20 +37,15 @@ export function registerStateSync(socket: GameSocket): void {
   }
   handlersRegistered = true;
 
-  // ============================================
-  // 🔌 RACE CONDITION FIX
   // Если сокет уже подключён к моменту регистрации —
   // синхронизируем состояние сразу
-  // ============================================
   if (socket.connected) {
     useGameStore.getState()._setConnected(true);
     useGameStore.getState()._setConnectionError(null);
     useGameStore.getState()._setReconnecting(false);
   }
 
-  // ============================================
   // 📋 РЕГИСТРАЦИЯ ОБРАБОТЧИКОВ ПО МОДУЛЯМ
-  // ============================================
   registerConnectionHandlers(socket);
   registerLobbyHandlers(socket);
   registerGameHandlers(socket);

@@ -1,10 +1,6 @@
-// packages/client/src/renderer3d/overlays/useRegionHighlights.ts
-// ============================================
 // 🎨 ХУК ПОДСВЕТКИ РЕГИОНОВ
-// ============================================
 // Читает нужные срезы стора и считает computeRegionHighlights.
 // Слой подсветки и тайл-превью вызывают его независимо: результат мемоизирован.
-// ============================================
 import { useMemo } from 'react';
 import { useGameStore } from '@/state/useGameStore';
 import { computeRegionHighlights, type RegionHighlights } from './regionHighlights';

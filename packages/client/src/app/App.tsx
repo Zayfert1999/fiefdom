@@ -120,9 +120,7 @@ function AppScreens() {
   const connectToServer = useGameStore(s => s.connectToServer);
 
 
-  // ============================================
   // 🔒 Блокировка контекстного меню
-  // ============================================
   useEffect(() => {
     const handleContextMenu = (e: MouseEvent) => {
       // Разрешаем контекстное меню в input/textarea
@@ -143,9 +141,7 @@ function AppScreens() {
     };
   }, []);
 
-  // ============================================
   // 🔌 ПОДКЛЮЧЕНИЕ К СЕРВЕРУ
-  // ============================================
   // connectToServer идемпотентен (безопасен при двойном вызове в StrictMode).
   // Проверка сохранённой сессии («Продолжить») и возврат в комнату после обрыва
   // выполняются в обработчике connect (network/stateSync/connectionHandlers.ts) —
@@ -155,9 +151,7 @@ function AppScreens() {
     connectToServer();
   }, [connectToServer]);
 
-  // ============================================
   // 🎴 АВТОВЫДАЧА ТАЙЛА (ТОЛЬКО ЛОКАЛЬНАЯ ИГРА)
-  // ============================================
   useEffect(() => {
     const state = useGameStore.getState();
 
@@ -174,9 +168,7 @@ function AppScreens() {
     }
   }, [phase, drawnTile, drawTile]);
 
-  // ============================================
   // 🎮 ОБРАБОТЧИКИ ХОТКЕЕВ (вынесены из useHotkeys)
-  // ============================================
   const handleConfirm = useCallback(() => {
     const state = useGameStore.getState();
     if (state.phase === 'placeTile' && state.previewTile) {
@@ -199,9 +191,7 @@ function AppScreens() {
     useGameStore.getState().rotatePreview();
   }, []);
 
-  // ============================================
   // ⌨️ РЕГИСТРАЦИЯ ХОТКЕЕВ
-  // ============================================
   const ownsTurn = useGameStore(s => s.roomId === null ||
     (s.isConnected && !s.isReconnecting && s.players[s.currentTurn]?.id === s.playerId));
   const isGameLocked = !ownsTurn || phase === 'endTurn';
@@ -216,17 +206,13 @@ function AppScreens() {
     { ...HOTKEY_DEFINITIONS.CANCEL, action: handleCancel, enabled: confirmEnabled },
   ]);
 
-  // ============================================
   // 🟢 РАСЧЁТ ВАЛИДНЫХ КЛЕТОК
-  // ============================================
   const validCells = useMemo(() => {
     if (!ownsTurn || !drawnTile) return new Set<string>();
     return getValidPlacementCells(drawnTile, board);
   }, [drawnTile, board, ownsTurn]);
 
-  // ============================================
   // 🖱️ ОБРАБОТЧИК КЛИКА ПО ДОСКЕ
-  // ============================================
   const handleBoardClick = useCallback((x: number, y: number) => {
     // 🌟 Проверяем фазу через getState() — избегаем лишних зависимостей
     const state = useGameStore.getState();
@@ -247,9 +233,7 @@ function AppScreens() {
     state.startPreview(x, y);
   }, [ownsTurn, validCells]);
 
-  // ============================================
   // 🌐 ЛОББИ
-  // ============================================
   if (phase === 'lobby') {
     if (lobbyScreen === 'modeSelect') {
       return (
@@ -289,9 +273,7 @@ function AppScreens() {
     }
   }
 
-  // ============================================
   // 🎨 РЕНДЕР
-  // ============================================
   return (
     <div className="fief-ui" style={{ height: '100dvh', display: 'flex', flexDirection: 'column', background: '#111' }}>
 

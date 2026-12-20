@@ -1,8 +1,6 @@
 /** Визуализация региона по активным миплам и истории оценки. */
 // packages/client/src/renderer3d/overlays/regionHighlights.ts
-// ============================================
 // 🎨 ЧТО ПОДСВЕЧИВАТЬ: РЕГИОНЫ С ВЛАДЕЛЬЦАМИ
-// ============================================
 // Логика выбора та же, что в SVG-RegionOverlay: подсвечивается фича, у
 // региона которой есть владелец (мипл). Цвет штриховки — цвета игроков с
 // наибольшим числом миплов в регионе (при равенстве — несколько полос).
@@ -13,7 +11,6 @@
 // границы тайлов, как один общий паттерн.
 //
 // Файл чистый (без React и стора) и тестируется в node; хук — в useRegionHighlights.ts.
-// ============================================
 import { rotateFeatures } from '@fiefdom/shared/game/tileUtils';
 import type { RegionManager } from '@fiefdom/shared/game/regionManager';
 import type { FeatureType, PlacedTile, Player, PreviewTile } from '@fiefdom/shared/game/types';

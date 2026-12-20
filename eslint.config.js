@@ -29,8 +29,8 @@ export default defineConfig([
       globals: globals.browser,
     },
     rules: {
-      // This app mutates Three.js objects from animation callbacks and synchronizes
-      // UI state from external game state; React Compiler rules do not model either.
+      // Приложение изменяет объекты Three.js в анимационных колбэках и синхронизирует
+      // интерфейс с внешним игровым состоянием; правила React Compiler этого не учитывают.
       'react-hooks/immutability': 'off',
       'react-hooks/refs': 'off',
       'react-hooks/set-state-in-effect': 'off',

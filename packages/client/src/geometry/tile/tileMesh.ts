@@ -1,15 +1,11 @@
-// packages/client/src/geometry/tile/tileMesh.ts
-// ============================================
 // 🧱 МЕШ ТАЙЛА: ДОРОЖНЫЕ ЛЕНТЫ И ПОЛИГОНАЛЬНЫЕ ПОВЕРХНОСТИ
-// ============================================
 // Превращает результат процессора (полигоны фич) в готовые буферы
 // для three: буферы поверхностей, позиции моделей и выборка высоты для установки пропсов.
 //
 // Модуль чистый: без three и React, поэтому его можно тестировать
 // в node и кэшировать как данные.
 //
-// 🌟 ЧТО ДАЁТ ВМЕСТО ExtrudeGeometry
-//   • ОДИН меш на тайл вместо 6–7 отдельных (меньше draw call-ов)
+// Один меш на тайл сокращает число вызовов отрисовки.
 //   • Группы по featureId — по индексу треугольника можно узнать,
 //     в какую фичу кликнули / навели (подсветка регионов)
 //   • Стены только там, где они видны: рёбра на границе тайла
@@ -21,8 +17,6 @@
 // 🧭 СИСТЕМА КООРДИНАТ
 //   Точка контура (x, y) → мировая (x, высота, y).
 //   Юг (y > 0) = +z = низ экрана при виде сверху — совпадает с 2D/SVG.
-//   (Старый Tile3DView через rotateX(-π/2) отправлял y в -z, и 3D-вид
-//   был зеркален по оси север-юг относительно 2D.)
 //   Поворот тайла на θ° по часовой стрелке в 2D = rotation.y = -θ в three.
 //
 // ⛰️ РЕЛЬЕФ ПОЛЕЙ (mesh.terrain, шум Перлина в мировых координатах, см. terrain.ts)
@@ -38,8 +32,6 @@
 //   (fieldPolygons) для сборки регионов. В бандле также хранятся слоты дорожной
 //   кладки и статический меш бордюров перекрёстков.
 //
-// 📦 ЗАВИСИМОСТЬ: пакет `earcut` (+ `@types/earcut`)
-// ============================================
 import { logger } from '@/utils/logger';
 import earcut from 'earcut';
 import type { JunctionKind } from './roads/junctionPlacement';
@@ -62,9 +54,7 @@ import type { TileGeometryResult } from './types';
 import { buildCurbMesh, buildTileRoadCurbs, type RoadCurbSegment } from './roads/roadCurbs';
 import type { RoadCurbParams } from './roads/curbParams';
 
-// ============================================
 // ⚙️ ПАРАМЕТРЫ МЕША
-// ============================================
 
 export type MeshSurface = 'base' | 'field' | 'road' | 'plaza' | 'city' | 'monastery';
 
@@ -81,9 +71,7 @@ export interface MeshParams {
     terrain: TerrainParams;
 }
 
-// ============================================
 // 📦 РЕЗУЛЬТАТ
-// ============================================
 
 export interface MeshGroup {
     readonly featureId: string;
@@ -94,7 +82,7 @@ export interface MeshGroup {
     readonly count: number;
 }
 
-/** Material assignment for a contiguous set of vertices in a merged structure. */
+/** Назначение материала непрерывной группе вершин объединённой структуры. */
 export interface MeshPaintPart {
     readonly surface: 'stone' | 'houseWall' | 'roof';
     readonly seed: string;
@@ -147,9 +135,7 @@ export interface TileMeshData {
 /** Минимальное описание фичи, нужное мешу */
 export type MeshFeature = Pick<TileFeature, 'id' | 'type'>;
 
-// ============================================
 // 📐 ХЕЛПЕРЫ КОЛЕЦ
-// ============================================
 
 /** Убирает подряд идущие дубликаты и замыкающую точку, совпадающую с первой */
 function cleanRing(ring: Ring): Point[] {
@@ -195,9 +181,7 @@ function isBoundaryEdge(a: Point, b: Point): boolean {
     return onX || onY;
 }
 
-// ============================================
 // 🏗️ ПОСТРОИТЕЛЬ БУФЕРОВ
-// ============================================
 
 /** Как стены поля берут высоты и разрезы из измельчённой крышки */
 interface WallProfile {
@@ -303,7 +287,7 @@ class MeshBuilder {
         if (count > 0) this.groups.push({ featureId, surface, start, count });
     }
 
-    // --- Триангуляция полигона с дырками ---
+    // Триангуляция полигона с дырками
     /** earcut + единая ориентация треугольников (нормаль вверх) + контроль площади */
     private triangulate(rings: Point[][]): {
         flat: number[];
@@ -350,7 +334,7 @@ class MeshBuilder {
         return { flat, offsets, triangles };
     }
 
-    // --- Верхняя крышка (плоская) ---
+    // Верхняя крышка (плоская)
     private addCap(rings: Point[][], y: number): void {
         const { flat, triangles } = this.triangulate(rings);
         const base = this.pos.length / 3;
@@ -363,7 +347,7 @@ class MeshBuilder {
         }
     }
 
-    // --- Верх поля с рельефом ---
+    // Верх поля с рельефом
     /**
      * Поле с рельефом: крышка измельчается, вершины получают высоту,
      * стены идут по разрезанным рёбрам. Одна группа на полигон, как и у плоских поверхностей.
@@ -476,7 +460,7 @@ class MeshBuilder {
         if (count > 0) this.groups.push({ featureId, surface: 'field', start, count });
     }
 
-    // --- Стены ---
+    // Стены
     private addWalls(
         ring: Ring,
         isHole: boolean,
@@ -588,11 +572,6 @@ class MeshBuilder {
         };
     }
 }
-
-// ============================================
-// 🏛️ PUBLIC API
-// ============================================
-
 /**
  * Строит меш тайла из результата процессора.
  *
@@ -722,9 +701,7 @@ export function buildTileMesh(
     return modelSites.length ? { ...mesh, modelSites } : mesh;
 }
 
-// ============================================
 // 🌿 МЕШ РЕГИОНА ПОЛЕЙ
-// ============================================
 
 /**
  * Один меш на регион полей. Полигоны — в МИРОВЫХ координатах доски (после поворота и сдвига тайлов),
@@ -851,9 +828,7 @@ function meshHeightTriangles(mesh: TileMeshData, x: number, z: number): readonly
     return cells.get(`${heightCell(x)},${heightCell(z)}`) ?? EMPTY_TRIANGLES;
 }
 
-// ============================================
 // 📦 БАНДЛ ТАЙЛА
-// ============================================
 
 /** Всё, что нужно рендереру, интеракции и аудиту для одного тайла */
 export interface TileBundle {

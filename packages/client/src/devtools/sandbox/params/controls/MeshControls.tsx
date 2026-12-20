@@ -4,9 +4,7 @@ import { ParamNumber, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
 import type { MeshParams } from '@/geometry/tile/tileMesh';
 
-// ============================================
 // 🧱 МЕШ (3D)
-// ============================================
 
 // Высоты модели вычисляются из поля и параметров рельефа. Здесь
 // перечисляются поверхности, высоту которых можно менять напрямую.

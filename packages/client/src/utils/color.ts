@@ -1,4 +1,3 @@
-// packages/client/src/utils/color.ts
 // 🌟 Утилиты для работы с цветами
 // Переиспользуются в GameHUD, MeepleLayer и других компонентах
 

@@ -1,4 +1,3 @@
-// packages/client/src/state/slices/lobbySlice.ts
 // 🌟 Состояние локального лобби: список игроков, старт игры, выход.
 // НЕ содержит игровую логику — только управление лобби.
 
@@ -10,10 +9,8 @@ import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 
 export interface LobbySlice {
-    // === Состояние локального лобби ===
     lobbyPlayers: Omit<Player, 'score' | 'meepleCount' | 'pointsByCategory'>[];
 
-    // === Действия ===
     initLocalLobby: (profileName: string, profileColor: string) => void;
     addPlayer: () => void;
     removePlayer: (id: string) => void;
@@ -26,9 +23,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
     // Начальное состояние
     lobbyPlayers: [],
 
-    // ============================================
     // 🎮 ИНИЦИАЛИЗАЦИЯ ЛОКАЛЬНОГО ЛОББИ
-    // ============================================
     initLocalLobby: (profileName, profileColor) => {
 
         set({
@@ -41,9 +36,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
         });
     },
 
-    // ============================================
     // ➕ ДОБАВЛЕНИЕ ИГРОКА
-    // ============================================
     addPlayer: () => {
         const state = get();
         if (state.lobbyPlayers.length >= 5) {
@@ -63,9 +56,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
         });
     },
 
-    // ============================================
     // ➖ УДАЛЕНИЕ ИГРОКА
-    // ============================================
     removePlayer: (id) => {
         const state = get();
         if (state.lobbyPlayers.length <= 2) {
@@ -78,9 +69,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
         });
     },
 
-    // ============================================
     // ✏️ ПЕРЕИМЕНОВАНИЕ ИГРОКА
-    // ============================================
     renamePlayer: (id, newName) => {
         const trimmed = newName.trim();
         if (!trimmed) {
@@ -95,9 +84,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
         });
     },
 
-    // ============================================
     // 🚀 СТАРТ ИГРЫ
-    // ============================================
     startGame: () => {
         const state = get();
         if (state.lobbyPlayers.length < 2) {
@@ -118,15 +105,10 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
         logger.info('game', 'local-game-started', 'Локальная партия началась');
     },
 
-    // ============================================
     // 🚪 ВЫХОД В ЛОББИ
-    // ============================================
     exitToLobby: () => {
 
-        // 🌟 Сетевая игра: выходя в меню, нужно ещё и покинуть комнату.
-        // Раньше сбрасывалось только локальное состояние: roomId оставался,
-        // сервер считал игрока «в игре», и первое же game:state-update
-        // возвращало его из меню обратно на игровое поле.
+        // При выходе покидаем серверную комнату, чтобы её снимки не вернули игрока в игру.
         if (get().roomId !== null) {
             get().leaveRoom();
         }

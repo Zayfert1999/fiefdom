@@ -1,4 +1,3 @@
-// packages/client/src/network/socket.ts
 // 🌟 Обёртка над socket.io-client.
 // Единственная точка создания socket-соединения.
 
@@ -10,7 +9,6 @@ import type {
   ServerToClientEvents,
 } from '@fiefdom/shared/protocol/events';
 
-// 🌟 Типизированный socket
 export type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 // 🌟 URL сервера: из env (VITE_SERVER_URL), по умолчанию — локальный сервер.
@@ -28,11 +26,10 @@ export function getSocket(): GameSocket {
     socket = io(SERVER_URL, {
       auth: { protocolVersion: PROTOCOL_VERSION },
       autoConnect: false,          // Подключаемся вручную через connectToServer()
-      reconnection: true,          // Авто-reconnect
-      reconnectionDelay: 1000,     // 1 сек между попытками
-      reconnectionDelayMax: 5000,  // Максимум 5 сек
-      // Сервер хранит игрока в комнате ~5 минут → пытаемся вернуться примерно столько же
-      // (60 попыток × до 5 сек). 10 попыток = ~40 сек, после чего игра терялась.
+      reconnection: true,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
+      // Число попыток рассчитано на окно восстановления комнаты около пяти минут.
       reconnectionAttempts: 60,
       transports: ['websocket', 'polling'],
     });

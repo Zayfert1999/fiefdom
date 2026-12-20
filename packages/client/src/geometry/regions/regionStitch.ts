@@ -1,7 +1,4 @@
-// packages/client/src/geometry/regions/regionStitch.ts
-// ============================================
 // 🧵 СШИВАНИЕ ПОЛИГОНОВ ТАЙЛОВ В РЕГИОНЫ ДОСКИ
-// ============================================
 // Чистый модуль (без three, React и clipper). Общее ядро для регионов полей
 // (fieldRegions.ts) и городов (cityRegions.ts).
 //
@@ -19,7 +16,6 @@
 // 🔒 Замкнутость: ребро, лежащее на линии сетки и НЕ нашедшее пары, — это граница клетки,
 //    за которой нет подходящего соседа. Их число возвращается в openSeamEdges:
 //    0 — регион нигде не упирается в край клетки (для города это «завершён»).
-// ============================================
 import type { Point, Polygon, Ring } from '@fiefdom/shared/geometry/types';
 import { HALF } from '../tile/generators/sides';
 import { pointInPolygon } from '../math/pointInPolygon';
@@ -27,9 +23,7 @@ import { pointInPolygon } from '../math/pointInPolygon';
 /** Сторона клетки доски в мировых единицах (совпадает с TILE_SIZE компонентов) */
 export const BOARD_TILE_SIZE = 2 * HALF;
 
-// ============================================
 // 📐 ТАЙЛ → МИР
-// ============================================
 
 /**
  * Локальная точка тайла (x, z) → мировая точка доски.
@@ -69,9 +63,7 @@ export function worldToTile(col: number, row: number, rotation: number, wx: numb
 }
 
 
-// ============================================
 // 🧮 ГЕОМЕТРИЯ КОЛЕЦ
-// ============================================
 
 const SNAP = 1e6;
 export const snap = (v: number): number => Math.round(v * SNAP);
@@ -120,9 +112,7 @@ export function onGridLine(v: number): boolean {
     return Math.abs(t - Math.round(t)) * BOARD_TILE_SIZE < 1e-6;
 }
 
-// ============================================
 // 🧵 ВНУТРЕННОСТИ СШИВАНИЯ
-// ============================================
 
 interface Edge {
     readonly item: number;
@@ -222,9 +212,7 @@ export function assemblePolygons(rings: readonly Point[][]): Polygon[] {
     return outers.map((o) => [o.ring, ...o.holes]);
 }
 
-// ============================================
 // 🧵 ОБЩЕЕ СШИВАНИЕ
-// ============================================
 
 /** Один полигон тайла: кольца уже в мировых координатах и нормализованы (см. normalizeWorldPolygon) */
 export interface StitchItem {

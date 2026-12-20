@@ -1,19 +1,13 @@
-// packages/client/src/renderer3d/primitives.tsx
-// ============================================
 // 🔲 ПЛОСКИЕ ПРИМИТИВЫ ДЛЯ ОВЕРЛЕЕВ
-// ============================================
 // Рамки и заливки клеток лежат в плоскости XZ на заданной высоте.
 // Рамка — плоское кольцо (квадрат с квадратной дырой), а не Line: толщина
 // задана в юнитах мира и масштабируется вместе с доской, как stroke-width
 // в SVG-версии.
-// ============================================
 import { memo, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 
-// ============================================
 // 🖼 РАМКА
-// ============================================
 const ringCache = new Map<string, THREE.ShapeGeometry>();
 
 /** Квадратное кольцо: внешняя сторона size, толщина thickness (в плоскости XY, нормаль +z) */
@@ -82,9 +76,7 @@ export const FrameOutline = memo(
 );
 FrameOutline.displayName = 'FrameOutline';
 
-// ============================================
 // ⬜ ЗАЛИВКА
-// ============================================
 const squareCache = new Map<number, THREE.PlaneGeometry>();
 
 function getSquareGeometry(size: number): THREE.PlaneGeometry {

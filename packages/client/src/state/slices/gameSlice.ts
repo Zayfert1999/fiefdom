@@ -67,7 +67,6 @@ export interface GameSlice {
     loadLocalGame: () => boolean;
     clearLocalSave: () => void;
 
-    // === Дебаг-сохранение (ручное) ===
     saveDebugGame: () => void;
     loadDebugGame: () => void;
 }
@@ -145,9 +144,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
     lastPlacedTiles: new Map(),
 
 
-    // ============================================
     // 🎮 ИНИЦИАЛИЗАЦИЯ ИГРЫ
-    // ============================================
     initGame: (newPlayers, config) => {
         const initial = initializeGame({
             config,
@@ -168,9 +165,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         });
     },
 
-    // ============================================
     // 🎴 ВЫДАЧА ТАЙЛА
-    // ============================================
     drawTile: () => {
         const state = get();
 
@@ -185,14 +180,12 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             return;
         }
 
-        // 🌟 ИСПОЛЬЗУЕМ ОБЩУЮ ФУНКЦИЮ ИЗ SHARED
         const { drawnTile, newDeck } = drawPlayableTile(state.deck, state.board);
         const placement = unqueuedPlacements.get(state.board);
         unqueuedPlacements.delete(state.board);
 
         if (!drawnTile) {
             // 🌟 Играбельных тайлов нет → конец игры С финальным подсчётом (как на сервере).
-            // Раньше здесь сразу ставился gameOver, и миплы на доске не приносили очков.
             // Фаза endTurn блокирует доску и не даёт эффекту в App повторно вызвать drawTile.
             // Если ход оказался последним только при доборе, ждём остаток установки.
             state.publishWithPresentation(
@@ -205,20 +198,14 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
 
         set({ deck: newDeck, deckCount: newDeck.length, drawnTile, phase: 'placeTile' });
 
-        // 🌟 НОВОЕ: автосохранение в начале хода (только локальная игра)
+        // Автосохранение в начале локального хода.
         if (state.roomId === null) {
             get().autoSaveLocalGame();
         }
     },
-
-    // ============================================
-    // ✅ НОВОЕ: ПОДТВЕРЖДЕНИЕ ПРИМЕРКИ
     // Применяет preview-тайл к доске
-    // ============================================
     confirmPreview: () => {
         const state = get();
-
-        // 🌟 НОВОЕ: валидация фазы
         if (state.phase !== 'placeTile') {
             logger.warn('game', 'game-slice-warn-3', 'confirmPreview вызван не в фазе placeTile');
             return;
@@ -264,15 +251,9 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             moveSnapshot: snapshot,
         });
     },
-
-    // ============================================
-    // ✅ НОВОЕ: ПОДТВЕРЖДЕНИЕ ХОДА
     // Превращает временный мипл в постоянный ИЛИ пропускает ход
-    // ============================================
     confirmMeeple: () => {
         const state = get();
-
-        // 🌟 НОВОЕ: валидация фазы
         if (state.phase !== 'placeMeeple') {
             logger.warn('game', 'game-slice-warn-5', 'confirmMeeple вызван не в фазе placeMeeple');
             return;
@@ -411,16 +392,12 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
                 phase: 'gameOver',
                 gameEndTime: Date.now(),
             });
-
-            // 🌟 НОВОЕ: удаляем локальное сохранение при конце игры
             get().clearLocalSave();
             logger.info('game', 'game-ended', 'Партия завершена');
         });
     },
 
-    // ============================================
     // 💾 АВТОСОХРАНЕНИЕ (локальная игра)
-    // ============================================
     autoSaveLocalGame: () => {
         const state = get();
         // Сохраняем только локальную игру (не сетевую)
@@ -450,9 +427,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         saveGameState(SAVE_KEYS.LOCAL, dataForSave);
     },
 
-    // ============================================
     // 📂 ЗАГРУЗКА ЛОКАЛЬНОГО СОХРАНЕНИЯ
-    // ============================================
 
     /**
      * 🌟 Загружает локальное сохранение.
@@ -461,9 +436,6 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
     loadLocalGame: () => {
         const data = loadGameState(SAVE_KEYS.LOCAL);
         if (!data) return false;
-
-        // 🌟 ИСПРАВЛЕНО: data.board и data.lastPlacedTiles УЖЕ являются Map
-        // (десериализованы в loadGameState → deserializeGameState)
         const regionManager = RegionManager.deserialize(data.regionManagerData);
 
         get().resetScoreAnimations({
@@ -499,9 +471,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         clearGameState(SAVE_KEYS.LOCAL);
     },
 
-    // ============================================
     // 🐛 ДЕБАГ-СОХРАНЕНИЕ (ручное)
-    // ============================================
     saveDebugGame: () => {
         if (!import.meta.env.DEV) return;
         const state = get();

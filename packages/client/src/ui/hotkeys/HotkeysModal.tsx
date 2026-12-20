@@ -1,4 +1,3 @@
-// packages/client/src/ui/hotkeys/HotkeysModal.tsx
 // ⌨️ Модальное окно с подсказками по горячим клавишам.
 
 import { Camera, Gamepad2, Lightbulb, Settings } from 'lucide-react';
@@ -24,9 +23,7 @@ export const HotkeysModal = ({ isOpen, onClose }: HotkeysModalProps) => {
 
   if (!isOpen) return null;
 
-  // ============================================
   // 📋 Рендер одной категории хоткеев
-  // ============================================
   const renderCategory = (category: HotkeyCategory, hotkeys: readonly HotkeyDefinition[]) => {
     const Icon = categoryIcons[category];
     return (

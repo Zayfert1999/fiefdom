@@ -1,10 +1,6 @@
-// packages/client/src/renderer3d/terrain/useFieldTerrain.ts
-// ============================================
 // ⛰️ ХУК: РЕГИОНЫ ПОЛЕЙ ТЕКУЩЕЙ ДОСКИ
-// ============================================
 // Слой полей, подсветка регионов и миплы читают один и тот же результат:
 // getBoardFieldTerrain кэширует его по identity доски.
-// ============================================
 import { useMemo } from 'react';
 import { useGameStore } from '@/state/useGameStore';
 import { getBoardFieldTerrain, type BoardFieldTerrain } from './fieldTerrain';

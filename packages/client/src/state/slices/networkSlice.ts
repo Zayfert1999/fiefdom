@@ -1,4 +1,3 @@
-// packages/client/src/state/slices/networkSlice.ts
 // Состояние подключения и комнаты, отправка игровых намерений и обработка подтверждений.
 
 import { logger } from '@/utils/logger';
@@ -48,17 +47,14 @@ function ensureConnected(socket: GameSocket): boolean {
 export type LobbyScreen = 'modeSelect' | 'localLobby' | 'networkLobby' | 'geometrySandbox';
 
 export interface NetworkSlice {
-  // === Состояние лобби ===
   lobbyScreen: LobbyScreen;
   setLobbyScreen: (screen: LobbyScreen) => void;
 
-  // === Состояние подключения ===
   isConnected: boolean;
   isReconnecting: boolean;
   isReconnectingToRoom: boolean;
   connectionError: string | null;
 
-  // === Состояние комнаты ===
   roomId: string | null;
   serverVersion: (TurnIdentity & { revision: number }) | null;
   playerId: string | null;
@@ -68,17 +64,14 @@ export interface NetworkSlice {
   networkLobbyPlayers: LobbyPlayer[];
   isHost: boolean;
 
-  // === Браузер комнат ===
   /** Список публичных комнат (null — ещё не загружен) */
   roomList: RoomInfo[] | null;
   /** Открыт ли браузер комнат (нужно, чтобы переподписаться после реконнекта) */
   isBrowsingRooms: boolean;
 
-  // === Действия: подключение ===
   connectToServer: () => void;
   disconnectFromServer: () => void;
 
-  // === Действия: лобби ===
   createRoom: (playerName: string, settings: RoomSettings, preferredColor?: string) => void;
   joinRoom: (roomId: string, playerName: string, preferredColor?: string) => void;
   leaveRoom: () => void;
@@ -88,18 +81,15 @@ export interface NetworkSlice {
   /** «Я на месте»: фоновый сигнал активности в свой ход (см. useActivityReporter) */
   sendActivity: () => void;
 
-  // === Действия: браузер комнат ===
   startRoomBrowsing: () => void;
   stopRoomBrowsing: () => void;
   refreshRoomList: () => void;
 
-  // === Действия: игра (отправка намерений на сервер) ===
   sendCommitMove: (
     tile: { x: number; y: number; rotation: 0 | 90 | 180 | 270 },
     meeple: MoveCommand['meeple']
   ) => void;
 
-  // === Внутренние методы (вызываются из stateSync) ===
   _setConnected: (connected: boolean) => void;
   _setReconnecting: (reconnecting: boolean) => void;
   _setConnectionError: (error: string | null) => void;
@@ -112,7 +102,6 @@ export interface NetworkSlice {
 }
 
 export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> = (set, get) => ({
-  // === Начальное состояние ===
   lobbyScreen: 'modeSelect',
   isConnected: false,
   isReconnecting: false,
@@ -132,9 +121,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
     set({ lobbyScreen: screen });
   },
 
-  // ============================================
   // 🔌 ПОДКЛЮЧЕНИЕ
-  // ============================================
 
   connectToServer: () => {
     const socket = getSocket();
@@ -167,9 +154,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
     });
   },
 
-  // ============================================
   // 🏠 ЛОББИ
-  // ============================================
 
   createRoom: (playerName, settings, preferredColor) => {
     const socket = getSocket();
@@ -227,9 +212,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
     if (socket.connected && get().roomId !== null) socket.emit('game:activity');
   },
 
-  // ============================================
   // 🔎 БРАУЗЕР КОМНАТ
-  // ============================================
 
   startRoomBrowsing: () => {
     set({ isBrowsingRooms: true });
@@ -251,9 +234,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
     socket.emit('lobby:list-rooms');
   },
 
-  // ============================================
   // 🎮 ИГРОВЫЕ ДЕЙСТВИЯ (отправка на сервер)
-  // ============================================
 
   sendCommitMove: (
     tile: { x: number; y: number; rotation: 0 | 90 | 180 | 270 },
@@ -271,8 +252,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
     const isSameGame = () => get().roomId === roomId && get().serverVersion?.gameId === gameId;
     const send = () => socket.timeout(COMMIT_ACK_TIMEOUT_MS).emitWithAck('game:commit-move', command);
 
-    // 🌟 Ход подтверждается ack-ом сервера. Раньше клиент ставил фазу endTurn
-    // и просто ждал state-update: при отказе или потере ответа он «зависал».
+    // Повтор возможен только для неизменившейся ревизии и той же команды.
     void send().catch(error => {
       if (!socket.connected || !isSameGame() || get().serverVersion?.revision !== serverVersion.revision) throw error;
       return send();
@@ -304,9 +284,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
       });
   },
 
-  // ============================================
   // 🔧 ВНУТРЕННИЕ МЕТОДЫ (для stateSync)
-  // ============================================
 
   _setConnected: (connected) => set({ isConnected: connected }),
   _setReconnecting: (reconnecting) => set({ isReconnecting: reconnecting }),

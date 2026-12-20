@@ -1,18 +1,14 @@
-// packages/client/src/geometry/math/booleanOps.ts
-// ============================================
 // 🔲 БУЛЕВЫ ОПЕРАЦИИ НАД ПОЛИГОНАМИ (clipper2-ts)
-// ============================================
 // Модуль живёт ТОЛЬКО на клиенте (рендеринг/песочница).
 // Дробные координаты дорог и полей вычитаются на общей мелкой сетке Clipper.
 //
-// Отличия от прежней реализации на polygon-clipping:
+// Представление Clipper отличается от внутреннего формата:
 //   • clipper2-ts принимает/возвращает ПЛОСКИЕ пути {x, y}:
 //     внешние контуры и дырки — в одном массиве, различаются
 //     ориентацией (положительная площадь = внешний контур)
 //   • наш внутренний формат — Polygon = [outer, ...holes],
 //     поэтому здесь конвертеры в обе стороны + нормализация
 //     ориентации колец (обязательна для FillRule.NonZero)
-// ============================================
 import { difference, differenceD, union, intersect, intersectD, unionD, FillRule } from 'clipper2-ts';
 import type { Point, Ring, Polygon, MultiPolygon } from '@fiefdom/shared/geometry/types';
 import { pointInRing } from './pointInPolygon';
@@ -24,9 +20,7 @@ type ClipPaths = ClipPoint[][];
 const FILL_RULE = FillRule.NonZero;
 const DIFFERENCE_PRECISION = 8;
 
-// ============================================
 // 📏 ОРИЕНТАЦИЯ КОЛЕЦ
-// ============================================
 
 /** Знаковая площадь (shoelace). > 0 — обход против часовой (матем. ориентация). */
 function signedArea(ring: Ring): number {
@@ -44,9 +38,7 @@ function orientRing(ring: Ring, positive: boolean): Ring {
   return (signedArea(ring) > 0) === positive ? ring : [...ring].reverse();
 }
 
-// ============================================
 // 🔄 КОНВЕРТЕРЫ ФОРМАТОВ
-// ============================================
 
 /** MultiPolygon ([outer, ...holes]) → плоские пути clipper2-ts. */
 function toClipPaths(mp: MultiPolygon): ClipPaths {
@@ -104,9 +96,7 @@ function cleanup(paths: ClipPaths): ClipPaths {
   }
 }
 
-// ============================================
-// 🧮 БУЛЕВЫ ОПЕРАЦИИ (публичный API — сигнатуры прежние)
-// ============================================
+// Булевы операции
 
 /**
  * Вычитает массив полигонов из subject.

@@ -1,9 +1,7 @@
 /** Рисует миплов доски и временные копии из Presentation. */
 // packages/client/src/renderer3d/props/meeple/MeepleLayer3D.tsx
-// ============================================
 // 🧍 МИППЛЫ НА ДОСКЕ (аналог SVG MeepleLayer)
 // Споты рассчитываются из бандла конкретного экземпляра тайла.
-// ============================================
 // Два источника, как в SVG-слое после патча анимаций:
 //   • миплы с доски (board) — живые;
 //   • «призраки» (ghostMeeples) — миплы завершённых регионов. В состоянии они уже
@@ -22,7 +20,6 @@
 // Мипл не вращается вместе с тайлом: ставится в повёрнутую точку спота, но смотрит
 // всегда на юг (фермер лежит головой на север). Высота — поверхность фичи; для поля
 // с рельефом — высота холма под спотом (fieldSurfaceY).
-// ============================================
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -71,9 +68,7 @@ interface MeepleItem {
   points?: number;
 }
 
-// ============================================
 // 🧍 ОДИН МИПЛ
-// ============================================
 interface MeepleActor3DProps {
   item: MeepleItem;
   terrain: BoardFieldTerrain;
@@ -222,9 +217,7 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
 });
 MeepleActor3D.displayName = 'MeepleActor3D';
 
-// ============================================
 // 🧍 СЛОЙ
-// ============================================
 export const MeepleLayer3D = memo(() => {
   const board = useGameStore((s) => s.board);
   const ghostMeeples = useGameStore((s) => s.ghostMeeples);

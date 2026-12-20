@@ -1,4 +1,3 @@
-// packages/server/src/rooms/Room.ts
 // Фасад серверной комнаты координирует лобби и игру через менеджер игроков, рассылку и игровой цикл.
 
 import type { GameSocket, ServerEventName, ServerEventArgs } from '../types';
@@ -70,18 +69,14 @@ export class Room {
     this.playerManager.addPlayer(host, preferredColor);
   }
 
-  // ============================================
   // 📡 ДЕЛЕГИРОВАНИЕ: РАССЫЛКА
-  // ============================================
 
   /** Отправить событие ВСЕМ подключённым игрокам */
   broadcast<E extends ServerEventName>(event: E, ...args: ServerEventArgs<E>): void {
     this.broadcaster.broadcast(event, ...args);
   }
 
-  // ============================================
   // 👥 ДЕЛЕГИРОВАНИЕ: ИГРОКИ
-  // ============================================
 
   /** Добавить игрока в комнату */
   addPlayer(conn: PlayerConnection, preferredColor?: string): void {
@@ -122,9 +117,7 @@ export class Room {
     return this.gameLoop.isPlayerAbandoned(playerId);
   }
 
-  // ============================================
   // ⏳ ИСКЛЮЧЕНИЕ ОТКЛЮЧИВШИХСЯ ИЗ ЛОББИ
-  // ============================================
 
   /**
    * Игрок потерял соединение в лобби: через LOBBY_DISCONNECT_GRACE_MS исключаем его
@@ -217,9 +210,7 @@ export class Room {
     return result;
   }
 
-  // ============================================
   // 🎮 ДЕЛЕГИРОВАНИЕ: ИГРОВОЙ ЦИКЛ
-  // ============================================
 
   /** Инициализация игры БЕЗ начала хода */
   initializeGame(): void {
@@ -246,9 +237,7 @@ export class Room {
     return this.gameLoop.handleCommitMove(playerId, command, receivedAt);
   }
 
-  // ============================================
   // 📋 ИНФОРМАЦИЯ О КОМНАТЕ
-  // ============================================
 
   /** Информация для списка комнат */
   toRoomInfo(): RoomInfo {
@@ -264,9 +253,7 @@ export class Room {
     };
   }
 
-  // ============================================
   // 📦 SNAPSHOT — единый снимок состояния
-  // ============================================
 
   /**
    * 🌟 Создаёт полный снимок состояния комнаты для конкретного игрока.
@@ -279,7 +266,7 @@ export class Room {
     // Собираем игроков с сетевым статусом
     const players: SnapshotPlayer[] = Array.from(this.players.values()).map(conn => {
       // 🌟 Живые очки и миплы хранятся в gameState.players (initialize копирует профили),
-      // а conn.player содержит только профиль — раньше сюда попадали устаревшие значения.
+      // а conn.player содержит только профиль.
       const live = this.gameState.isGameStarted
         ? this.gameState.players.find(p => p.id === conn.player.id)
         : undefined;
@@ -321,9 +308,7 @@ export class Room {
     };
   }
 
-  // ============================================
   // 🧹 ЖИЗНЕННЫЙ ЦИКЛ
-  // ============================================
 
   /** Освободить ресурсы */
   dispose(): void {
@@ -334,9 +319,7 @@ export class Room {
     this.gameLoop.dispose();
   }
 
-  // ============================================
   // 📊 СВОЙСТВА
-  // ============================================
 
   get isFull(): boolean {
     return this.players.size >= this.settings.maxPlayers;

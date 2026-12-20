@@ -1,7 +1,4 @@
-// packages/client/src/geometry/city/town/townMesh.ts
-// ============================================
 // 🧱 МЕШ ЗАСТРОЙКИ ГОРОДА ИЗ РАСКЛАДКИ
-// ============================================
 // Чистый модуль (без three и React). Строит меши в формате TileMeshData (тот же материал
 // и те же буферы, что у тайлов и стен): материальные группы, плоские нормали.
 //
@@ -17,7 +14,6 @@
 //
 // Дом: параллелепипед без дна и верха + четырёхскатная пирамида со свесом. Вершина пирамиды
 // слегка смещена, поэтому крыши разные.
-// ============================================
 
 import type { MeshGroup, MeshPaintPart, TileMeshData } from '../../tile/tileMesh';
 import type { TownHouse, TownLayout } from './townGeometry';
@@ -26,9 +22,7 @@ import type { TownParams } from './townParams';
 
 type V3 = readonly [number, number, number];
 
-// ============================================
 // 🧰 СБОРЩИК БУФЕРОВ
-// ============================================
 
 class MeshBuilder {
     private readonly pos: number[] = [];
@@ -134,9 +128,7 @@ function faceNormal(a: V3, b: V3, c: V3): V3 {
     return [nx / len, ny / len, nz / len];
 }
 
-// ============================================
 // 🏠 ДОМ
-// ============================================
 
 /** Стены дома: четыре боковые грани от основания (заглублено) до верха стен */
 function addHouseWalls(b: MeshBuilder, h: TownHouse, params: TownParams): void {
@@ -195,9 +187,7 @@ function addHouseRoof(b: MeshBuilder, h: TownHouse, params: TownParams): void {
     }
 }
 
-// ============================================
 // 🚀 ТОЧКА ВХОДА
-// ============================================
 
 export interface TownMeshes {
     /** Площадь и улицы SDF-плейном (null — их нет: например, малый город без улиц и площади) */
@@ -215,10 +205,10 @@ export interface TownBucket {
 
 /** Меши застройки города или null, если строить нечего */
 export function buildTownMeshes(layout: TownLayout, params: TownParams, bucketCount: number): TownMeshes | null {
-    // --- Площадь и улицы: SDF-плейн ---
+    // Площадь и улицы: SDF-плейн
     const roads = buildTownSdf(layout, params);
 
-    // --- Дома: разбиваем на части по расстоянию от площади ---
+    // Дома: разбиваем на части по расстоянию от площади
     const count = bucketCount;
     const parts: TownHouse[][] = Array.from({ length: count }, () => []);
     for (const house of layout.houses) parts[Math.min(count - 1, Math.floor(house.delay * count))].push(house);

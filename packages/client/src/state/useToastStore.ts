@@ -1,4 +1,3 @@
-// packages/client/src/state/useToastStore.ts
 // 🌟 Хранилище toast-уведомлений.
 // Отдельный store (а не слайс useGameStore): уведомления — UI-слой, не связанный
 // с игровым состоянием, а вызывать их нужно и из React, и из сетевых обработчиков.
@@ -86,9 +85,7 @@ export const useToastStore = create<ToastState>()((set) => ({
   clear: () => set({ toasts: [] }),
 }));
 
-// ============================================
 // 🍞 Фасад для вызова из любого места (в том числе вне React)
-// ============================================
 export const toast = {
   info: (message: string, options?: ToastOptions) =>
     useToastStore.getState().push('info', message, options),

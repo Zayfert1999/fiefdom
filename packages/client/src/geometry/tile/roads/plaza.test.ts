@@ -1,18 +1,7 @@
-// packages/client/src/geometry/tile/roads/plaza.test.ts
-// ============================================
 // 🏛️ ТЕСТЫ ПЛОЩАДЕЙ НА ПЕРЕКРЁСТКАХ
-// ============================================
 // Проверяются центр стыка, положение срезов и устойчивость контура.
-//   1) сквозной край у изогнутых шумом противоположных дорог принимался за внутренний угол и
-//      скруглялся: скругление срезало хорду внутри полосы, и от дороги оставались оторванные кусочки;
-//   2) глубина среза не зависела от ширины дороги: у широкой дороги пересечение краёв оказывалось
-//      за срезом, и контур площади самопересекался;
-//   3) контур площади нигде не проверялся;
-//   4) дороги вычитались из площади булевой операцией: контур площади дробился, и вершины
-//      на общих с дорогой рёбрах после округления координат уходили с линии края — вдоль
-//      перекрёстка оставались осколки дороги. Теперь дорога обрывается на ребре среза
-//      (PlazaCut) и вычитание не нужно.
-// ============================================
+// Сквозной край должен сохраняться при шуме; глубина среза учитывает ширину
+// дороги. Дороги обрываются на ребре PlazaCut без булева вычитания площади.
 import { describe, it, expect } from 'vitest';
 import { getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import { GEOMETRY_PARAMS } from '../../config/loadedGeometryParams';
@@ -30,9 +19,7 @@ const JUNCTIONS = ['tile_CRRR', 'tile_FRRR', 'tile_RRRR'];
 
 type Pt = [number, number];
 
-// --------------------------------------------
 // Вспомогательное
-// --------------------------------------------
 
 /**
  * Дорога от края тайла к центру (0,0) — так их отдаёт пайплайн. Ось сносит вбок на k·s²
@@ -87,7 +74,6 @@ const ringArea = (ring: readonly Pt[]): number => {
     return Math.abs(sum) / 2;
 };
 
-// Сиды 10 и 20 на ширине 24 раньше давали самопересечение площади
 /** Вершины контура площади (кривые — только конечные точки) */
 const outlinePoints = (geometry: AreaGeometry): Pt[] => [
     geometry.start as Pt,
@@ -182,7 +168,6 @@ describe('площадь на перекрёстке', () => {
             const points = outlinePoints(junction.geometry);
             expect(points.some((p) => samePoint(p, line.left[cut.index] as Pt))).toBe(true);
             expect(points.some((p) => samePoint(p, line.right[cut.index] as Pt))).toBe(true);
-            // Остальные дороги идут к центру, как и раньше
             expect(junction.cuts.filter((c) => c.atStart)).toHaveLength(1);
         });
     });
@@ -212,7 +197,6 @@ describe('площадь на перекрёстке', () => {
             geometry: auditTile(tileById(id), { geometryParams: GEOMETRY_PARAMS, seedOverride: seed }).geometry,
         }));
 
-        // На сидах 43, 45 и 59 (CRRR, FRRR) раньше от дороги оставался отдельный кусок у сквозного края
         it.each(['43', '45', '59', ...SEEDS])('сид %s: у каждой дороги один кусок, без оторванных обрезков', (seed) => {
             const { geometry } = auditTile(tileById(id), { geometryParams: GEOMETRY_PARAMS, seedOverride: seed });
             expect(geometry.clipping.clippedLines.size).toBeGreaterThan(0);

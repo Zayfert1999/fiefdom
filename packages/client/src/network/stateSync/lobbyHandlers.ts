@@ -1,4 +1,3 @@
-// packages/client/src/network/stateSync/lobbyHandlers.ts
 // 🌟 Обработчики событий лобби.
 // create / join / leave / ready / kick / disconnect / reconnect / room-list
 
@@ -79,9 +78,7 @@ function applySnapshot(snapshot: RoomSnapshot): boolean {
  * @param socket Типизированный socket
  */
 export function registerLobbyHandlers(socket: GameSocket): void {
-  // ============================================
   // 🏠 СОЗДАНИЕ И ПРИСОЕДИНЕНИЕ К КОМНАТЕ
-  // ============================================
   socket.on('lobby:room-created', ({ roomId, playerId }) => {
     useGameStore.getState()._setRoomInfo(roomId, playerId);
     useGameStore.getState()._setHost(true);
@@ -91,16 +88,12 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     applySnapshot(snapshot);
   });
 
-  // ============================================
   // 🔎 БРАУЗЕР КОМНАТ
-  // ============================================
   socket.on('lobby:room-list', (rooms) => {
     useGameStore.getState()._setRoomList(rooms);
   });
 
-  // ============================================
   // 👥 ИЗМЕНЕНИЯ СПИСКА ИГРОКОВ
-  // ============================================
   socket.on('lobby:player-joined', (player) => {
     const store = useGameStore.getState();
 
@@ -143,9 +136,7 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     }
   });
 
-  // ============================================
   // ✅ ГОТОВНОСТЬ И ХОСТ
-  // ============================================
   socket.on('lobby:player-ready', ({ playerId, isReady }) => {
     const store = useGameStore.getState();
     store._setLobbyPlayers(
@@ -155,9 +146,7 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     );
   });
 
-  // ============================================
   // 👢 КИК ИГРОКОВ
-  // ============================================
   socket.on('lobby:player-kicked', ({ playerId }) => {
     const store = useGameStore.getState();
     const name = getPlayerName(playerId);
@@ -175,9 +164,7 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     toast.error('Вас исключили из комнаты', { duration: 8000 });
   });
 
-  // ============================================
   // 🔌 ОТКЛЮЧЕНИЕ ДРУГИХ ИГРОКОВ (лобби + игра)
-  // ============================================
   socket.on('lobby:player-disconnected', ({ playerId }) => {
     const store = useGameStore.getState();
 
@@ -214,9 +201,7 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     }
   });
 
-  // ============================================
   // 🔄 ВОССТАНОВЛЕНИЕ ПОСЛЕ ПЕРЕЗАГРУЗКИ / ОБРЫВА СВЯЗИ
-  // ============================================
   socket.on('lobby:reconnect-success', ({ snapshot }) => {
     const state = useGameStore.getState();
     if (!state.isReconnectingToRoom || (state.roomId && state.roomId !== snapshot.roomId)) return;
@@ -225,9 +210,6 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     toast.success('Вы снова в комнате', { dedupeKey: 'session' });
   });
 
-  // 🌟 Раньше это событие на клиенте не обрабатывалось вообще: при отказе сервера
-  // (комната удалена, игрок не найден) пользователь молча оставался ни с чем
-  // — кнопка «Продолжить» просто переставала реагировать.
   socket.on('lobby:reconnect-failed', ({ reason }) => {
     logger.warn('network', 'room-resume-failed', 'Не удалось восстановиться');
     const store = useGameStore.getState();

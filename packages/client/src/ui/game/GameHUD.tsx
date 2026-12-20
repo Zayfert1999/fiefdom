@@ -23,9 +23,7 @@ export const GameHUD = () => {
     const [inspected, inspect] = useState<string | null>(null);
     const [timerHost, setTimerHost] = useState<HTMLSpanElement | null>(null);
     const [menu, setMenu] = useState<'game' | 'exit' | 'settings' | 'rules' | null>(null);
-    // ============================================
     // 🎯 Селекторы
-    // ============================================
     const pending = useGameStore(s => s.pendingScore);
     const pendingCategories = useGameStore(s => s.pendingCategories);
     const ghosts = useGameStore(s => s.ghostMeeples);
@@ -52,16 +50,12 @@ export const GameHUD = () => {
     );
     const exitToLobby = useGameStore(s => s.exitToLobby);
 
-    // ============================================
     // 🎴 Колода
-    // ============================================
     // Остаток колоды приходит из стора: локально — deck.length, онлайн — deckCount от сервера
     // (формула «всего − на доске − в руке» врала после пропущенных и выброшенных тайлов)
     const deckRemaining = useGameStore(s => s.deckCount);
 
-    // ============================================
     // ⌨️ Модалки и хоткеи
-    // ============================================
     const hotkeysModal = useHotkeysModal();
     const deckModal = useDeckModal();
     const canOpenDeck = enabledDeckView && phase !== 'lobby' && phase !== 'gameOver' && phase !== 'endTurn';
@@ -76,7 +70,6 @@ export const GameHUD = () => {
         },
     ]);
 
-    // ============================================
     // Панели читают только подтверждённые данные партии.
     return (
         <>
@@ -156,9 +149,7 @@ export const GameHUD = () => {
     );
 };
 
-// ============================================
 // ⏱️ ИЗОЛИРОВАННЫЙ ТАЙМЕР ИГРЫ
-// ============================================
 /**
  * Компонент вынесен отдельно, чтобы его ежесекундное обновление
  * НЕ вызывало перерендер всего GameHUD.

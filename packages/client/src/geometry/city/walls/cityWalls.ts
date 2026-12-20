@@ -1,12 +1,8 @@
-// packages/client/src/geometry/city/walls/cityWalls.ts
-// ============================================
 // 🏰 СТЕНЫ ГОРОДОВ ДОСКИ: РЕГИОН → РАСКЛАДКА → МЕШ (с кэшем)
-// ============================================
 // Чистый модуль. Связывает cityRegions (контур, замкнутость, ворота),
 // wallLayout (башни, ворота, зубцы) и wallMesh (буферы).
 //
 // Стены получают замкнутые регионы из общего расчёта доски.
-// ============================================
 import type { CityRegion } from '../cityRegions';
 import type { TileMeshData } from '../../tile/tileMesh';
 import { layoutCityWalls, type TowerSpec } from './wallLayout';

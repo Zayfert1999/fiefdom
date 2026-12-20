@@ -1,7 +1,4 @@
-// packages/client/src/geometry/math/pointInPolygon.ts
-// ============================================
 // 📐 ПРОВЕРКА ТОЧКИ ВНУТРИ ПОЛИГОНА
-// ============================================
 import type { Point, Ring, Polygon, MultiPolygon } from '@fiefdom/shared/geometry/types';
 
 /**

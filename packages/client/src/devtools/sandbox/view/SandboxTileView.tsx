@@ -1,13 +1,10 @@
-// packages/client/src/devtools/sandbox/view/SandboxTileView.tsx
-// ============================================
 // 👁️ ВЬЮ ОДНОГО ТАЙЛА В ПЕСОЧНИЦЕ
-// ============================================
 // Генерирует геометрию экземпляра по текущим параметрам (фичи → тесселяция + шум →
 // аудит), передаёт зерно моделям независимо от шума, собирает диагностику дороги по запросу и передаёт результат в представления:
 //   • TileSvgView     — 2D схема
 //   • Tile3DView      — 3D меш, кладка и природные пропсы
 //   • TileDiagnostics — метрики, споты, проблемы
-// ============================================
+import { logger } from '@/utils/logger';
 import { memo, useMemo, useState } from 'react';
 import { generateFeatureGeometries, processTileGeometry } from '@/geometry/index.ts';
 import { getTileModel } from '@/renderer3d/tiles/tileModelRegistry';
@@ -47,17 +44,12 @@ export const SandboxTileView = memo(({
   roadPreview,
 }: SandboxTileViewProps) => {
   const [wireframe, setWireframe] = useState(false);
-  // ============================================
   // 🔑 SEED (для шума, не для генераторов)
-  // ============================================
   const seed = seedOverride?.trim() || tile.geometrySeed;
   const { shapes } = params;
 
-  // ============================================
   // 🧬 ГЕНЕРАЦИЯ ГЕОМЕТРИИ (БЕЗ seed и jitter)
-  // ============================================
   const generation = useMemo(() => {
-    console.log(`🧬 [Sandbox] Генерация: tile="${tile.id}"`);
 
     // Геометрия всегда генерируется из портов (нарисованная в данных — лишь запасная)
     // Дорога в редакторе строится по тому же якорю GLB, что и на игровой доске.
@@ -70,17 +62,14 @@ export const SandboxTileView = memo(({
     });
 
     if (gen.warnings.length > 0) {
-      console.warn(`⚠️ [Sandbox] Предупреждения для "${tile.id}":`, gen.warnings);
+      logger.warn('devtools', 'sandbox-tile-view-warn', 'Генерация геометрии завершилась с предупреждениями');
     }
 
     return { features, warnings: gen.warnings, generatedIds };
   }, [tile, shapes]);
 
-  // ============================================
   // 🏭 ПРОЦЕССОР С ШУМОМ ПЕРЛИНА
-  // ============================================
   const { result, roadDiagnostics, cityDiagnostic } = useMemo(() => {
-    console.log(`🏭 [Sandbox] Процессор: "${tile.id}", noise=${noiseEnabled}`);
 
     // 🌟 Все параметры приходят из панелей песочницы
     const roadDiagnostics = new Map<string, RoadDiagnostic>();
@@ -101,11 +90,9 @@ export const SandboxTileView = memo(({
       onCityDiagnostic: info => { cityDiagnostic = info; },
     });
     return { result, roadDiagnostics, cityDiagnostic };
-  }, [generation.features, tile.id, seed, noiseEnabled, params.noise, params.noiseByType, params.tessellation, params.plaza, params.junctionProps, shapes, layers.roadDiagnostics]);
+  }, [generation.features, seed, noiseEnabled, params.noise, params.noiseByType, params.tessellation, params.plaza, params.junctionProps, shapes, layers.roadDiagnostics]);
 
-  // ============================================
   // 🧱 ПОРЯДОК ОТРИСОВКИ
-  // ============================================
   const orderedFeatures = useMemo(
     () => [...generation.features].sort(
       (a, b) => getFeatureLayer(a.type) - getFeatureLayer(b.type)

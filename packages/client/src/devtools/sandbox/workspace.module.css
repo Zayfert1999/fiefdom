@@ -2,10 +2,8 @@
 [data-geometry-workspace].workspace {
   width: 95vw;
   height: 95dvh;
-  max-width: 95vw;
-  max-height: 95dvh;
-  display: flex;
-  flex-direction: column;
+  max-width: 100%;
+  max-height: 100%;
   font-size: 13px;
   padding: 12px;
 }
@@ -33,7 +31,7 @@
 .categories button { text-align: left; }
 .viewport { flex: 1; min-width: 0; overflow: auto; }
 .parameters:not([open]) { max-width: max-content; }
-.status { border-top: 1px solid var(--ui-border); padding-top: 6px; color: var(--ui-text-muted); }
+.status { flex: none; border-top: 1px solid var(--ui-border); padding-top: 6px; color: var(--ui-text-muted); overflow-wrap: anywhere; }
 
 .categories[open] { resize: horizontal; flex: none; width: 120px; min-width: 100px; max-width: 24%; }
 .parameters[open] { resize: horizontal; width: 350px; min-width: min(260px, 42%); direction: rtl; }

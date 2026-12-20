@@ -1,8 +1,8 @@
-// packages/client/src/state/gameSaveManager.ts
 // 🌟 Универсальный менеджер сохранений игры.
 // Инкапсулирует сериализацию/десериализацию состояния
 // и работу с localStorage по ключам.
 
+import { logger } from '@/utils/logger';
 import type { PlacedTile, TileInstance, Player } from '@fiefdom/shared/game/types';
 import type { ExpansionRef, ResolvedGameContent } from '@fiefdom/shared/content/types';
 import { resolveGameContent, restoreGameContent } from '@fiefdom/shared/content/resolveGameContent';
@@ -13,9 +13,7 @@ import type { SerializedRegionManager } from '@fiefdom/shared/serialization/seri
 import type { GamePhase, LastPlacedTile } from '@/state/types';
 import type { TimeControl } from '@fiefdom/shared/game/fischerClock';
 
-// ============================================
 // 🔑 КЛЮЧИ СОХРАНЕНИЙ
-// ============================================
 export const SAVE_KEYS = {
     /** Дебаг-сохранение (ручное, через DebugPanel) */
     DEBUG: 'Fiefdom_debug_save',
@@ -25,9 +23,7 @@ export const SAVE_KEYS = {
 
 export type SaveKey = typeof SAVE_KEYS[keyof typeof SAVE_KEYS];
 
-// ============================================
 // 🕐 ЧАСЫ В СОХРАНЕНИИ
-// ============================================
 /**
  * Состояние шахматных часов локальной партии. Поле опционально: сохранения, сделанные
  * до появления часов, его не содержат (партия продолжится со свежими банками).
@@ -41,9 +37,7 @@ export interface SavedClockState {
     timedOutPlayerIds: string[];
 }
 
-// ============================================
 // 📦 СТРУКТУРА СОХРАНЕНИЯ
-// ============================================
 export interface SerializedLocalGame {
     saveVersion: 1;
     expansions: readonly ExpansionRef[];
@@ -71,9 +65,7 @@ export interface SerializedLocalGame {
     savedAt: number;
 }
 
-// ============================================
 // 📥 ДАННЫЕ ДЛЯ СЕРИАЛИЗАЦИИ
-// ============================================
 export interface GameStateForSave {
     content: ResolvedGameContent;
     board: Map<string, PlacedTile>;
@@ -93,9 +85,7 @@ export interface GameStateForSave {
     clock?: SavedClockState;
 }
 
-// ============================================
 // 📤 ДАННЫЕ ПОСЛЕ ДЕСЕРИАЛИЗАЦИИ
-// ============================================
 export interface DeserializedGameState {
     content: ResolvedGameContent;
     board: Map<string, PlacedTile>;
@@ -116,9 +106,7 @@ export interface DeserializedGameState {
     savedAt: number;
 }
 
-// ============================================
 // 🔧 СЕРИАЛИЗАЦИЯ
-// ============================================
 
 /**
  * 🌟 Сериализует состояние игры в объект для сохранения.
@@ -146,9 +134,7 @@ export function serializeGameState(state: GameStateForSave): SerializedLocalGame
     };
 }
 
-// ============================================
 // 🔧 ДЕСЕРИАЛИЗАЦИЯ
-// ============================================
 
 /**
  * 🌟 Десериализует объект из сохранения.
@@ -239,9 +225,7 @@ export function deserializeGameState(data: SavedGameInput): Omit<DeserializedGam
     };
 }
 
-// ============================================
 // 💾 СОХРАНЕНИЕ / ЗАГРУЗКА / УДАЛЕНИЕ
-// ============================================
 
 /**
  * 🌟 Сохраняет состояние игры по ключу.
@@ -250,9 +234,8 @@ export function saveGameState(key: SaveKey, state: GameStateForSave): void {
     try {
         const serialized = serializeGameState(state);
         localStorage.setItem(key, JSON.stringify(serialized));
-        console.log(`💾 [SaveManager] Сохранено: ${key}`);
     } catch (e) {
-        console.error(`❌ [SaveManager] Ошибка сохранения (${key}):`, e);
+        logger.error('storage', 'game-save-manager-error', 'Ошибка сохранения', { error: e });
     }
 }
 
@@ -264,13 +247,13 @@ export function loadGameState(key: SaveKey): Omit<DeserializedGameState, 'region
     try {
         const json = localStorage.getItem(key);
         if (!json) {
-            console.warn(`⚠️ [SaveManager] Нет сохранения: ${key}`);
+            logger.warn('storage', 'game-save-manager-warn-2', 'Нет сохранения');
             return null;
         }
         const data: SavedGameInput = JSON.parse(json);
         return deserializeGameState(data);
     } catch (e) {
-        console.error(`❌ [SaveManager] Ошибка загрузки (${key}):`, e);
+        logger.error('storage', 'game-save-manager-error-3', 'Ошибка загрузки', { error: e });
         toast.error(`Не удалось загрузить сохранение. ${e instanceof Error ? e.message : String(e)}`);
         return null;
     }
@@ -282,9 +265,8 @@ export function loadGameState(key: SaveKey): Omit<DeserializedGameState, 'region
 export function clearGameState(key: SaveKey): void {
     try {
         localStorage.removeItem(key);
-        console.log(`🗑️ [SaveManager] Удалено: ${key}`);
     } catch (e) {
-        console.warn(`⚠️ [SaveManager] Ошибка удаления (${key}):`, e);
+        logger.warn('storage', 'game-save-manager-warn-4', 'Ошибка удаления', { error: e });
     }
 }
 
@@ -310,7 +292,6 @@ export function getSaveMeta(key: SaveKey): {
 
         const boardSize = Object.keys(data.board || {}).length;
         const totalTiles = data.totalTiles ?? 0;
-        // 🌟 НОВОЕ: считаем сколько осталось в колоде
         // Если drawnTile в руке — он уже "взят из колоды"
         const hasDrawnTile = data.drawnTile !== null && data.drawnTile !== undefined;
         const deckRemaining = Math.max(0, totalTiles - boardSize - (hasDrawnTile ? 1 : 0));

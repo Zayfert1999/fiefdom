@@ -5,9 +5,7 @@ import svgr from 'vite-plugin-svgr';
 import fs from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 
-// ============================================
 // 💾 DEV-ЭНДПОИНТЫ: ЗАПИСЬ ПАРАМЕТРОВ ПЕСОЧНИЦЫ
-// ============================================
 // Каждый маршрут сохраняет свой файл. На preview песочница предлагает скачать JSON.
 //
 // Защита: пути заданы в конфиге, тело ограничено,
@@ -91,6 +89,18 @@ const base = process.env.GITHUB_ACTIONS
 
 export default defineConfig({
   base,
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            // Выносим общее ядро Three.js из входного чанка клиента.
+            { name: 'three-core', test: /\/node_modules\/three\/build\/three\.core\.js$/ },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     svgr(),

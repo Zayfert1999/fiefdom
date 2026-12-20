@@ -1,9 +1,5 @@
-/* ============================================
-   📦 ОБЩИЕ СТИЛИ МОДАЛЬНЫХ ОКОН
-   Переиспользуются в HotkeysModal и DeckModal
-   ============================================ */
+/* Рамка и заголовок рабочего пространства Geometry Lab. */
 
-/* === Оверлей (затемнение фона) === */
 .modalOverlay {
   position: fixed;
   inset: 0;
@@ -12,7 +8,8 @@
   max-width: none;
   max-height: none;
   border: none;
-  padding: 0;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   color: var(--ui-text);
   background: rgba(0, 0, 0, 0.85);
   display: flex;
@@ -22,23 +19,19 @@
   backdrop-filter: blur(4px);
 }
 
-/* === Карточка модального окна === */
 .modalCard {
   background: var(--ui-surface);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 16px;
   backdrop-filter: blur(8px);
   padding: clamp(12px, 3vw, 24px);
-  max-width: 600px;
-  width: 90%;
-  max-height: 80vh;
   display: flex;
   flex-direction: column;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
 }
 
-/* === Заголовок модального окна === */
 .modalHeader {
+  flex: none;
   display: grid;
   grid-template-columns: 44px 1fr 44px;  /* Симметричные зоны для центрирования */
   align-items: center;
@@ -47,7 +40,6 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-/* === Текст заголовка === */
 .modalTitle {
   grid-column: 2;
   margin: 0;
@@ -59,7 +51,6 @@
   gap: 10px;
 }
 
-/* === Кнопка закрытия === */
 .modalCloseBtn {
   width: 44px;
   height: 44px;

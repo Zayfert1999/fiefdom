@@ -13,25 +13,19 @@ interface DeckModalProps {
 }
 
 export const DeckModal = ({ isOpen, onClose }: DeckModalProps) => {
-  // ============================================
   // 🎯 Селекторы
-  // ============================================
   const content = useGameStore(s => s.content);
   const board = useGameStore(s => s.board);
   const drawnTile = useGameStore(s => s.drawnTile);
   const totalTiles = useGameStore(s => s.totalTiles);
 
 
-  // ============================================
   // 🧮 Общее количество оставшихся тайлов
-  // ============================================
   // Остаток колоды приходит из стора: локально — deck.length, онлайн — deckCount от сервера
   // (формула «всего − на доске − в руке» врала после пропущенных и выброшенных тайлов)
   const deckRemaining = useGameStore(s => s.deckCount);
 
-  // ============================================
   // 📋 Сортировка: сначала с остатком, затем пустые
-  // ============================================
   const tileList = useMemo(() => {
     if (!content) return [];
     return getVirtualDeck(content.tiles, board, drawnTile)

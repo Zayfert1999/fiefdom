@@ -1,16 +1,14 @@
-// packages/client/src/network/socket.ts
 // 🌟 Обёртка над socket.io-client.
 // Единственная точка создания socket-соединения.
 
+import { logger } from '@/utils/logger';
 import { PROTOCOL_VERSION } from '@fiefdom/shared/protocol/events';
-import { netLog } from '@/network/netLog';
 import { io, type Socket } from 'socket.io-client';
 import type {
   ClientToServerEvents,
   ServerToClientEvents,
 } from '@fiefdom/shared/protocol/events';
 
-// 🌟 Типизированный socket
 export type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 // 🌟 URL сервера: из env (VITE_SERVER_URL), по умолчанию — локальный сервер.
@@ -28,39 +26,34 @@ export function getSocket(): GameSocket {
     socket = io(SERVER_URL, {
       auth: { protocolVersion: PROTOCOL_VERSION },
       autoConnect: false,          // Подключаемся вручную через connectToServer()
-      reconnection: true,          // Авто-reconnect
-      reconnectionDelay: 1000,     // 1 сек между попытками
-      reconnectionDelayMax: 5000,  // Максимум 5 сек
-      // Сервер хранит игрока в комнате ~5 минут → пытаемся вернуться примерно столько же
-      // (60 попыток × до 5 сек). 10 попыток = ~40 сек, после чего игра терялась.
+      reconnection: true,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
+      // Число попыток рассчитано на окно восстановления комнаты около пяти минут.
       reconnectionAttempts: 60,
       transports: ['websocket', 'polling'],
     });
 
-    // 🌟 Базовые логи для отладки
     socket.on('connect', () => {
-      netLog(`🔌 [Socket] Подключено: ${socket?.id}`);
+      logger.info('network', 'socket-connected', 'Соединение установлено');
     });
 
     socket.on('disconnect', (reason) => {
-      console.warn(`❌ [Socket] Отключено: ${reason}`);
+      logger.info('network', 'socket-disconnected', 'Сокет отключён', {
+        fields: { expected: reason === 'io client disconnect' },
+      });
     });
 
-    socket.on('connect_error', (error) => {
-      console.error(`🚫 [Socket] Ошибка подключения:`, error.message);
-    });
-
-    // 🌟 ИСПРАВЛЕНО: правильные имена событий (без "ion")
-    socket.io.on('reconnect_attempt', (attempt: number) => {
-      netLog(`🔄 [Socket] Попытка переподключения #${attempt}`);
+    socket.on('connect_error', () => {
+      logger.warn('network', 'socket-connect-failed', 'Ошибка подключения сокета');
     });
 
     socket.io.on('reconnect', () => {
-      netLog(`✅ [Socket] Переподключение успешно`);
+      logger.info('network', 'socket-reconnected', 'Соединение восстановлено');
     });
 
     socket.io.on('reconnect_failed', () => {
-      console.error(`❌ [Socket] Не удалось переподключиться`);
+      logger.error('network', 'socket-reconnect-failed', 'Не удалось переподключиться');
     });
   }
   return socket;
@@ -74,6 +67,5 @@ export function destroySocket(): void {
     socket.disconnect();
     socket.removeAllListeners();
     socket = null;
-    netLog(`🔌 [Socket] Соединение закрыто`);
   }
 }

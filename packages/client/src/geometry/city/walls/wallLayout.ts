@@ -1,7 +1,4 @@
-// packages/client/src/geometry/city/walls/wallLayout.ts
-// ============================================
 // 🧭 РАСКЛАДКА СТЕН ГОРОДА: УЧАСТКИ, БАШНИ, ВОРОТА, ЗУБЦЫ
-// ============================================
 // Чистый модуль (без three, React и clipper). Превращает регион города (кольца контура
 // и оси дорог из cityRegions.ts) в общие проходы и препятствия для стен и улиц.
 //
@@ -11,16 +8,13 @@
 //   • ворота         — луч от конца дороги наружу до ближайшего кольца даёт центр ворот;
 //                      блок ориентируется вдоль стены, арка идёт поперёк;
 //   • зубцы (мерлоны) — равномерно вдоль участков, по кругу на башнях, поверх ворот.
-// ============================================
 import type { Point } from '@fiefdom/shared/geometry/types';
 import type { CityRegion } from '../cityRegions';
 import { HALF } from '../../tile/generators/sides';
 import { BOARD_TILE_SIZE } from '../../regions/regionStitch';
 import type { WallParams } from './wallParams';
 
-// ============================================
 // 🧩 ТИПЫ
-// ============================================
 
 export interface WallRun {
     readonly points: readonly Point[];
@@ -95,9 +89,7 @@ export interface WallLayout {
     readonly warnings: readonly string[];
 }
 
-// ============================================
 // 📏 ПУТИ ВДОЛЬ ЛОМАНОЙ
-// ============================================
 
 interface Path {
     readonly pts: Point[];
@@ -270,9 +262,7 @@ function nearestS(path: Path, p: Point): number {
     return bestS;
 }
 
-// ============================================
 // 🧭 РАСКЛАДКА
-// ============================================
 
 /** Дальше этого от конца дороги пересечение с контуром не ищется */
 const MAX_GATE_REACH = 120;

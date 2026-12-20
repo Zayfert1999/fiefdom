@@ -1,9 +1,6 @@
-// packages/client/src/geometry/tile/geometryProcessor.ts
-// ============================================
 // 🏭 ГЕОМЕТРИЧЕСКИЙ ПРОЦЕССОР ТАЙЛОВ
-// ============================================
 // Тесселирует города и дороги, проверяет деформации и привязывает поля и декорации к окончательной геометрии тайла.
-// ============================================
+import { logger } from '@/utils/logger';
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/geometry/types';
 import {
@@ -81,9 +78,7 @@ export interface ProcessOptions {
     readonly onCityDiagnostic?: (diagnostic: CityDiagnostic) => void;
 }
 
-// ============================================
 // 🛠️ ХЕЛПЕРЫ
-// ============================================
 /** Индексы первого и последнего поперечника после срезов площадей. */
 export function roadSectionRange(line: TessellatedLine, cuts: readonly PlazaRoadCut[]): readonly [number, number] {
     let from = 0;
@@ -122,14 +117,11 @@ function taperRoadApproach(
     return { ...line, left: edge(line.left), right: edge(line.right) };
 }
 
-// ============================================
 // 🏭 ГЛАВНАЯ ФУНКЦИЯ
-// ============================================
 export function processTileGeometry(
     features: readonly TileFeature[],
     options: ProcessOptions
 ): TileGeometryResult {
-    console.log(`🏭 [GeometryProcessor] Начало обработки ${features.length} фич`);
 
     const { noiseSeed: seed, cityNoise: citySettings, roadNoise: roadSettings } = options;
     const { citySampleSpacing, roadSampleSpacing } = options.tessellation;
@@ -470,9 +462,7 @@ function findFieldConflict(
     return undefined;
 }
 
-// ============================================
 // ЭТАП 3: ДЕКОРАЦИИ
-// ============================================
 function generateDecorations(
     tessellation: TessellationResult,
     params: TessellationParams,
@@ -499,14 +489,10 @@ function generateDecorations(
             plazaCuts.set(cut.roadId, list);
         }
     });
-
-    console.log(`🏛️ [Decorations] Сгенерировано ${plazas.length} площадей`);
     return { junctions, plazaGeometries, plazas, plazaCuts };
 }
 
-// ============================================
 // ЭТАП 4: ОБРЕЗКА ДОРОГ
-// ============================================
 function clipLines(
     tessellation: TessellationResult,
     decorations: DecorationResult
@@ -518,14 +504,12 @@ function clipLines(
         for (const polygon of mp) areaObstacles.push(polygon);
     }
 
-    console.log(`✂️ [Clip] Препятствий: ${areaObstacles.length + decorations.plazas.length}`);
-
     for (const [id, tess] of tessellation.lines) {
         const cuts = decorations.plazaCuts.get(id) ?? [];
         // Площади, которые уже срезали эту дорогу, булевой операцией не вычитаем
         const ring = buildRoadPolygon(tess, cuts);
         if (!ring) {
-            console.warn(`⚠️ [Clip] Дорога "${id}" полностью вырезана`);
+            logger.warn('geometry', 'road-clipped-away', 'Полигон дороги полностью вырезан');
             continue;
         }
 
@@ -552,16 +536,14 @@ function clipLines(
         if (clipped.length > 0) {
             clippedLines.set(id, clipped);
         } else {
-            console.warn(`⚠️ [Clip] Дорога "${id}" полностью вырезана`);
+            logger.warn('geometry', 'road-clipped-away', 'Полигон дороги полностью вырезан');
         }
     }
 
     return { clippedLines };
 }
 
-// ============================================
 // ЭТАП 5: ВЫЧИСЛЕНИЕ ПОЛЕЙ
-// ============================================
 function computeFields(
     tessellation: TessellationResult,
     clipping: ClippingResult,
@@ -583,9 +565,7 @@ function computeFields(
     return { fieldPolygons };
 }
 
-// ============================================
 // ЭТАП 6: ПРИВЯЗКА
-// ============================================
 function assignFieldPolygons(
     features: readonly TileFeature[],
     fields: FieldComputationResult
@@ -594,6 +574,4 @@ function assignFieldPolygons(
     return { fieldGeometries, fieldBinding: methods };
 }
 
-// ============================================
 // 📤 ОБРАТНАЯ СОВМЕСТИМОСТЬ
-// ============================================

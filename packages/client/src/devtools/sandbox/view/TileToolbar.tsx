@@ -1,19 +1,13 @@
-// packages/client/src/devtools/sandbox/view/TileToolbar.tsx
 // Выбор экземпляра тайла по постоянному индексу и переключение диагностических слоёв.
-// ============================================
 // 🔍 ИНСТРУМЕНТЫ ВКЛАДКИ «ТАЙЛ»
-// ============================================
 // Выбор тайла, слои визуализации, диагностика дорог и легенда. Влияют только на вкладку «Тайл»,
 // поэтому живут в правой области, под переключателем вкладок.
-// ============================================
 import { memo } from 'react';
 import { auditTileKey } from '@/geometry/diagnostics/geometryAudit';
 import type { SandboxTileInstance, TileLayers } from '../types';
 import { COLORS } from './colors';
 
-// ============================================
 // 📚 ЛЕГЕНДА
-// ============================================
 
 const Legend = memo(() => (
   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px', fontSize: 11, color: '#ccc', marginTop: 4 }}>

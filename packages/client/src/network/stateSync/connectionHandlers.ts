@@ -1,4 +1,3 @@
-// packages/client/src/network/stateSync/connectionHandlers.ts
 // 🌟 Обработчики событий подключения и сессии.
 // connect / disconnect / reconnect / session:active-games
 
@@ -8,7 +7,7 @@ import type { GameSocket } from '@/network/socket';
 import { useGameStore } from '@/state/useGameStore';
 import { loadConnectionInfo } from '@/network/persistence';
 import { toast } from '@/state/useToastStore';
-import { netLog } from '@/network/netLog';
+
 
 /** Ключ дедупликации для toast-ов статуса соединения (один toast, а не стопка) */
 const CONNECTION_TOAST = 'connection';
@@ -32,9 +31,7 @@ export function registerConnectionHandlers(socket: GameSocket): void {
   // Было ли хотя бы одно успешное подключение (чтобы отличить первое connect от повторного)
   let hasConnectedBefore = false;
 
-  // ============================================
   // 📶 ПИНГ (индикатор задержки в главном меню)
-  // ============================================
   let pingTimer: ReturnType<typeof setInterval> | null = null;
 
   const measurePing = (): void => {
@@ -59,9 +56,7 @@ export function registerConnectionHandlers(socket: GameSocket): void {
     useGameStore.getState().setServerPing(null);
   };
 
-  // ============================================
   // 🔌 БАЗОВЫЕ СОБЫТИЯ ПОДКЛЮЧЕНИЯ
-  // ============================================
   const incompatible = () => {
     const message = getErrorMessage('PROTOCOL_MISMATCH');
     socket.disconnect();
@@ -89,9 +84,6 @@ export function registerConnectionHandlers(socket: GameSocket): void {
 
     if (store.roomId && store.playerId && store.sessionToken) {
       useGameStore.setState({ isReconnectingToRoom: true });
-      // 🌟 Мы были в комнате → просим сервер вернуть нас на место.
-      // Ответ: lobby:reconnect-success (снапшот) или lobby:reconnect-failed.
-      netLog(`🔄 [StateSync] Связь восстановлена — возвращаемся в комнату ${store.roomId}`);
       socket.emit('lobby:reconnect', {
         playerId: store.playerId,
         roomId: store.roomId,
@@ -134,9 +126,7 @@ export function registerConnectionHandlers(socket: GameSocket): void {
     }
   });
 
-  // ============================================
   // 🔄 АВТО-ПЕРЕПОДКЛЮЧЕНИЕ (socket.io manager)
-  // ============================================
   socket.io.on('reconnect_attempt', () => {
     useGameStore.getState()._setReconnecting(true);
   });
@@ -154,11 +144,9 @@ export function registerConnectionHandlers(socket: GameSocket): void {
     });
   });
 
-  // ============================================
   // ⚠️ ОШИБКИ ПОДКЛЮЧЕНИЯ
   // (без toast-а: во время переподключения они приходят пачкой,
   //  а состояние уже отображает toast «связь потеряна»)
-  // ============================================
   socket.on('connect_error', (error) => {
     useGameStore.getState()._setConnectionError(error.message);
 
@@ -176,11 +164,8 @@ export function registerConnectionHandlers(socket: GameSocket): void {
     }
   });
 
-  // ============================================
   // 🔍 ПРОВЕРКА АКТИВНЫХ ИГР (кнопка "Продолжить")
-  // ============================================
   socket.on('session:active-games', ({ game }) => {
-    netLog(`🔍 [StateSync] Активная игра: ${game ? game.roomId : 'нет'}`);
     useGameStore.getState().setActiveGame(game);
   });
 }

@@ -1,7 +1,4 @@
-// packages/client/src/renderer3d/props/meeple/MeepleModel.tsx
-// ============================================
 // 🧍 3D-МОДЕЛЬ МИППЛА
-// ============================================
 // Фигурка — выдавленный силуэт (см. meepleOutline.ts) со скошенными краями.
 // Одна геометрия на всё приложение, материал — на каждый мипл (цвет игрока,
 // пульсация, прозрачность при анимациях).
@@ -14,7 +11,6 @@
 //
 // Начало координат фигурки — точка опоры (подошвы / центр лежащего тела
 // на земле): родитель ставит группу ровно на поверхность фичи.
-// ============================================
 import { memo, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { meepleOutline } from './meepleOutline';
@@ -57,9 +53,7 @@ export function getMeepleGeometry(): THREE.ExtrudeGeometry {
   return geometry;
 }
 
-// ============================================
 // 🎨 МАТЕРИАЛ
-// ============================================
 export interface MeepleMaterialOptions {
   /** Свечение (временный мипл, подсказка выбора) */
   emissive?: string;
@@ -93,9 +87,7 @@ export function useMeepleMaterial(color: string, options: MeepleMaterialOptions 
   return material;
 }
 
-// ============================================
 // 🧍 ФИГУРКА
-// ============================================
 interface MeepleFigureProps {
   material: THREE.Material;
   /** Фермер: лежит на земле */

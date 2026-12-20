@@ -1,9 +1,7 @@
 /** Рисует миплов доски и временные копии из Presentation. */
 // packages/client/src/renderer3d/props/meeple/MeepleLayer3D.tsx
-// ============================================
 // 🧍 МИППЛЫ НА ДОСКЕ (аналог SVG MeepleLayer)
 // Споты рассчитываются из бандла конкретного экземпляра тайла.
-// ============================================
 // Два источника, как в SVG-слое после патча анимаций:
 //   • миплы с доски (board) — живые;
 //   • «призраки» (ghostMeeples) — миплы завершённых регионов. В состоянии они уже
@@ -22,18 +20,17 @@
 // Мипл не вращается вместе с тайлом: ставится в повёрнутую точку спота, но смотрит
 // всегда на юг (фермер лежит головой на север). Высота — поверхность фичи; для поля
 // с рельефом — высота холма под спотом (fieldSurfaceY).
-// ============================================
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html, useCursor } from '@react-three/drei';
-import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
+import { ANIMATION_TIMING, FINAL_SCORING_TIMING } from '@fiefdom/shared/game/animationTiming';
 import type { FeatureType } from '@fiefdom/shared/game/types';
+import type { CompletionAnimation } from '@/state/types';
 import { useGameStore } from '@/state/useGameStore';
 import { fieldSurfaceY, type BoardFieldTerrain } from '../../terrain/fieldTerrain';
 import { clamp01, fromStorePoint, lerp, localToWorld } from '../../board/boardMath';
 import { MEEPLE_HEIGHT, MeepleFigure, useMeepleMaterial } from './MeepleModel';
-const MEEPLE_RETURN_FRACTION = ANIMATION_TIMING.meepleReturnFraction;
 import { meepleSurfaceY, resolveMeepleSpot } from './spotUtils';
 import { getBundle } from '@/assets/tileGeometry';
 import { useFieldTerrain } from '../../terrain/useFieldTerrain';
@@ -43,7 +40,6 @@ const CLICK_DRAG_PX = 5;
 
 const IDLE_PERIOD = 3;
 const DROP_DURATION = 0.4;
-const COMPLETION_DURATION = ANIMATION_TIMING.regionMs / 1000;
 const HOVER_SCALE = 1.3;
 
 const WHITE = new THREE.Color('#ffffff');
@@ -52,7 +48,7 @@ const WHITE = new THREE.Color('#ffffff');
 const TEMP_OPACITY = 0.8;
 const TEMP_EMISSIVE_INTENSITY = 0.05;
 
-type MeepleMode = 'idle' | 'temporary' | 'dropping' | 'completing';
+type MeepleMode = 'idle' | 'temporary' | 'dropping';
 
 interface MeepleItem {
   key: string;
@@ -67,13 +63,12 @@ interface MeepleItem {
   stored: { x: number; y: number };
   color: string;
   mode: MeepleMode;
+  completion?: CompletionAnimation;
   /** «+N» над мипл (только активный призрак победителя) */
   points?: number;
 }
 
-// ============================================
 // 🧍 ОДИН МИПЛ
-// ============================================
 interface MeepleActor3DProps {
   item: MeepleItem;
   terrain: BoardFieldTerrain;
@@ -84,11 +79,11 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
   const clock = useThree((s) => s.clock);
   const [hovered, setHovered] = useState(false);
 
-  const { mode } = item;
+  const { mode, completion } = item;
   const isTemporary = mode === 'temporary';
-  const isCompleting = mode === 'completing';
   const isDropping = mode === 'dropping';
   const lying = item.featureType === 'field';
+  const timing = completion?.finalScoring ? FINAL_SCORING_TIMING : ANIMATION_TIMING;
 
   useCursor(isTemporary && hovered);
 
@@ -111,16 +106,11 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
 
   const animated = useRef<THREE.Group>(null);
   const dropStart = useRef<number | null>(null);
-  const completeStart = useRef<number | null>(null);
   const hoverScale = useRef(1);
 
   useEffect(() => {
     dropStart.current = isDropping ? clock.elapsedTime : null;
   }, [isDropping, clock]);
-
-  useEffect(() => {
-    completeStart.current = isCompleting ? clock.elapsedTime : null;
-  }, [isCompleting, clock]);
 
   useFrame((state, delta) => {
     const group = animated.current;
@@ -138,12 +128,14 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
       scale = hoverScale.current;
       opacity = TEMP_OPACITY;
       glow = TEMP_EMISSIVE_INTENSITY;
-    } else if (isCompleting) {
-      const p = clamp01((t - (completeStart.current ?? t)) / COMPLETION_DURATION);
-      if (p < MEEPLE_RETURN_FRACTION) {
-        scale = lerp(1, 1.12, p / MEEPLE_RETURN_FRACTION);
+    } else if (completion) {
+      // Общая отметка старта сохраняет ход эффекта при пересоздании WebGL-сцены.
+      const p = clamp01((Date.now() - completion.startTime) / timing.regionMs);
+      const fraction = timing.meepleReturnFraction;
+      if (p < fraction) {
+        scale = lerp(1, 1.12, p / fraction);
       } else {
-        const q = (p - MEEPLE_RETURN_FRACTION) / (1 - MEEPLE_RETURN_FRACTION);
+        const q = (p - fraction) / (1 - fraction);
         scale = lerp(1.12, 0.6, q);
         opacity = 1 - q;
         lift = 6 * q;
@@ -208,9 +200,14 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
         <MeepleFigure material={material} lying={lying} overlay={overlay} />
       </group>
 
-      {isCompleting && item.points !== undefined && (
+      {completion && item.points !== undefined && (
         <Html position={[0, MEEPLE_HEIGHT + 18, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-          <span className="board3d-points" style={{ '--points-player-color': item.color } as CSSProperties}>
+          <span className="board3d-points" style={{
+            '--points-player-color': item.color,
+            animationDuration: completion.finalScoring
+              ? `${timing.regionMs * (1 - timing.scoreRevealFraction)}ms`
+              : undefined,
+          } as CSSProperties}>
             +{item.points}
           </span>
         </Html>
@@ -220,9 +217,7 @@ const MeepleActor3D = memo(({ item, terrain, onRemove }: MeepleActor3DProps) => 
 });
 MeepleActor3D.displayName = 'MeepleActor3D';
 
-// ============================================
 // 🧍 СЛОЙ
-// ============================================
 export const MeepleLayer3D = memo(() => {
   const board = useGameStore((s) => s.board);
   const ghostMeeples = useGameStore((s) => s.ghostMeeples);
@@ -272,10 +267,11 @@ export const MeepleLayer3D = memo(() => {
       const isDropping = placementAnimation?.tile?.x === tile.x && placementAnimation.tile.y === tile.y &&
         placementAnimation.meeple?.featureId === ghost.featureId;
       if (isDropping && !placementAnimation?.meepleStarted) continue;
-      const scoreRevealed = animations.some(animation =>
-        animation.region.rootKey === ghost.regionKey && animation.scoreRevealed !== false);
+      const completion = ghost.status === 'active'
+        ? animations.find(animation => animation.region.rootKey === ghost.regionKey)
+        : undefined;
       result.push({
-        key: `ghost|${ghost.id}`,
+        key: ghost.tileKey,
         tileX: tile.x,
         tileY: tile.y,
         rotation: ghost.rotation,
@@ -285,8 +281,9 @@ export const MeepleLayer3D = memo(() => {
         featureType: ghost.featureType,
         stored: { x: ghost.x, y: ghost.y },
         color: ghost.color,
-        mode: ghost.status === 'active' ? 'completing' : isDropping ? 'dropping' : 'idle',
-        points: ghost.status === 'active' && scoreRevealed ? ghost.points : undefined,
+        mode: !completion && isDropping ? 'dropping' : 'idle',
+        completion,
+        points: completion && completion.scoreRevealed !== false ? ghost.points : undefined,
       });
     }
 

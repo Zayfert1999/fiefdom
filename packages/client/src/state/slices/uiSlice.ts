@@ -1,4 +1,3 @@
-// packages/client/src/state/slices/uiSlice.ts
 // 🌟 Состояние UI: имя, цвет, активная игра, навигация.
 
 import type { StateCreator } from 'zustand';
@@ -43,25 +42,21 @@ export interface ClockSnapshot {
 }
 
 export interface UISlice {
-  // === Имя и цвет игрока ===
   playerName: string;
   playerColor: string;
   setPlayerName: (name: string) => void;
   setPlayerColor: (color: string) => void;
 
-  // === Активная игра (для кнопки "Продолжить") ===
   activeGame: ActiveGame | null;
   setActiveGame: (game: ActiveGame | null) => void;
 
-  // === Ошибки reconnect ===
   reconnectError: string | null;
   setReconnectError: (error: string | null) => void;
 
-  // === Ping ===
   serverPing: number | null;
   setServerPing: (ping: number | null) => void;
 
-  // === 🕐 Шахматные часы (онлайн: от сервера, локальная игра: считает useLocalClock) ===
+  // Часы онлайн приходят с сервера; в локальной игре их считает useLocalClock.
   clockSnapshot: ClockSnapshot | null;
   setClockSnapshot: (snapshot: ClockSnapshot | null) => void;
 
@@ -75,15 +70,12 @@ export interface UISlice {
   timedOutPlayerIds: string[];
   markPlayerTimedOut: (playerId: string) => void;
 
-  // === timestamp начала игры ===
   gameStartTime: number | null;
   setGameStartTime: (time: number | null) => void;
 
-  // === timestamp окончания игры ===
   gameEndTime: number | null;
   setGameEndTime: (time: number | null) => void;
 
-  // === Настройки сессии  ===
   showRegions: boolean;
   showDeadCells: boolean;
   enabledDeckView: boolean;
@@ -93,7 +85,7 @@ export interface UISlice {
 
 }
 
-export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set, get) => ({
+export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set) => ({
   // Начальное состояние
   playerName: loadPlayerName() || DEFAULT_NAME,
   playerColor: loadPlayerColor(),
@@ -106,8 +98,6 @@ export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set, get
   timedOutPlayerIds: [],
   gameStartTime: null,
   gameEndTime: null,
-
-  // 🌟 НОВОЕ: Настройки сессии
   showRegions: true,
   showDeadCells: true,
   enabledDeckView: true,
@@ -162,14 +152,11 @@ export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set, get
 
   toggleRegions: () => {
     set((state) => ({ showRegions: !state.showRegions }));
-    console.log(`📦 [UISlice] Показ регионов: ${!get().showRegions ? 'ВКЛ' : 'ВЫКЛ'}`);
   },
   toggleDeadCells: () => {
     set((state) => ({ showDeadCells: !state.showDeadCells }));
-    console.log(`💀 [UISlice] Показ мёртвых клеток: ${!get().showDeadCells ? 'ВКЛ' : 'ВЫКЛ'}`);
   },
   toggleDeckView: () => {
     set((state) => ({ enabledDeckView: !state.enabledDeckView }));
-    console.log(`📦 [UISlice] Показ колоды: ${!get().enabledDeckView ? 'ВКЛ' : 'ВЫКЛ'}`);
   },
 });

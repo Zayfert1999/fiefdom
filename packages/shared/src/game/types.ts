@@ -1,4 +1,3 @@
-// packages/shared/src/game/types.ts
 // Типы тайлов и состояния, общие для правил игры, сохранений и сетевых снимков.
 import type { FeatureGeometry } from '../geometry/types';
 /** Индекс порта на периметре тайла (0-11) */

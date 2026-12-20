@@ -1,14 +1,10 @@
-// packages/client/src/renderer3d/board/CellsLayer3D.tsx
-// ============================================
 // 🟢💀 СЛОЙ КЛЕТОК (аналог SVG CellsOverlay)
-// ============================================
 // Валидные клетки (белые, «+»), мёртвые (красные, «×») и конфликтные
 // (валидные сейчас, но станут мёртвыми после примерки — белая заливка с
 // красным «×»). Логика разбиения — копия CellsOverlay.
 //
 // Клики по клеткам ловит невидимая плоскость земли в GameBoard3D, этот слой
 // только рисует: по одному InstancedMesh на заливку, рамку и символ.
-// ============================================
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
@@ -38,9 +34,7 @@ const parseCell = (key: string): [number, number] => {
   return [x, y];
 };
 
-// ============================================
 // 🧩 НАБОР КЛЕТОК ОДНОГО ВИДА
-// ============================================
 interface CellSetProps {
   cells: readonly string[];
   fillColor: string;
@@ -130,9 +124,7 @@ const CellSet = memo(
 );
 CellSet.displayName = 'CellSet';
 
-// ============================================
 // 🟢💀 СЛОЙ
-// ============================================
 interface CellsLayer3DProps {
   validCells: Set<string>;
   /** Клетка под курсором (подсвечивается, если по ней можно кликнуть) */

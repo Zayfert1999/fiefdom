@@ -1,8 +1,5 @@
-// packages/client/src/devtools/sandbox/GeometrySandbox.tsx
 // Подключает к предпросмотру общую конфигурацию рендера и волн завершения.
-// ============================================
 // 🧪 ПЕСОЧНИЦА ГЕОМЕТРИИ ТАЙЛОВ (только dev)
-// ============================================
 // Оболочка песочницы. Разворачивает определения в экземпляры для всех режимов просмотра.
 // Логика живёт рядом:
 //   • state/useSandboxParams.ts — параметры геометрии и природных пропсов, операции над ними
@@ -20,7 +17,6 @@
 // 💾 Геометрия и настройки рендера сохраняются в отдельных JSON через dev-сервер Vite
 //    (см. vite.config.ts). В прод-сборку песочница не попадает: App.tsx
 //    подключает её только при import.meta.env.DEV.
-// ============================================
 import type { GeometryParams } from '@/geometry/config/geometryParams';
 import { useState, useMemo, useCallback, useEffect, useDeferredValue } from 'react';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
@@ -53,9 +49,7 @@ export const GeometrySandbox = () => {
   const setLobbyScreen = useGameStore((s) => s.setLobbyScreen);
   const definitions = useLiveTiles();
 
-  // ============================================
   // 🎯 ВЫБОР ТАЙЛА И ВКЛАДКА
-  // ============================================
   const [selectedTileKey, setSelectedTileKey] = useState('');
   const [category, setCategory] = useState<Category>("all");
   const [viewMode, setViewMode] = useState<SandboxViewMode>('tile');
@@ -74,9 +68,7 @@ export const GeometrySandbox = () => {
   const [roadCompleted, setRoadCompleted] = useState(false);
   const [roadColors, setRoadColors] = useState<readonly string[]>([AVAILABLE_COLORS[0]]);
 
-  // ============================================
   // 🧬 ГЕНЕРАТИВНАЯ ГЕОМЕТРИЯ
-  // ============================================
   const [sandboxSeed, setSandboxSeed] = useState('sandbox');
   const [seedOverrides, setSeedOverrides] = useState<Readonly<Record<string, string>>>({});
   const [noiseEnabled, setNoiseEnabled] = useState(true);
@@ -93,9 +85,7 @@ export const GeometrySandbox = () => {
     }));
   }, [definitions, deferredSeed]);
 
-  // ============================================
   // 🎛 ПАРАМЕТРЫ ГЕОМЕТРИИ (geometryParams.json)
-  // ============================================
   const { params, error: geometryError, savedParams, deferredParams, tileParams, isPending, dirty, actions } = useSandboxParams();
   const roadPreview = useMemo<RoadPreview>(() => ({
     completed: roadCompleted, colors: roadColors,
@@ -108,9 +98,7 @@ export const GeometrySandbox = () => {
     [tileParams, noiseEnabled]
   );
 
-  // ============================================
   // 🔄 ВЕРСИЯ ДЛЯ HOT-RELOAD
-  // ============================================
   const [version, setVersion] = useState(0);
 
   const selectedTile = useMemo(
@@ -122,30 +110,19 @@ export const GeometrySandbox = () => {
     setSeedOverrides(previous => ({ ...previous, [tileKey]: value }));
   }, [tileKey, setSeedOverrides]);
 
-  // ============================================
-  // 🧪 ЛОГИ И СИНХРОНИЗАЦИЯ
-  // ============================================
-  useEffect(() => {
-    console.log('🧪 [Sandbox] Компонент смонтирован');
-    return () => { console.log('🧪 [Sandbox] Компонент размонтирован'); };
-  }, []);
-
+  // СИНХРОНИЗАЦИЯ
   useEffect(() => {
     setVersion((v) => v + 1);
   }, [definitions]);
 
-  // ============================================
   // 🖱️ ХЕНДЛЕРЫ
-  // ============================================
   const handleTileClick = useCallback((id: string) => {
     setSelectedTileKey(id);
-    console.log(`🧪 [Sandbox] Выбран тайл: ${id}`);
   }, []);
 
   const handleOpenFromGallery = useCallback((id: string) => {
     setSelectedTileKey(id);
     setViewMode('tile');
-    console.log(`🧪 [Sandbox] Открыт из галереи: ${id}`);
   }, []);
 
   const handleToggleLayer = useCallback((key: keyof TileLayers, value: boolean) => {
@@ -153,7 +130,6 @@ export const GeometrySandbox = () => {
   }, []);
 
   const handleClose = useCallback(() => {
-    console.log('🔙 [Sandbox] Закрытие песочницы');
     setLobbyScreen('modeSelect');
   }, [setLobbyScreen]);
 

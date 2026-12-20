@@ -1,4 +1,3 @@
-// packages/shared/src/protocol/schemas.ts
 // 🌟 Zod-схемы для runtime-валидации входящих данных
 // Сервер использует их для проверки клиентских запросов
 
@@ -7,9 +6,7 @@ import { resolveGameContent } from '../content/resolveGameContent';
 import { TIME_CONTROL_LIMITS } from '../game/fischerClock';
 import { WORLD_BOUNDS } from '../game/constants';
 
-// ============================================
 // 🏠 Лобби
-// ============================================
 
 const gameConfigSchema = z.strictObject({
   expansions: z.array(z.string().min(1)),
@@ -50,9 +47,7 @@ export const JoinRoomSchema = z.object({
   preferredColor: z.string().optional(),
 });
 
-// ============================================
 // 🎮 Игра
-// ============================================
 
 export const PlaceTileSchema = z.object({
   x: z.number().int().min(WORLD_BOUNDS.minX).max(WORLD_BOUNDS.maxX),
@@ -83,29 +78,21 @@ export const ReconnectSchema = z.object({
   sessionToken: z.string().min(1).max(128),
 });
 
-// ============================================
 // 👢 Кик игрока
-// ============================================
 export const KickPlayerSchema = z.object({
   playerId: z.string().min(1),
 });
 
-// ============================================
 // ✅ Готовность
-// ============================================
 export const SetReadySchema = z.boolean();
 
-// ============================================
 // 🔍 Проверка активных игр
-// ============================================
 export const CheckActiveSchema = z.object({
   playerId: z.string().min(1).max(64),
   sessionToken: z.string().min(1).max(128),
 });
 
-// ============================================
 // 🌟 Типы, выведенные из схем (для type-safety)
-// ============================================
 
 export type CreateRoomInput = z.infer<typeof CreateRoomSchema>;
 export type JoinRoomInput = z.infer<typeof JoinRoomSchema>;

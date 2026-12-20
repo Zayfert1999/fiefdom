@@ -1,14 +1,10 @@
-// packages/client/src/geometry/tile/generators/index.ts
-// ============================================
 // 🧩 ГЕНЕРАЦИЯ ГЕОМЕТРИИ ИЗ ПОРТОВ
-// ============================================
 // Генераторы производят ЧИСТЫЕ формы.
 // Органическая неровность добавляется пост-процессором
 // шума Перлина в geometryProcessor.
 //
 // Города и дороги строятся из портов. Монастырь представлен моделью,
 // а генератор дороги получает только масштабированный якорь её входа.
-// ============================================
 import type {
     AreaGeometry,
     LineGeometry,
@@ -21,9 +17,7 @@ import { monasteryEntrance, monasteryRoad, monasteryRoadInset } from '../monaste
 import type { ModelMetadata } from '../types';
 import { buildContext, type Side } from './sides';
 
-// ============================================
 // 📤 ЭКСПОРТЫ
-// ============================================
 export {
     SHAPE_PARAM_LIMITS,
     roadCornerRadiusFloor,
@@ -39,9 +33,7 @@ export type { PlazaCut, Junction } from '../roads/plaza';
 export type { PlazaParams } from '../roads/plaza';
 export { computeFieldPolygons, assignFieldFeatures } from './field';
 
-// ============================================
 // ⚙️ ОПЦИИ (БЕЗ seed и jitter)
-// ============================================
 export interface GenerateOptions {
     /**
      * Параметры форм городов, монастырей и дорог (shapes в geometryParams.json).
@@ -55,13 +47,9 @@ export interface GeneratedGeometries {
     readonly warnings: readonly string[];
 }
 
-// ============================================
 // 🛠️ ХЕЛПЕРЫ
-// ============================================
 
-// ============================================
 // 📤 ГЕНЕРАЦИЯ
-// ============================================
 export function generateFeatureGeometries(
     features: readonly TileFeature[],
     options: GenerateOptions,

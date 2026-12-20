@@ -1,11 +1,7 @@
-// packages/client/src/renderer3d/tiles/TileTransform.tsx
-// ============================================
 // 📍 СИСТЕМА КООРДИНАТ ТАЙЛА
-// ============================================
 // Всё, что привязано к тайлу (подсветка фич, щиты, рамки), задаётся в его
 // локальных координатах без поворота; эта группа ставит их на клетку (x, y)
 // и поворачивает на rotation° по часовой стрелке (как в tileMesh.tileYaw).
-// ============================================
 import type { ReactNode } from 'react';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { tileYaw } from '@/geometry/tile/tileMesh';

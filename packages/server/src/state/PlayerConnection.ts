@@ -1,4 +1,3 @@
-// packages/server/src/state/PlayerConnection.ts
 // 🌟 Представление игрока на сервере: игровой профиль + сетевое соединение
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';

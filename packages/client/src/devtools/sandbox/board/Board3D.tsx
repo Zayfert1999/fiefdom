@@ -1,7 +1,5 @@
 /** Сцена песочницы собирает доску из игровых мешей, материалов, пропсов и щитов. */
-// ============================================
 // 🧱 3D-ДОСКА: СКЕЛЕТ
-// ============================================
 // Показывает набор расставленных тайлов (PlacedTile → TilePlacement) в 3D:
 //   • природные пропсы используют те же контуры, рельеф и инстансинг, что и в игре;
 //   • один InstancedMesh на каждый тип тайла (меш и вершинные цвета общие)
@@ -21,7 +19,6 @@
 //    (geometry/city/town/cityTown.ts). Рост домов управляется town.progress.
 //
 // Кладка и золотистая подсветка используют игровой фронт и общий бюджет завершения.
-// ============================================
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import { TileShields } from '@/renderer3d/props/shield/ShieldsLayer3D';
 import { TileTransform } from '@/renderer3d/tiles/TileTransform';
@@ -148,9 +145,7 @@ function CompletionReplayFrame({ replay, end, report, onFinished }: {
   return null;
 }
 
-// ============================================
 // 🔲 ПОДСВЕТКА КЛЕТКИ
-// ============================================
 const CellHighlight = memo(({ col, row, y }: { col: number; row: number; y: number }) => {
   const half = TILE_SIZE / 2;
   const points = useMemo<[number, number, number][]>(
@@ -176,9 +171,7 @@ const CellHighlight = memo(({ col, row, y }: { col: number; row: number; y: numb
 });
 CellHighlight.displayName = 'CellHighlight';
 
-// ============================================
 // 🌍 СЦЕНА
-// ============================================
 export const Board3D = memo(({
   natureParams,
   flagParams,

@@ -1,10 +1,6 @@
-// packages/client/src/geometry/city/walls/cityWalls.tiles.test.ts
-// ============================================
 // 🧪 СТЕНЫ НА НАСТОЯЩИХ ТАЙЛАХ НАБОРА
-// ============================================
 // Синтетические тесты (cityWalls.test.ts) проверяют алгоритм, эти — что он работает
 // на реальной геометрии: с шумом, дугами и швами между тайлами.
-// ============================================
 import { describe, it, expect } from 'vitest';
 import { getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import { GEOMETRY_PARAMS } from '../../config/loadedGeometryParams';

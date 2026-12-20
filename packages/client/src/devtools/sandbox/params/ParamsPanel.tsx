@@ -1,10 +1,6 @@
-// packages/client/src/devtools/sandbox/params/ParamsPanel.tsx
-// ============================================
 // 🎛 ЛЕВАЯ ПАНЕЛЬ ПАРАМЕТРОВ
-// ============================================
 // Сворачиваемые блоки для геометрии, природных пропсов и слоёв доски.
 // Панель отображает параметры и зовёт `actions` из useSandboxParams.
-// ============================================
 import type { RenderParams } from '@/renderer3d/config/renderParams';
 import { useCallback, useMemo, type ReactNode } from 'react';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
@@ -124,16 +120,12 @@ export const ParamsPanel = ({
     effects: { completion: { ...current.effects.completion, city: { ...current.effects.completion.city, ...patch } } },
   }));
 
-  // ============================================
   // 📌 НАСТРОЙКИ ВЫБРАННОГО ТАЙЛА
-  // ============================================
   const handleRandomSeed = useCallback(() => {
     setSeedOverride(generateGameSeed().slice(0, 8));
   }, [setSeedOverride]);
 
-  // ============================================
   // 📊 СТАТИСТИКА
-  // ============================================
   const geometryStats = useMemo(() => {
     // Геометрии в данных нет: форма всегда строится из портов (см. generators/index.ts)
     const byType: Record<string, number> = {};

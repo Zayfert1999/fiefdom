@@ -1,5 +1,11 @@
 /** Хранит статические миниатюры партии и отдаёт одному рендереру одну задачу за раз. */
+import { diagnosticSource, logger } from '@/utils/logger';
+import { isBoardRecovering, subscribeBoardRecovery } from '../board/boardRecovery';
+
 export const TILE_THUMBNAIL_SIZE = 256;
+const MAX_RENDERER_FAILURES = 2;
+
+export class ThumbnailContextError extends Error {}
 
 export type ThumbnailInput =
   | { source: 'instance'; id: string; geometrySeed: string }
@@ -30,17 +36,46 @@ export class ThumbnailCache {
   private renderer?: ThumbnailRenderer | null;
   private generation = 0;
   private busy = false;
-  private reportedError = false;
+  private failures = 0;
+  private paused = false;
+  private retryTimer?: ReturnType<typeof setTimeout>;
   private cancelFrame?: () => void;
   private backgroundScheduled = false;
 
   constructor(
-    private readonly createRenderer: () => ThumbnailRenderer | Promise<ThumbnailRenderer>,
+    private readonly createRenderer: (isCurrent: () => boolean) =>
+      ThumbnailRenderer | undefined | Promise<ThumbnailRenderer | undefined>,
     private readonly schedule: (callback: () => void, background: boolean) => () => void,
   ) {}
 
   get(key: string): ThumbnailResult {
-    return this.entries.get(key)?.result;
+    const entry = this.entries.get(key);
+    return entry && entry.result === undefined && this.renderer === null && !this.busy ? null : entry?.result;
+  }
+
+  watchBoardRecovery() {
+    const sync = () => this.setPaused(isBoardRecovering());
+    const unsubscribe = subscribeBoardRecovery(sync);
+    const unregister = diagnosticSource('thumbnailQueue', () => this.diagnostics());
+    sync();
+    return () => { unsubscribe(); unregister(); };
+  }
+
+  private diagnostics() {
+    let pending = 0;
+    for (const entry of this.entries.values()) if (entry.result === undefined) pending++;
+    return { pending, busy: this.busy, paused: this.paused, failures: this.failures };
+  }
+
+  setPaused(paused: boolean) {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    if (paused) this.releaseRenderer();
+    else {
+      this.failures = 0;
+      this.notifyPending();
+      this.enqueue();
+    }
   }
 
   subscribe(key: string, listener: Listener): () => void {
@@ -84,15 +119,21 @@ export class ThumbnailCache {
   }
 
   clear(): void {
+    this.releaseRenderer();
+    for (const [key, entry] of this.entries) this.remove(key, entry);
+    this.visibleCatalog.clear();
+    this.failures = 0;
+  }
+
+  private releaseRenderer() {
     this.generation++;
     this.cancelFrame?.();
     this.cancelFrame = undefined;
-    for (const [key, entry] of this.entries) this.remove(key, entry);
-    this.visibleCatalog.clear();
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
     this.renderer?.dispose();
     this.renderer = undefined;
     this.busy = false;
-    this.reportedError = false;
   }
 
   private remove(key: string, entry: Entry): void {
@@ -105,8 +146,12 @@ export class ThumbnailCache {
     this.listeners.get(key)?.forEach(listener => listener());
   }
 
+  private notifyPending() {
+    for (const [key, entry] of this.entries) if (entry.result === undefined) this.notify(key);
+  }
+
   private enqueue(): void {
-    if (this.busy) return;
+    if (this.busy || this.paused || this.retryTimer || this.renderer === null) return;
     const task = this.nextTask();
     const background = task?.priority === 2;
     if (this.cancelFrame && task && this.backgroundScheduled === background) return;
@@ -142,37 +187,46 @@ export class ThumbnailCache {
     this.busy = true;
     try {
       if (this.renderer === undefined) {
-        // Если WebGL недоступен, очередь не пытается открыть новый контекст
-        // для каждой карточки. Следующая партия начнёт с чистого кэша.
-        this.renderer = null;
-        const renderer = await this.createRenderer();
+        const renderer = await this.createRenderer(() => this.generation === generation);
         if (this.generation !== generation) {
-          renderer.dispose();
+          renderer?.dispose();
           return;
         }
         this.renderer = renderer;
       }
-      if (!this.renderer) {
-        entry.result = null;
-        return;
-      }
+      if (!this.renderer) return;
       if (this.entries.get(key) !== entry) return;
       const blob = await this.renderer.capture(entry.input);
       // Задача может закончиться после смены руки или выхода из партии.
       // Проверяем владение записью до создания URL, включая повторный запрос того же ключа.
-      if (this.entries.get(key) === entry) entry.result = URL.createObjectURL(blob);
+      if (this.generation === generation && this.entries.get(key) === entry) {
+        entry.result = URL.createObjectURL(blob);
+        this.failures = 0;
+      }
     } catch (error) {
+      if (this.generation !== generation) return;
+      if (error instanceof ThumbnailContextError || !this.renderer) {
+        logger.warn('thumbnails', 'thumbnail-renderer-failed', 'Рендерер миниатюр недоступен', { error });
+        this.renderer?.dispose();
+        this.renderer = ++this.failures > MAX_RENDERER_FAILURES ? null : undefined;
+        if (this.renderer !== null) {
+          // Даём R3F завершить асинхронное освобождение старого контекста.
+          this.retryTimer = setTimeout(() => {
+            this.retryTimer = undefined;
+            this.enqueue();
+          }, 600);
+        }
+        return;
+      }
       if (this.entries.get(key) === entry) {
         entry.result = null;
-        if (!this.reportedError) {
-          this.reportedError = true;
-          console.warn('Не удалось создать миниатюру тайла', entry.input.id, error);
-        }
+        logger.warn('thumbnails', 'thumbnail-capture-failed', 'Не удалось создать миниатюру тайла', { error });
       }
     } finally {
       if (this.generation === generation) {
         this.busy = false;
-        if (this.entries.get(key) === entry) this.notify(key);
+        if (this.renderer === null) this.notifyPending();
+        else if (this.entries.get(key) === entry) this.notify(key);
         this.enqueue();
       }
     }

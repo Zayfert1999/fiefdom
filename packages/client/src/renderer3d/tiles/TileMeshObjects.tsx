@@ -1,7 +1,4 @@
-// packages/client/src/renderer3d/tiles/TileMeshObjects.tsx
-// ============================================
 // 🧊 THREE-ОБЪЕКТЫ ДЛЯ МЕША ТАЙЛА
-// ============================================
 // • useMeshGeometry — буферы TileMeshData → THREE.BufferGeometry
 // • TileMeshObject  — один тайл одним мешем
 // • TileInstances   — один и тот же тайл, размноженный через InstancedMesh
@@ -12,7 +9,6 @@
 // • Состояние покрытия хранится в буферах группы инстансов, отдельно от меша тайла
 //
 // Геометрия строится в geometry/tile/tileMesh.ts, здесь только обвязка.
-// ============================================
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -46,9 +42,7 @@ export interface InstanceHit {
   readonly group: MeshGroup | null;
 }
 
-// ============================================
 // 📐 ГЕОМЕТРИЯ
-// ============================================
 export function useMeshGeometry(mesh: TileMeshData, roads?: { coordinates: Float32Array; instances: number }): THREE.BufferGeometry {
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry();
@@ -75,9 +69,7 @@ export function useMeshGeometry(mesh: TileMeshData, roads?: { coordinates: Float
   return geometry;
 }
 
-// ============================================
 // 🧊 ОДИН ТАЙЛ
-// ============================================
 interface TileMeshObjectProps {
   name?: string;
   mesh: TileMeshData;
@@ -114,9 +106,7 @@ export const TileMeshObject = memo(({ mesh, wireframe = false, name }: TileMeshO
 });
 TileMeshObject.displayName = 'TileMeshObject';
 
-// ============================================
 // 🧱 ИНСТАНСЫ ОДНОГО ТАЙЛА
-// ============================================
 interface TileInstancesProps {
   mesh: TileMeshData;
   placements: readonly TilePlacement[];
@@ -236,9 +226,7 @@ export const TileInstances = memo(({ mesh, placements, wireframe = false, onHove
 });
 TileInstances.displayName = 'TileInstances';
 
-// ============================================
 // 🌿 МЕШ РЕГИОНА ПОЛЕЙ
-// ============================================
 /** Наведение на регион: сам регион и точка в координатах сцены (до сдвига на центр доски) */
 export interface RegionHit {
   readonly region: FieldRegionMesh;

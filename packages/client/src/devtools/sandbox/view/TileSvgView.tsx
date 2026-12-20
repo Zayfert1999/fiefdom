@@ -1,10 +1,6 @@
-// packages/client/src/devtools/sandbox/view/TileSvgView.tsx
-// ============================================
 // 📐 2D SVG-ВИД ТАЙЛА
-// ============================================
 // Рисует только то, что ему передали: геометрию после тесселяции и шума,
 // порты, споты, вершины, оси и диагностику деформации дорог.
-// ============================================
 import { memo } from 'react';
 import { ringToPathD } from '@/geometry/index.ts';
 import type { TileGeometryResult } from '@/geometry/index.ts';

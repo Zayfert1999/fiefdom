@@ -1,12 +1,7 @@
-// packages/client/src/geometry/svg/geometryToSvg.ts
-// ============================================
 // 🛠️ УНИВЕРСАЛЬНЫЙ ПОСТРОИТЕЛЬ SVG PATH
-// ============================================
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/geometry/types';
 
-// ============================================
 // 🔍 ОПРЕДЕЛЕНИЕ ТИПА ПО ВЛОЖЕННОСТИ
-// ============================================
 
 /** Проверяет, является ли значение Ring (массив точек) */
 function isRing(data: unknown): data is Ring {
@@ -28,9 +23,7 @@ function isPolygon(data: unknown): data is Polygon {
   );
 }
 
-// ============================================
 // 🛠️ БАЗОВЫЕ ФУНКЦИИ
-// ============================================
 
 /** 🛠️ Один Ring → d-строка. Автоматически замыкает путь командой Z. */
 export function ringToPathD(points: Ring): string {
@@ -47,9 +40,7 @@ export function ringToPathD(points: Ring): string {
   return commands.join(' ');
 }
 
-// ============================================
 // 🎯 ГЛАВНАЯ ФУНКЦИЯ
-// ============================================
 
 /**
  * 🎯 ЕДИНАЯ УНИВЕРСАЛЬНАЯ ФУНКЦИЯ.

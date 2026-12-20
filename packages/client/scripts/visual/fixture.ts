@@ -93,7 +93,7 @@ export function makeFixture(now: number) {
 
   const drawnTile = definitions.find((tile) => getValidPlacementCells(tile, board).size > 0);
   if (!drawnTile) throw new Error('Missing legal tile in hand');
-  // Give an existing region on the board edge an owner for the preview scenario.
+  // Назначаем владельца региону на краю доски для сценария предпросмотра.
   function findPreview() {
     for (const tile of definitions) {
       const cells = [...getValidPlacementCells(tile, board)].sort((a, b) => distance(a) - distance(b));

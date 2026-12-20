@@ -1,11 +1,7 @@
-// packages/client/src/geometry/cache/geometryBundleCache.ts
-// ============================================
 // 🗄 КЭШ БАНДЛОВ ТАЙЛОВ
-// ============================================
 // Бандл (полигоны, эффективное зерно и данные меша) переиспользуется по шаблону, итоговому
 // зерну и параметрам. Вместе с мешем кэшируется дорожная кладка. Поворот и клетка
 // применяются к готовой геометрии.
-// ============================================
 import { generateTileGeometry, type TileGeometryInput } from '../tile/generateTileGeometry';
 import { hashGeometryParams, type GeometryParams } from '../config/geometryParams';
 import { buildTileBundle, type TileBundle } from '../tile/tileMesh';

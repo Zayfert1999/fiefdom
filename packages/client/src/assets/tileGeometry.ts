@@ -1,4 +1,5 @@
 /** Общий доступ к геометрии экземпляров на доске и шаблонов для миниатюр. */
+import { logger } from '@/utils/logger';
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { clearTileBundleCache, getTileBundle } from '@/geometry/cache/geometryBundleCache';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
@@ -34,7 +35,7 @@ export function getBundle(templateId: string, geometrySeed: string | undefined):
   } catch (error) {
     // Ошибка одного экземпляра не прерывает отрисовку всей доски.
     failed.add(key);
-    console.error(`❌ [tileGeometry] Не удалось построить геометрию тайла ${templateId}:`, error);
+    logger.error('assets', 'tile-geometry-error', 'Не удалось построить геометрию тайла', { error });
     return null;
   }
 }

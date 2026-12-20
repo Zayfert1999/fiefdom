@@ -45,7 +45,6 @@ export const HudPlayerCard = memo(({ player, pendingPoints = 0, pendingCategorie
     // 🌟 ПЛАВНЫЕ ЧАСЫ
     // Показываем остаток банка (мс). У игрока с идущими часами остаток досчитывается
     // от момента получения снимка (rAF); у остальных — статичное значение банка.
-    // ============================================
     const [displayMs, setDisplayMs] = useState<number>(clockBankMs ?? 0);
     const rafRef = useRef<number | null>(null);
 

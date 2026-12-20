@@ -2,9 +2,7 @@
 import { PAINTERLY_TILE_COLORS } from '@/theme/renderPalette';
 import type { TileFeature } from '@fiefdom/shared/game/types';
 
-// ============================================
 // 🎨 ЦВЕТОВАЯ СХЕМА
-// ============================================
 
 export const COLORS = {
   ...PAINTERLY_TILE_COLORS,
@@ -12,9 +10,7 @@ export const COLORS = {
   meeple: '#ffffff',
 } as const;
 
-// ============================================
 // 🧭 ПОРЯДОК СЛОЁВ ОТРИСОВКИ
-// ============================================
 // 0 — поля, рисуем нижним слоем;
 // 1 — дороги;
 // 2 — города и монастыри;

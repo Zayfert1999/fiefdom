@@ -2,7 +2,6 @@
 import type { ExpansionRef } from '../content/types';
 import type { Player, PlacedTile, TileInstance, FeatureType } from '../game/types';
 
-// 🌟 Сериализованный RegionManager
 export interface SerializedRegionManager {
   parent: Record<string, string>;
   metadata: Record<string, SerializedRegionMetadata>;
@@ -22,7 +21,6 @@ export interface SerializedRegionMetadata {
   points: number;
 }
 
-// 🌟 Сериализованное состояние игры
 export interface SerializedGameState {
   gameId: string;
   turnId: number;

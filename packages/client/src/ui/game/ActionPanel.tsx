@@ -20,12 +20,7 @@ export function ActionPanel({ ownsTurn }: { ownsTurn: boolean }) {
   });
   const { confirmPreview, cancelPreview, rotatePreview, confirmMeeple, rollbackMove } = useGameStore.getState();
 
-  // После тайм-аута рука уже сброшена, а до завершения показа ход остаётся
-  // у выбывшего игрока. Сама очередь и переход к итогам принадлежат store.
-  const finalScoring = useGameStore(s => s.roomId === null && s.completionAnimations.length > 0 && (
-    (s.phase === 'endTurn' && s.deckCount === 0) ||
-    (!s.drawnTile && s.timedOutPlayerIds.includes(s.players[s.currentTurn]?.id))
-  ));
+  const finalScoring = useGameStore(s => s.roomId === null && s.finalScoringInProgress);
   if (finalScoring) return (
     <section className={styles.actionPanel} data-camera-occluder data-step="waiting" aria-label="Подсчёт очков">
       <Button onClick={() => useGameStore.getState().skipScoreAnimations()}>

@@ -1,4 +1,3 @@
-// packages/server/src/state/ServerGameState.ts
 // Авторитарное состояние партии. Общий инициализатор строит её состав, доску и колоду.
 // Тайл в руке видит только текущий игрок, зерно колоды остаётся на сервере.
 
@@ -42,9 +41,7 @@ export class ServerGameState {
   private content: ResolvedGameContent | null = null;
   public lastPlacedTiles: Record<string, { x: number; y: number; color: string }> = {};
   /** Клетка последнего поставленного тайла (явно, а не «последний в Map») */
-  // 🌟 НОВОЕ: время начала игры
   public gameStartTime: number | null = null;
-  // 🌟 НОВОЕ: флаг старта игры
   public get isGameStarted(): boolean {
     return this.phase !== 'lobby';
   }
@@ -78,7 +75,6 @@ export class ServerGameState {
 
   /** Выдать тайл текущему игроку. false → конец игры */
   drawTile(): boolean {
-    // 🌟 ОБЩАЯ ФУНКЦИЯ ИЗ SHARED: детерминированный поиск играбельного тайла сверху колоды
     const { drawnTile, newDeck } = drawPlayableTile(this.deck, this.board);
 
     this.deck = newDeck;
@@ -124,9 +120,7 @@ export class ServerGameState {
     this.nextTurn();
   }
 
-  // ============================================
   // 🚪 ВЫБЫВШИЕ ИГРОКИ
-  // ============================================
 
   /** Пометить игрока выбывшим. @returns false, если он уже был выбывшим / не найден */
   markPlayerLeft(playerId: string): boolean {

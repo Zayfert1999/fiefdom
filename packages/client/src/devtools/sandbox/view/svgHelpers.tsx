@@ -1,12 +1,9 @@
-// packages/client/src/devtools/sandbox/view/svgHelpers.tsx
 // Мелкие SVG-помощники 2D-вида тайла: координаты портов и отрисовка MultiPolygon.
 import { toPathD } from '@/geometry/index.ts';
 import type { Port } from '@fiefdom/shared/game/types';
 import type { MultiPolygon } from '@fiefdom/shared/geometry/types';
 
-// ============================================
 // 📍 ГЕОМЕТРИЯ ПОРТОВ ДЛЯ ОТЛАДКИ
-// ============================================
 // Тайл имеет координаты [-50, 50] × [-50, 50].
 // Порты 0..11 распределены по сторонам:
 // 0-2  → N
@@ -40,9 +37,7 @@ export const getPortPoint = (port: Port): [number, number] => {
   }
 };
 
-// ============================================
 // 🛠️ РЕНДЕР MULTI_POLYGON В SVG
-// ============================================
 
 interface RenderMultiPolygonOptions {
   keyPrefix: string;

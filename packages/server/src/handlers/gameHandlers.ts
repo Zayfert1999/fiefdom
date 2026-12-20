@@ -1,4 +1,3 @@
-// packages/server/src/handlers/gameHandlers.ts
 // 🌟 Обработчики игровых событий (commit-move, request-sync)
 
 import type { GameServer, GameSocket } from '../types';
@@ -20,13 +19,7 @@ export function registerGameHandlers(io: GameServer, socket: GameSocket, roomMan
     return { room, playerId };
   };
 
-  // ============================================
-  // 🎴 ХОД: тайл + мипл одним сообщением
-  //
-  // Ответ — через ack-колбэк socket.io (MoveAck): клиент знает результат хода
-  // детерминированно, а не по косвенным признакам. Если клиент ack не передал
-  // (старая версия) — ошибка уходит событием 'error', как раньше.
-  // ============================================
+  // Результат хода возвращается через ACK; без колбэка ошибка отправляется событием.
   onSafe(socket, 'game:commit-move', (data, ackArg) => {
     const receivedAt = Date.now();
     const ack = typeof ackArg === 'function' ? (ackArg as (result: MoveAck) => void) : null;
@@ -70,21 +63,14 @@ export function registerGameHandlers(io: GameServer, socket: GameSocket, roomMan
 
   });
 
-  // ============================================
-  // 🔄 ЗАПРОС СИНХРОНИЗАЦИИ
-  // Клиент вызывает, если не дождался ack хода или подозревает рассинхрон.
-  // ============================================
-  // ============================================
-  // 👋 «Я НА МЕСТЕ»
-  // Клиент шлёт при действиях игрока в свой ход (мышь/клавиши/касания, не чаще раза
-  // в пару секунд). Нет активности — ход пропускается как AFK, не дожидаясь конца часов.
-  // ============================================
+  // Активность сбрасывает таймер AFK; сигнал не чаще раза в пару секунд.
   onSafe(socket, 'game:activity', () => {
     const ctx = getContext();
     if (!ctx) return; // молча: это фоновый сигнал, ошибка тут только шум
     ctx.room.handleActivity(ctx.playerId);
   });
 
+  // Клиент запрашивает снимок при потере ACK или рассинхронизации.
   onSafe(socket, 'game:request-sync', () => {
     const ctx = getContext();
     if (!ctx) {

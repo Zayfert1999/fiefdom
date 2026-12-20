@@ -1,12 +1,8 @@
-// packages/client/src/geometry/index.ts
-// ============================================
 // 📦 ЭКСПОРТ ГЕОМЕТРИЧЕСКИХ МОДУЛЕЙ
 // Публичные точки входа для сборки тайла, рендера и песочницы.
-// ============================================
 export { processTileGeometry } from './tile/geometryProcessor';
 export type { ProcessOptions } from './tile/geometryProcessor';
 
-// 🌟 Типы из нового файла
 export type {
     TileGeometryResult,
     TessellationResult,

@@ -1,10 +1,6 @@
-// packages/client/src/devtools/sandbox/params/controls/TerrainControls.tsx
-// ============================================
 // ⛰️ ПАНЕЛЬ РЕЛЬЕФА ПОЛЕЙ (песочница геометрии)
-// ============================================
 // Подключается в ParamsPanel отдельным блоком <ParamGroup title="⛰️ Рельеф полей">;
 // заголовок и рамку рисует ParamGroup.
-// ============================================
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import { memo } from 'react';
 import { type TerrainParams } from '@/geometry/terrain/terrain';

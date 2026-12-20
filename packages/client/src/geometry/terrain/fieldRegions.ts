@@ -1,7 +1,4 @@
-// packages/client/src/geometry/terrain/fieldRegions.ts
-// ============================================
 // 🌿 РЕГИОНЫ ПОЛЕЙ НА ДОСКЕ: ОДИН ПОЛИГОН И ОДИН МЕШ НА РЕГИОН
-// ============================================
 // Чистый модуль (без three, React и clipper).
 //
 // 🌟 ЗАЧЕМ
@@ -25,7 +22,6 @@
 // 🔑 Идентификатор региона — наименьший ключ фичи `col,row:featureId` (формат RegionManager).
 //    Подпись региона (signature) меняется при любом изменении состава, поворота или бандла тайла —
 //    по ней кэшируются меши: при постановке тайла перестраиваются только затронутые регионы.
-// ============================================
 import type { Polygon } from '@fiefdom/shared/geometry/types';
 import type { TerrainFlatten } from './terrainFlatten';
 import { pointInPolygon } from '../math/pointInPolygon';
@@ -48,9 +44,7 @@ import {
 // Преобразования клетка ↔ мир живут в regionStitch.ts; реэкспорт сохраняет прежние импорты
 export { BOARD_TILE_SIZE, tileToWorld, worldToTile };
 
-// ============================================
 // 🧩 ТИПЫ
-// ============================================
 
 /** Тайл на доске с его полями (из TileBundle.fieldPolygons) */
 export interface FieldRegionTile {
@@ -77,7 +71,6 @@ export interface FieldRegion {
     readonly signature: string;
 }
 
-// ============================================
 
 /**
  * Собирает регионы полей доски: поля соседних тайлов, сходящиеся по общему шву, — один регион.
@@ -117,9 +110,7 @@ export function buildFieldRegions(tiles: readonly FieldRegionTile[]): FieldRegio
 }
 
 
-// ============================================
 // 🧊 МЕШИ РЕГИОНОВ
-// ============================================
 
 export interface FieldRegionMesh {
     readonly id: string;
@@ -195,9 +186,7 @@ export function buildFieldRegionMeshes(
     return result;
 }
 
-// ============================================
 // 🎯 КАКАЯ ФИЧА ПОД ТОЧКОЙ
-// ============================================
 
 export interface LocatedFieldFeature {
     readonly col: number;

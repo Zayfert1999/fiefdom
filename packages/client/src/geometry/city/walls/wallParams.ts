@@ -1,7 +1,4 @@
-// packages/client/src/geometry/city/walls/wallParams.ts
-// ============================================
 // 🏰 ПАРАМЕТРЫ ГОРОДСКИХ СТЕН
-// ============================================
 // Секция `walls` файла geometryParams.json. Чистый модуль (без three и React).
 //
 // Единицы — мировые (сторона тайла = 100). Высоты считаются от поверхности города
@@ -10,7 +7,6 @@
 //
 // Параметры стен НЕ входят в хэш бандлов тайлов (см. hashGeometryParams): ползунок стены
 // не пересобирает геометрию тайлов.
-// ============================================
 
 export interface WallBodyParams {
     /** Толщина стены */
@@ -104,9 +100,7 @@ export const WALL_PARAM_LIMITS = {
 export const wallParamsKey = ({ wall, tower, gate, merlon, innerRings }: WallParams): string =>
     JSON.stringify([wall, tower, gate, merlon, innerRings]);
 
-// ============================================
 // 🌱 РОСТ ИЗ ЗЕМЛИ
-// ============================================
 
 /** easeOutBack: небольшой «перелёт» в конце, как будто стена садится на место */
 export function easeOutBack(t: number): number {

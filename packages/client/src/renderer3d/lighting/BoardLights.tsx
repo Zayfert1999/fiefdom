@@ -40,7 +40,7 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
   const maxBoardX = bounds ? bounds.width / 2 : WORLD_MAX_X;
   const minBoardZ = bounds ? -bounds.depth / 2 : WORLD_MIN_Z;
   const maxBoardZ = bounds ? bounds.depth / 2 : WORLD_MAX_Z;
-  // The sandbox can change geometry independently of the game store.
+  // Песочница меняет геометрию независимо от игрового состояния.
   const dynamicShadows = bounds !== undefined;
   const sun = useRef<THREE.DirectionalLight>(null);
   const fit = useMemo(() => ({
@@ -60,7 +60,7 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
   }), []);
   const casters = useRef({ previous: null as GameStore | null, hasMeeples: false, hasFlags: false, lastUpdateMs: -Infinity });
 
-  // R179 allocates the shadow target lazily, so release it when changing resolution.
+  // Three r179 создаёт карту теней по требованию; при смене разрешения её нужно освободить.
   useLayoutEffect(() => {
     const shadow = sun.current?.shadow;
     if (!shadow) return;
@@ -109,8 +109,8 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
       }
     }
 
-    // Intersect the four view rays with the board and with the top of its
-    // caster volume. Limit rays near the horizon to the camera's far plane.
+    // Пересекаем лучи экрана с доской и верхом объёма объектов, отбрасывающих тени.
+    // У горизонта ограничиваем лучи дальней плоскостью камеры.
     camera.updateMatrixWorld();
     if (fit.mapSize === shadow.mapSize.x && fit.maxBoardX === maxBoardX && fit.maxBoardZ === maxBoardZ
       && fit.cameraWorld.equals(camera.matrixWorld)
@@ -150,9 +150,9 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
     }
 
     const { min, max } = fit.lightSpace;
-    // Fit the shadow texture to the visible footprint in light space. Projecting
-    // the world-aligned caster box alone wastes texels on its off-screen corners.
-    // Depth still covers the wider volume so off-screen objects can cast shadows.
+    // Подгоняем текстуру теней под видимую область в координатах света: проекция
+    // всего объёма тратит тексели на невидимые углы. Глубина охватывает и
+    // объекты за экраном, чтобы они продолжали отбрасывать тени.
     for (const axis of ['x', 'y'] as const) {
       const visibleMin = Math.max(min[axis], fit.viewInLight.min[axis] - SHADOW_VIEW_PADDING);
       const visibleMax = Math.min(max[axis], fit.viewInLight.max[axis] + SHADOW_VIEW_PADDING);
@@ -187,8 +187,8 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
       shadowCamera.top = height / 2;
       shadowCamera.near = TILE_SIZE;
       shadowCamera.far = 2 * distance;
-      // Three expects a normalized depth bias. Keep the offset in world units
-      // as the orthographic shadow camera refits during zoom and pan.
+      // Three ожидает нормализованное смещение глубины. При изменении камеры теней
+      // сохраняем величину смещения в мировых единицах.
       shadow.bias = -shadowParams.depthOffset / (shadowCamera.far - shadowCamera.near);
       shadowCamera.updateProjectionMatrix();
       shadow.needsUpdate = true;

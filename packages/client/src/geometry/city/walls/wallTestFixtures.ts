@@ -1,10 +1,6 @@
-// packages/client/src/geometry/city/walls/wallTestFixtures.ts
-// ============================================
 // 🧪 СИНТЕТИЧЕСКИЕ ТАЙЛЫ ДЛЯ ТЕСТОВ СТЕН
-// ============================================
 // Полигоны городов в форме, близкой к тому, что дают генераторы (дуги из квадратичных кривых),
 // но без шума и clipper: тесты стен не зависят от остального пайплайна.
-// ============================================
 import type { Point } from '@fiefdom/shared/geometry/types';
 import type { CityRegionTile, RoadEndRef } from '../cityRegions';
 

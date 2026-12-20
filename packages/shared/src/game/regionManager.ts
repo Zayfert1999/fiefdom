@@ -10,15 +10,11 @@ export interface RegionMetadata {
   segments: number; // Количество тайлов/сегментов
   hasShield: boolean;
   featureKeys: Set<FeatureKey>; // Все ключи фич, входящих в регион
-  // --- Новое поле для миплов ---
   meepleCounts: Map<string, number>; // ID игрока -> количество миплов в регионе
-  // ----------------------------
-  // --- Поле для статуса завершения ---
   scoredMeepleCounts: Map<string, number>; // История оценки для флагов и других индикаторов
   isScored: boolean;
   isComplete: boolean; // Пометка, завершён ли регион
   points: number;      // Очки, начисленные за регион
-  // ----------------------------------------------------------
 }
 
 export class RegionManager {
@@ -34,13 +30,11 @@ export class RegionManager {
       segments: 1,
       hasShield,
       featureKeys: new Set([key]),
-      // --- Инициализация новых полей ---
-      meepleCounts: new Map<string, number>(), // Инициализируем как Map
+      meepleCounts: new Map<string, number>(),
       scoredMeepleCounts: new Map(),
       isScored: false,
       isComplete: false,
       points: 0,
-      // -------------------------------
     });
   }
 
@@ -74,12 +68,10 @@ export class RegionManager {
     const combinedOwners = new Set([...meta1.owners, ...meta2.owners]);
     const combinedFeatureKeys = new Set([...meta1.featureKeys, ...meta2.featureKeys]);
 
-    // --- Объединение meepleCounts ---
     const combinedMeepleCounts = new Map(meta1.meepleCounts);
     for (const [playerId, count] of meta2.meepleCounts) {
       combinedMeepleCounts.set(playerId, (combinedMeepleCounts.get(playerId) || 0) + count);
     }
-    // -----------------------------
 
     const newMeta: RegionMetadata = {
       type: meta1.type,
@@ -87,13 +79,11 @@ export class RegionManager {
       segments: meta1.segments + meta2.segments,
       hasShield: meta1.hasShield || meta2.hasShield,
       featureKeys: combinedFeatureKeys,
-      // --- Обновление новых полей ---
-      meepleCounts: combinedMeepleCounts, // Объединяем миплы
+      meepleCounts: combinedMeepleCounts,
       scoredMeepleCounts: new Map(),
       isScored: false,
       isComplete: false,
       points: 0,
-      // -------------------------------
     };
 
     this.metadata.set(root1, newMeta);
@@ -110,22 +100,18 @@ export class RegionManager {
     }
   }
 
-  // --- НОВЫЙ/ОБНОВЛЁННЫЙ МЕТОД: Добавить мипла в регион ---
   addMeeple(key: FeatureKey, meepleId: string) {
-    // В данной реализации, meepleId будет равен playerId
-    // Если у тебя будет уникальный ID мипла, придётся хранить отдельный Map: meepleId -> playerId
+    // Идентификатор мипла совпадает с идентификатором его владельца.
     const playerId = meepleId;
     const root = this.find(key);
     if (root) {
       const meta = this.metadata.get(root)!;
       if (meta.isScored) return;
       meta.meepleCounts.set(playerId, (meta.meepleCounts.get(playerId) || 0) + 1);
-      // console.log(`🐛 [RegionManager] Мипл ${meepleId} (игрок ${playerId}) добавлен в регион ${key} (корень: ${root}). Миплы: ${JSON.stringify(Object.fromEntries(meta.meepleCounts))}`); // DEBUG
     } else {
       console.warn(`⚠️ [RegionManager] Попытка добавить мипла к несуществующему региону: ${key}`);
     }
   }
-  // -----------------------------------------
 
   /** Занятость для новых миплов определяется активными фигурами и статусом оценки. */
   canPlaceMeeple(featureKey: FeatureKey): boolean {
@@ -140,13 +126,11 @@ export class RegionManager {
     return meta ? Array.from(meta.owners) : [];
   }
 
-  // --- ОБНОВЛЁННЫЙ МЕТОД: Получить метаданные региона ---
   getMetadata(featureKey: FeatureKey): RegionMetadata | undefined {
     const root = this.find(featureKey);
     if (!root) return undefined;
     return this.metadata.get(root);
   }
-  // -----------------------------------------------
 
   /** Фиксирует оценку и переводит активных миплов в историю региона. */
   markScored(key: FeatureKey, points: number, isComplete: boolean): void {
@@ -182,10 +166,6 @@ export class RegionManager {
     return copy;
   }
 
-  // ============================================
-  // СЕРИАЛИЗАЦИЯ
-  // Преобразует Map/Set в Record/Array для JSON
-  // ============================================
   serialize(): SerializedRegionManager {
     const parent: Record<string, string> = {};
     this.parent.forEach((value, key) => {
@@ -216,10 +196,6 @@ export class RegionManager {
     return { parent, metadata };
   }
 
-  // ============================================
-  // ДЕСЕРИАЛИЗАЦИЯ
-  // Восстанавливает Map/Set из Record/Array
-  // ============================================
   static deserialize(data: SerializedRegionManager): RegionManager {
     const rm = new RegionManager();
 

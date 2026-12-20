@@ -1,7 +1,4 @@
-// packages/client/src/renderer3d/overlays/FeatureOverlay.tsx
-// ============================================
 // Штриховка владения и общий кэш геометрии оверлеев
-// ============================================
 // Накладывается поверх мешей, принадлежащих фиче (группы TileMeshData по
 // featureId): берутся ТЕ ЖЕ треугольники, —
 // подсветка точно повторяет процедурную геометрию, включая шум и стены.
@@ -11,7 +8,6 @@
 //             через границы тайлов;
 //
 // Непрозрачность штриховки меняется плавно.
-// ============================================
 import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
@@ -23,9 +19,7 @@ const MAX_COLORS = 5;
 const FADE_RATE = 8;
 const noRaycast: THREE.Mesh['raycast'] = () => undefined;
 
-// ============================================
 // 📐 ГЕОМЕТРИЯ ПОДСВЕТКИ (кэш по мешу и фиче)
-// ============================================
 interface OverlayGeometryCache {
   readonly position: THREE.BufferAttribute;
   readonly normal: THREE.BufferAttribute;
@@ -95,9 +89,7 @@ export function useFeatureOverlayGeometry(mesh: TileMeshData, featureId: string)
   return geometry;
 }
 
-// ============================================
 // 🎨 ШЕЙДЕР
-// ============================================
 const VERTEX_SHADER = /* glsl */ `
   varying vec3 vWorld;
   varying float vUp;
@@ -162,9 +154,7 @@ function createOverlayMaterial(): THREE.ShaderMaterial {
   });
 }
 
-// ============================================
 // 🖍 КОМПОНЕНТ
-// ============================================
 interface FeatureOverlayProps {
   mesh: TileMeshData;
   featureId: string;

@@ -5,9 +5,7 @@ import type {
   PlazaParams,
 } from '@/geometry/index.ts';
 
-// ============================================
 // 🏛 ПЛОЩАДИ НА ПЕРЕКРЁСТКАХ
-// ============================================
 
 interface PlazaControlsProps {
   params: PlazaParams;

@@ -1,10 +1,6 @@
-// packages/client/src/geometry/regions/regionStitch.test.ts
-// ============================================
 // 🧪 ТЕСТЫ СШИВАНИЯ ПОЛИГОНОВ ТАЙЛОВ
-// ============================================
 // Ядро сшивания общее для полей (fieldRegions) и городов (cityRegions): швы гасятся,
 // регионы объединяются, рёбра на линиях сетки без пары считаются «открытыми».
-// ============================================
 import { describe, it, expect } from 'vitest';
 import type { Point, Polygon } from '@fiefdom/shared/geometry/types';
 import { BOARD_TILE_SIZE, normalizeWorldPolygon, stitchItems, tileToWorld, worldToTile } from './regionStitch';

@@ -105,7 +105,29 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   await wait('document.querySelector("dialog button[aria-pressed=true]").textContent === "Миплы"');
   await button('Очки');
   await wait('document.querySelector("dialog[open]").textContent.includes("8 очков")');
-  assert.equal(await evaluate('document.querySelector("dialog[open]").scrollTop'),0);
+  for (const [width, height] of [[320,568], [568,320], [1440,900]]) {
+    await viewport(width, height);
+    assert.ok(await evaluate(`(() => {
+      const dialog = document.querySelector('dialog[open]');
+      const body = dialog.querySelector('[class*=modalBody]');
+      const header = dialog.querySelector('[class*=modalHeader]');
+      const footer = dialog.querySelector('footer');
+      const top = header.getBoundingClientRect().top;
+      const bottom = footer.getBoundingClientRect().bottom;
+      body.scrollTop = body.scrollHeight;
+      const area = body.getBoundingClientRect();
+      const fits = area.height > 0 && body.scrollWidth <= body.clientWidth &&
+        header.getBoundingClientRect().bottom <= area.top && area.bottom <= footer.getBoundingClientRect().top &&
+        top === header.getBoundingClientRect().top && bottom === footer.getBoundingClientRect().bottom &&
+        dialog.scrollTop === 0;
+      return fits && (innerWidth > 800 || body.scrollTop > 0);
+    })()`), `Прокрутка правил ${width}×${height}`);
+  }
+  await viewport(568, 320);
+  await button('Миплы');
+  await wait('document.querySelector("dialog button[aria-pressed=true]").textContent === "Миплы"');
+  assert.equal(await evaluate('document.querySelector("dialog[open] [class*=modalBody]").scrollTop'), 0);
+  await viewport(1440, 900);
   await escape();
   await closed();
   assert.equal(await evaluate('document.activeElement.textContent.trim()'),'Как играть?');

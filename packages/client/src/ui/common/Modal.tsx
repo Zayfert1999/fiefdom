@@ -48,12 +48,14 @@ export function Modal({
       }}
       onKeyDown={allowDialogHotkeys ? undefined : event => event.stopPropagation()}
     >
-      <div className={styles.modalHeader}>
-        <h2 id={titleId}>{title}</h2>
-        <Button ref={closeRef} variant="quiet" aria-label="Закрыть" onClick={onClose}><X size={20} aria-hidden="true" /></Button>
+      <div className={styles.modalLayout}>
+        <div className={styles.modalHeader}>
+          <h2 id={titleId}>{title}</h2>
+          <Button ref={closeRef} variant="quiet" aria-label="Закрыть" onClick={onClose}><X size={20} aria-hidden="true" /></Button>
+        </div>
+        <div className={styles.modalBody} tabIndex={0}>{children}</div>
+        {actions && <footer className={styles.actions}>{confirm && <Button onClick={onClose}>Отмена</Button>}{actions}</footer>}
       </div>
-      <div>{children}</div>
-      {actions && <footer className={styles.actions}>{confirm && <Button onClick={onClose}>Отмена</Button>}{actions}</footer>}
     </dialog>
   );
 }

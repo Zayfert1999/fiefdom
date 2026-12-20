@@ -1,10 +1,5 @@
-// packages/client/src/geometry/tile/spots.ts
-// ============================================
 // 📍 АВТОМАТИЧЕСКИЕ СПОТЫ МИПЛОВ
-// ============================================
-// Раньше споты были прописаны в base.json вручную и не знали о шуме:
-// после искажения контуров мипл мог оказаться у края или вне фичи.
-// Теперь они вычисляются из итоговой геометрии:
+// Споты вычисляются по итоговой геометрии, чтобы шум не вынес мипла за пределы фичи:
 //
 //   • город, монастырь, поле — «полюс недоступности»: точка внутри
 //     полигона, максимально удалённая от его границы (алгоритм polylabel,
@@ -19,7 +14,6 @@
 // сузил фичу (аудит показывает это предупреждением).
 //
 // Модуль чистый: без React и без three.
-// ============================================
 import type { MultiPolygon, Point, Polygon } from '@fiefdom/shared/geometry/types';
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import { multiPolygonContainsPoint } from '../math/pointInPolygon';
@@ -27,9 +21,7 @@ import type { TessellatedLine } from './tessellate';
 import type { TileGeometryResult } from './types';
 import { subtractOne } from '../math/booleanOps';
 
-// ============================================
 // ⚙️ ПАРАМЕТРЫ
-// ============================================
 export interface SpotParams {
     /** Радиус фигурки мипла (юниты): по нему оценивается, помещается ли она */
     meepleRadius: number;
@@ -46,9 +38,7 @@ export interface SpotParams {
     roadSampleStep: number;
 }
 
-// ============================================
 // 📦 РЕЗУЛЬТАТ
-// ============================================
 export type SpotMethod = 'pole' | 'centerline' | 'anchor';
 
 export interface FeatureSpot {
@@ -59,9 +49,7 @@ export interface FeatureSpot {
     readonly method: SpotMethod;
 }
 
-// ============================================
 // 📐 РАССТОЯНИЕ ДО ПОЛИГОНА
-// ============================================
 
 function segmentDistanceSq(px: number, py: number, a: Point, b: Point): number {
     let x = a[0];
@@ -102,9 +90,7 @@ export function signedDistanceToPolygon(px: number, py: number, polygon: Polygon
     return (inside ? 1 : -1) * Math.sqrt(minDistSq);
 }
 
-// ============================================
 // 🎯 МАКСИМИЗАЦИЯ РАССТОЯНИЯ (ядро polylabel)
-// ============================================
 
 export interface Bounds {
     readonly minX: number;
@@ -294,9 +280,7 @@ export function bestPole(
     return best;
 }
 
-// ============================================
 // 🛣 СПОТ ДОРОГИ: СЕРЕДИНА ВИДИМОГО УЧАСТКА ОСИ
-// ============================================
 
 function roadSpot(line: TessellatedLine, visible: MultiPolygon, params: SpotParams): FeatureSpot | null {
     const center = line.center;

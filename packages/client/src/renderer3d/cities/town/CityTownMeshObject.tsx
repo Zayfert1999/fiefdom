@@ -1,7 +1,4 @@
-// packages/client/src/renderer3d/cities/town/CityTownMeshObject.tsx
-// ============================================
 // 🏘 THREE-ОБЪЕКТ ДЛЯ ЗАСТРОЙКИ ОДНОГО ГОРОДА
-// ============================================
 // Обвязка над мешами из geometry/city/town/townMesh.ts.
 //
 //   • roads — площадь и улицы SDF-плейном: один плоский четырёхугольник над городом, цвета слоёв
@@ -13,14 +10,14 @@
 //
 // `progress` — линейный прогресс анимации 0–1; числом (песочница) или функцией, которую зовут
 // каждый кадр (игра: время считается по часам, без перерисовки React).
-// Застройка не участвует в рейкасте: пикинг клеток и фич под ней работает как раньше.
-// ============================================
+// Застройка не участвует в рейкасте: пикинг клеток и фич под ней остаётся доступен.
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { getTileModel, junctionModelScale } from '../../tiles/tileModelRegistry';
 import { RENDER_PARAMS, type RenderParams } from '../../config/renderParams';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { logger } from '@/utils/logger';
 import type { CityTownModel } from '@/geometry/city/town/cityTown';
 import type { TownBucket } from '@/geometry/city/town/townMesh';
 import type { TownSdfPlane } from '@/geometry/city/town/townSdf';
@@ -123,6 +120,11 @@ interface RoadsProps {
 
 /** Площадь и улицы одним плейном с текстурой расстояний; при появлении плавно проявляются */
 const TownRoadsPlane = memo(({ roads, style, progress, wireframe }: RoadsProps) => {
+  useLayoutEffect(() => {
+    logger.info('renderer', 'city-sdf-texture', 'Подготовлена SDF-текстура улиц города', {
+      fields: { width: roads.width, height: roads.height },
+    });
+  }, [roads]);
   const texture = useMemo(() => {
     const t = new THREE.DataTexture(roads.data, roads.width, roads.height, THREE.RGBAFormat, THREE.UnsignedByteType);
     t.minFilter = THREE.LinearFilter;

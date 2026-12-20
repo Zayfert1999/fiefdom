@@ -1,4 +1,3 @@
-// packages/server/src/rooms/RoomGameLoop.ts
 // Игровой цикл комнаты управляет очередью, часами и паузой после принятого хода.
 
 import { resolutionDurationMs } from '@fiefdom/shared/game/animationTiming';
@@ -12,9 +11,7 @@ import type { RoomBroadcaster } from './RoomBroadcaster';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
 import { logger } from '../utils/logger';
 
-// ============================================
 // 🕳️ ПОЛИТИКА ДЛЯ ОТСУТСТВУЮЩИХ ИГРОКОВ
-// ============================================
 
 /**
  * Сколько ждём отключённого игрока, чей сейчас ход (перезагрузка страницы,
@@ -32,9 +29,7 @@ const ABSENT_GRACE_MS = 20_000;
  */
 export const MAX_MISSED_TURNS = 3;
 
-// ============================================
 // 💤 AFK: ИГРОК НА СВЯЗИ, НО НЕ ХОДИТ
-// ============================================
 // Банк времени по Фишеру (например, 10 минут) — это время на ВСЮ партию. Если ждать,
 // пока AFK-игрок сожжёт банк целиком, остальные простоят до 10 минут. Поэтому на ход
 // действует ещё и лимит бездействия: клиент шлёт `game:activity` при любом действии
@@ -118,9 +113,7 @@ export class RoomGameLoop {
         this.pendingTimeouts.delete(id);
     }
 
-    // ============================================
     // 🕳️ ОТСУТСТВУЮЩИЕ ИГРОКИ
-    // ============================================
 
     private hasConnectedPlayers(): boolean {
         for (const conn of this.players.values()) {
@@ -180,9 +173,7 @@ export class RoomGameLoop {
         this.broadcastClocks(now);
     }
 
-    // ============================================
     // 🕐 ЧАСЫ И AFK-КОНТРОЛЬ
-    // ============================================
 
     getClockSnapshot(now = Date.now()): ClockState | null {
         return this.clock ? { banksMs: this.clock.snapshot(now), activePlayerId: this.clock.activePlayerId } : null;
@@ -272,9 +263,7 @@ export class RoomGameLoop {
         this.afkWarned = false;
     }
 
-    // ============================================
     // 🚀 СТАРТ ИГРЫ
-    // ============================================
 
     /**
        * 🌟 Инициализация игры БЕЗ начала первого хода.
@@ -316,9 +305,7 @@ export class RoomGameLoop {
         this.startFirstTurn();
     }
 
-    // ============================================
     // 🔄 ЦИКЛ ХОДА
-    // ============================================
 
     /**
      * Начало хода текущего игрока: выдача тайла + таймер.
@@ -411,9 +398,7 @@ export class RoomGameLoop {
         this.beginTurn();
     }
 
-    // ============================================
     // 🚪 ВЫБЫТИЕ ИГРОКОВ
-    // ============================================
 
     /**
      * Игрок выбывает из партии.
@@ -479,9 +464,7 @@ export class RoomGameLoop {
         this.beginTurn();
     }
 
-    // ============================================
     // 🎴 ОБРАБОТКА ХОДА
-    // ============================================
 
     handleCommitMove(playerId: string, command: MoveCommand, receivedAt: number): MoveAck {
         const gs = this.gameState;
@@ -555,9 +538,7 @@ export class RoomGameLoop {
         this.broadcaster.broadcastState({ kind: 'final', reason, regions });
     }
 
-    // ============================================
     // 🧹 ОЧИСТКА
-    // ============================================
 
     /**
      * Остановить таймер и освободить ресурсы.

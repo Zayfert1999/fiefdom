@@ -1,43 +1,15 @@
-// packages/client/src/geometry/tile/roads/plaza.ts
-// ============================================
 // 🏛️ ПЛОЩАДИ НА ПЕРЕКРЁСТКАХ ДОРОГ
-// ============================================
-// 🌟 ЧТО ИЗМЕНИЛОСЬ:
-//   Раньше площадь строилась по прямым «хордам» от центра и срезалась
-//   прямыми на глубине PLAZA_DEPTH. У зашумлённых дорог край на этой
-//   глубине уже смещён, поэтому на стыке появлялись ступеньки,
-//   а угол между дорогами срезался почти прямой линией.
-//
-//   Теперь контур площади СОСТОИТ ИЗ РЕАЛЬНЫХ КРАЁВ ДОРОГ:
-//     • вдоль каждой дороги площадь идёт по её левому/правому краю
-//       (те же точки, что у дороги → никаких ступенек и щелей);
-//     • внутренний угол между соседними дорогами скругляется
-//       квадратичной кривой, касательной к обоим краям;
-//     • противоположные дороги (~180°) соединяются по их общему краю;
-//     • внешний (выпуклый) угол, например у Г-образного стыка,
-//       скругляется по касательным в торцах дорог;
-//     • поперёк дороги на глубине `depth` идёт «срез» — он лежит
-//       внутри дорожной полосы и после обрезки дорог не виден.
-//       Глубина растёт вместе с шириной дорог (см. requiredEdgeLengths);
-//     • площадь отдаёт и «срезы» дорог (PlazaCut): дальше среза дорога идёт
-//       отдельным полигоном, начинающимся ровно на ребре среза. Вычитать
-//       площадь из дорог булевой операцией не нужно — там и рождались осколки;
-//     • «сквозной» край (противоположные дороги) определяется по общей
-//       точке торцов, а не только по углу между осями: шум изгибает дороги;
-//     • готовый контур проверяется на самопересечения (buildValidPlaza).
-//
-// АРХИТЕКТУРА:
-//   Принимает УЖЕ ТЕССЕЛИРОВАННЫЕ (и зашумлённые) дороги из пайплайна.
-//   Возвращает AreaGeometry (линии + квадратичные кривые), поэтому
-//   Центр размещения декорации вычисляется по принятым окончаниям осей;
-//   плотность скруглений управляется параметрами тесселяции.
-// ============================================
+// Контур использует реальные края зашумлённых дорог, чтобы избежать щелей.
+// Углы скругляются кривыми по касательным; противоположные дороги соединяются
+// по общему краю. Срез лежит внутри полосы, его глубина зависит от ширины.
+// Дороги начинаются на ребре среза без булева вычитания площади. Сквозной
+// край определяется по общей точке торцов, поскольку шум изгибает оси.
+// Контур проверяется на самопересечения; плотность кривых задаёт тесселяция.
+import { logger } from '@/utils/logger';
 import type { Point, AreaGeometry, OutlineSegment } from '@fiefdom/shared/geometry/types';
 import type { TessellatedLine } from '../tessellate';
 
-// ============================================
 // ⚙️ ПАРАМЕТРЫ
-// ============================================
 export interface PlazaParams {
     /**
      * Минимальная глубина площади вдоль дороги: расстояние по оси от центра перекрёстка до среза (юниты).
@@ -74,9 +46,7 @@ const MIN_FILLET = 0.25;
 const MAX_OUTER_EXTEND = 60;
 const EPS = 1e-9;
 
-// ============================================
 // 📐 ВЕКТОРНЫЕ ХЕЛПЕРЫ
-// ============================================
 const dist = (a: Point, b: Point): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
 const lerp = (a: Point, b: Point, t: number): Point => [
@@ -117,9 +87,7 @@ function verticesBeyond(points: readonly Point[], cum: readonly number[], s: num
     return result;
 }
 
-// ============================================
 // 🦾 «ЛУЧ» ДОРОГИ У ПЕРЕКРЁСТКА
-// ============================================
 interface Arm {
     /** Единичное направление от перекрёстка наружу */
     readonly dir: Point;
@@ -168,9 +136,7 @@ function buildArm(line: TessellatedLine, atStart: boolean, depth: number, minEdg
     return { dir, plus, minus, plusS, minusS, cap };
 }
 
-// ============================================
 // ✂️ ПЕРЕСЕЧЕНИЕ КРАЁВ СОСЕДНИХ ДОРОГ
-// ============================================
 interface EdgeCrossing {
     readonly point: Point;
     /** Расстояние до пересечения вдоль края A и вдоль края B */
@@ -237,9 +203,7 @@ function findOuterCorner(A: Arm, B: Arm): Point | null {
     return [a0[0] - tA[0] * u, a0[1] - tA[1] * u];
 }
 
-// ============================================
 // 🧵 СОЕДИНЕНИЕ СОСЕДНИХ ДОРОГ
-// ============================================
 const lineTo = (to: Point): OutlineSegment => ({ type: 'line', to });
 
 /**
@@ -261,7 +225,7 @@ function buildConnector(A: Arm, B: Arm, p: PlazaParams): OutlineSegment[] {
         for (const point of verticesBeyond(B.minus, B.minusS, s, B.cap)) segments.push(lineTo(point));
     };
 
-    // --- Противоположные дороги: идём по общему краю ---
+    // Противоположные дороги: идём по общему краю
     if (areOpposite(A, B)) {
         descendA(-1);
         const a0 = A.plus[0];
@@ -271,7 +235,7 @@ function buildConnector(A: Arm, B: Arm, p: PlazaParams): OutlineSegment[] {
         return segments;
     }
 
-    // --- Внутренний угол: скругление, касательное к обоим краям ---
+    // Внутренний угол: скругление, касательное к обоим краям
     const crossing = findCrossing(A, B);
     if (crossing) {
         const radius = Math.min(p.cornerRadius, aCapS - crossing.sA, bCapS - crossing.sB);
@@ -299,7 +263,7 @@ function buildConnector(A: Arm, B: Arm, p: PlazaParams): OutlineSegment[] {
         return segments;
     }
 
-    // --- Внешний (выпуклый) угол: скругляем между торцами дорог ---
+    // Внешний (выпуклый) угол: скругляем между торцами дорог
     const corner = findOuterCorner(A, B);
     descendA(-1);
     const a0 = A.plus[0];
@@ -320,9 +284,7 @@ function lastPoint(segments: readonly OutlineSegment[], fallback: Point): Point 
     return last && 'to' in last ? last.to : fallback;
 }
 
-// ============================================
 // 🏛️ ГЕОМЕТРИЯ ОДНОЙ ПЛОЩАДИ
-// ============================================
 function generatePlazaGeometry(arms: readonly Arm[], p: PlazaParams): AreaGeometry {
     // Дороги по возрастанию угла; соседние пары (i, i+1) образуют углы
     const sorted = [...arms].sort(
@@ -345,9 +307,7 @@ function generatePlazaGeometry(arms: readonly Arm[], p: PlazaParams): AreaGeomet
     return { kind: 'area', start, outline };
 }
 
-// ============================================
 // 📏 ГЛУБИНА СРЕЗА ПО ШИРИНЕ ДОРОГИ
-// ============================================
 /** Запас за скруглением, чтобы срез не попадал в саму точку касания (юниты) */
 const CAP_SLACK = 1;
 
@@ -376,9 +336,7 @@ function requiredEdgeLengths(probes: readonly (Arm | null)[], p: PlazaParams): n
     return need;
 }
 
-// ============================================
 // ✂️ СРЕЗЫ ДОРОГ
-// ============================================
 /**
  * Где площадь обрывает дорогу. Дорога дальше идёт полигоном, который начинается
  * на ребре среза (левая и правая вершины с индексом `index`) — то же ребро
@@ -402,9 +360,7 @@ export interface Junction {
     readonly cuts: readonly PlazaCut[];
 }
 
-// ============================================
 // 🛡️ ПРОВЕРКА КОНТУРА
-// ============================================
 /** Контур площади в точках (кривые берём грубо — для проверки хватает) */
 function sampleOutline(geometry: AreaGeometry): Point[] {
     const points: Point[] = [geometry.start];
@@ -465,9 +421,7 @@ function buildValidPlaza(arms: readonly Arm[], p: PlazaParams): AreaGeometry | n
     return null;
 }
 
-// ============================================
 // 📍 КЛАСТЕРИЗАЦИЯ
-// ============================================
 interface RoadEnd {
     readonly road: number;
     readonly atStart: boolean;
@@ -492,9 +446,7 @@ function clusterEnds(ends: readonly RoadEnd[], tolerance: number): number[][] {
     return clusters;
 }
 
-// ============================================
 // 🏛️ ОСНОВНАЯ ФУНКЦИЯ (PUBLIC API)
-// ============================================
 /**
  * Генерирует площади на перекрёстках дорог.
  * Принимает кэш тесселированных (и зашумлённых) дорог, заново их не тесселирует.
@@ -574,15 +526,10 @@ export function generateJunctions(
 
         const plaza = buildValidPlaza(arms, p);
         if (!plaza) {
-            console.warn('🏛️ [PlazaGenerator] Контур площади самопересекается даже без скругления — площадь пропущена');
+            logger.warn('geometry', 'plaza-warn', 'Контур площади самопересекается даже без скругления — площадь пропущена');
             continue;
         }
         junctions.push({ geometry: plaza, cuts, center: [x / arms.length, y / arms.length] });
-
-        console.log(
-            `🏛️ [PlazaGenerator] Площадь: ${arms.length} дорог, ` +
-            `depth=${p.depth}, radius=${p.cornerRadius}`
-        );
     }
 
     return junctions;

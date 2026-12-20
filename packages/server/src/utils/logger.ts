@@ -1,4 +1,3 @@
-// packages/server/src/utils/logger.ts
 // 🌟 Простой серверный логгер с временными метками
 
 type LogLevel = 'info' | 'warn' | 'error' | 'debug';

@@ -1,7 +1,6 @@
-// packages/client/src/network/persistence.ts
-// 🌟 Отдельный модуль для работы с localStorage.
-// Используется и в networkSlice, и в stateSync.
+/** Хранит данные подключения и независимые настройки профиля в localStorage. */
 
+import { logger } from '@/utils/logger';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import { DEFAULT_TIME_CONTROL, normalizeTimeControl, type TimeControl } from '@fiefdom/shared/game/fischerClock';
 
@@ -16,7 +15,6 @@ const STORAGE_KEYS = {
 export function saveConnectionInfo(
   playerId: string,
   roomId: string,
-  playerName: string,
   sessionToken: string
 ): void {
   try {
@@ -26,29 +24,26 @@ export function saveConnectionInfo(
     // активна комната и стирается при выходе (clearConnectionInfo).
     localStorage.setItem(STORAGE_KEYS.SESSION_TOKEN, sessionToken);
     localStorage.setItem(STORAGE_KEYS.ROOM_ID, roomId);
-    localStorage.setItem(STORAGE_KEYS.PLAYER_NAME, playerName);
   } catch (e) {
-    console.warn('⚠️ [Persistence] Не удалось сохранить:', e);
+    logger.warn('storage', 'persistence-warn', 'Не удалось сохранить', { error: e });
   }
 }
 
 export function loadConnectionInfo(): {
   playerId: string;
   roomId: string;
-  playerName: string;
   sessionToken: string;
 } | null {
   try {
     const playerId = localStorage.getItem(STORAGE_KEYS.PLAYER_ID);
     const sessionToken = localStorage.getItem(STORAGE_KEYS.SESSION_TOKEN);
     const roomId = localStorage.getItem(STORAGE_KEYS.ROOM_ID);
-    const playerName = localStorage.getItem(STORAGE_KEYS.PLAYER_NAME);
     // Сессии, сохранённые до введения токена, недействительны (токена у них нет)
-    if (playerId && roomId && playerName && sessionToken) {
-      return { playerId, roomId, playerName, sessionToken };
+    if (playerId && roomId && sessionToken) {
+      return { playerId, roomId, sessionToken };
     }
   } catch (e) {
-    console.warn('⚠️ [Persistence] Не удалось прочитать:', e);
+    logger.warn('storage', 'persistence-warn-2', 'Не удалось прочитать', { error: e });
   }
   return null;
 }
@@ -58,9 +53,8 @@ export function clearConnectionInfo(): void {
     localStorage.removeItem(STORAGE_KEYS.PLAYER_ID);
     localStorage.removeItem(STORAGE_KEYS.SESSION_TOKEN);
     localStorage.removeItem(STORAGE_KEYS.ROOM_ID);
-    localStorage.removeItem(STORAGE_KEYS.PLAYER_NAME);
   } catch (e) {
-    console.warn('⚠️ [Persistence] Не удалось очистить:', e);
+    logger.warn('storage', 'persistence-warn-3', 'Не удалось очистить', { error: e });
   }
 }
 
@@ -68,7 +62,7 @@ export function savePlayerName(playerName: string): void {
   try {
     localStorage.setItem(STORAGE_KEYS.PLAYER_NAME, playerName);
   } catch (e) {
-    console.warn('⚠️ [Persistence] Не удалось сохранить имя:', e);
+    logger.warn('storage', 'persistence-warn-4', 'Не удалось сохранить имя', { error: e });
   }
 }
 
@@ -84,7 +78,7 @@ export function savePlayerColor(color: string): void {
   try {
     localStorage.setItem(STORAGE_KEYS.PLAYER_COLOR, color);
   } catch (e) {
-    console.warn('⚠️ [Persistence] Не удалось сохранить цвет:', e);
+    logger.warn('storage', 'persistence-warn-5', 'Не удалось сохранить цвет', { error: e });
   }
 }
 
@@ -100,9 +94,7 @@ export function loadPlayerColor(): string {
   }
 }
 
-// ============================================
 // 🕐 Настройка таймера ЛОКАЛЬНОЙ игры
-// ============================================
 const LOCAL_TIME_CONTROL_KEY = 'Fiefdom_local_time_control';
 
 /** null — таймер выключен. Без сохранённого значения — стандартные 10 мин + 5 с. */

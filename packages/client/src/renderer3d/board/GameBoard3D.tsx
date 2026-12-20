@@ -1,8 +1,6 @@
 /** Сцена доски, общие маркеры городов и этапы установки тайла и мипла из Presentation. */
 // packages/client/src/renderer3d/board/GameBoard3D.tsx
-// ============================================
 // 🎲 ИГРОВАЯ 3D-ДОСКА (замена SVG Board)
-// ============================================
 // Собирает слои и управляет этапами анимации сетевой установки: свет с тенями,
 // профили камеры, пикинг клетки лучом до плоскости земли. Контракт тот же, что
 // у renderer/Board: onGridClick(x, y) и validCells. Владеет временем жизни кэша геометрии партии.
@@ -13,7 +11,6 @@
 //
 // Клики: ЛКМ — клетка (перетаскивание камеры отличается по event.delta),
 //        Ctrl/Cmd+клик — debug-выбор тайла, как в SVG.
-// ============================================
 import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useFrame, type CanvasProps, type ThreeEvent } from '@react-three/fiber';
@@ -66,9 +63,7 @@ type BoardProps = {
   validCells: Set<string>;
 };
 
-// ============================================
 // 🌍 ПОЛ, СЕТКА, ГРАНИЦА МИРА (аналог BoardBackground)
-// ============================================
 const BoardFloor = memo(() => {
   return (
     <group position={[WORLD_CENTER_X, 0, WORLD_CENTER_Z]}>
@@ -101,9 +96,7 @@ const BoardFloor = memo(() => {
 });
 BoardFloor.displayName = 'BoardFloor';
 
-// ============================================
 // 🎬 СЦЕНА
-// ============================================
 function DebugFrameSampler({ sample }: { sample: (delta: number) => void }) {
   useFrame((_, delta) => sample(delta));
   return null;
@@ -180,9 +173,7 @@ const Scene = ({ onGridClick, validCells, debugFeature }: BoardProps & { debugFe
   );
 };
 
-// ============================================
 // 🎲 ДОСКА
-// ============================================
 export const GameBoard3D = ({
   onGridClick, validCells, onCreated, frameloop, debugFeature, onDebugFrame,
 }: BoardProps & Pick<CanvasProps, 'onCreated' | 'frameloop'> & { debugFeature?: string; onDebugFrame?: (delta: number) => void }) => {

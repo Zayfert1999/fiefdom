@@ -1,14 +1,10 @@
-// packages/client/src/devtools/sandbox/params/SandboxParamsBar.tsx
-// ============================================
 // 💾 ПАНЕЛЬ ФАЙЛА ПАРАМЕТРОВ
-// ============================================
 // Показывает, совпадают ли настройки с выбранным файлом параметров,
 // и умеет (рамку и заголовок рисует ParamGroup в GeometrySandbox):
 //   • сохранить в файл на диске (dev-сервер Vite, эндпоинт /__geometry-params)
 //   • скачать / скопировать JSON (если запись на диск недоступна)
 //   • загрузить JSON из файла (с проверкой и списком замечаний)
 //   • откатить к сохранённому и сбросить к значениям по умолчанию из кода
-// ============================================
 import { useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
 
 interface Status {
@@ -112,7 +108,6 @@ export function SandboxParamsBar<T>({
 
   const handleCopy = (): void => {
     const text = serialize(params);
-    console.log(`📋 [Sandbox] ${filePath}\n` + text);
     void navigator.clipboard?.writeText(text);
     setStatus({ kind: 'info', text: 'JSON скопирован в буфер обмена' });
   };

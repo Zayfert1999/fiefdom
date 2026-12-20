@@ -10,9 +10,7 @@ import type { SerializedGameState } from '../serialization/serialization';
 import type { CompletedRegion } from '../game/scoring';
 import type { TimeControl } from '../game/fischerClock';
 
-// ============================================
 // 📦 ТИПЫ ДАННЫХ
-// ============================================
 
 /** Настройки комнаты (задаются при создании) */
 export interface RoomSettings {
@@ -47,10 +45,8 @@ export interface RoomInfo {
   isPlaying: boolean;
 }
 
-// ============================================
 // 📦 ROOM SNAPSHOT — единый снимок состояния комнаты
 // Используется для reconnect и первоначальной синхронизации
-// ============================================
 
 /** Сетевой статус игрока (инфраструктура, не игровая логика) */
 export interface PlayerNetworkStatus {
@@ -80,19 +76,15 @@ export interface SnapshotPlayer {
 
 /** Единый снимок состояния комнаты */
 export interface RoomSnapshot {
-  // === Мета-данные комнаты ===
   roomId: string;
   hostId: string;
   settings: RoomSettings;
   gameStartTime: number | null;
 
-  // === Игроки (профиль + сеть) ===
   players: SnapshotPlayer[];
 
-  // === Игровое состояние (если игра началась) ===
   gameState?: SerializedGameState;
 
-  // === Для текущего игрока (приватные данные) ===
   yourPlayerId: string;
   /**
    * 🔐 Секрет сессии. Отправляется ТОЛЬКО владельцу (снапшот всегда формируется
@@ -102,9 +94,7 @@ export interface RoomSnapshot {
   yourSessionToken: string;
 }
 
-// ============================================
 // ✅ ACK ХОДА
-// ============================================
 
 /**
  * Ответ сервера на game:commit-move (socket.io acknowledgement).
@@ -134,12 +124,9 @@ export type MoveAck =
   | { ok: true; revision: number }
   | { ok: false; code: string; message: string };
 
-// ============================================
 // 📤 CLIENT → SERVER (исходящие события)
-// ============================================
 
 export interface ClientToServerEvents {
-  // --- Лобби ---
   'lobby:create-room': (data: {
     playerName: string;
     settings: RoomSettings;
@@ -160,7 +147,6 @@ export interface ClientToServerEvents {
 
   'lobby:leave-room': () => void;
 
-  // --- Браузер комнат ---
   /** Подписаться на live-обновления списка публичных комнат (сервер сразу пришлёт текущий список) */
   'lobby:subscribe-rooms': () => void;
   /** Отписаться от обновлений списка */
@@ -172,7 +158,6 @@ export interface ClientToServerEvents {
   'lobby:kick-player': (data: { playerId: string }) => void;
   'lobby:start-game': () => void;  // Только хост
 
-  // --- Игра ---
   'game:commit-move': (data: MoveCommand, ack?: (result: MoveAck) => void) => void;
 
   /** Запросить актуальное состояние игры (если клиент подозревает рассинхрон) */
@@ -184,7 +169,6 @@ export interface ClientToServerEvents {
    */
   'game:activity': () => void;
 
-  // --- Служебное ---
   /** Замер задержки: сервер сразу вызывает ack */
   'net:protocol': (ack: (version: number) => void) => void;
   'net:ping': (ack: () => void) => void;
@@ -197,12 +181,9 @@ export interface ClientToServerEvents {
 
 }
 
-// ============================================
 // 📥 SERVER → CLIENT (входящие события)
-// ============================================
 
 export interface ServerToClientEvents {
-  // --- Лобби ---
   'lobby:room-created': (data: {
     roomId: string;
     playerId: string;
@@ -235,7 +216,6 @@ export interface ServerToClientEvents {
   'lobby:player-kicked': (data: { playerId: string }) => void;
   'lobby:kicked': () => void;
 
-  // --- Игра ---
   'game:started': (data: {
     // 🌟 Единый снапшот вместо фрагментарных полей
     snapshot: RoomSnapshot;
@@ -293,7 +273,6 @@ export interface ServerToClientEvents {
     secondsLeft: number;
   }) => void;
 
-  // --- Ошибки ---
   // code — один из ErrorCode (см. errors.ts), message — текст на русском
   'error': (data: {
     code: string;

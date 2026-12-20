@@ -6,7 +6,7 @@ import { getValidPlacementCells } from '@fiefdom/shared/game/tileUtils';
 import { HOTKEY_DEFINITIONS } from '../ui/hotkeys/hotkeys';
 import { useHotkeys } from '@/ui/hotkeys/useHotkeys';
 
-// Статические импорты 
+// Статические импорты
 import type { RootState } from '@react-three/fiber';
 import stylesDebugger from '@/ui/game/game.module.css';
 import { GameControls } from '@/ui/game/GameControls';
@@ -18,6 +18,7 @@ import { useLocalClock } from '@/app/useLocalClock';
 import { useActivityReporter } from '@/network/useActivityReporter';
 import { startGameAudio } from '@/audio/audioEvents';
 import { audioManager } from '@/audio/audioManager';
+import { diagnosticSource, logger } from '@/utils/logger';
 
 // Ленивый импорт
 const LocalLobby = lazy(() => import('@/ui/lobby/LocalLobby').then(m => ({ default: m.Lobby })));
@@ -42,6 +43,32 @@ const LazyFallback = () => <div className={stylesDebugger.loading} role="status"
  */
 export default function App() {
   useEffect(startGameAudio, []);
+  useEffect(() => {
+    const unregister = diagnosticSource('game', () => {
+      const state = useGameStore.getState();
+      return {
+        phase: state.phase,
+        tiles: state.board.size,
+        connected: state.isConnected,
+        reconnecting: state.isReconnecting || state.isReconnectingToRoom,
+        networkGame: state.roomId !== null,
+        completionAnimations: state.completionAnimations.length,
+        placementAnimation: state.placementAnimation !== null,
+      };
+    });
+    const unsubscribe = useGameStore.subscribe((state, previous) => {
+      if (state.completionAnimations.length > previous.completionAnimations.length) {
+        logger.info('game', 'completion-started', 'Началась анимация завершения региона', {
+          fields: {
+            activeAnimations: state.completionAnimations.length,
+            activeCityAnimations: state.completionAnimations.filter(({ region }) => region.type === 'city').length,
+            tiles: state.board.size,
+          },
+        });
+      }
+    });
+    return () => { unsubscribe(); unregister(); };
+  }, []);
   useEffect(() => {
     const onVisibilityChange = () => {
       if (document.hidden) useGameStore.getState().skipScoreAnimations();
@@ -93,9 +120,7 @@ function AppScreens() {
   const connectToServer = useGameStore(s => s.connectToServer);
 
 
-  // ============================================
   // 🔒 Блокировка контекстного меню
-  // ============================================
   useEffect(() => {
     const handleContextMenu = (e: MouseEvent) => {
       // Разрешаем контекстное меню в input/textarea
@@ -116,21 +141,17 @@ function AppScreens() {
     };
   }, []);
 
-  // ============================================
   // 🔌 ПОДКЛЮЧЕНИЕ К СЕРВЕРУ
-  // ============================================
   // connectToServer идемпотентен (безопасен при двойном вызове в StrictMode).
   // Проверка сохранённой сессии («Продолжить») и возврат в комнату после обрыва
   // выполняются в обработчике connect (network/stateSync/connectionHandlers.ts) —
   // на КАЖДОМ подключении, а не только на первом.
   useEffect(() => {
-    console.log('🚀 [App] Инициализация — подключение к серверу');
+
     connectToServer();
   }, [connectToServer]);
 
-  // ============================================
   // 🎴 АВТОВЫДАЧА ТАЙЛА (ТОЛЬКО ЛОКАЛЬНАЯ ИГРА)
-  // ============================================
   useEffect(() => {
     const state = useGameStore.getState();
 
@@ -139,7 +160,7 @@ function AppScreens() {
     if (state.roomId !== null) return;
 
     if (phase === 'startTurn' && !drawnTile) {
-      console.log('🎴 [App] Фаза startTurn → автоматическая выдача тайла (локально)');
+
       const timer = setTimeout(() => {
         drawTile();
       }, 300);
@@ -147,9 +168,7 @@ function AppScreens() {
     }
   }, [phase, drawnTile, drawTile]);
 
-  // ============================================
   // 🎮 ОБРАБОТЧИКИ ХОТКЕЕВ (вынесены из useHotkeys)
-  // ============================================
   const handleConfirm = useCallback(() => {
     const state = useGameStore.getState();
     if (state.phase === 'placeTile' && state.previewTile) {
@@ -172,9 +191,7 @@ function AppScreens() {
     useGameStore.getState().rotatePreview();
   }, []);
 
-  // ============================================
   // ⌨️ РЕГИСТРАЦИЯ ХОТКЕЕВ
-  // ============================================
   const ownsTurn = useGameStore(s => s.roomId === null ||
     (s.isConnected && !s.isReconnecting && s.players[s.currentTurn]?.id === s.playerId));
   const isGameLocked = !ownsTurn || phase === 'endTurn';
@@ -189,17 +206,13 @@ function AppScreens() {
     { ...HOTKEY_DEFINITIONS.CANCEL, action: handleCancel, enabled: confirmEnabled },
   ]);
 
-  // ============================================
   // 🟢 РАСЧЁТ ВАЛИДНЫХ КЛЕТОК
-  // ============================================
   const validCells = useMemo(() => {
     if (!ownsTurn || !drawnTile) return new Set<string>();
     return getValidPlacementCells(drawnTile, board);
   }, [drawnTile, board, ownsTurn]);
 
-  // ============================================
   // 🖱️ ОБРАБОТЧИК КЛИКА ПО ДОСКЕ
-  // ============================================
   const handleBoardClick = useCallback((x: number, y: number) => {
     // 🌟 Проверяем фазу через getState() — избегаем лишних зависимостей
     const state = useGameStore.getState();
@@ -217,18 +230,10 @@ function AppScreens() {
       return;
     }
 
-    // 🌟 Если preview на другой позиции — перемещаем
-    if (state.previewTile) {
-      console.log(`🔄 [App] Перемещение примерки: (${state.previewTile.x},${state.previewTile.y}) → (${x},${y})`);
-    }
-
-    console.log(`👁️ [App] Начало примерки в (${x}, ${y})`);
     state.startPreview(x, y);
   }, [ownsTurn, validCells]);
 
-  // ============================================
   // 🌐 ЛОББИ
-  // ============================================
   if (phase === 'lobby') {
     if (lobbyScreen === 'modeSelect') {
       return (
@@ -268,9 +273,7 @@ function AppScreens() {
     }
   }
 
-  // ============================================
   // 🎨 РЕНДЕР
-  // ============================================
   return (
     <div className="fief-ui" style={{ height: '100dvh', display: 'flex', flexDirection: 'column', background: '#111' }}>
 

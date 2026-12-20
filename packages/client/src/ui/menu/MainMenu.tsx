@@ -1,5 +1,6 @@
 /** Главное меню, вход в игровые режимы. */
 
+import { logger } from '@/utils/logger';
 import { Hexagon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useGameStore } from '@/state/useGameStore';
@@ -10,7 +11,6 @@ import { getSocket } from '@/network/socket';
 import { loadConnectionInfo } from '@/network/persistence';  // 🌟 Используем persistence
 
 import { Button } from '../common/Button';
-
 import { MainMenuView } from './MainMenuView';
 
 const plurals = new Intl.PluralRules('ru');
@@ -25,8 +25,6 @@ export const MainMenu = () => {
     const setPlayerName = useGameStore(s => s.setPlayerName);
     const setPlayerColor = useGameStore(s => s.setPlayerColor);
     const loadLocalGame = useGameStore(s => s.loadLocalGame);
-
-    // 🌟 НОВОЕ: проверяем локальное сохранение
     const localSaveMeta = useMemo(() => {
         return getSaveMeta(SAVE_KEYS.LOCAL);
     }, []);
@@ -49,18 +47,14 @@ export const MainMenu = () => {
         if (isReconnecting) return;
         clearError();
 
-        // ============================================
         // 🌟 ПРИОРИТЕТ 1: Сетевая игра
-        // ============================================
         if (resumableRoom) {
             const saved = loadConnectionInfo();
             if (!saved) {
-                console.warn('⚠️ [MainMenu] Нет сохранённой сессии для сетевой игры');
+                logger.warn('app', 'main-menu-warn', 'Нет сохранённой сессии для сетевой игры');
                 setReconnectError('Сессия не найдена. Попробуйте войти заново.');
                 return;
             }
-
-            console.log(`🔄 [MainMenu] Продолжить сетевую игру в комнате ${resumableRoom.roomId}`);
             const socket = getSocket();
             if (!socket.connected) {
                 setReconnectError('Нет подключения к серверу');
@@ -75,7 +69,7 @@ export const MainMenu = () => {
             });
 
             // Страховка на случай, если сервер так и не ответил: снимаем «крутилку»
-            // и говорим об этом явно (раньше кнопка молча «оживала» через 5 сек)
+            // и показываем ошибку.
             setTimeout(() => {
                 if (useGameStore.getState().isReconnectingToRoom) {
                     useGameStore.setState({ isReconnectingToRoom: false });
@@ -85,23 +79,18 @@ export const MainMenu = () => {
             return;
         }
 
-        // ============================================
         // 🌟 ПРИОРИТЕТ 2: Локальная игра
-        // ============================================
         if (localSaveMeta) {
-            console.log(`🔄 [MainMenu] Продолжить локальную игру (${localSaveMeta.playerCount} игроков)`);
             const success = loadLocalGame();
             if (!success) {
                 setReconnectError('Не удалось загрузить сохранение');
                 return;
             }
-            console.log('✅ [MainMenu] Локальная игра восстановлена');
         }
     };
 
     const handleLocalGame = () => {
         clearError();
-        console.log('🎮 [MainMenu] Локальная игра');
         useGameStore.getState().initLocalLobby(playerName, playerColor);
         setLobbyScreen('localLobby');
     };
@@ -109,7 +98,6 @@ export const MainMenu = () => {
     const handleNetworkGame = () => {
         if (!isConnected) return;
         clearError();
-        console.log('🌐 [MainMenu] Сетевая игра');
         setLobbyScreen('networkLobby');
     };
 

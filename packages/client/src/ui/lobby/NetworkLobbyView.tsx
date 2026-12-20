@@ -1,5 +1,6 @@
 /** Общее представление лобби для клиента и независимого предпросмотра. */
 // 🌟 Сетевое лобби: создание/присоединение к комнате, ожидание игроков
+import { logger } from '@/utils/logger';
 import { Crown, UserMinus, Copy, Check, CircleAlert } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import type { useGameStore } from '@/state/useGameStore';
@@ -67,9 +68,7 @@ export function NetworkLobbyView({
     joinRoom(roomId.trim().toUpperCase(), profileName.trim(), profileColor);
   };
 
-  // ============================================
   // 📋 КОПИРОВАНИЕ КОДА КОМНАТЫ
-  // ============================================
   const handleCopyRoomCode = async () => {
     if (!currentRoomId) return;
 
@@ -90,22 +89,18 @@ export function NetworkLobbyView({
         document.execCommand('copy');
         document.body.removeChild(textArea);
       }
-
-      console.log(`📋 [NetworkLobby] Код комнаты скопирован: ${currentRoomId}`);
       setCopyStatus('copied');
 
       // 🌟 Сбрасываем статус через 2 секунды
       setTimeout(() => setCopyStatus('idle'), 2000);
     } catch (error) {
-      console.error(`❌ [NetworkLobby] Не удалось скопировать код:`, error);
+      logger.error('network', 'network-lobby-view-error', 'Не удалось скопировать код', { error });
       setCopyStatus('error');
       setTimeout(() => setCopyStatus('idle'), 2000);
     }
   };
 
-  // ============================================
   // 🔌 ЭКРАН ПОДКЛЮЧЕНИЯ
-  // ============================================
   if (!isConnected) {
     return (
       <div className={`fief-ui ${styles.overlay}`}>
@@ -125,7 +120,6 @@ export function NetworkLobbyView({
     );
   }
 
-  // ============================================
   if (screen === 'create') {
     return (
       <div className={`fief-ui ${styles.overlay}`}>
@@ -172,9 +166,7 @@ export function NetworkLobbyView({
     );
   }
 
-  // ============================================
   // БРАУЗЕР КОМНАТ
-  // ============================================
   if (screen === 'browse') {
     return (
       <RoomBrowser connectionError={connectionError} roomList={roomList} playerName={profileName} playerColor={profileColor}

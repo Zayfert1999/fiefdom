@@ -1,4 +1,3 @@
-// packages/client/src/network/stateSync/applyServerState.ts
 // Применение серверного снимка и подготовка показа новых ходов соперников.
 // Используется в gameHandlers при получении game:started / game:state-update.
 
@@ -11,7 +10,7 @@ import type { GamePresentation } from '@fiefdom/shared/protocol/events';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
 import type { SerializedGameState } from '@fiefdom/shared/serialization/serialization';
 import type { GamePhase } from '@/state/types';
-import { netLog } from '@/network/netLog';
+
 
 /** Применяет полный серверный снимок. Результат хода содержит данные только для показа. */
 export function applyServerState(
@@ -40,23 +39,15 @@ export function applyServerState(
     return false;
   }
 
-  netLog(`📥 [StateSync] Применение состояния сервера к store`);
-
-  // ============================================
   // 🗺️ ДЕСЕРИАЛИЗАЦИЯ ДОСКИ
-  // ============================================
   const board = new Map<string, PlacedTile>(
     Object.entries(gameState.board)
   );
 
-  // ============================================
   // 🌐 ДЕСЕРИАЛИЗАЦИЯ REGION MANAGER
-  // ============================================
   const regionManager = RegionManager.deserialize(gameState.regionManager);
 
-  // ============================================
   // 🎨 ДЕСЕРИАЛИЗАЦИЯ ПОДСВЕТКИ ПОСЛЕДНИХ ТАЙЛОВ
-  // ============================================
   const lastPlacedTiles = new Map<string, { x: number; y: number; color: string }>(
     Object.entries(gameState.lastPlacedTiles)
   );
@@ -121,16 +112,5 @@ export function applyServerState(
   } else {
     currentState.resetScoreAnimations(update);
   }
-
-  // ============================================
-  // 📋 ЛОГ ИТОГА
-  // ============================================
-  netLog(
-    `📥 [StateSync] Состояние применено: ` +
-    `board=${board.size} тайлов, ` +
-    `players=${gameState.players.length}, ` +
-    `phase=${gameState.phase}, ` +
-    `drawnTile=${gameState.drawnTile?.id ?? 'null'}`
-  );
   return true;
 }

@@ -1,11 +1,8 @@
 /** Сценарии визуализации оценённых регионов. */
 // packages/client/src/renderer3d/cities/walls/cityWalls.test.ts
-// ============================================
 // 🧪 СТЕНЫ ЗАВЕРШЁННЫХ ГОРОДОВ ИГРОВОЙ ДОСКИ
-// ============================================
 // Настоящие тайлы набора и настоящий RegionManager: стена нужна городу, который завершён
 // по RegionManager И замкнут геометрически. Проверяем кэш обоих слоёв.
-// ============================================
 import { describe, expect, it } from 'vitest';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { getRegionWinners } from '@fiefdom/shared/game/scoring';

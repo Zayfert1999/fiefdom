@@ -41,9 +41,7 @@ it('включает размеры декораций в ключ кеша та
 const signature = (id: string, params: GeometryParams): string =>
     auditTile(tileById(id), { geometryParams: params }).signature;
 
-// ============================================
 // 📄 ФАЙЛ geometryParams.json
-// ============================================
 describe('geometryParams.json', () => {
     it('записан в каноническом виде: все параметры на месте, порядок и формат как после сохранения из песочницы', () => {
         const parsed = parseGeometryParams(rawParams).params;
@@ -64,9 +62,7 @@ describe('geometryParams.json', () => {
     });
 });
 
-// ============================================
 // 🔍 РАЗБОР
-// ============================================
 describe('parseGeometryParams', () => {
     it('отклоняет старые поля, пропуски и неверный тип', () => {
         expect(() => parseGeometryParams({ ...rawParams, generation: {} })).toThrow('geometryParams.generation');
@@ -115,9 +111,7 @@ describe('parseGeometryParams', () => {
     });
 });
 
-// ============================================
 // #️⃣ ХЭШ
-// ============================================
 describe('hashGeometryParams', () => {
     it('не зависит от порядка ключей во входном JSON', () => {
         const a = parseGeometryParams({ ...rawParams, plaza: { ...rawParams.plaza, depth: 30, cornerRadius: 9 } }).params;
@@ -389,9 +383,7 @@ describe('параметры доходят до геометрии', () => {
     });
 });
 
-// ============================================
 // 🗄 КЭШ БАНДЛОВ
-// ============================================
 describe('кэш бандлов', () => {
     it('переиспользует бандл только при совпадении шаблона, зерна и геометрических параметров', () => {
         clearTileBundleCache();

@@ -1,14 +1,10 @@
-// packages/client/src/renderer3d/overlays/MarkerLayers3D.tsx
 // Слой отметок доски использует геометрию отмеченного экземпляра.
-// ============================================
 // 🎯 МАРКЕРЫ ТАЙЛОВ
-// ============================================
 // • LastPlacedLayer3D — углы цвета игрока вокруг его последнего тайла;
 // • DebugLayer3D — фиолетовая рамка тайла, выбранного Ctrl+кликом
 //   (аналог SVG DebugOverlay).
 //
 // Углы последнего хода лежат на поверхности. Отладочная рамка выше рельефа.
-// ============================================
 import { memo, useEffect, useMemo } from 'react';
 import type { Mesh } from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';

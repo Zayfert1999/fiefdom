@@ -4,6 +4,7 @@ import { Modal } from './Modal';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Route, Church, Wheat, Castle, ChevronRight } from 'lucide-react';
 import css from './Rules.module.css';
+import layout from './designSystem.module.css';
 
 const chapters = ['Ход', 'Миплы', 'Очки'];
 const regions = [
@@ -32,18 +33,18 @@ const regions = [
     text: 'Считается только в конце партии. Каждый завершённый город у границы этого поля учитывается один раз, даже если касается его с нескольких сторон.',
   },
 ];
-function Rules({ close }: { close: () => void }) {
+export function RulesDialog({ onClose }: { onClose: () => void }) {
   const [step, select] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const body = root.current;
-    body?.closest('dialog')?.scrollTo(0, 0);
-    if (body?.contains(document.activeElement)) {
-      body.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    const rules = root.current;
+    rules?.closest(`.${layout.modalBody}`)?.scrollTo(0, 0);
+    if (rules?.closest('dialog')?.contains(document.activeElement)) {
+      rules.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
     }
   }, [step]);
 
-  return (
+  const content = (
     <div ref={root} className={css.rules}>
       <div className={css.platforms} role="group" aria-label="Раздел правил">
         {chapters.map((name, j) => (
@@ -127,22 +128,17 @@ function Rules({ close }: { close: () => void }) {
           </div>
         </>
       )}
-      <Button
-        variant="primary"
-        className={css.gold}
-        onClick={() => (step === 2 ? close() : select(step + 1))}
-      >
+    </div>
+  );
+
+  return (
+    <Modal title="Как играть?" onClose={onClose} actions={
+      <Button variant="primary" className={css.gold} onClick={() => (step === 2 ? onClose() : select(step + 1))}>
         {step === 2 ? 'Понятно' : 'Далее · ' + chapters[step + 1]}
         {step !== 2 && <ChevronRight aria-hidden="true" />}
       </Button>
-    </div>
-  );
-}
-
-export function RulesDialog({ onClose }: { onClose: () => void }) {
-  return (
-    <Modal title="Как играть?" onClose={onClose}>
-      <Rules close={onClose} />
+    }>
+      {content}
     </Modal>
   );
 }

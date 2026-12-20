@@ -1,4 +1,3 @@
-// packages/server/src/handlers/roomBrowserHandlers.ts
 // 🌟 Браузер комнат: список публичных комнат + live-обновления.
 //
 // Модель:

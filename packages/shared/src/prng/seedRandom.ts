@@ -1,4 +1,3 @@
-// packages/shared/src/prng/seedRandom.ts
 // 🌟 Seed-based PRNG: createSeededRandom (лёгкий, для визуальных эффектов) и
 // createDeckRandom (sfc32, 128 бит состояния — для колоды)
 // Детерминированная генерация случайных чисел из seed-строки

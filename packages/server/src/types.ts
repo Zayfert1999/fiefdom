@@ -1,8 +1,6 @@
-// packages/server/src/types.ts
 // 🌟 Типы Socket.IO сервера. Строго типизируют и входящие (клиент → сервер),
 // и исходящие (сервер → клиент) события по контракту из shared/protocol/events.
-// Благодаря им опечатка в имени события или неверный payload — ошибка компиляции,
-// а не «молча не работает» (раньше везде стоял `socket as any`).
+// Ошибки в имени события и его данных выявляются при компиляции.
 
 import type { Server, Socket } from 'socket.io';
 import type { ClientToServerEvents, ServerToClientEvents } from '@fiefdom/shared/protocol/events';

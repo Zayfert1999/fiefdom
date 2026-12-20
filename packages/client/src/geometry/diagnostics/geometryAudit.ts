@@ -1,7 +1,4 @@
-// packages/client/src/geometry/diagnostics/geometryAudit.ts
-// ============================================
 // 🩺 АУДИТ ГЕОМЕТРИИ: МЕТРИКИ, ШВЫ, РЕГРЕССИИ
-// ============================================
 // Чистые функции без React. Их используют:
 //   • галерея и «доска швов» в песочнице (GeometryGallery.tsx)
 //   • панель проблем под одиночным тайлом
@@ -28,7 +25,6 @@
 //
 // ⚠️ Коды field-unassigned и road-clipped зависят от булевых операций
 //    (clipper2-ts). Остальные считаются только по тесселяции.
-// ============================================
 import { GEOMETRY_PARAMS } from '../config/loadedGeometryParams';
 import type { GeometryParams } from '../config/geometryParams';
 import type { Point, Ring } from '@fiefdom/shared/geometry/types';
@@ -55,9 +51,7 @@ import {
 } from '../tile/tessellate';
 import type { TessellationResult, TileGeometryResult } from '../tile/types';
 
-// ============================================
 // 📦 ТИПЫ
-// ============================================
 
 /** Описание экземпляра и его позиция в каталоге диагностики. */
 export interface AuditTile extends Omit<TileGeometryInput, 'geometrySeed'> {
@@ -164,9 +158,7 @@ export interface TileAudit {
 export const auditTileKey = (id: string, instanceIndex?: number): string =>
     instanceIndex === undefined ? id : `${id}#${instanceIndex}`;
 
-// ============================================
 // 📐 ГЕОМЕТРИЧЕСКИЕ ХЕЛПЕРЫ
-// ============================================
 
 const dist = (a: Point, b: Point): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
@@ -254,9 +246,7 @@ export function estimatePlazaExcessArea(
     return count * step * step;
 }
 
-// ============================================
 // 🔑 СИГНАТУРА ГЕОМЕТРИИ (FNV-1a)
-// ============================================
 
 /**
  * Стабильный хэш тесселяции с точностью до 0.001 юнита.
@@ -293,9 +283,7 @@ export function geometrySignature(tessellation: TessellationResult): string {
     return h.toString(16).padStart(8, '0');
 }
 
-// ============================================
 // 🔬 АУДИТ ГОТОВОГО РЕЗУЛЬТАТА ПРОЦЕССОРА
-// ============================================
 
 export interface AuditGeometryInput {
     readonly tileId: string;
@@ -331,7 +319,7 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
     }
     if (result.invalidCityBase) issues.push({ severity: 'error', code: 'city-base', message: 'Некорректный базовый контур города' });
 
-    // --- Вершины ---
+    // Вершины
     const vertexCounts: Record<string, number> = {};
     for (const [id, multi] of tessellation.areas) {
         vertexCounts[id] = multi.reduce(
@@ -342,7 +330,7 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
     for (const [id, line] of tessellation.lines) vertexCounts[id] = line.center.length;
     const totalVertices = Object.values(vertexCounts).reduce((a, b) => a + b, 0);
 
-    // --- Выход за тайл ---
+    // Выход за тайл
     const outOfTile = measureOutOfTile(tessellation);
     if (outOfTile > th.outOfTile) {
         issues.push({
@@ -352,7 +340,7 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
         });
     }
 
-    // --- Торцы дорог ---
+    // Торцы дорог
     let maxGap = 0;
     for (const [id, line] of tessellation.lines) {
         const gap = roadEndGap(line);
@@ -367,7 +355,7 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
         }
     }
 
-    // --- Самопересечения и слипшиеся вершины ---
+    // Самопересечения и слипшиеся вершины
     let selfIntersections = 0;
     let minSpacing = Infinity;
 
@@ -424,7 +412,7 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
         });
     }
 
-    // --- Дрейф площади относительно формы без шума ---
+    // Дрейф площади относительно формы без шума
     const areaDrift: Record<string, number> = {};
     let maxAreaDrift = 0;
     for (const feature of features) {
@@ -464,7 +452,7 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
         }
     }
 
-    // --- Наличие геометрии у каждой фичи ---
+    // Наличие геометрии у каждой фичи
     for (const feature of features) {
         const kind = feature.geometry?.kind;
 
@@ -519,7 +507,7 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
         }
     }
 
-    // --- Споты: считаются из итоговой геометрии ---
+    // Споты: считаются из итоговой геометрии
     const spotParams = input.spots;
     const spots = computeTileSpots(features, result, spotParams);
     const spotDeltas: Record<string, number> = {};
@@ -618,9 +606,7 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
     };
 }
 
-// ============================================
 // 🏭 АУДИТ ТАЙЛА «С НУЛЯ» (генерация + процессор + метрики)
-// ============================================
 
 /** Настройки диагностического запуска для каталога и экземпляров песочницы. */
 export interface AuditPipelineOptions extends TileGenerationOptions {
@@ -673,9 +659,7 @@ export function summarizeAudits(audits: readonly TileAudit[]): AuditSummary {
     };
 }
 
-// ============================================
 // 🧱 ДОСКА ДЛЯ ТЕСТА ШВОВ
-// ============================================
 
 export interface PlacedTile {
     readonly tile: AuditTile;
@@ -781,9 +765,7 @@ export function generateSeamBoard(
     }));
 }
 
-// ============================================
 // 🧵 ПРОВЕРКА ШВОВ
-// ============================================
 
 export type SurfaceType = 'city' | 'road' | 'field';
 
@@ -1062,9 +1044,7 @@ export function auditSeams(
     return { pairs, badPairs, worstFraction, mismatchedSamples, totalSamples };
 }
 
-// ============================================
 // 📋 ТЕКСТОВЫЙ ОТЧЁТ (для буфера обмена)
-// ============================================
 
 export function formatAuditReport(
     audits: readonly TileAudit[],

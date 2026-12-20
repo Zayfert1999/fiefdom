@@ -1,4 +1,3 @@
-// packages/client/src/network/stateSync/helpers.ts
 // 🌟 Общие хелперы сетевых обработчиков: имена игроков, подписи для toast-ов.
 
 import { useGameStore } from '@/state/useGameStore';

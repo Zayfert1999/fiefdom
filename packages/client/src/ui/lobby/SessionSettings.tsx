@@ -1,7 +1,5 @@
-// packages/client/src/ui/lobby/SessionSettings.tsx
 // 🌟 Переиспользуемый компонент настроек сессии.
 // Используется в LocalLobby и NetworkLobby.
-// Controlled-компонент: значения и колбэки приходят через пропсы.
 
 import styles from '@/ui/lobby/lobby.module.css';
 

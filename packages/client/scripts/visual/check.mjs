@@ -39,7 +39,7 @@ async function chromiumPath() {
       await access(path, constants.X_OK);
       return path;
     } catch {
-      // Try the next browser installation.
+      // Пробуем следующую установленную версию браузера.
     }
   }
   throw new Error('Chromium browser missing. Set VISUAL_BROWSER to Chrome or Edge.');
@@ -572,7 +572,7 @@ async function checkBrowser() {
       }
     }
   }
-  // Enter the sandbox through its dev hotkey and exercise the real UI.
+  // Открываем песочницу горячей клавишей и проверяем настоящий интерфейс.
   await call('Emulation.setDeviceMetricsOverride', {
     width: 1280, height: 800, deviceScaleFactor: 1.5, mobile: false,
   });

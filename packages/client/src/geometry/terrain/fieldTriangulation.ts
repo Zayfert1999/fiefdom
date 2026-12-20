@@ -1,7 +1,4 @@
-// packages/client/src/geometry/terrain/fieldTriangulation.ts
-// ============================================
 // 🔷 РОВНАЯ СЕТКА ВЕРХА ПОЛЯ (для рельефа)
-// ============================================
 // earcut строит треугольники только из точек контура: длинные веера и тонкие
 // «иглы». Для плоской крышки это не страшно, а для рельефа — плохо: высота
 // считается в вершинах, и там, где вершин мало или они вытянуты, поверхность
@@ -26,7 +23,6 @@
 //
 // 🧱 Результат содержит `chains`: для каждого ребра каждого кольца — цепочка вершин
 //    вдоль него. По ним стены поля стыкуются с верхом без щелей.
-// ============================================
 import type { Point } from '@fiefdom/shared/geometry/types';
 import { DelaunayMesh } from '../math/delaunay';
 import { SegmentGrid } from './terrainSurface';
@@ -142,7 +138,7 @@ function attemptUniform(
     const rings = polygon.filter((r) => r.length >= 3);
     if (rings.length === 0 || !(step > 0)) return null;
 
-    // --- Масштаб сетки: не больше maxVertices точек ---
+    // Масштаб сетки: не больше maxVertices точек
     const polygonArea = rings.reduce((sum, ring, i) => sum + (i === 0 ? 1 : -1) * Math.abs(ringArea(ring)), 0);
     if (!(polygonArea > 1e-9)) return null;
     let perimeter = 0;
@@ -159,7 +155,7 @@ function attemptUniform(
         h *= Math.sqrt(estimate(h) / maxVertices) * 1.05;
     }
 
-    // --- Габариты и сетка Делоне ---
+    // Габариты и сетка Делоне
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const [x, y] of rings[0]) {
         minX = Math.min(minX, x);

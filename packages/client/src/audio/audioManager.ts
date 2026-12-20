@@ -1,4 +1,5 @@
 /** Микшер Howler: загрузка эффектов и фоновых дорожек, переходы и восстановление звука. */
+import { logger } from '@/utils/logger';
 import { Howl, Howler } from 'howler';
 import { AUDIO_CONFIG, type SfxId } from './audioConfig';
 import { useAudioSettings } from './audioSettings';
@@ -115,7 +116,7 @@ class AudioManager {
         // Если браузер отклонил короткий акцент, его момент уже прошёл.
         howl.on('playerror', soundId => howl.stop(soundId));
         howl.once('loaderror', (_id, error) => {
-          if (import.meta.env.DEV) console.debug('[Audio] Не загружен эффект', file, error);
+          if (import.meta.env.DEV) logger.debug('audio', 'audio-manager-debug', 'Не загружен эффект', { error });
           howl.unload();
         });
         howl.load();
@@ -140,7 +141,7 @@ class AudioManager {
     });
     howl.once('loaderror', (_id, error) => {
       if (this.tracks.get(key) !== track) return;
-      if (import.meta.env.DEV) console.debug('[Audio] Не загружена фоновая дорожка', loops[key].file, error);
+      if (import.meta.env.DEV) logger.debug('audio', 'audio-manager-debug-2', 'Не загружена фоновая дорожка', { error });
       track.loadFailed = true;
       this.stopLoop(track);
       howl.unload();

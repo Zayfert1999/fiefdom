@@ -18,8 +18,8 @@ const RECEIVER_PLANE = /* glsl */ `
   #endif
 `;
 
-// Keep Three r179's PCF kernel and weights. Compare each tap against the
-// receiver plane at its own sample position.
+// Сохраняем ядро и веса PCF из Three r179; каждую выборку сравниваем
+// с плоскостью приёмника в её положении.
 export const RECEIVER_PLANE_SHADOW_CHUNK = ShaderChunk.shadowmap_pars_fragment
   .replace('float getShadow( ', `${RECEIVER_PLANE}\nfloat getShadow( `)
   .replace('shadowCoord.z += shadowBias;', /* glsl */ `

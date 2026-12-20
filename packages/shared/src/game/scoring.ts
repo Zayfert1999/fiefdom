@@ -77,7 +77,6 @@ export function getAdjacentCitiesForField(
 
   const adjacentCities = new Map<string, boolean>();
 
-  // 🌟 Проходим по всем фичам поля в регионе (уже объединены через DSU)
   for (const featureKey of meta.featureKeys) {
     const [tileCoord, featureId] = featureKey.split(':');
     const placedTile = board.get(tileCoord);
@@ -86,14 +85,12 @@ export function getAdjacentCitiesForField(
     const fieldFeature = placedTile.features.find(f => f.id === featureId);
     if (!fieldFeature || fieldFeature.type !== 'field') continue;
 
-    // 🌟 Проверяем adjacentCities на этом поле
     // Это единственный способ, которым поле может граничить с городом
     if (fieldFeature.adjacentCities) {
       for (const cityId of fieldFeature.adjacentCities) {
         const cityFeatureKey = `${tileCoord}:${cityId}`;
         const cityRoot = rm.find(cityFeatureKey);
         if (cityRoot && !adjacentCities.has(cityRoot)) {
-          // Проверяем завершённость города и сохраняем результат
           const isComplete = checkRegionCompleteness(board, rm, cityRoot, 'city');
           adjacentCities.set(cityRoot, isComplete);
         }
@@ -120,7 +117,6 @@ function calculateFieldPoints(
   const meta = rm.getMetadata(rootKey);
   if (!meta || meta.type !== 'field') return 0;
 
-  // 🌟 Используем вынесенную функцию
   const adjacentCities = getAdjacentCitiesForField(board, rm, rootKey);
 
   let completedCities = 0;
@@ -255,10 +251,8 @@ export function findCompletedRegionsOnTile(
   const completed: CompletedRegion[] = [];
   const processedRoots = new Set<string>();
 
-  // ============================================
   // 🛣️ ШАГ 1: Дороги и города
   // Проверяем только фичи последнего тайла
-  // ============================================
   for (const feature of tile.features) {
     if (feature.type !== 'road' && feature.type !== 'city') continue;
 
@@ -274,17 +268,14 @@ export function findCompletedRegionsOnTile(
     const isComplete = checkRegionCompleteness(board, rm, rootKey, feature.type);
     if (!isComplete) continue;
 
-    // 🌟 Используем общую функцию
     const region = buildCompletedRegion(board, rm, rootKey, true);
     if (region) completed.push(feature.type === 'road' ? { ...region, closingTileKey: `${tile.x},${tile.y}` } : region);
 
   }
 
-  // ============================================
   // ⛪ ШАГ 2: Монастыри
   // Проверяем сам тайл + все 8 соседей
   // Монастырь может завершиться от установки ЛЮБОГО соседнего тайла
-  // ============================================
   const positionsToCheck: Array<[number, number]> = [
     [tile.x, tile.y],           // сам тайл (если там монастырь)
     [tile.x - 1, tile.y - 1],   // NW
@@ -301,7 +292,6 @@ export function findCompletedRegionsOnTile(
     const neighborTile = board.get(`${x},${y}`);
     if (!neighborTile) continue;
 
-    // Ищем фичи типа 'monastery' в этом тайле
     for (const feature of neighborTile.features) {
       if (feature.type !== 'monastery') continue;
 
@@ -314,11 +304,9 @@ export function findCompletedRegionsOnTile(
       const meta = rm.getMetadata(rootKey);
       if (!meta || meta.isScored) continue;
 
-      // Монастырь завершён, если все 8 соседей на месте
       const { isComplete } = calculateMonasteryPoints(board, x, y);
       if (!isComplete) continue;
 
-      // 🌟 Используем общую функцию
       const region = buildCompletedRegion(board, rm, rootKey, true);
       if (region) completed.push(region);
 

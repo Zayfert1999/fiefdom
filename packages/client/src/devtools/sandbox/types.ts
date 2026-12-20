@@ -1,4 +1,3 @@
-// packages/client/src/devtools/sandbox/types.ts
 // Данные шаблонов, экземпляров и диагностических слоёв песочницы геометрии.
 import type { TileInstance } from '@fiefdom/shared/game/types';
 

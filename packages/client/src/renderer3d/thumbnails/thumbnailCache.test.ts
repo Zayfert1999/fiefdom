@@ -89,17 +89,47 @@ describe('миниатюры тайлов', () => {
     expect(warning).toHaveBeenCalledOnce();
   });
 
-  it('после ошибки создания WebGL не открывает контекст для каждой карточки', async () => {
+  it('ограничивает попытки создания WebGL для всей очереди', async () => {
+    vi.useFakeTimers();
     const { cache, factory, advance } = setup();
-    factory.mockImplementationOnce(() => { throw new Error('WebGL недоступен'); });
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    cache.request(hand);
+    try {
+      factory.mockImplementation(() => { throw new Error('WebGL недоступен'); });
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      cache.request(hand);
+      cache.request(catalog);
+      await advance();
+      await vi.advanceTimersByTimeAsync(600);
+      await advance();
+      await vi.advanceTimersByTimeAsync(600);
+      await advance();
+      expect(cache.get(thumbnailKey(hand))).toBeNull();
+      expect(cache.get(thumbnailKey(catalog))).toBeNull();
+      expect(factory).toHaveBeenCalledTimes(3);
+    } finally {
+      cache.clear();
+      vi.useRealTimers();
+    }
+  });
+
+  it('сохраняет готовую PNG и повторяет прерванную задачу после восстановления доски', async () => {
+    const { cache, capture, dispose, frames, advance, createUrl, factory } = setup();
     cache.request(catalog);
     await advance();
+    const pending = deferredBlob();
+    capture.mockReturnValueOnce(pending.promise);
+    cache.retainHand(hand);
     await advance();
-    expect(cache.get(thumbnailKey(hand))).toBeNull();
-    expect(cache.get(thumbnailKey(catalog))).toBeNull();
-    expect(factory).toHaveBeenCalledOnce();
+    cache.setPaused(true);
+    pending.resolve(blob);
+    await Promise.resolve();
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(frames.size).toBe(0);
+    expect(createUrl).toHaveBeenCalledOnce();
+    expect(cache.get(thumbnailKey(catalog))).toBe('blob:test-1');
+    cache.setPaused(false);
+    await advance();
+    expect(factory).toHaveBeenCalledTimes(2);
+    expect(cache.get(thumbnailKey(hand))).toBe('blob:test-2');
   });
 
   it('отбрасывает запоздалый кадр при смене экземпляра', async () => {

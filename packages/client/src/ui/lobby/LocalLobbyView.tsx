@@ -4,7 +4,6 @@ import { useState } from 'react';
 import type { useGameStore } from '@/state/useGameStore';
 import { SessionSettings } from '@/ui/lobby/SessionSettings';
 import { TimeControlSettings } from '@/ui/lobby/TimeControlSettings';
-
 import { MenuBar } from '../common/MenuBar';
 import { LobbyPlayerRow } from '@/ui/lobby/LobbyPlayerRow';
 import { ColorPicker } from '../common/ColorPicker';
@@ -51,7 +50,6 @@ export function LocalLobbyView({
   };
   // 🌟 Возврат в главное меню
   const handleBackToMainMenu = () => {
-    console.log('🔙 [LocalLobby] Возврат в главное меню');
     setLobbyScreen('modeSelect');
   };
 

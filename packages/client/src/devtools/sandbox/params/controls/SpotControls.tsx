@@ -5,9 +5,7 @@ import type {
   SpotParams,
 } from '@/geometry/index.ts';
 
-// ============================================
 // 📍 СПОТЫ МИПЛОВ
-// ============================================
 
 interface SpotControlsProps {
   params: SpotParams;

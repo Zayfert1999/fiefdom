@@ -1,7 +1,5 @@
 // Параметры раскладки и роста городской застройки, общие для игры и песочницы.
-// ============================================
 // 🏘 ПАРАМЕТРЫ ЗАСТРОЙКИ ГОРОДОВ
-// ============================================
 // Пороги декора площадей и параметры застройки. Секция `town` файла geometryParams.json. Чистый модуль (без three и React).
 //
 // Что строится внутри завершённого города (townGeometry.ts):
@@ -15,7 +13,6 @@
 //
 // Параметры застройки НЕ входят в хэш бандлов тайлов (см. hashGeometryParams): ползунок
 // не пересобирает геометрию тайлов.
-// ============================================
 import { easeOutBack } from '../walls/wallParams';
 
 export interface TownSquareParams {
@@ -196,9 +193,7 @@ export const TOWN_PARAM_LIMITS = {
 export const townParamsKey = (params: TownParams): string =>
     JSON.stringify(params);
 
-// ============================================
 // 🌱 РОСТ ИЗ ЗЕМЛИ
-// ============================================
 
 /** Линейный прогресс анимации (0–1) через `elapsedMs`; вне диапазона — 0 и 1 */
 export function townProgressAt(elapsedMs: number, durationMs: number): number {

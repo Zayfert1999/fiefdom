@@ -1,10 +1,6 @@
-// packages/client/src/geometry/tile/types.ts
-// ============================================
 // 📦 ОБЩИЕ ТИПЫ ГЕОМЕТРИЧЕСКОГО ПАЙПЛАЙНА
-// ============================================
 // Передают стадии обработки поверхностей, ошибки базовых контуров и лент
 // и параметры размещения монастыря и дорожных декораций аудиту и рендереру.
-// ============================================
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/geometry/types';
 import type { JunctionPlacement } from './roads/junctionPlacement';
 import type { Junction } from './roads/plaza';

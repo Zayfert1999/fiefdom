@@ -4,9 +4,7 @@ import { ParamNumber, ParamCheckbox, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
 import { type WallParams } from '@/geometry/city/walls/wallParams';
 
-// ============================================
 // 🏰 ГОРОДСКИЕ СТЕНЫ
-// ============================================
 
 import type { WallParamsPatch } from '../../state/useSandboxParams';
 

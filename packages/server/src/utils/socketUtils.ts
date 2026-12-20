@@ -1,4 +1,3 @@
-// packages/server/src/utils/socketUtils.ts
 // 🌟 Общие хелперы для socket-обработчиков:
 // - emitError — единый формат ошибок (код + русский текст из shared)
 // - onSafe — обёртка: защита от исключений + rate limiting
@@ -16,9 +15,7 @@ export function emitError(socket: GameSocket, code: string, message?: string): v
   socket.emit('error', { code, message: message ?? getErrorMessage(code) });
 }
 
-// ============================================
 // 🚦 RATE LIMITING (скользящее окно, на сокет и событие)
-// ============================================
 
 interface Limit {
   /** Сколько событий разрешено за окно */

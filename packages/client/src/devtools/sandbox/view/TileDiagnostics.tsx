@@ -1,11 +1,8 @@
-// packages/client/src/devtools/sandbox/view/TileDiagnostics.tsx
-// ============================================
 // 🩺 ДИАГНОСТИКА ТАЙЛА
-// ============================================
 // Выход за границу тайла, число вершин, таблица спотов, найденные аудитом
 // проблемы, предупреждения генератора и фичи без полигонов.
 // Возвращает фрагмент: блоки встают в колонку SandboxTileView.
-// ============================================
+import { logger } from '@/utils/logger';
 import { memo, useMemo, useState } from 'react';
 import { measureOutOfTile } from '@/geometry/index.ts';
 import type { TileGeometryResult } from '@/geometry/index.ts';
@@ -54,9 +51,7 @@ export const TileDiagnostics = memo(({ size, result, orderedFeatures, audit, war
     return rows;
   }, [tessellation]);
 
-  // ============================================
   // 🩺 ДИАГНОСТИКА
-  // ============================================
   const missingGeometry = useMemo(() => {
     const missing: string[] = [];
     for (const feature of orderedFeatures) {
@@ -75,7 +70,7 @@ export const TileDiagnostics = memo(({ size, result, orderedFeatures, audit, war
       }
     }
     if (missing.length > 0) {
-      console.warn(`⚠️ [Sandbox] Нет полигонов: ${missing.join(', ')}`);
+      logger.warn('devtools', 'tile-diagnostics-warn', 'Нет полигонов');
     }
     return missing;
   }, [orderedFeatures, assignments, tessellation, clipping]);

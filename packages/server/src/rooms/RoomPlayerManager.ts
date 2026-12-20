@@ -1,4 +1,3 @@
-// packages/server/src/rooms/RoomPlayerManager.ts
 // Управляет подключениями и цветами игроков для серверной комнаты.
 
 import type { GameSocket } from '../types';
@@ -25,9 +24,7 @@ export class RoomPlayerManager {
     private broadcaster: RoomBroadcaster
   ) { }
 
-  // ============================================
   // ➕ ДОБАВЛЕНИЕ ИГРОКА
-  // ============================================
 
   /**
    * Добавить игрока в комнату.
@@ -61,9 +58,7 @@ export class RoomPlayerManager {
     logger.info('[PlayerManager]', `Игрок ${conn.name} присоединился к ${this.roomId} (цвет: ${assignedColor})`);
   }
 
-  // ============================================
   // ➖ УДАЛЕНИЕ ИГРОКА
-  // ============================================
 
   /**
    * Удалить игрока из комнаты.
@@ -89,9 +84,7 @@ export class RoomPlayerManager {
     return currentHostId;
   }
 
-  // ============================================
   // 🔌 ОТКЛЮЧЕНИЕ ИГРОКА
-  // ============================================
 
   /**
    * Пометить игрока как отключённого.
@@ -111,9 +104,7 @@ export class RoomPlayerManager {
     this.broadcaster.broadcast('lobby:player-disconnected', { playerId });
   }
 
-  // ============================================
   // 🔄 ПЕРЕПОДКЛЮЧЕНИЕ ИГРОКА
-  // ============================================
 
   /**
    * 🌟 Восстановить игрока в комнате.
@@ -169,9 +160,7 @@ export class RoomPlayerManager {
     // Уведомляем ОСТАЛЬНЫХ игроков (самому вернувшемуся это событие не нужно)
     this.broadcaster.broadcastExcept(oldPlayerId, 'lobby:player-reconnected', { playerId: oldPlayerId });
 
-    // 🌟 Единый snapshot. Если сейчас ход этого игрока, drawnTile уже внутри snapshot
-    // (и в snapshot.gameState) — клиент сам переводит фазу в placeTile,
-    // Окно хода и тайл уже включены в снимок партии.
+    // Снимок включает окно хода и тайл, доступный переподключившемуся игроку.
     const snapshot = getSnapshot(oldPlayerId);
 
     return { success: true, snapshot };

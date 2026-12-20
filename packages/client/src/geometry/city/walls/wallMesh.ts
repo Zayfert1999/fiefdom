@@ -1,7 +1,4 @@
-// packages/client/src/geometry/city/walls/wallMesh.ts
-// ============================================
 // 🧱 МЕШ ГОРОДСКИХ СТЕН ИЗ РАСКЛАДКИ
-// ============================================
 // Чистый модуль (без three и React). Строит ОДИН меш на город в формате TileMeshData
 // (тот же материал и те же буферы, что у тайлов): материальные группы, плоские и сглаженные
 // нормали, группы `wall`, `tower`, `gate`, `merlon`.
@@ -16,16 +13,13 @@
 //   • башня     — многогранник с плоскими боковыми нормалями и плоской крышей;
 //   • ворота    — блок с проходом: прямые стойки, полукруглый свод, без пола;
 //   • зубец     — бокс без дна.
-// ============================================
 import type { MeshGroup, MeshPaintPart, TileMeshData } from '../../tile/tileMesh';
 import type { GateSpec, MerlonSpec, TowerSpec, WallLayout, WallRun } from './wallLayout';
 import type { GateParams, WallBodyParams, WallParams } from './wallParams';
 
 type V3 = readonly [number, number, number];
 
-// ============================================
 // 🧰 СБОРЩИК БУФЕРОВ
-// ============================================
 
 class MeshBuilder {
     private readonly pos: number[] = [];
@@ -112,9 +106,7 @@ class MeshBuilder {
 
 const UP: V3 = [0, 1, 0];
 
-// ============================================
 // 🧱 СТЕНА: ЛЕНТА ПО КОНТУРУ
-// ============================================
 
 /** Предел растяжения miter: острый излом не должен давать длинный шип */
 const MIN_MITER_COS = 0.35;
@@ -216,9 +208,7 @@ function addRibbon(b: MeshBuilder, run: WallRun, wall: WallBodyParams): void {
     }
 }
 
-// ============================================
 // 🗼 БАШНЯ: ЦИЛИНДР
-// ============================================
 
 function addCylinder(b: MeshBuilder, tower: TowerSpec, sink: number, segments: number): void {
     const { x: cx, z: cz, radius: r, height: h } = tower;
@@ -243,9 +233,7 @@ function addCylinder(b: MeshBuilder, tower: TowerSpec, sink: number, segments: n
     for (let k = 0; k < segments; k++) b.tri(center, rim[k], rim[(k + 1) % segments], UP);
 }
 
-// ============================================
 // 📦 ЗУБЕЦ: БОКС БЕЗ ДНА
-// ============================================
 
 function addBox(b: MeshBuilder, m: MerlonSpec): void {
     const hl = m.length / 2;
@@ -270,9 +258,7 @@ function addBox(b: MeshBuilder, m: MerlonSpec): void {
     b.flatQuad(corner(-1, -1, y1), corner(1, -1, y1), corner(1, 1, y1), corner(-1, 1, y1), UP);
 }
 
-// ============================================
 // 🚪 ВОРОТА: БЛОК С ПРОХОДОМ
-// ============================================
 
 function addGate(b: MeshBuilder, g: GateSpec, gate: GateParams, sink: number): void {
     const W = g.width;
@@ -332,9 +318,7 @@ function addGate(b: MeshBuilder, g: GateSpec, gate: GateParams, sink: number): v
     b.flatQuad(P(-W / 2, H, -D / 2), P(W / 2, H, -D / 2), P(W / 2, H, D / 2), P(-W / 2, H, D / 2), UP);
 }
 
-// ============================================
 // 🏰 ВСЁ ВМЕСТЕ
-// ============================================
 
 /** Меш стен города из раскладки; null — строить нечего */
 export function buildWallMesh(layout: WallLayout, params: WallParams): TileMeshData | null {

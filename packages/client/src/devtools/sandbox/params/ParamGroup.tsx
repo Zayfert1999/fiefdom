@@ -1,7 +1,4 @@
-// packages/client/src/devtools/sandbox/params/ParamGroup.tsx
-// ============================================
 // 🗂 СВОРАЧИВАЕМЫЕ БЛОКИ ПАРАМЕТРОВ ПЕСОЧНИЦЫ
-// ============================================
 // Два уровня сворачивания:
 //   • ParamGroup   — верхний блок («Формы», «Шум Перлина», «Городские стены»…).
 //                    По умолчанию свёрнут; в заголовке — краткий статус (meta)
@@ -13,7 +10,6 @@
 // «Свернуть всё» — collapseAllParamGroups().
 //
 // Файл самодостаточный: controls/* импортируют ParamSection отсюда.
-// ============================================
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
 const STORAGE_PREFIX = 'fiefdom:sandbox:open:';
@@ -66,9 +62,7 @@ const stableStringify = (value: unknown): string =>
 
 export const paramsDiffer = (a: unknown, b: unknown): boolean => stableStringify(a) !== stableStringify(b);
 
-// ============================================
 // 📦 БЛОК
-// ============================================
 
 /** id блока: из него строится ключ запоминания для подсекций внутри */
 const GroupIdContext = createContext<string | null>(null);
@@ -136,9 +130,7 @@ export const ParamCategory = ({ title, children }: { title: string; children: Re
   </div>
 );
 
-// ============================================
 // 🔽 ПОДСЕКЦИЯ ВНУТРИ БЛОКА
-// ============================================
 
 interface ParamSectionProps {
   title: string;

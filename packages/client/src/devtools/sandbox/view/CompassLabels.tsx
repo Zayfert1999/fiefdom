@@ -1,9 +1,6 @@
-// packages/client/src/devtools/sandbox/view/CompassLabels.tsx
 import { memo } from 'react';
 
-// ============================================
 // 🧭 ПОДПИСИ СТОРОН СВЕТa
-// ============================================
 
 export const CompassLabels = memo(() => (
   <>

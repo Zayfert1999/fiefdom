@@ -30,7 +30,7 @@ export const TileShields = memo(
     const shields = useMemo(() => features ? featureShields(features) : getTileShields(templateId), [features, templateId]);
     if (!shields.length) return null;
     // У GLB origin посередине высоты. Добавляем расстояние от него до
-    // нижней кромки, чтобы номинальная высота подвеса совпала со старой.
+    // нижней кромки, чтобы задать высоту подвеса относительно основания щита.
     const bottom = getTileModel('shield').metadata.bounds.min[1] * TILE_SIZE;
     const y = surfaceTopY(meshParams, 'city') + RENDER_PARAMS.props.shields.lift - bottom;
 

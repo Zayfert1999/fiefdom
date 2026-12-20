@@ -1,4 +1,3 @@
-// packages/server/src/handlers/lobbyHandlers.ts
 // 🌟 Обработчики событий лобби (create/join/leave/ready/kick/start/reconnect/session-check)
 
 import type { GameServer, GameSocket } from '../types';
@@ -18,9 +17,7 @@ import { logger } from '../utils/logger';
 import { emitError, onSafe } from '../utils/socketUtils';
 import { ipGuard, SERVER_LIMITS } from '../utils/ipGuard';
 
-// ============================================
 // 🌟 ХЕЛПЕРЫ
-// ============================================
 
 const MAX_NAME_LENGTH = 20;
 const DEFAULT_NAME = 'Игрок';
@@ -52,16 +49,12 @@ function createPlayerProfile(name: string): PlayerProfile {
   };
 }
 
-// ============================================
 // 🌟 РЕГИСТРАЦИЯ ОБРАБОТЧИКОВ
-// ============================================
 
 export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomManager: RoomManager): void {
 
-  // ============================================
   // 🚪 ВЫХОД ИЗ ТЕКУЩЕЙ КОМНАТЫ (общая логика)
   // Используется: кнопка «Выйти», создание/вход в другую комнату.
-  // ============================================
   const leaveCurrentRoom = (): void => {
     const { roomId, playerId } = socket.data;
     if (!roomId || !playerId) return;
@@ -107,9 +100,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     roomManager.notifyRoomsChanged();
   };
 
-  // ============================================
   // 🏠 СОЗДАНИЕ КОМНАТЫ
-  // ============================================
   onSafe(socket, 'lobby:create-room', (data) => {
     const parsed = CreateRoomSchema.safeParse(data);
     if (!parsed.success) {
@@ -159,9 +150,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     logger.info('[Lobby]', `${validatedName} создал комнату ${roomId} (private=${settings.isPrivate}, color=${hostPlayer.color})`);
   });
 
-  // ============================================
   // 🚪 ПРИСОЕДИНЕНИЕ К КОМНАТЕ
-  // ============================================
   onSafe(socket, 'lobby:join-room', (data) => {
     const parsed = JoinRoomSchema.safeParse(data);
     if (!parsed.success) {
@@ -219,16 +208,12 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     logger.info('[Lobby]', `${validatedName} присоединился к ${roomId} (color=${newPlayer.color})`);
   });
 
-  // ============================================
   // 👋 ЯВНЫЙ ВЫХОД ИЗ КОМНАТЫ (кнопка "Выйти")
-  // ============================================
   onSafe(socket, 'lobby:leave-room', () => {
     leaveCurrentRoom();
   });
 
-  // ============================================
   // 🔌 DISCONNECT (перезагрузка страницы, потеря связи)
-  // ============================================
   socket.on('disconnect', (reason: string) => {
     const { roomId, playerId } = socket.data;
     logger.info('[Server]', `❌ Клиент отключился: ${socket.id} (причина: ${reason})`);
@@ -260,9 +245,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     }
   });
 
-  // ============================================
   // ✅ ГОТОВНОСТЬ
-  // ============================================
   onSafe(socket, 'lobby:set-ready', (ready) => {
     const parsed = SetReadySchema.safeParse(ready);
     if (!parsed.success) {
@@ -288,9 +271,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     logger.info('[Lobby]', `${conn.name} ready=${parsed.data}`);
   });
 
-  // ============================================
   // 👢 КИК ИГРОКА (только хост, только в лобби)
-  // ============================================
   onSafe(socket, 'lobby:kick-player', (data) => {
     const parsed = KickPlayerSchema.safeParse(data);
     if (!parsed.success) {
@@ -342,9 +323,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     roomManager.notifyRoomsChanged();
   });
 
-  // ============================================
   // 🚀 СТАРТ ИГРЫ (только хост)
-  // ============================================
   onSafe(socket, 'lobby:start-game', () => {
     const { roomId, playerId } = socket.data;
     const room = roomId ? roomManager.getRoom(roomId) : undefined;
@@ -357,19 +336,15 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
       return;
     }
 
-    // 🌟 Раньше проверок не было: можно было стартовать в одиночку,
-    // с неготовыми игроками и даже перезапустить уже идущую игру
     const blocker = room.getStartBlocker();
     if (blocker) {
       emitError(socket, blocker);
       return;
     }
 
-    // 🌟 ШАГ 1: Инициализируем игру (БЕЗ beginTurn)
     room.initializeGame();
 
-    // 🌟 ШАГ 2: Рассылаем снапшот каждому игроку
-    // ВАЖНО: это ДО beginTurn(), чтобы снапшот пришёл ПЕРЕД снимка открытого хода
+    // Снимок начала партии должен прийти до публикации открытого хода.
     for (const conn of room.players.values()) {
       if (conn.isDisconnected) continue;
       conn.emit('game:started', { snapshot: room.getSnapshot(conn.id) });
@@ -380,13 +355,10 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     // Комната перешла в состояние «идёт игра» — обновляем браузер комнат
     roomManager.notifyRoomsChanged();
 
-    // 🌟 ШАГ 3: Начинаем первый ход (публикуем открытый ход)
     room.startFirstTurn();
   });
 
-  // ============================================
   // 🔍 ПРОВЕРКА АКТИВНЫХ ИГР (кнопка "Продолжить")
-  // ============================================
   onSafe(socket, 'session:check-active', (data) => {
     const parsed = CheckActiveSchema.safeParse(data);
     if (!parsed.success) {
@@ -410,9 +382,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     socket.emit('session:active-games', { game: lastGame });
   });
 
-  // ============================================
   // 🔄 ВОССТАНОВЛЕНИЕ СОЕДИНЕНИЯ (playerId + секретный sessionToken)
-  // ============================================
   onSafe(socket, 'lobby:reconnect', (data) => {
     const parsed = ReconnectSchema.safeParse(data);
     if (!parsed.success) {

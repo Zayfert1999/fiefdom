@@ -1,15 +1,15 @@
-// packages/client/src/network/stateSync/gameHandlers.ts
 // События сетевой игры. Старт и обновления применяются после проверки состава партии.
 // Подтверждённые итоги отмечают завершение партии в клиентском состоянии.
 // Один снимок с ревизией передаёт доску, часы и необязательный результат для Presentation.
 
+import { logger } from '@/utils/logger';
 import type { GameSocket } from '@/network/socket';
 import { useGameStore } from '@/state/useGameStore';
 import { toast } from '@/state/useToastStore';
 import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
 import { applyServerState } from './applyServerState';
 import { FEATURE_LABELS, getDisplayName, isMe } from './helpers';
-import { netLog } from '@/network/netLog';
+
 
 /**
  * 🌟 Мы сейчас в сетевой комнате?
@@ -45,11 +45,9 @@ function toastCompletedRegions(
 
 /** Применяет снимки игры и запускает показ только для новой версии партии. */
 export function registerGameHandlers(socket: GameSocket): void {
-  // ============================================
   // 🎮 НАЧАЛО ИГРЫ
-  // ============================================
   socket.on('game:started', ({ snapshot }) => {
-    netLog(`🎮 [StateSync] Игра началась! myId=${snapshot.yourPlayerId}`);
+    logger.info('network', 'network-game-started', 'Сетевая партия началась');
 
     const store = useGameStore.getState();
 
@@ -85,9 +83,7 @@ export function registerGameHandlers(socket: GameSocket): void {
     toast.success('🎮 Игра началась!');
   });
 
-  // ============================================
   // 🔄 ОБНОВЛЕНИЕ СОСТОЯНИЯ
-  // ============================================
   socket.on('game:state-update', ({ roomId, gameState, presentation, resync }) => {
     const state = useGameStore.getState();
     const version = state.serverVersion;
@@ -102,6 +98,9 @@ export function registerGameHandlers(socket: GameSocket): void {
       toast.info('🎴 Ваш ход', { dedupeKey: 'your-turn', duration: 2500 });
     }
     if (presentation?.kind === 'move') {
+      logger.info('game', 'network-board-advanced', 'Сетевой ход принят', {
+        fields: { tiles: useGameStore.getState().board.size },
+      });
       if (!isMe(presentation.playerId)) {
         const name = getDisplayName(presentation.playerId);
         toast.info(`${name} поставил тайл${presentation.placedTile.meeple ? ' и мипла' : ''}`, { duration: 2500 });
@@ -126,9 +125,7 @@ export function registerGameHandlers(socket: GameSocket): void {
     }
   });
 
-  // ============================================
   // ⏰ ХОД ПРОПУЩЕН СЕРВЕРОМ
-  // ============================================
   socket.on('game:turn-skipped', ({ gameId, playerId, reason, missedTurns, maxMissedTurns }) => {
     if (!inGame(gameId)) return;
 
@@ -157,9 +154,7 @@ export function registerGameHandlers(socket: GameSocket): void {
     });
   });
 
-  // ============================================
   // 🚪 ИГРОК ВЫБЫЛ ИЗ ИГРЫ
-  // ============================================
   socket.on('game:player-abandoned', ({ gameId, playerId, reason }) => {
     if (!inGame(gameId)) return;
 
@@ -197,9 +192,7 @@ export function registerGameHandlers(socket: GameSocket): void {
     );
   });
 
-  // ============================================
   // ⏱️ ОБНОВЛЕНИЕ ТАЙМЕРА
-  // ============================================
   socket.on('game:timer-update', ({ gameId, turnId, revision, banksMs, activePlayerId }) => {
     const store = useGameStore.getState();
     if (!inGame(gameId) || !store.serverVersion ||
@@ -233,13 +226,8 @@ export function registerGameHandlers(socket: GameSocket): void {
     }
   });
 
-  // ============================================
-  // ⚠️ ОШИБКИ СЕРВЕРА
-  // Раньше только писались в console — пользователь не видел, почему
-  // «ничего не происходит» (например, ход отклонён).
-  // ============================================
   socket.on('error', ({ code, message }) => {
-    console.error(`🚫 [StateSync] Ошибка сервера: [${code}] ${message}`);
+    logger.error('network', 'server-request-failed', 'Сервер отклонил запрос');
     toast.error(message || getErrorMessage(code), { dedupeKey: `error:${code}` });
   });
 }

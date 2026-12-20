@@ -16,10 +16,8 @@ export interface HotkeyDefinition {
   devOnly?: boolean;
 }
 
-// ============================================
 // 📖 ОПРЕДЕЛЕНИЯ — ЕДИНСТВЕННЫЙ ИСТОЧНИК ИСТИНЫ
 // Меняешь key/description только здесь
-// ============================================
 export const HOTKEY_DEFINITIONS = {
   // 🎮 Игровые
   ROTATE_TILE: {
@@ -114,9 +112,7 @@ export const HOTKEY_DEFINITIONS = {
   },
 } as const satisfies Record<string, HotkeyDefinition>;
 
-// ============================================
 // 🌟 ПОРЯДОК КАТЕГОРИЙ (для UI)
-// ============================================
 export const CATEGORY_ORDER: HotkeyCategory[] = ['game', 'camera', 'system'];
 
 export const CATEGORY_LABELS: Record<HotkeyCategory, string> = {
@@ -125,9 +121,7 @@ export const CATEGORY_LABELS: Record<HotkeyCategory, string> = {
   system: 'Системные',
 };
 
-// ============================================
 // 🌟 АВТОГЕНЕРАЦИЯ ГРУППИРОВКИ ПО КАТЕГОРИЯМ
-// ============================================
 /**
  * Автоматически группирует хоткеи по полю `category`.
  * Порядок хоткеев внутри категории = порядок объявления в HOTKEY_DEFINITIONS.
@@ -145,9 +139,7 @@ export const HOTKEYS_BY_CATEGORY = CATEGORY_ORDER.reduce(
   {} as Record<HotkeyCategory, HotkeyDefinition[]>
 );
 
-// ============================================
 // 🔤 Форматирование ключа для отображения в UI
-// ============================================
 const KEY_DISPLAY_MAP: Record<string, string> = {
   'ArrowUp': '↑',
   'ArrowDown': '↓',

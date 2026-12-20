@@ -1,7 +1,4 @@
-// packages/client/src/renderer3d/tiles/TilesLayer3D.tsx
-// ============================================
 // 🗺️ СЛОЙ ТАЙЛОВ (аналог SVG TilesLayer + TileItem)
-// ============================================
 // • один InstancedMesh на каждый общий бандл геометрии, с учётом зерна экземпляра;
 // • независимые состояния покрытия передаются вместе с клетками группы;
 // • тайл, который сейчас падает (placementAnimation), в инстансы не входит —
@@ -12,7 +9,6 @@
 //   стен по периметру (boundaryWalls: false): стены на стыках скрыты соседями, снизу
 //   тайл — тонкий лист, а подложка делает край кластера цельным. С boundaryWalls: true
 //   (сейчас в geometryParams.json) стены уже есть, подложка не нужна.
-// ============================================
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -35,9 +31,7 @@ interface TilesLayer3DProps {
   onTileClick: (x: number, y: number, event: ThreeEvent<MouseEvent>) => void;
 }
 
-// ============================================
 // 🧱 ПОДЛОЖКА
-// ============================================
 const SLAB_INSET = 0.1;
 
 const Slabs = memo(({ placements }: { placements: readonly TilePlacement[] }) => {
@@ -78,9 +72,7 @@ const Slabs = memo(({ placements }: { placements: readonly TilePlacement[] }) =>
 });
 Slabs.displayName = 'Slabs';
 
-// ============================================
 // 🗺️ СЛОЙ
-// ============================================
 export const TilesLayer3D = memo(({ onTileClick, roadStates }: TilesLayer3DProps) => {
   const board = useGameStore((s) => s.board);
   const terrain = useFieldTerrain();

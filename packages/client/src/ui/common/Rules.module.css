@@ -54,9 +54,6 @@
   font-size: 14px;
   color: #d0d6ca;
 }
-.rules button.gold svg:first-child {
-  fill: none;
-}
 .platforms {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 .platforms button {padding:4px;min-height:44px;font-size:14px}
 .platforms button[aria-pressed=true] {border-color:var(--ui-accent);color:var(--ui-accent)}

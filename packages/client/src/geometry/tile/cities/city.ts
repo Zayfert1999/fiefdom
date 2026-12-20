@@ -1,7 +1,4 @@
-// packages/client/src/geometry/tile/cities/city.ts
-// ============================================
 // 🏰 ГЕНЕРАЦИЯ ГОРОДА ПО ПОРТАМ (ЧИСТЫЕ ФОРМЫ)
-// ============================================
 // Генератор строит эталонные формы БЕЗ рандомизации.
 // Органическая неровность добавляется пост-процессором
 // шума Перлина после равномерной тесселяции. Соседние шапки делят угол
@@ -12,7 +9,6 @@
 //   2 противоположные    → «песочные часы»
 //   2 соседние           → диагональная граница
 //   1 сторона            → «шапка»
-// ============================================
 import type {
   AreaGeometry,
   OutlineSegment,
@@ -30,9 +26,7 @@ import {
   type TileContext,
 } from '../generators/sides';
 
-// ============================================
 // ⚙️ ПАРАМЕТРЫ ФОРМЫ
-// ============================================
 // Параметры передаются генератору аргументом (см. shapeParams.ts, geometryParams.json).
 export interface CityResult {
   readonly geometry: AreaGeometry;
@@ -40,9 +34,7 @@ export interface CityResult {
   readonly arcDepth: ReadonlyMap<Side, number>;
 }
 
-// ============================================
 // 🛠️ ХЕЛПЕРЫ
-// ============================================
 const line = (to: Point): OutlineSegment => ({ type: 'line', to });
 const quad = (cp: Point, to: Point): OutlineSegment => ({ type: 'quadratic', cp, to });
 const CLOSE: OutlineSegment = { type: 'close' };
@@ -71,9 +63,7 @@ function rotateOutline(
   };
 }
 
-// ============================================
 // 🏗️ ПОСТРОЕНИЕ ФОРМЫ
-// ============================================
 function build(
   city: TileFeature,
   ctx: TileContext,
@@ -191,12 +181,7 @@ function build(
   }
 
   return { geometry: rotateOutline(start, outline, k), arcDepth };
-}
-
-// ============================================
-// 📤 PUBLIC API
-// ============================================
-/**
+}/**
  * Генерирует контур города по портам.
  * Чистая форма без рандомизации — шум добавляется пост-процессором.
  *

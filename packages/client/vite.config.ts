@@ -89,6 +89,18 @@ const base = process.env.GITHUB_ACTIONS
 
 export default defineConfig({
   base,
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            // Выносим общее ядро Three.js из входного чанка клиента.
+            { name: 'three-core', test: /\/node_modules\/three\/build\/three\.core\.js$/ },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     svgr(),

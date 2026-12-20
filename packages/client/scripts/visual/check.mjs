@@ -219,6 +219,10 @@ async function checkBrowser() {
     await call('Page.navigate', { url: origin + '/scripts/visual/scene.html' });
     await waitFor(() => evaluate('window.visualCheck?.ready()'), 'game board renderer');
     await waitFor(() => evaluate('window.visualCheck.inspect().monasteryReady'), 'monastery GLB with structure shader');
+    await waitFor(() => evaluate(`(() => {
+      const { triangles, sharedGeometry, separateMaterials } = window.visualCheck.meepleMeshes();
+      return triangles.length === 2 && triangles.every(count => count === 380) && sharedGeometry && separateMaterials;
+    })()`), 'shared meeple GLB and separate materials');
     await waitFor(() => evaluate('window.visualCheck.inspect().thumbnails.some(tile => tile.source === "instance" && tile.ready)'), 'hand thumbnail PNG');
   }
 

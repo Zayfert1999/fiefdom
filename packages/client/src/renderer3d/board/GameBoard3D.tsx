@@ -31,6 +31,7 @@ import { CityTownLayer3D } from '../cities/town/CityTownLayer3D';
 import { DebugLayer3D, LastPlacedLayer3D } from '../overlays/MarkerLayers3D';
 import { MeepleLayer3D } from '../props/meeple/MeepleLayer3D';
 import { MeepleSelectionLayer3D } from '../props/meeple/MeepleSelectionLayer3D';
+import { loadMeepleGeometry } from '../props/meeple/meepleGeometry';
 import { PlacedTileAnimation3D } from '../animations/PlacedTileAnimation3D';
 import { PreviewTileLayer3D } from '../tiles/PreviewTileLayer3D';
 import { RegionOverlayLayer3D } from '../overlays/RegionOverlayLayer3D';
@@ -186,6 +187,9 @@ export const GameBoard3D = ({
   useLayoutEffect(() => { available.current = validCells; }, [validCells]);
   const placementAnimation = useGameStore((s) => s.placementAnimation);
   const setPlacementAnimation = useGameStore((s) => s.setPlacementAnimation);
+
+  // При входе и восстановлении партии доска может работать, пока модель загружается.
+  useEffect(() => { void loadMeepleGeometry(); }, [gameStartTime]);
 
   // MapControls ищет корень canvas при снятии обработчика клавиатуры.
   // Очистка внешнего React-дерева проходит до отсоединения холста, а

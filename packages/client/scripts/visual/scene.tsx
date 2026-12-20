@@ -463,6 +463,19 @@ async function benchmarkCompletion(kind: 'city' | 'road') {
 Object.assign(window, {
   visualCheck: {
     frame, inspect, roadFrame, monasteryFrame, resetMonasteryFrame, benchmarkCompletion, ready: () => Boolean(root?.get().controls),
+    meepleMeshes: () => {
+      const meshes: Mesh<BufferGeometry, MeshStandardMaterial>[] = [];
+      root?.get().scene.traverse(node => {
+        if (node.name === 'meeple-body') meshes.push(node as Mesh<BufferGeometry, MeshStandardMaterial>);
+      });
+      return {
+        triangles: meshes.map(({ geometry }) => (geometry.index?.count ?? geometry.getAttribute('position').count) / 3),
+        sharedGeometry: new Set(meshes.map(mesh => mesh.geometry)).size === 1,
+        separateMaterials: new Set(meshes.map(mesh => mesh.material)).size === meshes.length,
+        colors: meshes.map(mesh => mesh.material.color.getHexString()),
+        opacities: meshes.map(mesh => mesh.material.opacity),
+      };
+    },
     cameraFrame: async (seconds: number) => {
       await settle();
       const { camera, controls, clock, advance } = root!.get();
@@ -699,9 +712,7 @@ Object.assign(window, {
       const { scene, camera, gl } = root!.get();
       const hit = scene.getObjectByName(`hit-${feature.id}`);
       if (!hit) throw new Error('Missing monastery meeple target');
-      const marker = hit.parent?.children.flatMap(object => object.children)
-        .flatMap(object => object.children)
-        .find(object => object.userData.meepleOverlayHit) as Mesh<BufferGeometry, MeshStandardMaterial> | undefined;
+      const marker = hit.parent?.getObjectByName('meeple-body') as Mesh<BufferGeometry, MeshStandardMaterial> | undefined;
       const position = hit.getWorldPosition(new Vector3());
       const point = position.clone().project(camera);
       const rect = gl.domElement.getBoundingClientRect();

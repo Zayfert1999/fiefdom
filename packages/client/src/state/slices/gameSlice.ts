@@ -123,6 +123,9 @@ function restoreClock(saved: SavedClockState | undefined, fallback: TimeControl 
     };
 }
 
+// Последний сыгранный тайл может определиться только при неудачном доборе.
+const unqueuedPlacements = new WeakMap<Map<string, PlacedTile>, { meeplePlaced: boolean; placementStartedAt: number }>();
+
 export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set, get) => ({
     // Начальное состояние
     content: null,
@@ -184,12 +187,18 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
 
         // 🌟 ИСПОЛЬЗУЕМ ОБЩУЮ ФУНКЦИЮ ИЗ SHARED
         const { drawnTile, newDeck } = drawPlayableTile(state.deck, state.board);
+        const placement = unqueuedPlacements.get(state.board);
+        unqueuedPlacements.delete(state.board);
 
         if (!drawnTile) {
             // 🌟 Играбельных тайлов нет → конец игры С финальным подсчётом (как на сервере).
             // Раньше здесь сразу ставился gameOver, и миплы на доске не приносили очков.
             // Фаза endTurn блокирует доску и не даёт эффекту в App повторно вызвать drawTile.
-            set({ deck: newDeck, deckCount: newDeck.length, phase: 'endTurn' });
+            // Если ход оказался последним только при доборе, ждём остаток установки.
+            state.publishWithPresentation(
+                { deck: newDeck, deckCount: newDeck.length, phase: 'endTurn' },
+                placement && { regions: [], ...placement },
+            );
             get().processEndGameInStore(state.currentTurn);
             return;
         }
@@ -299,6 +308,10 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         }
         const lastPlacedTiles = new Map(state.lastPlacedTiles);
         lastPlacedTiles.set(player.id, { x: tileData.x, y: tileData.y, color: player.color });
+        const lastMove = state.deck.length === 0;
+        const meeplePlaced = !!result.placedTile.meeple;
+        const showPlacement = lastMove || result.regions.length > 0;
+        if (!showPlacement) unqueuedPlacements.set(result.board, { meeplePlaced, placementStartedAt: receivedAt });
         state.publishWithPresentation({
             localMoveAcceptedAt: receivedAt,
             lastPlacedTiles,
@@ -308,7 +321,9 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             previewRegionManager: null,
             moveSnapshot: null,
             phase: 'endTurn',
-        }, result.regions.length ? { regions: result.regions, meeplePlaced: !!result.placedTile.meeple } : undefined);
+        }, showPlacement
+            ? { regions: result.regions, meeplePlaced }
+            : undefined);
         logger.info('game', 'tile-placed', 'Локальный ход принят', {
             fields: { tiles: result.board.size },
         });
@@ -318,7 +333,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
                 current.finishEndTurn();
             }
         };
-        if (result.regions.length === 0 || state.deck.length === 0) {
+        if (result.regions.length === 0 || lastMove) {
             finishCurrentTurn();
         } else {
             void state.whenScoreAnimationsIdle().then(completed => {

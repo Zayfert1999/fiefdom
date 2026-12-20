@@ -4,6 +4,7 @@ import { PerspectiveCamera, MOUSE, TOUCH } from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { useFrame, useThree } from '@react-three/fiber';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
+import { FINAL_SCORING_TIMING } from '@fiefdom/shared/game/animationTiming';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
 import { useGameStore } from '@/state/useGameStore';
 import { HOTKEY_DEFINITIONS as keys } from '@/ui/hotkeys/hotkeys';
@@ -256,14 +257,14 @@ export function CameraRig({ commands, onViewChange, available }: {
       }
     }
 
-    function explicitFrame(kind: 'reset' | 'overview') {
+    function explicitFrame(kind: 'reset' | 'overview', duration = kind === 'reset' ? animation.resetMs : animation.overviewMs) {
       if (dragging) return;
       savedZoom = null;
       updatePanBounds();
       const bounds = kind === 'reset' ? lastBounds(0.5) : mapBounds;
       const fit = distanceToFrame(frameCamera(), bounds, boundsCenter(bounds), panBounds,
         kind === 'reset' ? zoom.distance : zoom.minDistance, true);
-      request(kind, readPose(), { ...views[view], ...fit }, kind === 'reset' ? animation.resetMs : animation.overviewMs);
+      request(kind, readPose(), { ...views[view], ...fit }, duration);
     }
 
     const cancelManual = () => {
@@ -425,6 +426,14 @@ export function CameraRig({ commands, onViewChange, available }: {
       }
 
       if (state.scoreAnimationBatch !== previous.scoreAnimationBatch && state.scoreAnimationBatch) {
+        if (state.scoreAnimationBatchIsFinal) {
+          // Один общий кадр на всю группу, до появления первых очков.
+          const revealMs = FINAL_SCORING_TIMING.regionMs * FINAL_SCORING_TIMING.scoreRevealFraction;
+          if (acceptsMotion(motion, 'overview', dragging)) {
+            explicitFrame('overview', Math.min(animation.overviewMs, revealMs));
+          }
+          return;
+        }
         let bounds: BoardBounds | null = null;
         for (const region of state.scoreAnimationBatch) {
           const id = JSON.stringify([region.type, region.rootKey, [...region.featureKeys].sort(), region.points]);

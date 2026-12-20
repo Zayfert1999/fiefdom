@@ -82,6 +82,14 @@ async function confirm(page, hasMeeple) {
   await page.getByRole('button', { name: hasMeeple ? 'Поставить' : 'Без мипла', exact: true }).click();
 }
 
+async function expectFinalScoreOnBoard(page) {
+  const points = page.locator('.board3d-points');
+  await expect(points).toHaveText('+2');
+  await expect(points).toBeVisible();
+  await expect(hudPlayer(page, 0).getByText('5', { exact: true })).toBeVisible();
+  await expect(page.getByText('Итоги партии', { exact: true })).toHaveCount(0);
+}
+
 async function startLocal(page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Локальная игра', exact: true }).click();
@@ -262,25 +270,16 @@ test('локальная партия: поворот, мипл, заверше�
   await expect(stats.getByText('Очки', { exact: true }).locator('xpath=following-sibling::dd[1]')).toHaveText('3');
   await stats.getByRole('button', { name: 'Закрыть' }).click();
   await choose(page, 2, 0, 'monastery');
-  // Эмулируем скрытие именно в момент запуска финального показа, независимо от скорости WebGL.
-  await page.evaluate(async path => {
-    const { useGameStore } = await import(path);
-    const stop = useGameStore.subscribe(state => {
-      if (state.phase !== 'endTurn' || state.players[0]?.score !== 5) return;
-      stop();
-      queueMicrotask(() => {
-        Object.defineProperty(document, 'hidden', { value: true, configurable: true });
-        document.dispatchEvent(new Event('visibilitychange'));
-        delete document.hidden;
-      });
-    });
-  }, storeModule);
   await confirm(page, true);
+  const skip = page.getByRole('button', { name: /Подсчёт очков · Пропустить/ });
+  await expect(skip).toBeVisible();
+  await expectFinalScoreOnBoard(page);
   await expect.poll(() => observe(page)).toMatchObject({
     phase: 'gameOver', ghosts: 0, availableMeeples: 0,
     players: [{ score: 5, meepleCount: 8, pointsByCategory: { road: 3, monastery: 2 } }, { score: 0 }],
   });
   await expect(page.getByText('Итоги партии', { exact: true }).first()).toBeVisible();
+  await expect(skip).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Выйти в лобби' }).click();
   await page.getByRole('dialog', { name: 'Выйти в лобби?' }).getByRole('button', { name: 'Выйти', exact: true }).click();
@@ -421,6 +420,8 @@ test('сетевая партия: отдельные контексты, при
       });
     }, { path: storeModule, socketPath: socketModule });
     await confirm(page, true);
+    await expectFinalScoreOnBoard(page);
+    await expect(page.getByRole('button', { name: /Подсчёт очков · Пропустить/ })).toHaveCount(0);
     await expect.poll(() => guest.evaluate(() => window.finalReconnect)).toBe('gameOver');
     for (const client of [page, guest]) {
       await expect.poll(() => observe(client)).toMatchObject({

@@ -3,7 +3,9 @@ import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
 import type { CompletedRegion, RegionMeeple } from '@fiefdom/shared/game/scoring';
 import type { FeatureType } from '@fiefdom/shared/game/types';
-import { ANIMATION_TIMING, regionStartOffsetMs } from '@fiefdom/shared/game/animationTiming';
+import {
+  ANIMATION_TIMING, FINAL_SCORING_TIMING, finalRegionStartOffsetMs, regionStartOffsetMs,
+} from '@fiefdom/shared/game/animationTiming';
 
 export interface GhostMeeple extends RegionMeeple {
   id: string;
@@ -20,9 +22,16 @@ export interface PresentationSlice {
   pendingCategories: PendingCategories;
   queuedRegionKeys: string[];
   scoreAnimationBatch: readonly CompletedRegion[] | null;
+  scoreAnimationBatchIsFinal: boolean;
+  finalScoringInProgress: boolean;
   publishWithPresentation: (
     update: Partial<GameStore>,
-    presentation?: { regions: readonly CompletedRegion[]; finalScoring?: boolean; meeplePlaced?: boolean },
+    presentation?: {
+      regions: readonly CompletedRegion[];
+      finalScoring?: boolean;
+      meeplePlaced?: boolean;
+      placementStartedAt?: number;
+    },
   ) => void;
   whenScoreAnimationsIdle: () => Promise<boolean>;
   skipScoreAnimations: () => void;
@@ -35,10 +44,19 @@ type AnimationBatch = {
   placementDelay: number;
 };
 
+const finalScoringOrder: Record<FeatureType, number> = { road: 0, city: 1, monastery: 2, field: 3 };
+const idlePresentation = {
+  ghostMeeples: [], pendingScore: {}, pendingCategories: {}, queuedRegionKeys: [],
+  completionAnimations: [], scoreAnimationBatch: null, scoreAnimationBatchIsFinal: false,
+  finalScoringInProgress: false, placementAnimation: null,
+};
+
 export const createPresentationSlice: StateCreator<GameStore, [], [], PresentationSlice> = (set) => {
   const queue: AnimationBatch[] = [];
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let running = false;
+  let playingPlacementOnly = false;
+  let completionPauseUntil = 0;
   let generation = 0;
   let waiters: Array<(completed: boolean) => void> = [];
 
@@ -66,12 +84,10 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
     timers.clear();
     queue.length = 0;
     running = false;
+    playingPlacementOnly = false;
+    completionPauseUntil = 0;
     settleWaiters(completed);
-    set({
-      ghostMeeples: [], pendingScore: {}, pendingCategories: {}, queuedRegionKeys: [],
-      completionAnimations: [], scoreAnimationBatch: null, placementAnimation: null,
-      ...update,
-    });
+    set({ ...idlePresentation, ...update });
   };
 
   const changeScores = (
@@ -98,17 +114,26 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
     if (!batch) {
       running = false;
       settleWaiters(true);
+      set(idlePresentation);
       return;
     }
     const batchGeneration = generation;
     const { regions, finalScoring, placementDelay } = batch;
-    if (regions.length) set({ scoreAnimationBatch: regions });
+    const timing = finalScoring ? FINAL_SCORING_TIMING : ANIMATION_TIMING;
+    const offsetMs = (index: number) => finalScoring
+      ? finalRegionStartOffsetMs(index, regions.length)
+      : regionStartOffsetMs(index);
+    const delay = finalScoring ? Math.max(0, completionPauseUntil - Date.now()) : placementDelay;
+    completionPauseUntil = 0;
+    playingPlacementOnly = !regions.length && placementDelay > 0;
+    if (regions.length) set({ scoreAnimationBatch: regions, scoreAnimationBatchIsFinal: finalScoring });
+    const batchStartTime = Date.now();
     for (const [index, region] of regions.entries()) {
       if (batchGeneration !== generation) return;
       const key = region.rootKey;
-      const start = placementDelay + regionStartOffsetMs(index);
+      const start = delay + offsetMs(index);
       schedule(() => set(state => ({
-        completionAnimations: [...state.completionAnimations, { region, startTime: Date.now(), ...(finalScoring ? { finalScoring } : {}), scoreRevealed: false }],
+        completionAnimations: [...state.completionAnimations, { region, startTime: batchStartTime + start, ...(finalScoring ? { finalScoring } : {}), scoreRevealed: false }],
         queuedRegionKeys: state.queuedRegionKeys.filter(k => k !== key),
         ghostMeeples: state.ghostMeeples.map(g => g.regionKey === key ? { ...g, status: 'active' as const } : g),
       })), start);
@@ -116,37 +141,49 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
       schedule(() => set(state => ({
         ...changeScores(state, [region], -1),
         completionAnimations: state.completionAnimations.map(a => a.region === region ? { ...a, scoreRevealed: true } : a),
-      })), start + ANIMATION_TIMING.regionMs * ANIMATION_TIMING.scoreRevealFraction);
+      })), start + timing.regionMs * timing.scoreRevealFraction);
       if (region.meeples.length) {
         schedule(() => set(state => ({
           completionAnimations: state.completionAnimations.map(a => a.region === region ? { ...a, returnStarted: true } : a),
-        })), start + ANIMATION_TIMING.regionMs * ANIMATION_TIMING.meepleReturnFraction);
+        })), start + timing.regionMs * timing.meepleReturnFraction);
       }
       schedule(() => set(state => ({
         completionAnimations: state.completionAnimations.filter(a => a.region !== region),
         ghostMeeples: state.ghostMeeples.filter(g => g.regionKey !== key),
-      })), start + ANIMATION_TIMING.regionMs);
+      })), start + timing.regionMs);
     }
     if (batchGeneration !== generation) return;
-    const regionBeat = regions.length ? regionStartOffsetMs(regions.length - 1) + ANIMATION_TIMING.regionMs : 0;
-    schedule(playNext, placementDelay + regionBeat);
+    const regionBeat = regions.length ? offsetMs(regions.length - 1) + timing.regionMs : 0;
+    schedule(() => {
+      playingPlacementOnly = false;
+      if (!finalScoring && regions.length) {
+        completionPauseUntil = Date.now() + ANIMATION_TIMING.finalScoringDelayMs;
+      }
+      playNext();
+    }, delay + regionBeat);
   }
 
   return {
-    ghostMeeples: [],
-    pendingScore: {},
-    pendingCategories: {},
-    queuedRegionKeys: [],
-    scoreAnimationBatch: null,
+    ...idlePresentation,
 
     publishWithPresentation: (update, presentation) => {
-      const { regions = [], finalScoring = false, meeplePlaced } = presentation ?? {};
-      const placementDelay = meeplePlaced === undefined || finalScoring ? 0
+      const { finalScoring = false, meeplePlaced, placementStartedAt } = presentation ?? {};
+      const source = presentation?.regions ?? [];
+      const placementMs = meeplePlaced === undefined || finalScoring ? 0
         : meeplePlaced ? ANIMATION_TIMING.meepleBeatMs : ANIMATION_TIMING.tileBeatMs;
-      if ((!regions.length && !placementDelay) || (typeof document !== 'undefined' && document.hidden)) {
-        set(update);
+      const placementElapsed = placementStartedAt === undefined ? 0 : Date.now() - placementStartedAt;
+      const placementDelay = Math.max(0, placementMs - placementElapsed);
+      if (typeof document !== 'undefined' && document.hidden) {
+        clearAll(true, { ...update, placementAnimation: null });
         return;
       }
+      if (!source.length && !placementDelay) {
+        set(finalScoring && running ? { ...update, finalScoringInProgress: true } : update);
+        return;
+      }
+      const regions = finalScoring
+        ? [...source].sort((a, b) => finalScoringOrder[a.type] - finalScoringOrder[b.type])
+        : source;
       const ghosts: GhostMeeple[] = [];
       for (const region of regions) {
         const shownFor = new Set<string>();
@@ -172,6 +209,11 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
       set(state => ({
         ...update,
         ...changeScores(state, regions, 1),
+        finalScoringInProgress: finalScoring || state.finalScoringInProgress,
+        // Пока падает последний тайл, камера может начать общий обзор.
+        ...(finalScoring && playingPlacementOnly
+          ? { scoreAnimationBatch: regions, scoreAnimationBatchIsFinal: true }
+          : {}),
         ghostMeeples: [...state.ghostMeeples, ...ghosts],
         queuedRegionKeys: [...state.queuedRegionKeys, ...regions.map(region => region.rootKey)],
       }));

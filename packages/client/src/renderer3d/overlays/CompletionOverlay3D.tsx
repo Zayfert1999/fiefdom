@@ -163,6 +163,7 @@ export const CompletionOverlay3D = memo(({ roads }: { roads: RoadCompletionState
     const monasteries: MonasteryPulse[] = [];
     for (const event of active) {
       const { region, startTime } = event;
+      if (!region.isComplete) continue;
       if (region.type === 'city') {
         const model = towns.find(town => town.rootKey === region.rootKey)?.model;
         if (!model?.wave) continue;

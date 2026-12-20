@@ -5,6 +5,7 @@ import styles from './GameOverScreen.module.css';
 import { ResultsTable, type ResultRow } from "./ResultsTable";
 import { Button } from '../common/Button';
 import { Modal } from '../common/Modal';
+import layout from '../common/designSystem.module.css';
 import ChevronDownIcon from '@/assets/svg/icon/chevron-down-icon.svg?react';
 
 export function GameResultsView({ players, matchDuration, exitToLobby }: {
@@ -94,31 +95,32 @@ export function GameResultsView({ players, matchDuration, exitToLobby }: {
   // ============================================
   return (
     <div className={styles.gameOverOverlay}>
-      <div className={styles.gameOverContainer}>
+      <div className={`${styles.gameOverContainer} ${layout.modalLayout}`}>
         <h1 className={styles.gameOverTitle}>Итоги партии</h1>
-        <div className={styles.leader}>
-          {isDraw ? <Handshake size={26} aria-hidden="true" /> : <Crown size={26} aria-hidden="true" />}
-          <strong title={winnerNames}>{isDraw ? 'Ничья · ' + winners.length : winnerNames}</strong>
-          <b>{winner.score} очк.</b>
+        <div className={layout.modalBody} tabIndex={0}>
+          <div className={styles.leader}>
+            {isDraw ? <Handshake size={26} aria-hidden="true" /> : <Crown size={26} aria-hidden="true" />}
+            <strong title={winnerNames}>{isDraw ? 'Ничья · ' + winners.length : winnerNames}</strong>
+            <b>{winner.score} очк.</b>
+          </div>
+          {matchDuration !== null && <small>Продолжительность · {formatTime(matchDuration)}</small>}
+          <div data-notices />
+          <ResultsTable players={players} />
         </div>
-        {matchDuration !== null && <small>Продолжительность · {formatTime(matchDuration)}</small>}
-
-        <div data-notices />
-        <ResultsTable players={players} />
-
-        {/* Кнопка выхода в лобби */}
-        <Button ref={inspectRef} className={styles.inspect} title="Свернуть и осмотреть доску" onClick={() => setIsCollapsed(true)}>
-          Осмотреть мир
-        </Button>
+        <footer className={styles.resultActions}>
+          <Button ref={inspectRef} title="Свернуть и осмотреть доску" onClick={() => setIsCollapsed(true)}>
+            Осмотреть мир
+          </Button>
+          <Button variant="primary" onClick={() => setConfirmExit(true)}>
+            Выйти в лобби
+          </Button>
+        </footer>
         {confirmExit && (
           <Modal confirm title="Выйти в лобби?" onClose={() => setConfirmExit(false)}
             actions={<Button variant="primary" onClick={exitToLobby}>Выйти</Button>}>
             Результаты текущей игры будут потеряны.
           </Modal>
         )}
-        <Button variant="primary" onClick={() => setConfirmExit(true)} className={styles.exitBtn}>
-          Выйти в лобби
-        </Button>
       </div>
     </div>
   );

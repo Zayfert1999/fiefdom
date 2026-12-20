@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useGameStore } from '@/state/useGameStore';
 import styles from '../lobby/lobby.module.css';
+import layout from './designSystem.module.css';
 
 export function ReconnectingOverlay() {
   const restoring = useGameStore(s => s.isReconnectingToRoom);
@@ -25,17 +26,19 @@ export function ReconnectingOverlay() {
   if (!visible) return null;
   return (
     <dialog ref={dialog} data-recovery aria-labelledby="recovery-title"
-      className={`fief-ui ${styles.recovery}`}
+      className={`fief-ui ${layout.modal} ${styles.recovery}`}
       onCancel={event => event.preventDefault()} onKeyDown={event => {
         if (event.key === 'Escape') event.preventDefault();
         event.stopPropagation();
       }}>
-      <div role="status">
+      <div role="status" className={layout.modalLayout}>
         <div className={styles.reconnectSpinner} />
         <h2 id="recovery-title" className={styles.reconnectTitle}>
           {restoring ? 'Восстановление игры…' : 'Восстановление связи…'}
         </h2>
-        <p className={styles.reconnectSubtitle}>{roomId ? 'Комната · ' + roomId : error || 'Подключение к серверу'}</p>
+        <div className={layout.modalBody}>
+          <p className={styles.reconnectSubtitle}>{roomId ? 'Комната · ' + roomId : error || 'Подключение к серверу'}</p>
+        </div>
       </div>
     </dialog>
   );

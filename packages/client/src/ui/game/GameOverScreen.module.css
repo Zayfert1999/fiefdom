@@ -3,8 +3,9 @@
   position: fixed;
   inset: 0;
   display: flex;
-  padding: max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));
-  overflow: auto;
+  padding: max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right))
+    max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  overflow: clip;
   z-index: 950;
   background: #10191499;
 }
@@ -15,10 +16,10 @@
   box-shadow: 0 16px 48px #0005;
   padding: 28px;
 }
-.gameOverContainer { margin: auto; width: min(100%,820px); min-width: 0; text-align: center; }
+.gameOverContainer { margin: auto; width: min(100%,820px); max-height: 100%; text-align: center; }
 .collapsedInfo,.gameOverCollapsed { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.gameOverTitle { font: 700 28px var(--ui-heading-font); margin: 0; }
-.inspect { width: 100%; margin-bottom: 10px; }
+.gameOverTitle { flex: none; font: 700 28px var(--ui-heading-font); margin: 0 0 12px; }
+.resultActions { display: grid; flex: none; gap: 10px; margin-top: 12px; }
 .collapsedChevron svg { width: 20px; height: 20px; }
 .leader { display: flex; gap: 12px; align-items: center; padding: 16px 0; color: var(--ui-accent); font: 700 26px var(--ui-heading-font); }
 .leader strong { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
@@ -34,16 +35,27 @@
 .compact { display: none; font-variant-numeric: tabular-nums; }
 @media (max-width: 800px) {
   .tableSection table:first-child { display: none; }
-  .compact { display: table; }
+  .compact { display: table; table-layout: fixed; }
   .gameOverContainer { padding: 13px; }
-  .compact .playerTd { max-width: 105px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .compact th:first-child { position: sticky; left: 0; background: #202b24; text-align: left; z-index: 1; }
+  .compact th:first-child { background: #202b24; text-align: left; }
+  .compact thead th:first-child { width: 114px; }
   .compact th,.compact td { padding: 11px 6px; font-size: 13px; font-weight: 400; }
+  .compact td { overflow-wrap: anywhere; }
   .compact tbody tr:last-child > * { background: #33392d; color: var(--ui-accent); font-weight: 600; }
   .leader { font-size: 20px; gap: 7px; }
 }
-.exitBtn { width: 100%; }
-.gameOverCollapsed { position: fixed; top: max(12px,env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(460px,95vw); padding: 12px; z-index: 950; cursor: pointer; }
+.gameOverCollapsed {
+  --result-left: max(8px,env(safe-area-inset-left));
+  --result-right: max(8px,env(safe-area-inset-right));
+  position: fixed;
+  top: max(12px,env(safe-area-inset-top));
+  inset-inline: var(--result-left) var(--result-right);
+  margin-inline: auto;
+  width: min(460px,95vw,calc(100% - var(--result-left) - var(--result-right)));
+  padding: 12px;
+  z-index: 950;
+  cursor: pointer;
+}
 .gameOverCollapsed:hover { filter: brightness(1.12); }
 .collapsedInfo { min-width: 0; flex: 1; }
 .resultIcon,.collapsedScore { font-size: 20px; }
@@ -67,7 +79,9 @@
   .playerTd { max-width: 120px; }
 }
 @media (max-width: 420px) {
-  .compact .playerTd { max-width: 72px; }
+  .compact thead th:first-child { width: 104px; }
   .compact tr > * { padding-inline: 4px; }
-  .scoreLabel { gap: 4px; }
+  .compact td { padding-inline: 1px; }
+  .scoreLabel { gap: 4px; white-space: normal; }
+  .scoreLabel svg { flex: none; }
 }

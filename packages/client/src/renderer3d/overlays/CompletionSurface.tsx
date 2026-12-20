@@ -10,8 +10,10 @@ import type { ActiveRoadSurface } from '../roads/roadPlayback';
 import type { CompletionRenderParams } from '../config/renderParams';
 import { useFeatureOverlayGeometry } from './FeatureOverlay';
 import { pulsePhase, type cityPulseTiming, type CompletionClock } from './completionTiming';
+import { reportFirstDraw } from '../rendererStats';
 
 const noRaycast: THREE.Mesh['raycast'] = () => undefined;
+const highlightDrawn = reportFirstDraw('completion-highlight-drawn', 'Отрисована подсветка завершения');
 export const MAX_FIELD_CELLS = 9;
 
 export interface TilePulse {
@@ -206,5 +208,5 @@ export function CompletionSurface({ mesh, featureId, params, road, city, cells, 
 
   if (!geometry) return null;
   return <mesh ref={ref} geometry={geometry} material={material} name="completion-overlay"
-    renderOrder={2.75} raycast={noRaycast} frustumCulled={false} visible={false} />;
+    {...highlightDrawn} renderOrder={2.75} raycast={noRaycast} frustumCulled={false} visible={false} />;
 }

@@ -9,6 +9,8 @@ import { BoardSurfaceMaterialsContext, createBoardSurfaceMaterials } from '../ma
 import { ErrorFallback } from '@/ui/common/ErrorBoundary';
 import { observeBoardSafeArea } from '../camera/useCameraSafeArea';
 import { useBoardRecovery } from './useBoardRecovery';
+import { BoardRenderProfile } from './boardRenderProfile';
+import { contextStatus } from '../rendererStats';
 import styles from './BoardCanvas.module.css';
 
 const COMPACT_DISPLAY = '(max-width: 760px), (pointer: coarse) and (max-width: 1200px)';
@@ -25,10 +27,17 @@ interface BoardCanvasProps extends Pick<CanvasProps, 'camera' | 'children' | 'fr
 }
 
 const RENDERER = RENDER_PARAMS.renderer;
+const EMERGENCY = RENDER_PARAMS.quality.emergency;
+const NORMAL_EFFECTS = { flagWind: true, completionHighlight: true };
 
-function RecoveryListener({ attach }: { attach: (state: RootState) => () => void }) {
+interface QualityInfo { profile: string; shadowSize: number }
+type Attach = (state: RootState, quality: () => QualityInfo) => () => void;
+
+function RecoveryListener({ attach, quality }: { attach: Attach; quality: QualityInfo }) {
   const store = useStore();
-  useLayoutEffect(() => attach(store.getState()), [attach, store]);
+  const current = useRef(quality);
+  useLayoutEffect(() => { current.current = quality; }, [quality]);
+  useLayoutEffect(() => attach(store.getState(), () => current.current), [attach, store]);
   return null;
 }
 
@@ -36,7 +45,7 @@ export function BoardCanvas({ frameloop = 'always', ...props }: BoardCanvasProps
   const { attach, canvas, creationFailed, failed, suspended, retry } = useBoardRecovery(frameloop);
   if (failed) return <BoardError retry={retry} />;
   if (canvas === null) return null;
-  return <BoardSurface key={canvas} {...props} frameloop={suspended ? 'never' : frameloop} attach={attach}
+  return <BoardSurface key={canvas.key} {...props} reduced={canvas.reduced} frameloop={suspended ? 'never' : frameloop} attach={attach}
     creationFailed={creationFailed} />;
 }
 
@@ -58,40 +67,60 @@ function BoardError({ retry }: { retry: () => void }) {
   );
 }
 
-function BoardSurface({ children, shadowBounds, shadows = true, attach, creationFailed, ...props }: BoardCanvasProps & {
-  attach: (state: RootState) => () => void;
-  creationFailed: (error: unknown) => void;
+function BoardSurface({ children, shadowBounds, shadows = true, reduced, attach, creationFailed, ...props }: BoardCanvasProps & {
+  reduced: boolean;
+  attach: Attach;
+  creationFailed: (error: unknown, statusMessage: string) => void;
 }) {
   const compact = useSyncExternalStore(subscribeToDisplay, isCompactDisplay);
   const quality = compact ? RENDER_PARAMS.quality.mobile : RENDER_PARAMS.quality.desktop;
+  const renderShadows = shadows && (!reduced || EMERGENCY.shadows);
+  const info = { profile: reduced ? 'emergency' : compact ? 'mobile' : 'desktop',
+    shadowSize: renderShadows ? quality.shadowSize : 0 };
   const materials = useMemo(() => createBoardSurfaceMaterials(), []);
   useEffect(() => () => materials.dispose(), [materials]);
   const renderer = useRef<WebGLRenderer | null>(null);
+  useEffect(() => () => {
+    const gl = renderer.current;
+    // StrictMode повторяет эффекты на живом холсте. Снимаем обработчики Three
+    // только после фактического удаления canvas, иначе штатный restore не сработает.
+    queueMicrotask(() => { if (gl && !gl.domElement.isConnected) gl.dispose(); });
+  }, []);
   const createRenderer = useCallback((defaults: WebGLRendererParameters) => {
+    if (renderer.current) return renderer.current;
+    const canvas = defaults.canvas;
+    let statusMessage = '';
+    const onCreationError = (event: Event) => { statusMessage = contextStatus(event); };
+    canvas?.addEventListener('webglcontextcreationerror', onCreationError);
     try {
-      renderer.current ??= new WebGLRenderer(defaults);
+      renderer.current = new WebGLRenderer(reduced ? { ...defaults, antialias: EMERGENCY.msaa } : defaults);
       renderer.current.toneMappingExposure = RENDERER.toneMappingExposure;
       return renderer.current;
     } catch (error) {
-      creationFailed(error);
+      creationFailed(error, statusMessage);
       throw error;
+    } finally {
+      canvas?.removeEventListener('webglcontextcreationerror', onCreationError);
     }
-  }, [creationFailed]);
+  }, [creationFailed, reduced]);
 
   return (
     <Canvas
       {...props}
-      shadows={shadows ? 'soft' : false}
-      dpr={[1, quality.dpr]}
+      shadows={renderShadows ? 'soft' : false}
+      dpr={reduced ? EMERGENCY.dpr : [1, quality.dpr]}
       gl={createRenderer}
       style={{ background: PAINTERLY_PALETTE.background }}
     >
-      <BoardSurfaceMaterialsContext.Provider value={materials}>
-        <RecoveryListener attach={attach} />
-        <color attach="background" args={[PAINTERLY_PALETTE.background]} />
-        {children}
-        <BoardLights shadowSize={quality.shadowSize} shadows={shadows} bounds={shadowBounds} />
-      </BoardSurfaceMaterialsContext.Provider>
+      <BoardRenderProfile.Provider value={reduced ? EMERGENCY : NORMAL_EFFECTS}>
+        <BoardSurfaceMaterialsContext.Provider value={materials}>
+          <RecoveryListener attach={attach} quality={info} />
+          <color attach="background" args={[PAINTERLY_PALETTE.background]} />
+          {children}
+          <BoardLights shadowSize={quality.shadowSize} shadows={renderShadows} bounds={shadowBounds}
+            shadowHz={compact ? RENDER_PARAMS.quality.mobile.shadowHz : undefined} />
+        </BoardSurfaceMaterialsContext.Provider>
+      </BoardRenderProfile.Provider>
     </Canvas>
   );
 }

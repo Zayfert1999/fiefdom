@@ -13,11 +13,13 @@ import type * as THREE from 'three';
 import type { CityWallModel } from '@/geometry/city/walls/cityWalls';
 import { useSurfaceMaterial } from '@/renderer3d/materials/surfaceMaterials';
 import { useMeshGeometry } from '../../tiles/TileMeshObjects';
+import { reportFirstDraw } from '../../rendererStats';
 
 /** Стена ниже этого масштаба не рисуется (иначе остаётся «волосок» под землёй) */
 const MIN_VISIBLE_GROWTH = 0.002;
 
 const noRaycast: THREE.Object3D['raycast'] = () => undefined;
+const wallsDrawn = reportFirstDraw('city-walls-drawn', 'Отрисованы стены города');
 
 export type WallGrowth = number | (() => number);
 
@@ -49,6 +51,7 @@ export const CityWallMeshObject = memo(({ model, baseY, growth = 1, wireframe = 
   return (
     <mesh
       ref={ref}
+      {...wallsDrawn}
       geometry={geometry}
       material={material}
       position={[0, baseY, 0]}

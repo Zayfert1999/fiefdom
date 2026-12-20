@@ -14,8 +14,9 @@ function deferredBlob() {
 }
 
 function setup(capture = vi.fn<(input: ThumbnailInput) => Promise<Blob>>().mockResolvedValue(blob)) {
-  const dispose = vi.fn();
-  const factory = vi.fn(() => ({ capture, dispose }));
+  const dispose = vi.fn<() => void | Promise<void>>();
+  const factory = vi.fn<() => { capture: typeof capture; dispose: typeof dispose } |
+    Promise<{ capture: typeof capture; dispose: typeof dispose }>>(() => ({ capture, dispose }));
   const frames = new Set<() => void>();
   const cache = new ThumbnailCache(factory, run => {
     frames.add(run);
@@ -27,7 +28,8 @@ function setup(capture = vi.fn<(input: ThumbnailInput) => Promise<Blob>>().mockR
       frames.delete(frame);
       frame();
     }
-    await Promise.resolve();
+    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
+    else await new Promise(resolve => setTimeout(resolve, 0));
   };
   let serial = 0;
   const createUrl = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:test-${++serial}`);
@@ -170,5 +172,77 @@ describe('миниатюры тайлов', () => {
     await Promise.resolve();
     expect(cache.get(thumbnailKey(hand))).toBe('blob:test-2');
     expect(createUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it('освобождает простаивающий рендерер без отзыва PNG и ждёт окончания dispose', async () => {
+    vi.useFakeTimers();
+    const { cache, capture, dispose, frames, advance, revokeUrl, factory } = setup();
+    try {
+      const released = deferredBlob();
+      dispose.mockReturnValueOnce(released.promise.then(() => {}));
+      cache.request(catalog);
+      await advance();
+      await vi.advanceTimersByTimeAsync(6999);
+      expect(dispose).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(dispose).toHaveBeenCalledOnce();
+      expect(cache.get(thumbnailKey(catalog))).toBe('blob:test-1');
+      expect(revokeUrl).not.toHaveBeenCalled();
+      cache.retainHand(hand);
+      expect(frames.size).toBe(0);
+      expect(factory).toHaveBeenCalledOnce();
+      released.resolve(blob);
+      await vi.advanceTimersByTimeAsync(0);
+      await advance();
+      expect(capture.mock.calls.map(([input]) => input)).toEqual([catalog, hand]);
+      expect(factory).toHaveBeenCalledTimes(2);
+    } finally {
+      cache.clear();
+      vi.useRealTimers();
+    }
+  });
+
+  it('отменяет фоновый кадр при завершении региона и обслуживает руку до окончания анимации', async () => {
+    const { cache, capture, dispose, frames, advance } = setup();
+    const pending = deferredBlob();
+    capture.mockReturnValueOnce(pending.promise);
+    cache.request(catalog);
+    await advance();
+    cache.setCompletionActive(true);
+    expect(dispose).toHaveBeenCalledOnce();
+    cache.request(hand);
+    await advance();
+    pending.resolve(blob);
+    expect(cache.get(thumbnailKey(hand))).toBe('blob:test-1');
+    expect(cache.get(thumbnailKey(catalog))).toBeUndefined();
+    expect(frames.size).toBe(0);
+    cache.setCompletionActive(false);
+    await advance();
+    expect(cache.get(thumbnailKey(catalog))).toBe('blob:test-2');
+    cache.clear();
+  });
+
+  it('приостанавливает фабрику на смене поколения до освобождения запоздалого рендерера', async () => {
+    const { cache, capture, dispose, frames, advance, factory } = setup();
+    const created = deferredBlob();
+    const released = deferredBlob();
+    factory.mockReturnValueOnce(created.promise.then(() => ({ capture, dispose })));
+    dispose.mockReturnValueOnce(released.promise.then(() => {}));
+    cache.request(catalog);
+    await advance();
+    const teardown = cache.setPaused(true);
+    cache.setPaused(false);
+    created.resolve(blob);
+    await advance();
+    expect(dispose).toHaveBeenCalledWith('cancelled-creation');
+    expect(factory).toHaveBeenCalledOnce();
+    expect(capture).not.toHaveBeenCalled();
+    expect(frames.size).toBe(0);
+    released.resolve(blob);
+    await teardown;
+    await advance();
+    expect(factory).toHaveBeenCalledTimes(2);
+    expect(cache.get(thumbnailKey(catalog))).toBe('blob:test-1');
+    cache.clear();
   });
 });

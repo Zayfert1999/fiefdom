@@ -1,6 +1,6 @@
 /** Захватывает PNG из одного внеэкранного холста R3F, используя визуальные компоненты доски. */
 import { Component, useLayoutEffect, type ReactNode } from 'react';
-import { createRoot, extend, useThree, type RootState } from '@react-three/fiber';
+import { createRoot, extend, unmountComponentAtNode, useThree, type RootState } from '@react-three/fiber';
 import * as THREE from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { getBundle, getTemplateBundle } from '@/assets/tileGeometry';
@@ -11,10 +11,12 @@ import { loadTileModels } from '../tiles/tileModelRegistry';
 import { TileVisual3D } from '../tiles/TileVisual3D';
 import type { TileBundle } from '@/geometry/tile/tileMesh';
 import { thumbnailKey, ThumbnailContextError, TILE_THUMBNAIL_SIZE, type ThumbnailInput } from './thumbnailCache';
-import { rendererStats } from '../rendererStats';
+import { contextStatus, rendererStats } from '../rendererStats';
+import { boardRecoveryIncident, thumbnailLossIncident } from '../board/boardRecovery';
 import { diagnosticSource, logger } from '@/utils/logger';
 
 const CAPTURE_TIMEOUT_MS = 15_000;
+let rendererLifetime: Promise<void> | undefined;
 
 export function createThumbnailCamera() {
   // Два пикселя по периметру оставляем под сглаживание, одинаково для всех тайлов.
@@ -101,7 +103,29 @@ function writeImage(pixels: Uint8Array, image: ImageData): void {
   }
 }
 
-export function createTileThumbnailRenderer() {
+export async function createTileThumbnailRenderer(isCurrent: () => boolean) {
+  // При смене партии предыдущий кэш может ещё ждать размонтирования своего root.
+  while (rendererLifetime) await rendererLifetime;
+  if (!isCurrent()) return;
+  let release!: () => void;
+  let released = false;
+  rendererLifetime = new Promise<void>(resolve => {
+    release = () => {
+      if (released) return;
+      released = true;
+      rendererLifetime = undefined;
+      resolve();
+    };
+  });
+  try {
+    return await initializeThumbnailRenderer(release);
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
+async function initializeThumbnailRenderer(release: () => void) {
   const resolution = TILE_THUMBNAIL_SIZE;
   const png = document.createElement('canvas');
   png.width = png.height = resolution;
@@ -110,52 +134,87 @@ export function createTileThumbnailRenderer() {
   const image = context.createImageData(resolution, resolution);
   const pixels = new Uint8Array(image.data.length);
   const canvas = document.createElement('canvas');
-  const gl = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
-  gl.toneMappingExposure = RENDER_PARAMS.renderer.toneMappingExposure;
+  let statusMessage = '';
+  const creationError = (event: Event) => { statusMessage = contextStatus(event); };
+  canvas.addEventListener('webglcontextcreationerror', creationError);
+  let gl: THREE.WebGLRenderer;
+  let webgl: WebGL2RenderingContext | null = null;
+  try {
+    // Храним контекст отдельно, чтобы освободить его даже при сбое конструктора Three.
+    webgl = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power' });
+    if (!webgl) throw new ThumbnailContextError('Не удалось создать WebGL-контекст миниатюр');
+    gl = new THREE.WebGLRenderer({ canvas, context: webgl });
+  } catch (error) {
+    webgl?.getExtension('WEBGL_lose_context')?.loseContext();
+    logger.warn('thumbnails', 'thumbnail-context-create-failed', 'Не удалось создать WebGL-контекст миниатюр', {
+      error, fields: { statusMessage }, incident: boardRecoveryIncident(),
+    });
+    throw error;
+  } finally {
+    canvas.removeEventListener('webglcontextcreationerror', creationError);
+  }
   const readback = new THREE.WebGLRenderTarget(resolution, resolution, { depthBuffer: false });
-  gl.initRenderTarget(readback);
-  const camera = createThumbnailCamera();
-  // Canvas доски регистрирует классы Three сам. У отдельно созданного R3F root
-  // этой обвязки нет, поэтому регистрируем классы для общих компонентов.
-  extend({
-    DirectionalLight: THREE.DirectionalLight, Group: THREE.Group, HemisphereLight: THREE.HemisphereLight,
-    InstancedMesh: THREE.InstancedMesh, Mesh: THREE.Mesh,
-  });
-  const root = createRoot(canvas);
-  const ready = root.configure({
-    gl, camera, size: { width: resolution, height: resolution, top: 0, left: 0 },
-    dpr: 1, shadows: false, frameloop: 'never',
-  });
   const materials = createBoardSurfaceMaterials();
+  let hasRoot = false;
+  let disposal: Promise<void> | undefined;
   let unavailable = false;
-  let disposed = false;
   let rejectShot: ((error: unknown) => void) | undefined;
-  const unsubscribe = diagnosticSource('thumbnailRenderer', () => rendererStats(gl));
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
+  const stats = () => rendererStats(gl, 'thumbnail');
+  const unsubscribe = diagnosticSource('thumbnailRenderer', stats);
+  const dispose = (reason = 'session-end') => {
+    if (disposal) return disposal;
     unavailable = true;
-    unsubscribe();
     rejectShot?.(new ThumbnailContextError('Сеанс миниатюр завершён'));
-    canvas.removeEventListener('webglcontextlost', loseContext);
-    void ready.catch(() => undefined).then(() => {
-      root.unmount();
+    const fields = { ...stats(), reason };
+    disposal = new Promise<void>(resolve => {
+      if (hasRoot) unmountComponentAtNode(canvas, () => resolve());
+      else resolve();
+    }).then(() => {
+      // Принудительная потеря при размонтировании R3F публикует событие
+      // асинхронно. До завершения teardown оставляем слушатель для аварийной потери.
+      canvas.removeEventListener('webglcontextlost', loseContext);
       materials.dispose();
       readback.dispose();
       gl.dispose();
       if (!gl.getContext().isContextLost()) gl.forceContextLoss();
+    }).finally(() => {
+      unsubscribe();
+      logger.info('thumbnails', 'thumbnail-renderer-disposed', 'Рендерер миниатюр освобождён', {
+        fields, incident: boardRecoveryIncident(),
+      });
+      release();
     });
+    return disposal;
   };
   const loseContext = (event: Event) => {
-    event.preventDefault();
-    unavailable = true;
     logger.warn('thumbnails', 'thumbnail-context-lost', 'Потерян WebGL-контекст миниатюр', {
-      fields: rendererStats(gl),
+      fields: { ...stats(), statusMessage: contextStatus(event) }, incident: thumbnailLossIncident(),
     });
-    rejectShot?.(new ThumbnailContextError('Потерян WebGL-контекст миниатюр'));
-    dispose();
+    void dispose('context-lost');
   };
   canvas.addEventListener('webglcontextlost', loseContext);
+  let root: ReturnType<typeof createRoot<HTMLCanvasElement>>;
+  try {
+    gl.toneMappingExposure = RENDER_PARAMS.renderer.toneMappingExposure;
+    gl.initRenderTarget(readback);
+    const camera = createThumbnailCamera();
+    // У отдельно созданного R3F root нет обвязки Canvas, регистрирующей классы Three.
+    extend({
+      DirectionalLight: THREE.DirectionalLight, Group: THREE.Group, HemisphereLight: THREE.HemisphereLight,
+      InstancedMesh: THREE.InstancedMesh, Mesh: THREE.Mesh,
+    });
+    root = createRoot(canvas);
+    hasRoot = true;
+    await root.configure({
+      gl, camera, size: { width: resolution, height: resolution, top: 0, left: 0 },
+      dpr: 1, shadows: false, frameloop: 'never',
+    });
+    if (unavailable || gl.getContext().isContextLost()) throw new ThumbnailContextError('Контекст миниатюр потерян при создании');
+    logger.info('thumbnails', 'thumbnail-renderer-created', 'Создан рендерер миниатюр', { fields: stats() });
+  } catch (error) {
+    await dispose('initialization-failed');
+    throw error;
+  }
 
   return {
     async capture(input: ThumbnailInput): Promise<Blob> {
@@ -165,12 +224,14 @@ export function createTileThumbnailRenderer() {
       try {
         return await new Promise<Blob>((resolve, reject) => {
           rejectShot = reject;
+          let submitted = false;
           timeout = setTimeout(() => {
             unavailable = true;
             reject(new ThumbnailContextError('Истекло время захвата миниатюры'));
           }, CAPTURE_TIMEOUT_MS);
           const committed = (advance: RootState['advance']) => {
-            if (unavailable) return;
+            if (unavailable || submitted) return;
+            submitted = true;
             try {
               // Один кадр применяет обычную ориентацию щитов и привязывает их
               // к камере миниатюры. Глобальные эффекты R3F доски не запускаются.
@@ -195,7 +256,7 @@ export function createTileThumbnailRenderer() {
               reject(error);
             }
           };
-          void Promise.all([ready, loadTileModels()]).then(() => {
+          void loadTileModels().then(() => {
             if (unavailable) return;
             const bundle = input.source === 'instance' ? getBundle(input.id, input.geometrySeed) : getTemplateBundle(input.id);
             if (!bundle) throw new Error('Геометрия миниатюры недоступна');

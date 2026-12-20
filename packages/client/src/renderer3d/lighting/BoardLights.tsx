@@ -1,11 +1,12 @@
 /** Общее освещение доски и миниатюр. Для доски также подгоняет тени под область камеры. */
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
 import { useGameStore, type GameStore } from '@/state/useGameStore';
 import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
 import { RENDER_PARAMS } from '../config/renderParams';
+import { BoardRenderProfile } from '../board/boardRenderProfile';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const { sun: sunParams, hemisphere } = RENDER_PARAMS.lighting;
@@ -32,16 +33,18 @@ const roundUp = (size: number) => Math.ceil(size / TILE_SIZE) * TILE_SIZE;
 interface BoardLightsProps {
   shadowSize: number;
   shadows: boolean;
+  shadowHz?: number;
   bounds?: { width: number; depth: number };
 }
 
-export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) => {
+export const BoardLights = ({ shadowSize, shadows, shadowHz, bounds }: BoardLightsProps) => {
   const minBoardX = bounds ? -bounds.width / 2 : WORLD_MIN_X;
   const maxBoardX = bounds ? bounds.width / 2 : WORLD_MAX_X;
   const minBoardZ = bounds ? -bounds.depth / 2 : WORLD_MIN_Z;
   const maxBoardZ = bounds ? bounds.depth / 2 : WORLD_MAX_Z;
   // Песочница меняет геометрию независимо от игрового состояния.
   const dynamicShadows = bounds !== undefined;
+  const { flagWind } = useContext(BoardRenderProfile);
   const sun = useRef<THREE.DirectionalLight>(null);
   const fit = useMemo(() => ({
     ray: new THREE.Vector3(),
@@ -75,11 +78,15 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
 
   useFrame(({ camera, clock, scene }) => {
     const light = sun.current;
-    if (!light || !(camera instanceof THREE.PerspectiveCamera)) return;
+    if (!shadows || !light || !(camera instanceof THREE.PerspectiveCamera)) return;
     const { shadow } = light;
-    if (!dynamicShadows && shadows) {
+    const nowMs = clock.elapsedTime * 1000;
+    const tracked = casters.current;
+    const elapsed = nowMs - tracked.lastUpdateMs;
+    const frameDue = !shadowHz || elapsed < 0 || elapsed >= 1000 / shadowHz;
+    let casterChange = false;
+    if (!dynamicShadows) {
       const state = useGameStore.getState();
-      const tracked = casters.current;
       const previous = tracked.previous;
       const boardChanged = state.board !== previous?.board;
       if (boardChanged) {
@@ -93,21 +100,24 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
       tracked.previous = state;
       const movingCasters = state.previewTile || state.placementAnimation
         || state.completionAnimations.length > 0 || state.phase === 'placeMeeple';
-      const casterChange = boardChanged || state.regionManager !== previous?.regionManager
+      casterChange = boardChanged || state.regionManager !== previous?.regionManager
         || state.previewTile !== previous?.previewTile || state.phase !== previous?.phase
         || state.placementAnimation !== previous?.placementAnimation
         || state.completionAnimations !== previous?.completionAnimations || state.queuedRegionKeys !== previous?.queuedRegionKeys;
       // Состав башен меняется при обновлении доски и владельцев. Между
       // ходами анимированным флагам достаточно той же частоты теней, что и миплам.
       if (boardChanged || state.regionManager !== previous?.regionManager || state.players !== previous?.players) {
-        tracked.hasFlags = RENDER_PARAMS.props.flags.wind.enabled && scene.getObjectByName('city-flag-cloths') !== undefined;
+        tracked.hasFlags = flagWind && RENDER_PARAMS.props.flags.wind.enabled && scene.getObjectByName('city-flag-cloths') !== undefined;
       }
-      const nowMs = clock.elapsedTime * 1000;
-      if (movingCasters || casterChange || ((tracked.hasMeeples || tracked.hasFlags) && nowMs - tracked.lastUpdateMs >= shadowParams.idleFigureIntervalMs)) {
+      if (casterChange || (frameDue && (movingCasters ||
+        ((tracked.hasMeeples || tracked.hasFlags) && elapsed >= shadowParams.idleFigureIntervalMs)))) {
         shadow.needsUpdate = true;
         tracked.lastUpdateMs = nowMs;
       }
     }
+    // Изменение состава сцены и последний кадр анимации обновляют карту сразу.
+    // Движение камеры и анимация внутри этапа делят один мобильный лимит.
+    if (!dynamicShadows && !casterChange && !frameDue) return;
 
     // Пересекаем лучи экрана с доской и верхом объёма объектов, отбрасывающих тени.
     // У горизонта ограничиваем лучи дальней плоскостью камеры.
@@ -193,6 +203,7 @@ export const BoardLights = ({ shadowSize, shadows, bounds }: BoardLightsProps) =
       shadowCamera.updateProjectionMatrix();
       shadow.needsUpdate = true;
     }
+    if (shadow.needsUpdate) tracked.lastUpdateMs = nowMs;
   });
 
   return (

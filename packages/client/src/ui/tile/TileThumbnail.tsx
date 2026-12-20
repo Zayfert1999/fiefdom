@@ -10,7 +10,7 @@ const ThumbnailContext = createContext<ThumbnailCache | null>(null);
 
 async function loadRenderer(isCurrent: () => boolean) {
   const { createTileThumbnailRenderer } = await import('@/renderer3d/thumbnails/TileThumbnailRenderer');
-  return isCurrent() ? createTileThumbnailRenderer() : undefined;
+  return createTileThumbnailRenderer(isCurrent);
 }
 
 function afterFrame(callback: () => void, background: boolean): () => void {
@@ -43,7 +43,11 @@ export function TileThumbnailSession({ ownsTurn, children }: { ownsTurn: boolean
   useEffect(() => {
     if (!cache) return;
     const unsubscribe = cache.watchBoardRecovery();
+    const syncCompletion = () => cache.setCompletionActive(useGameStore.getState().completionAnimations.length > 0);
+    const unsubscribeCompletion = useGameStore.subscribe(syncCompletion);
+    syncCompletion();
     return () => {
+      unsubscribeCompletion();
       unsubscribe();
       cache.clear();
     };

@@ -50,6 +50,7 @@ interface Entry {
   event: string;
   message: string;
   fields?: Fields;
+  context?: Record<string, Fields>;
   error?: unknown;
   count: number;
 }
@@ -58,6 +59,7 @@ interface Report {
   version: 1;
   time: number;
   build: string;
+  commit?: string | null;
   context: Record<string, Fields>;
   origin: Entry;
   entries: Entry[];
@@ -65,6 +67,7 @@ interface Report {
 }
 
 const history: Entry[] = [];
+const entryIncidents = new WeakMap<Entry, object>();
 const providers = new Map<string, () => Fields>();
 let report: Report | undefined;
 let reportIncident: object | undefined;
@@ -134,7 +137,7 @@ export function diagnosticSource(name: string, read: () => Fields) {
   };
 }
 
-function snapshot(origin: Entry): Report {
+function readContext() {
   const context: Record<string, Fields> = {};
   if (typeof window !== 'undefined') {
     context.browser = {
@@ -149,22 +152,31 @@ function snapshot(origin: Entry): Report {
   for (const [name, read] of providers) {
     try { context[name] = read(); } catch { /* Показатели отдельной подсистемы могут быть недоступны. */ }
   }
+  return context;
+}
+
+function snapshot(origin: Entry, incident?: object): Report {
+  const entries = history.filter(entry => entry.time > now() - TTL);
   return { version: 1, time: now(), build: import.meta.env?.VITE_BUILD_ID ?? version,
-    context, origin, recovery: [],
-    entries: history.filter(entry => entry.time > now() - TTL).map(entry => ({ ...entry })) };
+    commit: import.meta.env?.VITE_BUILD_SHA ?? null, context: readContext(), origin,
+    recovery: incident ? entries.filter(entry => entry !== origin && entryIncidents.get(entry) === incident).slice(-20) : [],
+    entries: entries.map(entry => ({ ...entry })) };
 }
 
 function write(level: Level, category: Category, event: string, message: string,
-  options?: { error?: unknown; fields?: Fields; critical?: boolean; incident?: object }) {
+  options?: { error?: unknown; fields?: Fields; critical?: boolean; incident?: object; captureContext?: boolean }) {
   if (level === 'debug' && !import.meta.env?.DEV) return;
   try {
     const fields = options?.fields && Object.fromEntries(Object.entries(options.fields).slice(0, 24)
       .map(([key, value]) => [key, typeof value === 'string' ? cleanDiagnosticText(value, 2000) : value]));
     const entry: Entry = { time: now(), level, category, event: cleanDiagnosticText(event, 100), message: cleanDiagnosticText(message),
-      fields, error: options?.error === undefined ? undefined : exception(options.error), count: 1 };
+      fields, context: options?.captureContext ? readContext() : undefined,
+      error: options?.error === undefined ? undefined : exception(options.error), count: 1 };
     if (level !== 'debug' && options?.error instanceof Error) reportedErrors.add(options.error);
+    if (options?.incident) entryIncidents.set(entry, options.incident);
     const repeat = !options?.critical && history.find(item => item.event === event &&
       item.category === category && item.level === level && entry.time - item.time < 10_000 &&
+      entryIncidents.get(item) === options?.incident &&
       JSON.stringify(item.fields) === JSON.stringify(entry.fields));
     if (repeat) repeat.count++;
     else {
@@ -178,7 +190,7 @@ function write(level: Level, category: Category, event: string, message: string,
       report.recovery.push(entry);
       if (report.recovery.length > 20) report.recovery.shift();
     } else if (options?.critical) {
-      report = snapshot(entry);
+      report = snapshot(entry, options.incident);
       reportIncident = options.incident;
     }
     if (options?.critical) {

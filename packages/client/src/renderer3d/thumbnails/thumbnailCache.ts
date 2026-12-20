@@ -1,9 +1,10 @@
 /** Хранит статические миниатюры партии и отдаёт одному рендереру одну задачу за раз. */
 import { diagnosticSource, logger } from '@/utils/logger';
-import { isBoardRecovering, subscribeBoardRecovery } from '../board/boardRecovery';
+import { boardRecoveryIncident, isBoardRecovering, subscribeBoardRecovery } from '../board/boardRecovery';
 
 export const TILE_THUMBNAIL_SIZE = 256;
 const MAX_RENDERER_FAILURES = 2;
+const RENDERER_IDLE_MS = 7000;
 
 export class ThumbnailContextError extends Error {}
 
@@ -26,7 +27,7 @@ interface Entry {
 
 interface ThumbnailRenderer {
   capture(input: ThumbnailInput): Promise<Blob>;
-  dispose(): void;
+  dispose(reason?: string): void | Promise<void>;
 }
 
 export class ThumbnailCache {
@@ -38,6 +39,11 @@ export class ThumbnailCache {
   private busy = false;
   private failures = 0;
   private paused = false;
+  private completionActive = false;
+  private capturingBackground = false;
+  private creating?: Promise<void>;
+  private releasing?: Promise<void>;
+  private idleTimer?: ReturnType<typeof setTimeout>;
   private retryTimer?: ReturnType<typeof setTimeout>;
   private cancelFrame?: () => void;
   private backgroundScheduled = false;
@@ -64,18 +70,26 @@ export class ThumbnailCache {
   private diagnostics() {
     let pending = 0;
     for (const entry of this.entries.values()) if (entry.result === undefined) pending++;
-    return { pending, busy: this.busy, paused: this.paused, failures: this.failures };
+    return { pending, busy: this.busy, paused: this.paused, failures: this.failures,
+      completionActive: this.completionActive, active: !!this.renderer, releasing: !!this.releasing };
   }
 
   setPaused(paused: boolean) {
     if (this.paused === paused) return;
     this.paused = paused;
-    if (paused) this.releaseRenderer();
+    if (paused) return this.releaseRenderer('board-recovery');
     else {
       this.failures = 0;
       this.notifyPending();
       this.enqueue();
     }
+  }
+
+  setCompletionActive(active: boolean) {
+    if (this.completionActive === active) return;
+    this.completionActive = active;
+    if (active && this.capturingBackground) this.releaseRenderer('completion');
+    this.enqueue();
   }
 
   subscribe(key: string, listener: Listener): () => void {
@@ -119,21 +133,36 @@ export class ThumbnailCache {
   }
 
   clear(): void {
-    this.releaseRenderer();
+    this.releaseRenderer('session-end');
     for (const [key, entry] of this.entries) this.remove(key, entry);
     this.visibleCatalog.clear();
     this.failures = 0;
   }
 
-  private releaseRenderer() {
+  private releaseRenderer(reason: string) {
     this.generation++;
     this.cancelFrame?.();
     this.cancelFrame = undefined;
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
-    this.renderer?.dispose();
+    clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+    const disposed = this.renderer?.dispose(reason);
     this.renderer = undefined;
     this.busy = false;
+    this.capturingBackground = false;
+    // Устаревшая фабрика завершает создание и dispose до выдачи следующего кадра.
+    const pending = this.creating && disposed ? Promise.all([this.creating, disposed]) : this.creating ?? disposed;
+    if (pending && !this.releasing) this.waitForRelease(pending);
+    return this.releasing;
+  }
+
+  private waitForRelease(pending: Promise<unknown>) {
+    this.releasing = pending.then(() => {}, () => {}).finally(() => {
+      this.releasing = undefined;
+      this.enqueue();
+    });
+    return this.releasing;
   }
 
   private remove(key: string, entry: Entry): void {
@@ -151,18 +180,22 @@ export class ThumbnailCache {
   }
 
   private enqueue(): void {
-    if (this.busy || this.paused || this.retryTimer || this.renderer === null) return;
+    if (this.busy || this.paused || this.retryTimer || this.releasing || this.renderer === null) return;
     const task = this.nextTask();
     const background = task?.priority === 2;
     if (this.cancelFrame && task && this.backgroundScheduled === background) return;
     this.cancelFrame?.();
     this.cancelFrame = undefined;
     if (task) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = undefined;
       this.backgroundScheduled = background;
       this.cancelFrame = this.schedule(() => {
         this.cancelFrame = undefined;
         void this.renderNext();
       }, background);
+    } else if (this.renderer && !this.idleTimer) {
+      this.idleTimer = setTimeout(() => this.releaseRenderer('idle'), RENDERER_IDLE_MS);
     }
   }
 
@@ -171,6 +204,7 @@ export class ThumbnailCache {
     for (const [key, entry] of this.entries) {
       if (entry.result !== undefined) continue;
       const priority = entry.input.source === 'instance' ? 0 : this.visibleCatalog.has(key) ? 1 : 2;
+      if (priority === 2 && this.completionActive) continue;
       if (task && priority >= task.priority) continue;
       task = { key, entry, priority };
       if (priority === 0) break;
@@ -185,14 +219,16 @@ export class ThumbnailCache {
     const { key, entry } = task;
     const generation = this.generation;
     this.busy = true;
+    this.capturingBackground = task.priority === 2;
     try {
       if (this.renderer === undefined) {
-        const renderer = await this.createRenderer(() => this.generation === generation);
-        if (this.generation !== generation) {
-          renderer?.dispose();
-          return;
-        }
-        this.renderer = renderer;
+        const creation = Promise.resolve(this.createRenderer(() => this.generation === generation)).then(async renderer => {
+          if (this.generation === generation) this.renderer = renderer;
+          else await renderer?.dispose('cancelled-creation');
+        }).finally(() => { if (this.creating === creation) this.creating = undefined; });
+        this.creating = creation;
+        await creation;
+        if (this.generation !== generation) return;
       }
       if (!this.renderer) return;
       if (this.entries.get(key) !== entry) return;
@@ -206,11 +242,14 @@ export class ThumbnailCache {
     } catch (error) {
       if (this.generation !== generation) return;
       if (error instanceof ThumbnailContextError || !this.renderer) {
-        logger.warn('thumbnails', 'thumbnail-renderer-failed', 'Рендерер миниатюр недоступен', { error });
-        this.renderer?.dispose();
+        logger.warn('thumbnails', 'thumbnail-renderer-failed', 'Рендерер миниатюр недоступен', {
+          error, incident: boardRecoveryIncident(),
+        });
+        const disposed = this.renderer?.dispose('capture-failed');
+        if (disposed) this.waitForRelease(disposed);
         this.renderer = ++this.failures > MAX_RENDERER_FAILURES ? null : undefined;
         if (this.renderer !== null) {
-          // Даём R3F завершить асинхронное освобождение старого контекста.
+          // И задержка повторной попытки, и освобождение старого root блокируют очередь.
           this.retryTimer = setTimeout(() => {
             this.retryTimer = undefined;
             this.enqueue();
@@ -225,6 +264,7 @@ export class ThumbnailCache {
     } finally {
       if (this.generation === generation) {
         this.busy = false;
+        this.capturingBackground = false;
         if (this.renderer === null) this.notifyPending();
         else if (this.entries.get(key) === entry) this.notify(key);
         this.enqueue();

@@ -3,6 +3,7 @@ import { defineConfig, normalizePath, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath, URL } from 'node:url';
 
 // 💾 DEV-ЭНДПОИНТЫ: ЗАПИСЬ ПАРАМЕТРОВ ПЕСОЧНИЦЫ
@@ -86,9 +87,13 @@ function paramsSavePlugin(route: string, file: string, modulePath: string, parse
 const base = process.env.GITHUB_ACTIONS
   ? `/${process.env.GITHUB_REPOSITORY?.split('/')[1] ?? ''}/`
   : '/';
+const buildSha = process.env.GITHUB_SHA ?? spawnSync('git', ['rev-parse', 'HEAD'], {
+  cwd: fileURLToPath(new URL('../..', import.meta.url)), encoding: 'utf8', windowsHide: true,
+}).stdout?.trim();
 
 export default defineConfig({
   base,
+  define: { 'import.meta.env.VITE_BUILD_SHA': JSON.stringify(buildSha || null) },
   build: {
     rolldownOptions: {
       output: {

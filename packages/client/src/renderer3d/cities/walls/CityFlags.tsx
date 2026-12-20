@@ -10,11 +10,14 @@ import { getCityFlagModel, loadCityFlagModel } from '@/renderer3d/models/propMod
 import type { FlagParams } from '@/renderer3d/config/renderParams';
 import type { WallGrowth } from './CityWallMeshObject';
 import { attachFlagWind } from './flagWind';
+import { BoardRenderProfile } from '../../board/boardRenderProfile';
+import { reportFirstDraw } from '../../rendererStats';
 
 const noRaycast = () => undefined;
 
-function createSceneMaterials(bounds: THREE.Vector4) {
+function createSceneMaterials(bounds: THREE.Vector4, windy: boolean) {
   const fabric = createClothMaterial();
+  if (!windy) return { fabric };
   const depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, depthPacking: THREE.RGBADepthPacking });
   return { fabric, depth, wind: attachFlagWind(fabric, depth, bounds) };
 }
@@ -30,6 +33,7 @@ const FlagSceneContext = createContext<{
 export function CityFlagScene({ params, children }: { params: FlagParams; children: ReactNode }) {
   const [model, setModel] = useState(getCityFlagModel);
   const { enabled, scale, appearFrom, wind } = params;
+  const windy = useContext(BoardRenderProfile).flagWind && wind.enabled;
   useEffect(() => {
     // В игре модель уже загружена. Песочница может впервые включить
     // выключенные в файле флаги и тогда запрашивает GLB по требованию.
@@ -42,14 +46,14 @@ export function CityFlagScene({ params, children }: { params: FlagParams; childr
     });
     return () => { active = false; };
   }, [enabled, model]);
-  const materials = useMemo(() => model && createSceneMaterials(model.clothBounds), [model]);
+  const materials = useMemo(() => model && createSceneMaterials(model.clothBounds, windy), [model, windy]);
   useEffect(() => () => {
     materials?.fabric.dispose();
-    materials?.depth.dispose();
+    materials?.depth?.dispose();
   }, [materials]);
-  useLayoutEffect(() => { materials?.wind.setParams(wind); }, [materials, wind]);
+  useLayoutEffect(() => { materials?.wind?.setParams(wind); }, [materials, wind]);
   useFrame(({ clock }) => {
-    if (enabled && materials) materials.wind.time.value = clock.elapsedTime;
+    if (enabled && materials?.wind) materials.wind.time.value = clock.elapsedTime;
   });
   const context = useMemo(() => enabled && model && materials
     ? { model, materials, scale, appearFrom, directionDegrees: wind.directionDegrees }
@@ -124,6 +128,8 @@ function FlagInstances({ towers, colors, baseY, growth, scene }: CityFlagsProps 
     <instancedMesh ref={poles} name="city-flag-poles" args={[pole, wood, towers.length]}
       raycast={noRaycast} frustumCulled={false} castShadow receiveShadow />
     <instancedMesh ref={cloths} name="city-flag-cloths" args={[cloth, materials.fabric, towers.length]} customDepthMaterial={materials.depth}
-      raycast={noRaycast} frustumCulled={false} castShadow receiveShadow />
+      {...flagsDrawn} raycast={noRaycast} frustumCulled={false} castShadow receiveShadow />
   </>;
 }
+
+const flagsDrawn = reportFirstDraw('city-flags-drawn', 'Отрисованы флаги города');

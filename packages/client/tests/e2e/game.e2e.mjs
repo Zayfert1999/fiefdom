@@ -46,7 +46,7 @@ async function observe(page) {
     const s = useGameStore.getState();
     return {
       playerId: s.playerId,
-      players: s.players.map(({ name, score, meepleCount, pointsByCategory }) => ({ name, score, meepleCount, pointsByCategory })),
+      players: s.players.map(({ name, color, score, meepleCount, pointsByCategory }) => ({ name, color, score, meepleCount, pointsByCategory })),
       active: s.players[s.currentTurn]?.id,
       board: [...s.board.keys()].sort(),
       phase: s.phase,
@@ -341,8 +341,18 @@ test('сетевая партия: отдельные контексты, при
     await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeMeeple', previews: true });
     await expect(page.getByRole('button', { name: 'Поставить', exact: true })).toBeEnabled();
     await page.reload();
+    const profile = page.getByRole('button', { name: 'Профиль игрока' });
+    const profileColor = page.getByRole('button', { name: 'Фиолетовый', exact: true });
+    await profile.click();
+    await page.getByRole('textbox', { name: 'Имя игрока' }).fill('Новый профиль');
+    await profileColor.click();
+    await page.getByRole('button', { name: 'Готово', exact: true }).click();
+    const newColor = await page.evaluate(() => localStorage.getItem('Fiefdom_player_color'));
+    expect(first.players[0].color).not.toBe(newColor);
     await page.getByRole('button', { name: /Продолжить/ }).click();
-    await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', board: ['0,0'], ghosts: 0, previews: false });
+    await expect.poll(() => observe(page)).toMatchObject({
+      phase: 'placeTile', board: ['0,0'], ghosts: 0, previews: false, players: first.players,
+    });
     await choose(page, 1, 0, 'road_s');
     // Тест теряет первый снимок принятого хода и его ACK. Дальнейший обмен идёт через реальный сокет.
     await page.evaluate(async path => {
@@ -418,6 +428,19 @@ test('сетевая партия: отдельные контексты, при
         players: [{ score: 5, meepleCount: 8, pointsByCategory: { road: 3, monastery: 2 } }, { score: 0 }],
       });
     }
+    await page.getByRole('button', { name: 'Выйти в лобби' }).click();
+    await page.getByRole('dialog', { name: 'Выйти в лобби?' }).getByRole('button', { name: 'Выйти', exact: true }).click();
+    await expect(profile).toHaveText('Новый профиль');
+    await page.reload();
+    await expect(profile).toHaveText('Новый профиль');
+    await profile.click();
+    await expect(profileColor).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Локальная игра', exact: true }).click();
+    await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
+    await expect.poll(async () => (await observe(page)).players[0]).toMatchObject({
+      name: 'Новый профиль', color: newColor,
+    });
   } finally {
     await peer.close();
   }

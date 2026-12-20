@@ -19,8 +19,6 @@ import { registerStateSync, unregisterStateSync } from '@/network/stateSync';
 import {
   saveConnectionInfo,
   clearConnectionInfo,
-  savePlayerName,
-  loadPlayerName,
 } from '@/network/persistence';
 
 import { audioManager } from '@/audio/audioManager';
@@ -176,14 +174,12 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
   createRoom: (playerName, settings, preferredColor) => {
     const socket = getSocket();
     if (!ensureConnected(socket)) return;
-    savePlayerName(playerName);
     socket.emit('lobby:create-room', { playerName, settings, preferredColor });
   },
 
   joinRoom: (roomId, playerName, preferredColor) => {
     const socket = getSocket();
     if (!ensureConnected(socket)) return;
-    savePlayerName(playerName);
     socket.emit('lobby:join-room', { roomId, playerName, preferredColor });
   },
 
@@ -326,9 +322,8 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
   _saveConnectionInfo: (playerId, roomId, sessionToken) => {
     // Токен держим и в store (авто-reconnect после обрыва), и в localStorage (после перезагрузки)
     set({ sessionToken });
-    const playerName = loadPlayerName();
-    if (playerName && sessionToken) {
-      saveConnectionInfo(playerId, roomId, playerName, sessionToken);
+    if (sessionToken) {
+      saveConnectionInfo(playerId, roomId, sessionToken);
     }
   },
 });

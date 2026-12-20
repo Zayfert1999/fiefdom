@@ -1,6 +1,4 @@
-// packages/client/src/network/persistence.ts
-// 🌟 Отдельный модуль для работы с localStorage.
-// Используется и в networkSlice, и в stateSync.
+/** Хранит данные подключения и независимые настройки профиля в localStorage. */
 
 import { logger } from '@/utils/logger';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
@@ -17,7 +15,6 @@ const STORAGE_KEYS = {
 export function saveConnectionInfo(
   playerId: string,
   roomId: string,
-  playerName: string,
   sessionToken: string
 ): void {
   try {
@@ -27,7 +24,6 @@ export function saveConnectionInfo(
     // активна комната и стирается при выходе (clearConnectionInfo).
     localStorage.setItem(STORAGE_KEYS.SESSION_TOKEN, sessionToken);
     localStorage.setItem(STORAGE_KEYS.ROOM_ID, roomId);
-    localStorage.setItem(STORAGE_KEYS.PLAYER_NAME, playerName);
   } catch (e) {
     logger.warn('storage', 'persistence-warn', 'Не удалось сохранить', { error: e });
   }
@@ -36,17 +32,15 @@ export function saveConnectionInfo(
 export function loadConnectionInfo(): {
   playerId: string;
   roomId: string;
-  playerName: string;
   sessionToken: string;
 } | null {
   try {
     const playerId = localStorage.getItem(STORAGE_KEYS.PLAYER_ID);
     const sessionToken = localStorage.getItem(STORAGE_KEYS.SESSION_TOKEN);
     const roomId = localStorage.getItem(STORAGE_KEYS.ROOM_ID);
-    const playerName = localStorage.getItem(STORAGE_KEYS.PLAYER_NAME);
     // Сессии, сохранённые до введения токена, недействительны (токена у них нет)
-    if (playerId && roomId && playerName && sessionToken) {
-      return { playerId, roomId, playerName, sessionToken };
+    if (playerId && roomId && sessionToken) {
+      return { playerId, roomId, sessionToken };
     }
   } catch (e) {
     logger.warn('storage', 'persistence-warn-2', 'Не удалось прочитать', { error: e });
@@ -59,7 +53,6 @@ export function clearConnectionInfo(): void {
     localStorage.removeItem(STORAGE_KEYS.PLAYER_ID);
     localStorage.removeItem(STORAGE_KEYS.SESSION_TOKEN);
     localStorage.removeItem(STORAGE_KEYS.ROOM_ID);
-    localStorage.removeItem(STORAGE_KEYS.PLAYER_NAME);
   } catch (e) {
     logger.warn('storage', 'persistence-warn-3', 'Не удалось очистить', { error: e });
   }

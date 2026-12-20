@@ -360,10 +360,17 @@ describe('границы восстановления партии', () => {
     expect(useGameStore.getState().previewTile).toBeNull();
     store.saveDebugGame();
 
+    const profile = { playerName: 'Новый профиль', playerColor: profiles[1].color };
+    store.setPlayerName(profile.playerName);
+    store.setPlayerColor(profile.playerColor);
     for (const load of [store.loadLocalGame, store.loadDebugGame]) {
-      useGameStore.setState({ content: null, board: new Map(), drawnTile: null, deck: [], clockSnapshot: null });
+      useGameStore.setState({ content: null, board: new Map(), players: [], drawnTile: null, deck: [], clockSnapshot: null });
       load();
-      expect(useGameStore.getState()).toMatchObject({ phase: 'placeTile', drawnTile, deck });
+      expect(useGameStore.getState()).toMatchObject({
+        ...profile, phase: 'placeTile', drawnTile, deck, players: profiles,
+      });
+      expect(files.get('Fiefdom_player_name')).toBe(profile.playerName);
+      expect(files.get('Fiefdom_player_color')).toBe(profile.playerColor);
       expect(useGameStore.getState().clockSnapshot?.banksMs).toEqual({ a: 290000, b: 300000 });
       expect(useGameStore.getState().content?.expansions).toEqual([{ id: 'base', version: '2.1.0' }]);
     }

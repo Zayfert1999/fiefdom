@@ -17,12 +17,12 @@ async function trackWebGL(page, breakFirstThumbnail = false) {
     const rejected = new WeakSet();
     const announced = new WeakSet();
     const liveThumbnails = new Set();
-    window.testGL = { board: null, thumbnail: null, blockBoard: false, blockNextBoard: false, peakThumbnails: 0 };
+    window.testGL = { board: null, thumbnail: null, blockBoard: false, blockNextBoards: 0, peakThumbnails: 0 };
     HTMLCanvasElement.prototype.getContext = function (type, options) {
       if (type !== 'webgl2') return getContext.call(this, type, options);
       const key = this.isConnected ? 'board' : 'thumbnail';
-      if (key === 'board' && window.testGL.blockNextBoard) {
-        window.testGL.blockNextBoard = false;
+      if (key === 'board' && window.testGL.blockNextBoards > 0 && !rejected.has(this)) {
+        window.testGL.blockNextBoards--;
         rejected.add(this);
       }
       if (rejected.has(this) || (key === 'board' && window.testGL.blockBoard)) {
@@ -34,6 +34,30 @@ async function trackWebGL(page, breakFirstThumbnail = false) {
       }
       const gl = getContext.call(this, type, options);
       if (gl) {
+        if (key === 'board' && window.testGL.board !== gl) {
+          const bind = gl.bindFramebuffer.bind(gl);
+          const storage = gl.renderbufferStorage.bind(gl);
+          const remove = gl.deleteFramebuffer.bind(gl);
+          let drawBuffer = null;
+          gl.allocatedShadowMaps = 0;
+          gl.shadowMaps = new Set();
+          gl.bindFramebuffer = (target, buffer) => {
+            if (target !== gl.READ_FRAMEBUFFER) drawBuffer = buffer;
+            bind(target, buffer);
+          };
+          gl.renderbufferStorage = (target, format, width, height) => {
+            // Учитываем только framebuffer карты теней, а не цели чтения и пробные буферы WebGL.
+            if (drawBuffer && width === height && (width === 1024 || width === 2048) && !gl.shadowMaps.has(drawBuffer)) {
+              gl.allocatedShadowMaps++;
+              gl.shadowMaps.add(drawBuffer);
+            }
+            storage(target, format, width, height);
+          };
+          gl.deleteFramebuffer = buffer => {
+            gl.shadowMaps.delete(buffer);
+            remove(buffer);
+          };
+        }
         window.testGL[key] = gl;
         if (key === 'thumbnail') {
           for (const context of liveThumbnails) if (context.isContextLost()) liveThumbnails.delete(context);
@@ -273,7 +297,65 @@ test('восстановление WebGL сохраняет PNG и партию 
   expect(await observe(page)).toEqual(before);
 });
 
-test('после потери обоих контекстов и отказа первой попытки доска восстанавливается с пониженной нагрузкой', async ({ page }) => {
+test('динамические тени переключаются на живом холсте и сохраняются при загрузке партии', async ({ page }) => {
+  await trackWebGL(page);
+  await startLocal(page);
+  const before = await observe(page);
+  const buffers = () => page.evaluate(() => window.testGL.board?.shadowMaps.size);
+  await expect.poll(buffers).toBeGreaterThan(0);
+  await page.evaluate(() => { window.initialBoard = window.testGL.board; });
+  const openSettings = async () => {
+    await page.getByRole('button', { name: 'Меню партии', exact: true }).click();
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
+  };
+  await openSettings();
+  const shadows = page.getByRole('group', { name: 'Графика', exact: true })
+    .getByRole('checkbox', { name: 'Динамические тени' });
+  await expect(shadows).toBeChecked();
+  await shadows.uncheck();
+  await expect.poll(buffers).toBe(0);
+  await shadows.check();
+  await expect.poll(buffers).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.initialBoard === window.testGL.board)).toBe(true);
+  await shadows.uncheck();
+  await page.reload();
+  await page.getByRole('button', { name: /^Продолжить/ }).click();
+  await expect(page.getByText('Выберите место')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.testGL.board?.allocatedShadowMaps)).toBe(0);
+  expect((await observe(page)).board).toEqual(before.board);
+  await openSettings();
+  await expect(shadows).not.toBeChecked();
+});
+
+test('восстановление WebGL без теней сохраняет настройку и обычное сглаживание', async ({ page }) => {
+  await trackWebGL(page);
+  await startLocal(page);
+  const before = await observe(page);
+  await expect.poll(() => page.evaluate(() => window.testGL.board?.shadowMaps.size)).toBeGreaterThan(0);
+  const supported = await page.evaluate(() => {
+    const extension = window.testGL.board.getExtension('WEBGL_lose_context');
+    if (!extension) return false;
+    window.testGL.blockNextBoards = 1;
+    extension.loseContext();
+    return true;
+  });
+  test.skip(!supported, 'Браузер не предоставляет WEBGL_lose_context');
+  await expect.poll(() => recovered(page), { timeout: 20_000 }).toBe(1);
+  expect((await recoveryHistory(page)).recovery).toContainEqual(expect.objectContaining({
+    event: 'board-recovered',
+    fields: expect.objectContaining({ reduced: false, shadowsEnabled: false, shadowReason: 'recovery',
+      shadowBufferWidth: 0, shadowBufferHeight: 0 }),
+  }));
+  expect(await page.evaluate(() => ({
+    setting: JSON.parse(localStorage.getItem('fiefdom.graphics.v1')).dynamicShadows,
+    antialias: window.testGL.board.getContextAttributes().antialias,
+    shadowMaps: window.testGL.board.allocatedShadowMaps,
+  }))).toEqual({ setting: false, antialias: true, shadowMaps: 0 });
+  await expect(page.getByText('Поле восстановлено. Динамические тени отключены в настройках.')).toBeVisible();
+  expect(await observe(page)).toEqual(before);
+});
+
+test('после потери обоих контекстов и двух отказов доска восстанавливается в аварийном профиле', async ({ page }) => {
   await trackWebGL(page);
   await startLocal(page);
   const hand = page.locator('[data-thumbnail=instance] img');
@@ -290,7 +372,7 @@ test('после потери обоих контекстов и отказа п
     const boardLoss = board?.getExtension('WEBGL_lose_context');
     const thumbnailLoss = thumbnail?.getExtension('WEBGL_lose_context');
     if (!boardLoss || !thumbnailLoss) return false;
-    window.testGL.blockNextBoard = true;
+    window.testGL.blockNextBoards = 2;
     const lost = new Promise(resolve => thumbnail.canvas.addEventListener('webglcontextlost', resolve, { once: true }));
     thumbnailLoss.loseContext();
     await lost;
@@ -299,14 +381,16 @@ test('после потери обоих контекстов и отказа п
   });
   test.skip(!supported, 'Браузер не предоставляет WEBGL_lose_context для обоих контекстов');
 
-  await expect.poll(() => recovered(page), { timeout: 20_000 }).toBe(1);
+  await expect.poll(() => recovered(page), { timeout: 25_000 }).toBe(1);
   const { recovery } = await recoveryHistory(page);
   expect(recovery).toContainEqual(expect.objectContaining({ event: 'thumbnail-context-lost' }));
   const attempts = recovery.filter(({ event }) => ['board-recreate', 'board-context-create-failed', 'board-recovered'].includes(event));
   expect(attempts).toMatchObject([
     { event: 'board-recreate', fields: { attempt: 1, reduced: false } },
     { event: 'board-context-create-failed', fields: { statusMessage: 'Тестовый отказ WebGL' }, context: expect.any(Object) },
-    { event: 'board-recreate', fields: { attempt: 2, reduced: true } },
+    { event: 'board-recreate', fields: { attempt: 2, reduced: false, shadowTrial: true } },
+    { event: 'board-context-create-failed', fields: { statusMessage: 'Тестовый отказ WebGL' } },
+    { event: 'board-recreate', fields: { attempt: 3, reduced: true } },
     { event: 'board-recovered', fields: { reduced: true, profile: 'emergency', shadowSize: 0, programs: expect.any(Number) } },
   ]);
   expect(attempts[2].time - attempts[1].time).toBeGreaterThanOrEqual(2900);

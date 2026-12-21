@@ -63,18 +63,19 @@ export const BoardLights = ({ shadowSize, shadows, shadowHz, bounds }: BoardLigh
   }), []);
   const casters = useRef({ previous: null as GameStore | null, hasMeeples: false, hasFlags: false, lastUpdateMs: -Infinity });
 
-  // Three r179 создаёт карту теней по требованию; при смене разрешения её нужно освободить.
+  // При отключении теней или смене разрешения освобождаем карту. Three создаст её снова при первом проходе.
   useLayoutEffect(() => {
     const shadow = sun.current?.shadow;
-    if (!shadow) return;
+    if (!shadows || !shadow) return;
     shadow.mapSize.setScalar(shadowSize);
     shadow.autoUpdate = dynamicShadows;
     shadow.needsUpdate = true;
     return () => {
       shadow.dispose();
       shadow.map = null;
+      shadow.mapPass = null;
     };
-  }, [shadowSize, dynamicShadows]);
+  }, [shadows, shadowSize, dynamicShadows]);
 
   useFrame(({ camera, clock, scene }) => {
     const light = sun.current;

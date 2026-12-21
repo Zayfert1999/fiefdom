@@ -2,17 +2,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RootState } from '@react-three/fiber';
 import type { DirectionalLight } from 'three';
+import { toast } from '@/state/useToastStore';
 import { diagnosticSource, logger } from '@/utils/logger';
 import { setBoardRecovering, startBoardIncident } from './boardRecovery';
 import { contextStatus, rendererStats } from '../rendererStats';
+import { setDynamicShadows, useGraphicsSettings } from '@/state/graphicsSettings';
 
 const RESTORE_TIMEOUT = 5000;
 const RETRY_DELAYS = [1000, 3000, 8000];
 const STABILITY_WINDOW = 15_000;
 const PROBE_FRAMES = 2;
 
+export interface BoardQualityInfo {
+  profile: string;
+  shadowSize: number;
+  shadowReason: 'enabled' | 'settings' | 'recovery' | 'emergency' | 'scene';
+}
+
 export function useBoardRecovery(frameloop: RootState['frameloop']) {
-  const [canvas, setCanvas] = useState<{ key: number; reduced: boolean } | null>({ key: 0, reduced: false });
+  const [canvas, setCanvas] = useState<{ key: number; reduced: boolean; shadowTrial: boolean } | null>(
+    { key: 0, reduced: false, shadowTrial: false },
+  );
   const [failed, setFailed] = useState(false);
   const [suspended, setSuspended] = useState(false);
   const cycle = useRef({
@@ -49,12 +59,14 @@ export function useBoardRecovery(frameloop: RootState['frameloop']) {
       const incident = cycle.incident;
       void Promise.resolve(cycle.release).then(() => {
         if (!cycle.pending || !cycle.replacing || incident !== cycle.incident) return;
-        cycle.reduced ||= cycle.attempts > 1;
+        // Сначала проверяем обычный профиль, затем отключаем только тени и лишь потом снижаем остальное качество.
+        cycle.reduced ||= cycle.attempts === RETRY_DELAYS.length;
+        const shadowTrial = !cycle.reduced && cycle.attempts === 2;
         cycle.replacing = false;
         logger.info('renderer', 'board-recreate', 'Пересоздание холста доски', {
-          incident, fields: { attempt: cycle.attempts, reduced: cycle.reduced }, captureContext: true,
+          incident, fields: { attempt: cycle.attempts, reduced: cycle.reduced, shadowTrial }, captureContext: true,
         });
-        setCanvas({ key: ++cycle.key, reduced: cycle.reduced });
+        setCanvas({ key: ++cycle.key, reduced: cycle.reduced, shadowTrial });
         cycle.timer = setTimeout(() => {
           logger.warn('renderer', 'board-probe-timeout', 'Истекло время проверки нового холста', {
             incident, fields: { attempt: cycle.attempts, reduced: cycle.reduced }, captureContext: true,
@@ -84,16 +96,17 @@ export function useBoardRecovery(frameloop: RootState['frameloop']) {
     replace();
   }, [cycle, replace]);
 
-  const attach = useCallback((state: RootState, quality: () => { profile: string; shadowSize: number }) => {
+  const attach = useCallback((state: RootState, quality: () => BoardQualityInfo) => {
     const { gl, get, setFrameloop } = state;
     const element = gl.domElement, key = cycle.key;
     const current = () => key === cycle.key && !cycle.replacing;
     const read = () => {
-      const { profile, shadowSize } = quality();
+      const { profile, shadowSize, shadowReason } = quality();
       const light = get().scene.getObjectByProperty('isDirectionalLight', true) as DirectionalLight | undefined;
       const map = light?.shadow.map;
-      return { ...rendererStats(gl, profile, shadowSize), shadowBufferWidth: map?.width ?? 0,
-        shadowBufferHeight: map?.height ?? 0, recovering: cycle.pending, attempts: cycle.attempts, reduced: cycle.reduced };
+      return { shadowsEnabled: gl.shadowMap.enabled && Boolean(light?.castShadow), shadowReason,
+        shadowBufferWidth: map?.width ?? 0, shadowBufferHeight: map?.height ?? 0,
+        recovering: cycle.pending, attempts: cycle.attempts, reduced: cycle.reduced, ...rendererStats(gl, profile, shadowSize) };
     };
     const unsubscribe = diagnosticSource('board', read);
     logger.info('renderer', 'board-renderer-created', 'Создан рендерер доски', {
@@ -167,10 +180,16 @@ export function useBoardRecovery(frameloop: RootState['frameloop']) {
           frame = requestAnimationFrame(probe);
           return;
         }
+        const fields = read();
+        if (!fields.shadowsEnabled && (fields.shadowReason === 'recovery' || fields.shadowReason === 'emergency')
+          && useGraphicsSettings.getState().dynamicShadows) {
+          setDynamicShadows(false);
+          toast.info('Поле восстановлено. Динамические тени отключены в настройках.');
+        }
         setFrameloop(frameloop);
         get().invalidate();
         logger.info('renderer', 'board-recovered', 'Отрисован кадр после восстановления доски', {
-          fields: read(), incident: cycle.incident, captureContext: true,
+          fields, incident: cycle.incident, captureContext: true,
         });
         finish();
       } catch (error) {
@@ -198,7 +217,7 @@ export function useBoardRecovery(frameloop: RootState['frameloop']) {
       queueMicrotask(() => {
         if (element.isConnected) return;
         logger.info('renderer', 'board-renderer-disposed', 'Рендерер доски размонтирован', {
-          fields: { ...read(), reason: cycle.pending ? 'replacement' : 'unmount' },
+          fields: { reason: cycle.pending ? 'replacement' : 'unmount', ...read() },
           incident: cycle.pending ? cycle.incident : undefined,
         });
       });

@@ -140,6 +140,8 @@
   .modal:not([data-recovery]) { padding-block: 12px max(12px,var(--modal-bottom)); }
 }
 
+.settingsSection { display: grid; gap: 8px; margin-block-start: 12px; }
+.settingsSection h3 { margin: 0; }
 .settingsToggle { display: flex; align-items: center; gap: 8px; min-height: 46px; margin-bottom: 12px; cursor: pointer; }
 .settingsToggle input { width: 20px; height: 20px; accent-color: var(--ui-accent); }
 .settingsKeys { display: flex; align-items: center; gap: 8px; width: 100%; }

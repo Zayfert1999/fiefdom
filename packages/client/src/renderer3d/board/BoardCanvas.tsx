@@ -3,12 +3,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExtern
 import { Canvas, useStore, type CanvasProps, type RootState } from '@react-three/fiber';
 import { WebGLRenderer, type WebGLRendererParameters } from 'three';
 import { BoardLights } from '../lighting/BoardLights';
+import { useGraphicsSettings } from '@/state/graphicsSettings';
 import { RENDER_PARAMS } from '../config/renderParams';
 import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
 import { BoardSurfaceMaterialsContext, createBoardSurfaceMaterials } from '../materials/surfaceMaterials';
 import { ErrorFallback } from '@/ui/common/ErrorBoundary';
 import { observeBoardSafeArea } from '../camera/useCameraSafeArea';
-import { useBoardRecovery } from './useBoardRecovery';
+import { useBoardRecovery, type BoardQualityInfo } from './useBoardRecovery';
 import { BoardRenderProfile } from './boardRenderProfile';
 import { contextStatus } from '../rendererStats';
 import styles from './BoardCanvas.module.css';
@@ -30,10 +31,9 @@ const RENDERER = RENDER_PARAMS.renderer;
 const EMERGENCY = RENDER_PARAMS.quality.emergency;
 const NORMAL_EFFECTS = { flagWind: true, completionHighlight: true };
 
-interface QualityInfo { profile: string; shadowSize: number }
-type Attach = (state: RootState, quality: () => QualityInfo) => () => void;
+type Attach = (state: RootState, quality: () => BoardQualityInfo) => () => void;
 
-function RecoveryListener({ attach, quality }: { attach: Attach; quality: QualityInfo }) {
+function RecoveryListener({ attach, quality }: { attach: Attach; quality: BoardQualityInfo }) {
   const store = useStore();
   const current = useRef(quality);
   useLayoutEffect(() => { current.current = quality; }, [quality]);
@@ -45,8 +45,8 @@ export function BoardCanvas({ frameloop = 'always', ...props }: BoardCanvasProps
   const { attach, canvas, creationFailed, failed, suspended, retry } = useBoardRecovery(frameloop);
   if (failed) return <BoardError retry={retry} />;
   if (canvas === null) return null;
-  return <BoardSurface key={canvas.key} {...props} reduced={canvas.reduced} frameloop={suspended ? 'never' : frameloop} attach={attach}
-    creationFailed={creationFailed} />;
+  return <BoardSurface key={canvas.key} {...props} reduced={canvas.reduced} shadowTrial={suspended && canvas.shadowTrial}
+    frameloop={suspended ? 'never' : frameloop} attach={attach} creationFailed={creationFailed} />;
 }
 
 function BoardError({ retry }: { retry: () => void }) {
@@ -67,16 +67,20 @@ function BoardError({ retry }: { retry: () => void }) {
   );
 }
 
-function BoardSurface({ children, shadowBounds, shadows = true, reduced, attach, creationFailed, ...props }: BoardCanvasProps & {
+function BoardSurface({ children, shadowBounds, shadows = true, reduced, shadowTrial, attach, creationFailed, ...props }: BoardCanvasProps & {
   reduced: boolean;
+  shadowTrial: boolean;
   attach: Attach;
   creationFailed: (error: unknown, statusMessage: string) => void;
 }) {
   const compact = useSyncExternalStore(subscribeToDisplay, isCompactDisplay);
+  const dynamicShadows = useGraphicsSettings(state => state.dynamicShadows);
   const quality = compact ? RENDER_PARAMS.quality.mobile : RENDER_PARAMS.quality.desktop;
-  const renderShadows = shadows && (!reduced || EMERGENCY.shadows);
-  const info = { profile: reduced ? 'emergency' : compact ? 'mobile' : 'desktop',
-    shadowSize: renderShadows ? quality.shadowSize : 0 };
+  const shadowReason = !shadows ? 'scene' : reduced && !EMERGENCY.shadows ? 'emergency'
+    : shadowTrial ? 'recovery' : !dynamicShadows ? 'settings' : 'enabled';
+  const renderShadows = shadowReason === 'enabled';
+  const info: BoardQualityInfo = { profile: reduced ? 'emergency' : compact ? 'mobile' : 'desktop',
+    shadowSize: renderShadows ? quality.shadowSize : 0, shadowReason };
   const materials = useMemo(() => createBoardSurfaceMaterials(), []);
   useEffect(() => () => materials.dispose(), [materials]);
   const renderer = useRef<WebGLRenderer | null>(null);

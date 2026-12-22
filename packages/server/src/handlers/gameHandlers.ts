@@ -1,8 +1,8 @@
-// 🌟 Обработчики игровых событий (commit-move, request-sync)
+/** Обрабатывает игровые команды, запросы синхронизации и реакции игроков. */
 
 import type { GameServer, GameSocket } from '../types';
 import type { RoomManager } from '../rooms/RoomManager';
-import type { MoveAck } from '@fiefdom/shared/protocol/events';
+import { isReaction, REACTION_MS, type MoveAck } from '@fiefdom/shared/protocol/events';
 import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
 import { MoveCommandSchema } from '@fiefdom/shared/protocol/schemas';
 import { logger } from '../utils/logger';
@@ -18,6 +18,18 @@ export function registerGameHandlers(io: GameServer, socket: GameSocket, roomMan
     if (!room || room.players.get(playerId)?.socket !== socket) return null;
     return { room, playerId };
   };
+
+  onSafe(socket, 'game:reaction', face => {
+    const ctx = getContext();
+    if (!ctx || ctx.room.gameState.phase !== 'playing' || !isReaction(face)) return;
+    const { room, playerId } = ctx;
+    const connection = room.players.get(playerId);
+    if (!connection || connection.isDisconnected) return;
+    const now = performance.now();
+    if (now < connection.nextReactionAt) return;
+    connection.nextReactionAt = now + REACTION_MS;
+    room.broadcast('game:reaction', { roomId: room.id, playerId, face });
+  });
 
   // Результат хода возвращается через ACK; без колбэка ошибка отправляется событием.
   onSafe(socket, 'game:commit-move', (data, ackArg) => {

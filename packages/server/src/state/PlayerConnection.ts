@@ -23,6 +23,9 @@ interface RawEmitter {
 }
 
 export class PlayerConnection {
+  // Лимит сохраняется при замене сокета и не входит в снимок партии.
+  public nextReactionAt = 0;
+
   /** Игровой профиль (id, name, color) */
   public readonly player: PlayerProfile;
   /**

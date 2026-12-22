@@ -1,6 +1,9 @@
 /** Браузерные игровые сценарии проверяют команды, сетевую синхронизацию и миниатюры HUD на двух viewport. */
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { io } from 'socket.io-client';
+import { PROTOCOL_VERSION } from '@fiefdom/shared/protocol/events';
 
 // Canvas не содержит DOM-локаторов для клеток и фигур. Эти два действия идут
 // через те же методы выбора, которые Three.js вызывает при попадании указателя.
@@ -337,25 +340,171 @@ test('локальная партия: поворот, мипл, заверше�
   await expect(page.getByText('Итоги партии', { exact: true })).toHaveCount(0);
 });
 
+async function startNetworkPair(page, guest) {
+  await Promise.all([page.goto('/'), guest.goto('/')]);
+  await page.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
+  await page.getByRole('button', { name: 'Создать комнату', exact: true }).click();
+  await page.getByRole('button', { name: 'Создать', exact: true }).click();
+  await expect(page.locator('[data-screen=waiting]')).toBeVisible();
+  await guest.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
+  await guest.locator('li button:enabled').first().click();
+  await guest.getByRole('button', { name: 'Готов', exact: true }).click();
+  await page.getByRole('button', { name: 'Готов', exact: true }).click();
+  await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
+  await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFRF-M', deck: 0 });
+  const first = await observe(page);
+  await expect.poll(() => observe(guest)).toMatchObject({ active: first.playerId, board: ['0,0'], drawn: undefined, deck: 0 });
+  await expect(page.locator('.board-3d canvas')).toBeVisible();
+  return first;
+}
+
+test('сетевая партия: реакция в чужой ход видна обоим игрокам', async ({ page, browser, viewport, isMobile, hasTouch }) => {
+  await trackWebGL(page);
+  const peer = await browser.newContext({ viewport, isMobile, hasTouch });
+  try {
+    const guest = await peer.newPage();
+    const first = await startNetworkPair(page, guest);
+    const picker = guest.getByRole('button', { name: 'Реакции', exact: true });
+    await picker.click();
+    const choices = guest.getByRole('group', { name: 'Выберите реакцию' });
+    await expect(choices.getByRole('button')).toHaveCount(8);
+    await guest.keyboard.press('Escape');
+    await expect(choices).toHaveCount(0);
+    await expect(picker).toBeFocused();
+    await picker.click();
+    await guest.mouse.click(2, 2);
+    await expect(choices).toHaveCount(0);
+    await picker.click();
+    await guest.getByRole('button', { name: 'Браво' }).click();
+    await expect(picker).toBeDisabled();
+    for (const client of [guest, page]) {
+      const face = client.locator('button[aria-label^="Статистика"] [role="img"]').filter({ hasText: '👏' });
+      await expect(face).toBeVisible();
+    }
+    await expect(picker).toBeEnabled({ timeout: 5000 });
+    await expect(page.getByText('👏', { exact: true })).toHaveCount(0);
+    await expect.poll(() => observe(page)).toEqual(first);
+  } finally {
+    await peer.close();
+  }
+});
+
+test('реакция в чужой ход: пять игроков и изоляция комнат', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Сценарий проверяет четыре размера в одном контексте');
+  const sockets = [];
+  const capture = new URL('../../../../node_modules/.cache/fiefdom-reactions/', import.meta.url);
+  const picker = page.getByRole('button', { name: 'Реакции', exact: true });
+  const reactions = page.locator('button[aria-label^="Статистика"] [role="img"]');
+  const once = (socket, name) => new Promise(resolve => socket.once(name, resolve));
+  async function connect() {
+    const socket = io('http://127.0.0.1:3017', { auth: { protocolVersion: PROTOCOL_VERSION }, forceNew: true });
+    sockets.push(socket);
+    await once(socket, 'connect');
+    return socket;
+  }
+  async function join(roomId, name) {
+    const socket = await connect();
+    const joined = once(socket, 'lobby:room-joined');
+    socket.emit('lobby:join-room', { roomId, playerName: name });
+    await joined;
+    socket.emit('lobby:set-ready', true);
+    return socket;
+  }
+  try {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
+    await page.getByRole('button', { name: 'Создать комнату', exact: true }).click();
+    await page.getByRole('button', { name: 'Создать', exact: true }).click();
+    await expect(page.locator('[data-screen=waiting]')).toBeVisible();
+    await expect(picker).toHaveCount(0);
+    const { roomId, roomSettings } = await page.evaluate(async path => {
+      const { roomId, roomSettings } = (await import(path)).useGameStore.getState();
+      return { roomId, roomSettings };
+    }, storeModule);
+    const peers = [];
+    for (const name of ['Анна', 'Борис', 'Вера', 'Глеб']) peers.push(await join(roomId, name));
+    const otherHost = await connect();
+    const otherCreated = once(otherHost, 'lobby:room-created');
+    otherHost.emit('lobby:create-room', {
+      playerName: 'Другая комната',
+      settings: { ...roomSettings, isPrivate: true, maxPlayers: 2 },
+    });
+    const other = await otherCreated;
+    await join(other.roomId, 'Другой игрок');
+    otherHost.emit('lobby:set-ready', true);
+    const otherStarted = once(otherHost, 'game:started');
+    otherHost.emit('lobby:start-game');
+    await otherStarted;
+    const leaks = [];
+    otherHost.on('game:reaction', event => leaks.push(event));
+    await page.getByRole('button', { name: 'Готов', exact: true }).click();
+    await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
+    await expect(hudPlayer(page, 4)).toBeVisible();
+    const first = await observe(page);
+    const initialActive = page.locator('button[aria-current="step"]');
+    await expect(initialActive).toHaveCount(1);
+
+    for (const [width, height] of [[360, 800], [412, 915], [844, 390], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await picker.click();
+      const menu = page.getByRole('group', { name: 'Выберите реакцию' });
+      const touchesOccluder = await menu.evaluate(element => {
+        const area = element.getBoundingClientRect();
+        return [...document.querySelectorAll('[data-camera-occluder], [data-camera-occluder-child], [role="alert"]')]
+          .filter(other => !other.contains(element))
+          .some(other => {
+            const rect = other.getBoundingClientRect();
+            return area.left < rect.right && area.right > rect.left && area.top < rect.bottom && area.bottom > rect.top;
+          });
+      });
+      expect(touchesOccluder).toBe(false);
+      if (width === 844) {
+        await page.keyboard.press('Escape');
+        await choose(page, 1, 0);
+        await picker.click();
+        await expect(page.locator('[data-step="meeple"]')).toBeVisible();
+      }
+      await page.getByRole('button', { name: 'Браво' }).click();
+      await expect(reactions).toHaveCount(1);
+      if (width === 360) await new Promise(resolve => setTimeout(resolve, 900));
+      for (const [index, face] of ['👍', '😂', '🤔', '❤️'].entries()) peers[index].emit('game:reaction', face);
+      const ownEcho = once(otherHost, 'game:reaction');
+      otherHost.emit('game:reaction', '😡');
+      expect(await ownEcho).toMatchObject({ roomId: other.roomId, face: '😡' });
+      await expect(reactions).toHaveCount(5);
+      await expect(page.getByText('😡', { exact: true })).toHaveCount(0);
+      await page.screenshot({
+        path: fileURLToPath(new URL(`hud-${width}x${height}.png`, capture)),
+        animations: 'disabled',
+      });
+      if (width === 360) {
+        await expect(page.getByText('👏', { exact: true })).toHaveCount(0, { timeout: 5000 });
+        await expect(reactions).toHaveCount(4);
+      }
+      if (width === 844) {
+        await confirm(page, false);
+        await expect.poll(async () => (await observe(page)).active).not.toBe(first.active);
+      }
+      await expect(reactions).toHaveCount(0, { timeout: 5000 });
+      await expect(picker).toBeEnabled();
+      await expect(page.getByTitle('Остаток времени на партию')).toHaveCount(5);
+    }
+
+    expect(leaks).toHaveLength(4);
+    expect(leaks.every(event => event.roomId === other.roomId)).toBe(true);
+    await hudPlayer(page, 1).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  } finally {
+    sockets.forEach(socket => socket.disconnect());
+  }
+});
+
 test('сетевая партия: отдельные контексты, приватная рука и переподключение до и после принятия', async ({ page, browser, viewport, isMobile, hasTouch }) => {
   await trackWebGL(page);
   const peer = await browser.newContext({ viewport, isMobile, hasTouch });
   try {
     const guest = await peer.newPage();
-    await Promise.all([page.goto('/'), guest.goto('/')]);
-    await page.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
-    await page.getByRole('button', { name: 'Создать комнату', exact: true }).click();
-    await page.getByRole('button', { name: 'Создать', exact: true }).click();
-    await expect(page.locator('[data-screen=waiting]')).toBeVisible();
-    await guest.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
-    await guest.locator('li button:enabled').first().click();
-    await guest.getByRole('button', { name: 'Готов', exact: true }).click();
-    await page.getByRole('button', { name: 'Готов', exact: true }).click();
-    await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
-    await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFRF-M', deck: 0 });
-    const first = await observe(page);
-    await expect.poll(() => observe(guest)).toMatchObject({ active: first.playerId, board: ['0,0'], drawn: undefined, deck: 0 });
-    await expect(page.locator('.board-3d canvas')).toBeVisible();
+    const first = await startNetworkPair(page, guest);
     const connection = () => page.evaluate(async path => {
       const socket = (await import(path)).getSocket();
       return { connected: socket.connected, id: socket.id };

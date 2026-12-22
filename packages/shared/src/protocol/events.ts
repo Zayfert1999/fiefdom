@@ -124,9 +124,19 @@ export type MoveAck =
   | { ok: true; revision: number }
   | { ok: false; code: string; message: string };
 
+export const REACTION_MS = 3000;
+export const REACTIONS = ['👍', '👏', '😂', '😮', '😢', '😡', '🤔', '❤️'] as const;
+export type Reaction = typeof REACTIONS[number];
+export type PlayerReaction = { roomId: string; playerId: string; face: Reaction };
+
+export function isReaction(value: unknown): value is Reaction {
+  return REACTIONS.some(face => value === face);
+}
+
 // 📤 CLIENT → SERVER (исходящие события)
 
 export interface ClientToServerEvents {
+  'game:reaction': (face: Reaction) => void;
   'lobby:create-room': (data: {
     playerName: string;
     settings: RoomSettings;
@@ -184,6 +194,7 @@ export interface ClientToServerEvents {
 // 📥 SERVER → CLIENT (входящие события)
 
 export interface ServerToClientEvents {
+  'game:reaction': (event: PlayerReaction) => void;
   'lobby:room-created': (data: {
     roomId: string;
     playerId: string;

@@ -65,7 +65,10 @@ function inspectPreview(scene: Scene, camera: Camera, canvas: HTMLCanvasElement)
   const viewport = canvas.getBoundingClientRect();
   const hatchOpacity = body.parent.children
     .filter((object) => object.name === 'ownership-overlay' && object.visible)
-    .map((object) => Number((object as Mesh<BufferGeometry, ShaderMaterial>).material.uniforms.uOpacity.value));
+    .map((object) => {
+      const { uStripeOpacity, uVisibility, uIntensity } = (object as Mesh<BufferGeometry, ShaderMaterial>).material.uniforms;
+      return Number(uStripeOpacity.value) * Number(uVisibility.value) * Number(uIntensity.value);
+    });
   return {
     rotation: preview.rotation,
     yaw: body.parent.rotation.y,

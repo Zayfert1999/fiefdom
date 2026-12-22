@@ -12,11 +12,13 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { TileMeshData } from '@/geometry/tile/tileMesh';
+import { RENDER_PARAMS } from '../config/renderParams';
 
 /** Максимум цветов штриховки (по числу игроков) */
 const MAX_COLORS = 5;
-/** Скорость появления/исчезновения, 1/с (≈ 0.4 с как в CSS) */
-const FADE_RATE = 8;
+const ownership = RENDER_PARAMS.effects.ownership;
+const stripeAngle = THREE.MathUtils.degToRad(ownership.angleDeg);
+const maxOpacity = Math.max(ownership.stripeOpacity, ownership.gapOpacity);
 const noRaycast: THREE.Mesh['raycast'] = () => undefined;
 
 // 📐 ГЕОМЕТРИЯ ПОДСВЕТКИ (кэш по мешу и фиче)
@@ -105,19 +107,25 @@ const VERTEX_SHADER = /* glsl */ `
 const FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uColors[${MAX_COLORS}];
   uniform int uCount;
-  uniform float uOpacity;
+  uniform vec2 uStripeDirection;
+  uniform float uStripeWidth;
+  uniform float uGapWidth;
+  uniform float uStripeOpacity;
+  uniform float uGapOpacity;
+  uniform float uVisibility;
+  uniform float uIntensity;
   varying vec3 vWorld;
   varying float vUp;
 
   void main() {
     float top = smoothstep(0.25, 0.65, vUp);
 
-    float seg = 10.0;
-    float cell = seg * 2.0;
+    float seg = uStripeWidth;
+    float cell = seg + uGapWidth;
     float period = cell * float(uCount);
 
-    // Полосы под 45° в мировых координатах
-    float u = (vWorld.x + vWorld.z) * ${Math.SQRT1_2};
+    // Мировая проекция сохраняет фазу штриховки на стыках тайлов.
+    float u = dot(vWorld.xz, uStripeDirection);
     float m = mod(u, period);
     int index = int(floor(m / cell));
     index = clamp(index, 0, ${MAX_COLORS - 1});
@@ -127,8 +135,7 @@ const FRAGMENT_SHADER = /* glsl */ `
     float aa = clamp(fwidth(u), 0.0001, seg * 0.45);
     float stripe = smoothstep(0.0, aa, inBand) * (1.0 - smoothstep(seg - aa, seg, inBand));
 
-    float coverage = mix(0.65, 1.0, stripe) * top;
-    float alpha = coverage * uOpacity;
+    float alpha = mix(uGapOpacity, uStripeOpacity, stripe) * top * uVisibility * uIntensity;
     if (alpha < 0.003) discard;
 
     gl_FragColor = vec4(uColors[index], alpha);
@@ -143,7 +150,13 @@ function createOverlayMaterial(): THREE.ShaderMaterial {
     uniforms: {
       uColors: { value: Array.from({ length: MAX_COLORS }, () => new THREE.Color('#ffffff')) },
       uCount: { value: 1 },
-      uOpacity: { value: 0 },
+      uStripeDirection: { value: new THREE.Vector2(Math.cos(stripeAngle), Math.sin(stripeAngle)) },
+      uStripeWidth: { value: ownership.stripeWidth },
+      uGapWidth: { value: ownership.gapWidth },
+      uStripeOpacity: { value: ownership.stripeOpacity },
+      uGapOpacity: { value: ownership.gapOpacity },
+      uVisibility: { value: 0 },
+      uIntensity: { value: 1 },
     },
     transparent: true,
     toneMapped: false,
@@ -159,12 +172,13 @@ interface FeatureOverlayProps {
   mesh: TileMeshData;
   featureId: string;
   colors: readonly string[];
-  /** Целевая непрозрачность владения. */
-  opacity: number;
+  show: boolean;
+  /** Относительная интенсивность отладочной подсветки. */
+  intensity?: number;
 }
 
 export const FeatureOverlay = memo(
-  ({ mesh, featureId, colors, opacity }: FeatureOverlayProps) => {
+  ({ mesh, featureId, colors, show, intensity = 1 }: FeatureOverlayProps) => {
     const geometry = useFeatureOverlayGeometry(mesh, featureId);
     const material = useMemo(() => createOverlayMaterial(), []);
     const meshRef = useRef<THREE.Mesh>(null);
@@ -183,10 +197,11 @@ export const FeatureOverlay = memo(
     useFrame((_, delta) => {
       const uniforms = material.uniforms;
 
-      const target = opacity * 0.35;
-      uniforms.uOpacity.value = THREE.MathUtils.damp(uniforms.uOpacity.value as number, target, FADE_RATE, delta);
+      const visibility = THREE.MathUtils.damp(uniforms.uVisibility.value as number, Number(show), ownership.fadeRate, delta);
+      uniforms.uVisibility.value = visibility;
+      uniforms.uIntensity.value = intensity;
 
-      if (meshRef.current) meshRef.current.visible = (uniforms.uOpacity.value as number) > 0.004;
+      if (meshRef.current) meshRef.current.visible = maxOpacity * visibility * intensity > 0.004;
     });
 
     if (!geometry) return null;

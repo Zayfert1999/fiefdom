@@ -22,7 +22,7 @@ describe('renderParams', () => {
     const { completion } = RENDER_PARAMS.effects;
     expect(() => parseRenderParams({
       ...RENDER_PARAMS,
-      effects: { completion: { ...completion, road: { ...completion.road, [key]: true } } },
+      effects: { ...RENDER_PARAMS.effects, completion: { ...completion, road: { ...completion.road, [key]: true } } },
     })).toThrow('renderParams.effects.completion.road.' + key);
   });
 
@@ -41,12 +41,28 @@ describe('renderParams', () => {
 
   it('проверяет формат цвета и порядок границ длительности дорожной волны', () => {
     const { completion } = RENDER_PARAMS.effects;
-    expect(() => parseRenderParams({ ...RENDER_PARAMS, effects: { completion: { ...completion, color: 'transparent' } } }))
+    expect(() => parseRenderParams({ ...RENDER_PARAMS, effects: { ...RENDER_PARAMS.effects, completion: { ...completion, color: 'transparent' } } }))
       .toThrow('renderParams.effects.completion.color');
     expect(() => parseRenderParams({
       ...RENDER_PARAMS,
-      effects: { completion: { ...completion, road: { ...completion.road, maxSpreadMs: 0 } } },
+      effects: { ...RENDER_PARAMS.effects, completion: { ...completion, road: { ...completion.road, maxSpreadMs: 0 } } },
     })).toThrow('renderParams.effects.completion.road.minSpreadMs');
+  });
+
+  it.each([
+    ['ownership', 'stripeWidth', 0],
+    ['ownership', 'gapOpacity', 1.01],
+    ['lastTileMarker', 'borderColor', '#xyzxyz'],
+    ['lastTileMarker', 'length', 44.5],
+    ['lastTileMarker', 'width', 16],
+    ['lastTileMarker', 'borderWidth', 6],
+    ['lastTileMarker', 'opacity', -0.01],
+  ] as const)('проверяет effects.%s.%s', (section, key, value) => {
+    const effects = RENDER_PARAMS.effects;
+    expect(() => parseRenderParams({
+      ...RENDER_PARAMS,
+      effects: { ...effects, [section]: { ...effects[section], [key]: value } },
+    })).toThrow(`renderParams.effects.${section}.${key}`);
   });
 });
 

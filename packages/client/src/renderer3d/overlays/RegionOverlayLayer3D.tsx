@@ -12,8 +12,8 @@ import { getBundle } from '@/assets/tileGeometry';
 import { TileTransform } from '../tiles/TileTransform';
 import { useFieldTerrain } from '../terrain/useFieldTerrain';
 
-/** Базовая непрозрачность штриховки до поправки в FeatureOverlay */
-const REGION_OPACITY = 0.7;
+/** Отладочная подсветка сохраняет прежнюю относительную интенсивность. */
+const DEBUG_INTENSITY = 9 / 7;
 
 export const RegionOverlayLayer3D = memo(({ debugFeature }: { debugFeature?: string }) => {
   const board = useGameStore((s) => s.board);
@@ -29,7 +29,7 @@ export const RegionOverlayLayer3D = memo(({ debugFeature }: { debugFeature?: str
     <>
       {import.meta.env.DEV && selectedFields.map(region => (
         <FeatureOverlay key={region.signature} mesh={region.mesh} featureId={region.id}
-          colors={['#78cfe5']} opacity={0.9} />
+          colors={['#78cfe5']} show intensity={DEBUG_INTENSITY} />
       ))}
       {import.meta.env.DEV && selected && [...selected.featureKeys].map(key => {
         if (coveredFieldKeys.has(key)) return null;
@@ -39,7 +39,7 @@ export const RegionOverlayLayer3D = memo(({ debugFeature }: { debugFeature?: str
         if (!tile || !bundle) return null;
         return <TileTransform key={key} x={tile.x} y={tile.y} rotation={tile.rotation}>
           <FeatureOverlay mesh={bundle.mesh} featureId={key.slice(separator + 1)}
-            colors={['#78cfe5']} opacity={0.9} />
+            colors={['#78cfe5']} show intensity={DEBUG_INTENSITY} />
         </TileTransform>;
       })}
       {/* Поля с рельефом: меш региона уже в мировых координатах */}
@@ -52,7 +52,7 @@ export const RegionOverlayLayer3D = memo(({ debugFeature }: { debugFeature?: str
             mesh={region.mesh}
             featureId={region.id}
             colors={colors}
-            opacity={showRegions ? REGION_OPACITY : 0}
+            show={showRegions}
           />
         );
       })}
@@ -70,7 +70,7 @@ export const RegionOverlayLayer3D = memo(({ debugFeature }: { debugFeature?: str
                 mesh={bundle.mesh}
                 featureId={highlight.featureId}
                 colors={highlight.colors}
-                opacity={showRegions ? REGION_OPACITY : 0}
+                show={showRegions}
               />
             ))}
           </TileTransform>

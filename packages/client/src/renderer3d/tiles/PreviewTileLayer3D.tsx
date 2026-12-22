@@ -20,7 +20,6 @@ const LIFT = 7;
 const BOB = 1.2;
 /** Скорость сглаживания поворота: ~300 мс (PREVIEW_ROTATION_DURATION) */
 const ROTATION_RATE = 14;
-const REGION_OPACITY = 0.7;
 
 interface PreviewBodyProps {
   bundle: TileBundle;
@@ -89,7 +88,7 @@ const PreviewBody = memo(({ bundle, templateId, seed, x, y, displayRotation, onR
             mesh={mesh}
             featureId={highlight.featureId}
             colors={highlight.colors}
-            opacity={showRegions ? REGION_OPACITY : 0}
+            show={showRegions}
           />
         ))}
 

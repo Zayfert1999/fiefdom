@@ -1,4 +1,5 @@
-/** Проверяет конфигурацию рендера игры, миниатюр и песочницы, включая параметры щитов доски. */
+/** Проверяет конфигурацию рендера игры, миниатюр и песочницы. */
+import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { configColor, configRange, validateConfigShape } from '../../configValidation';
 import rawParams from './renderParams.json';
 
@@ -41,6 +42,23 @@ const renderShape = {
     }
   },
   effects: {
+    ownership: {
+      stripeWidth: numeric,
+      gapWidth: numeric,
+      angleDeg: numeric,
+      stripeOpacity: numeric,
+      gapOpacity: numeric,
+      fadeRate: numeric,
+    },
+    lastTileMarker: {
+      inset: numeric,
+      length: numeric,
+      width: numeric,
+      borderWidth: numeric,
+      borderColor: label,
+      opacity: numeric,
+      borderOpacity: numeric,
+    },
     completion: {
       color: label,
       opacity: numeric,
@@ -135,7 +153,30 @@ export function parseRenderParams(input: unknown): { params: RenderParams; warni
   for (const key of ['amplitude', 'frequency', 'speed', 'secondaryAmplitude', 'secondaryFrequency', 'secondarySpeed'] as const) {
     configRange(flags.wind[key], FLAG_LIMITS[key][0], FLAG_LIMITS[key][1], 'renderParams.props.flags.wind.' + key);
   }
-  const { completion } = effects;
+  const { completion, ownership, lastTileMarker } = effects;
+  const ownershipPath = 'renderParams.effects.ownership';
+  // Нижняя граница сохраняет порядок границ clamp при сглаживании полос.
+  configRange(ownership.stripeWidth, 0.001, Infinity, ownershipPath + '.stripeWidth');
+  configRange(ownership.gapWidth, 0, Infinity, ownershipPath + '.gapWidth');
+  configRange(ownership.angleDeg, -360, 360, ownershipPath + '.angleDeg');
+  configRange(ownership.stripeOpacity, 0, 1, ownershipPath + '.stripeOpacity');
+  configRange(ownership.gapOpacity, 0, 1, ownershipPath + '.gapOpacity');
+  configRange(ownership.fadeRate, Number.EPSILON, Infinity, ownershipPath + '.fadeRate');
+
+  const markerPath = 'renderParams.effects.lastTileMarker';
+  const { inset, length, width, borderWidth } = lastTileMarker;
+  configRange(inset, 0, TILE_SIZE / 2, markerPath + '.inset');
+  configRange(length, Number.EPSILON, TILE_SIZE / 2 - inset, markerPath + '.length');
+  configRange(width, Number.EPSILON, length, markerPath + '.width');
+  configRange(borderWidth, 0, inset, markerPath + '.borderWidth');
+  // Контур должен помещаться на тайле и оставлять зазор между соседними углами.
+  if (inset + length + borderWidth >= TILE_SIZE / 2) {
+    throw new Error(markerPath + '.length: углы маркера пересекаются');
+  }
+  configColor(lastTileMarker.borderColor, markerPath + '.borderColor');
+  configRange(lastTileMarker.opacity, 0, 1, markerPath + '.opacity');
+  configRange(lastTileMarker.borderOpacity, 0, 1, markerPath + '.borderOpacity');
+
   const path = 'renderParams.effects.completion';
   configColor(completion.color, path + '.color');
   configRange(completion.opacity, 0, 1, path + '.opacity');

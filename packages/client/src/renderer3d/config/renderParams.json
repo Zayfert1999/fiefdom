@@ -56,8 +56,8 @@
       "stripeWidth": 10,
       "gapWidth": 10,
       "angleDeg": 45,
-      "stripeOpacity": 0.245,
-      "gapOpacity": 0.15925,
+      "stripeOpacity": 0.3,
+      "gapOpacity": 0.1,
       "fadeRate": 8
     },
     "lastTileMarker": {

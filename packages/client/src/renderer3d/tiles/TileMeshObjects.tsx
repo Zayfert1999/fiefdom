@@ -1,14 +1,4 @@
-// 🧊 THREE-ОБЪЕКТЫ ДЛЯ МЕША ТАЙЛА
-// • useMeshGeometry — буферы TileMeshData → THREE.BufferGeometry
-// • TileMeshObject  — один тайл одним мешем
-// • TileInstances   — один и тот же тайл, размноженный через InstancedMesh
-//                     (поворот и позиция — в матрице инстанса;
-//                     onHover/onClick получают клетку и фичу под курсором)
-// • RegionMeshObject — общий меш региона полей (мировые координаты доски, без инстансинга)
-// • PlazaCurbs — статическая кладка площадей в тех же координатах, без пикинга
-// • Состояние покрытия хранится в буферах группы инстансов, отдельно от меша тайла
-//
-// Геометрия строится в geometry/tile/tileMesh.ts, здесь только обвязка.
+/** Меши поверхностей тайлов и регионов, модели и атрибуты дорожного покрытия. */
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -43,7 +33,7 @@ export interface InstanceHit {
 }
 
 // 📐 ГЕОМЕТРИЯ
-export function useMeshGeometry(mesh: TileMeshData, roads?: { coordinates: Float32Array; instances: number }): THREE.BufferGeometry {
+export function useMeshGeometry(mesh: TileMeshData, roads?: { coordinates: Float32Array; instances?: number }): THREE.BufferGeometry {
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
@@ -54,7 +44,10 @@ export function useMeshGeometry(mesh: TileMeshData, roads?: { coordinates: Float
     g.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
     if (roads) {
       g.setAttribute('aRoadCoord', new THREE.BufferAttribute(roads.coordinates, 2));
-      for (let slot = 0; slot < ROAD_SLOTS; slot++) {
+      if (roads.instances === undefined) {
+        g.setAttribute('aRoadState', new THREE.BufferAttribute(new Float32Array(mesh.positions.length / 3 * 4), 4)
+          .setUsage(THREE.DynamicDrawUsage));
+      } else for (let slot = 0; slot < ROAD_SLOTS; slot++) {
         g.setAttribute(`aRoadState${slot}`, new THREE.InstancedBufferAttribute(new Float32Array(roads.instances * 4), 4)
           .setUsage(THREE.DynamicDrawUsage));
       }
@@ -72,6 +65,10 @@ export function useMeshGeometry(mesh: TileMeshData, roads?: { coordinates: Float
 // 🧊 ОДИН ТАЙЛ
 interface TileMeshObjectProps {
   name?: string;
+  placement?: TilePlacement;
+  roadSegments?: ReadonlyMap<string, RoadCurbSegment>;
+  roadStates?: RoadSurfaceStates;
+  onClick?: (hit: InstanceHit, event: ThreeEvent<MouseEvent>) => void;
   mesh: TileMeshData;
   wireframe?: boolean;
 }
@@ -95,14 +92,51 @@ function PlazaCurbs({ mesh, wireframe, placements }: {
     : <mesh name="plaza-curbs" geometry={geometry} material={material} castShadow receiveShadow raycast={noRaycast} />;
 }
 
-export const TileMeshObject = memo(({ mesh, wireframe = false, name }: TileMeshObjectProps) => {
-  const geometry = useMeshGeometry(mesh);
-  const material = useSurfaceMaterial('terrain', wireframe);
-  return <>
-    <mesh name={name} geometry={geometry} material={material} castShadow receiveShadow />
-    <TileModels mesh={mesh} wireframe={wireframe} />
+export const TileMeshObject = memo(({
+  mesh, wireframe = false, name, placement, roadSegments, roadStates, onClick,
+}: TileMeshObjectProps) => {
+  const roadData = useMemo(() => getRoadVertexData(mesh, roadSegments), [mesh, roadSegments]);
+  const geometry = useMeshGeometry(mesh, roadData);
+  const material = useSurfaceMaterial(roadData ? 'roadTerrain' : 'terrain', wireframe);
+  const roadVertices = useMemo(() => {
+    if (!roadData) return [];
+    const vertices = roadData.slots.map(() => [] as number[]);
+    for (let vertex = 0; vertex < roadData.coordinates.length / 2; vertex++) {
+      vertices[roadData.coordinates[vertex * 2] - 1]?.push(vertex);
+    }
+    return vertices;
+  }, [roadData]);
+  const states = useMemo(() => roadData?.slots.map(slot => roadStates?.get(`${placement?.key}:${slot}`)) ?? [],
+    [placement?.key, roadData, roadStates]);
+  const attribute = geometry.getAttribute('aRoadState') as THREE.BufferAttribute | undefined;
+  const active = useMemo(() => states.flatMap((state, index) =>
+    attribute && state && state !== 'complete' ? [{ attribute, vertices: roadVertices[index], wave: state.wave }] : []),
+  [attribute, roadVertices, states]);
+  useLayoutEffect(() => {
+    if (!attribute) return;
+    // Вне дорог время равно -1, а каждой дорожной вершине принадлежит её сегмент.
+    for (let vertex = 0; vertex < attribute.count; vertex++) attribute.setW(vertex, -1);
+    roadVertices.forEach((vertices, slot) => {
+      const encoded = encodeRoadState(states[slot]);
+      for (const vertex of vertices) attribute.setXYZW(vertex, ...encoded);
+    });
+    attribute.needsUpdate = true;
+  }, [attribute, roadVertices, states]);
+
+  const visual = <>
+    <mesh name={name} geometry={geometry} material={material} castShadow receiveShadow
+      onClick={placement && onClick ? event => onClick({
+        placement, group: event.faceIndex == null ? null : findMeshGroup(mesh, event.faceIndex),
+      }, event) : undefined} />
+    <TileModels mesh={mesh} wireframe={wireframe}
+      onClick={placement && onClick ? (hit, event) => onClick({ ...hit, placement }, event) : undefined} />
     {mesh.plazaCurbs && <PlazaCurbs mesh={mesh.plazaCurbs} wireframe={wireframe} />}
+    {active.length > 0 && <RoadSurfaceFrame active={active} />}
   </>;
+  return placement
+    ? <group position={[placement.col * TILE_SIZE, 0, placement.row * TILE_SIZE]}
+        rotation={[0, tileYaw(placement.rotation), 0]}>{visual}</group>
+    : visual;
 });
 TileMeshObject.displayName = 'TileMeshObject';
 
@@ -131,17 +165,16 @@ function updateTileMatrices(instanced: THREE.InstancedMesh, placements: readonly
 }
 
 function RoadSurfaceFrame({ active }: {
-  active: readonly { attribute: THREE.InstancedBufferAttribute; index: number; wave: Wave }[];
+  active: readonly { attribute: THREE.BufferAttribute; vertices: readonly number[]; wave: Wave }[];
 }) {
   useFrame(({ clock }, delta) => {
-    for (const { attribute, index, wave } of active) {
-      const previous = attribute.getW(index);
+    for (const { attribute, vertices, wave } of active) {
+      const previous = attribute.getW(vertices[0]);
       if (previous === -2) continue;
       const time = wave.elapsedAt(clock.elapsedTime, delta);
       const elapsed = time >= wave.end ? -2 : Math.fround(time / wave.rise);
       if (previous === elapsed) continue;
-      attribute.setW(index, elapsed);
-      attribute.addUpdateRange(index * 4 + 3, 1);
+      for (const vertex of vertices) attribute.setW(vertex, elapsed);
       attribute.needsUpdate = true;
     }
   });
@@ -161,7 +194,7 @@ export const TileInstances = memo(({ mesh, placements, wireframe = false, onHove
   const states = useMemo(() => attributes.map((_, slot) => placements.map(({ key }) =>
     roadStates?.get(`${key}:${roadData?.slots[slot]}`))), [attributes, placements, roadData, roadStates]);
   const active = useMemo(() => states.flatMap((rows, slot) => rows.flatMap((state, index) =>
-    state && state !== 'complete' ? [{ attribute: attributes[slot], index, wave: state.wave }] : [])), [attributes, states]);
+    state && state !== 'complete' ? [{ attribute: attributes[slot], vertices: [index], wave: state.wave }] : [])), [attributes, states]);
   useLayoutEffect(() => {
     attributes.forEach((attribute, slot) => {
       states[slot].forEach((state, index) => attribute.setXYZW(index, ...encodeRoadState(state)));

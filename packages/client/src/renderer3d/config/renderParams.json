@@ -9,7 +9,8 @@
     },
     "mobile": {
       "dpr": 1.25,
-      "shadowSize": 1024
+      "shadowSize": 1024,
+      "shadowHz": 30
     }
   },
   "lighting": {
@@ -51,6 +52,23 @@
     }
   },
   "effects": {
+    "ownership": {
+      "stripeWidth": 10,
+      "gapWidth": 10,
+      "angleDeg": 45,
+      "stripeOpacity": 0.3,
+      "gapOpacity": 0.1,
+      "fadeRate": 8
+    },
+    "lastTileMarker": {
+      "inset": 5,
+      "length": 15,
+      "width": 2.6,
+      "borderWidth": 0.7,
+      "borderColor": "#302b23",
+      "opacity": 0.91,
+      "borderOpacity": 0.72
+    },
     "completion": {
       "color": "#edc487",
       "opacity": 0.48,

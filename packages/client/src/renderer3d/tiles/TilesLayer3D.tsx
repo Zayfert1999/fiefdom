@@ -1,7 +1,5 @@
-// 🗺️ СЛОЙ ТАЙЛОВ (аналог SVG TilesLayer + TileItem)
-// • один InstancedMesh на каждый общий бандл геометрии, с учётом зерна экземпляра;
-// • независимые состояния покрытия передаются вместе с клетками группы;
-// • тайл, который сейчас падает (placementAnimation), в инстансы не входит —
+/** Уникальные поверхности поставленных тайлов, подложки и общие пропсы доски. */
+// • тайл, который сейчас падает (placementAnimation), в слой не входит —
 //   его рисует PlacedTileAnimation3D;
 // • поля с рельефом рисует FieldRegionsLayer3D (общие меши регионов), а не меши тайлов;
 // • природные пропсы собираются по всей карте независимо от бандлов поверхностей;
@@ -15,8 +13,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { useGameStore } from '@/state/useGameStore';
 import type { TileBundle } from '@/geometry/tile/tileMesh';
-import { bundleToken } from '@/geometry/cache/bundleToken';
-import { TileInstances, type TilePlacement } from '@/renderer3d/tiles/TileMeshObjects';
+import { TileMeshObject, type TilePlacement } from '@/renderer3d/tiles/TileMeshObjects';
 import { BOARD_MESH_PARAMS } from '@/renderer3d/board/boardRenderSettings';
 import { getBundle } from '@/assets/tileGeometry';
 import { useSurfaceMaterial } from '../materials/surfaceMaterials';
@@ -81,10 +78,9 @@ export const TilesLayer3D = memo(({ onTileClick, roadStates }: TilesLayer3DProps
     return tile ? `${tile.x},${tile.y}` : null;
   });
 
-  const { placements, groups, natureTiles } = useMemo(() => {
+  const { placements, natureTiles } = useMemo(() => {
     const all: TilePlacement[] = [];
-    const natureTiles: (TilePlacement & { bundle: TileBundle; seed?: string })[] = [];
-    const byBundle = new Map<TileBundle, TilePlacement[]>();
+    const natureTiles: (TilePlacement & { bundle: TileBundle; seed?: string; surfaceKey: string })[] = [];
 
     for (const tile of board.values()) {
       if (`${tile.x},${tile.y}` === skipKey) continue;
@@ -99,18 +95,15 @@ export const TilesLayer3D = memo(({ onTileClick, roadStates }: TilesLayer3DProps
         rotation: tile.rotation,
       };
       all.push(placement);
-      natureTiles.push({ ...placement, bundle, seed: tile.geometrySeed });
-      const list = byBundle.get(bundle);
-      if (list) list.push(placement);
-      else byBundle.set(bundle, [placement]);
+      natureTiles.push({
+        ...placement, bundle, seed: tile.geometrySeed,
+        surfaceKey: JSON.stringify([placement.key, tile.templateId, tile.geometrySeed]),
+      });
     }
 
     return {
       placements: all,
       natureTiles,
-      groups: [...byBundle].map(([bundle, placements]) => ({
-        key: bundleToken(bundle), mesh: bundle.mesh, roads: bundle.roadCurbs, placements,
-      })),
     };
   }, [board, skipKey]);
 
@@ -119,12 +112,12 @@ export const TilesLayer3D = memo(({ onTileClick, roadStates }: TilesLayer3DProps
       {!BOARD_MESH_PARAMS.boundaryWalls && <Slabs placements={placements} />}
       <FieldRegionsLayer3D />
       <NatureProps tiles={natureTiles} terrain={terrain} />
-      {groups.map(({ key, mesh, roads, placements: tiles }) => (
-        <TileInstances
-          key={key}
-          mesh={mesh}
-          placements={tiles}
-          roadSegments={roads}
+      {natureTiles.map(tile => (
+        <TileMeshObject
+          key={tile.surfaceKey}
+          mesh={tile.bundle.mesh}
+          placement={tile}
+          roadSegments={tile.bundle.roadCurbs}
           roadStates={roadStates}
           onClick={(hit, event) => {
             if (event.intersections.some(intersection => intersection.object.userData.meepleOverlayHit)) return;
@@ -137,4 +130,4 @@ export const TilesLayer3D = memo(({ onTileClick, roadStates }: TilesLayer3DProps
     </>
   );
 });
-TilesLayer3D.displayName = 'TilesLayer3D';
+TilesLayer3D.displayName = 'TilesLayer3D';

@@ -10,7 +10,7 @@ export interface ModelDefinition {
 }
 
 const loader = new GLTFLoader();
-export async function loadModelScene(model: ModelDefinition): Promise<THREE.Group> {
+export async function loadModelScene(model: Pick<ModelDefinition, 'url'>): Promise<THREE.Group> {
   const { scene } = await loader.loadAsync(model.url);
   return scene;
 }

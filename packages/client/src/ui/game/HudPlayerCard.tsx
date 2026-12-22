@@ -11,6 +11,7 @@ import styles from './game.module.css';
 
 
 interface PlayerCardProps {
+    reaction?: import('@fiefdom/shared/protocol/events').Reaction | undefined;
     player: Pick<Player, 'id' | 'name' | 'color' | 'score' | 'meepleCount' | 'pointsByCategory'>;
     pendingPoints?: number;
     pendingCategories?: Partial<Player['pointsByCategory']>;
@@ -35,7 +36,7 @@ interface PlayerCardProps {
 const bankAt = (bankMs: number, receivedAt: number, running: boolean, now: number): number =>
     Math.max(0, running ? bankMs - (now - receivedAt) : bankMs);
 
-export const HudPlayerCard = memo(({ player, pendingPoints = 0, pendingCategories, pendingMeeples = 0, onInspect, inspected, isActive, isSelf, isDisconnected, baseSeconds, clockBankMs, clockReceivedAt, clockRunning, isSpectator }: PlayerCardProps) => {
+export const HudPlayerCard = memo(({ player, reaction, pendingPoints = 0, pendingCategories, pendingMeeples = 0, onInspect, inspected, isActive, isSelf, isDisconnected, baseSeconds, clockBankMs, clockReceivedAt, clockRunning, isSpectator }: PlayerCardProps) => {
     // 🌟 Очки, уже начисленные в состоянии, но ещё не «показанные» анимацией региона
 
     // Часы показываем у всех игроков, если в партии есть таймер
@@ -95,6 +96,10 @@ export const HudPlayerCard = memo(({ player, pendingPoints = 0, pendingCategorie
                 aria-current={isActive ? "step" : undefined}
                 title={isDisconnected ? `${player.name} отключился` : player.name}
             >
+                {reaction && (
+                    <span className={styles.reaction} role="img" aria-label={reaction}
+                        style={{ borderColor: player.color }}>{reaction}</span>
+                )}
                 {/* Индикатор отключения */}
                 {isDisconnected && (
                     <span className={styles.disconnectBadge} title="Игрок отключился"><WifiOff size={16} aria-hidden="true" /></span>

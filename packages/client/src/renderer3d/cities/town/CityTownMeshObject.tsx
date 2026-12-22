@@ -25,12 +25,15 @@ import { townHouseGrowth } from '@/geometry/city/town/townParams';
 import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
 import { useSurfaceMaterial } from '@/renderer3d/materials/surfaceMaterials';
 import { useMeshGeometry } from '../../tiles/TileMeshObjects';
+import { reportFirstDraw } from '../../rendererStats';
 
 /** Ниже этого масштаба дом не рисуется (иначе остаётся «волосок» под землёй) */
 const MIN_VISIBLE_GROWTH = 0.002;
 
 const noRaycast: THREE.Object3D['raycast'] = () => undefined;
 const ROAD_PAINT = new THREE.Color(PAINTERLY_PALETTE.roadCompleted);
+const roadsDrawn = reportFirstDraw('city-sdf-drawn', 'Отрисованы улицы города с SDF');
+const housesDrawn = reportFirstDraw('city-houses-drawn', 'Отрисована застройка города');
 
 type TownRoadStyle = RenderParams['materials']['townRoads'];
 
@@ -148,14 +151,10 @@ const TownRoadsPlane = memo(({ roads, style, progress, wireframe }: RoadsProps) 
   const { material, uniforms } = useMemo(() => createRoadsMaterial(roads, texture, style.softness), [roads, texture, style.softness]);
   const ref = useRef<THREE.Mesh>(null);
 
-  useEffect(
-    () => () => {
-      texture.dispose();
-      geometry.dispose();
-      material.dispose();
-    },
-    [texture, geometry, material]
-  );
+  // Смена материала (например, мягкости границы) не меняет SDF и геометрию.
+  useEffect(() => () => texture.dispose(), [texture]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => () => material.dispose(), [material]);
   useLayoutEffect(() => {
     material.wireframe = wireframe;
   }, [material, wireframe]);
@@ -179,6 +178,7 @@ const TownRoadsPlane = memo(({ roads, style, progress, wireframe }: RoadsProps) 
       frustumCulled={false}
       raycast={noRaycast}
       renderOrder={2.5}
+      {...roadsDrawn}
     />
   );
 });
@@ -211,7 +211,8 @@ const TownBucketMesh = memo(({ bucket, progress, stagger, wireframe }: GrowthPro
   const geometry = useMeshGeometry(bucket.mesh);
   const material = useSurfaceMaterial('structure', wireframe);
   const ref = useTownGrowth<THREE.Mesh>(progress, bucket.delay, stagger);
-  return <mesh ref={ref} geometry={geometry} material={material} castShadow receiveShadow frustumCulled={false} raycast={noRaycast} />;
+  return <mesh ref={ref} geometry={geometry} material={material} {...housesDrawn}
+    castShadow receiveShadow frustumCulled={false} raycast={noRaycast} />;
 });
 TownBucketMesh.displayName = 'TownBucketMesh';
 

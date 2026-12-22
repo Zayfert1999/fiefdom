@@ -45,7 +45,7 @@ it('сохраняет геометрический бандл при приме
   const { effects } = RENDER_PARAMS;
   const next = parseRenderParams({
     ...RENDER_PARAMS,
-    effects: { completion: { ...effects.completion, road: { ...effects.completion.road, wave: false } } },
+    effects: { ...effects, completion: { ...effects.completion, road: { ...effects.completion.road, wave: false } } },
   }).params;
   expect(next.effects.completion.road.wave).toBe(false);
   expect(before).not.toBeNull();

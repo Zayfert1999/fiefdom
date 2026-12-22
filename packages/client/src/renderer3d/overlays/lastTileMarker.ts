@@ -4,15 +4,15 @@ import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
 import type { TileMeshData } from '@/geometry/tile/tileMesh';
 import { rotateLocal } from '../board/boardMath';
+import { RENDER_PARAMS } from '../config/renderParams';
 import type { BoardFieldTerrain } from '../terrain/fieldTerrain';
 
-const EDGE = TILE_SIZE / 2 - 5;
-const LENGTH = 15;
-const WIDTH = 2.6;
-const BORDER = 0.7;
+const marker = RENDER_PARAMS.effects.lastTileMarker;
+const EDGE = TILE_SIZE / 2 - marker.inset;
+const END = EDGE - marker.length;
 // Запас для контура и сглаживания его края.
-const MIN = EDGE - LENGTH - BORDER - 1;
-const MAX = EDGE + BORDER + 1;
+const MIN = END - marker.borderWidth - 1;
+const MAX = EDGE + marker.borderWidth + 1;
 
 function overlapsCornerAxis(a: number, b: number, c: number): boolean {
   const min = Math.min(a, b, c);
@@ -53,7 +53,13 @@ export function createLastTileMarkerMaterial(color: string): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: {
       player: { value: new Color(color) },
-      outline: { value: new Color('#302b23') },
+      outline: { value: new Color(marker.borderColor) },
+      cornerEdge: { value: EDGE },
+      cornerEnd: { value: END },
+      cornerInside: { value: EDGE - marker.width },
+      borderWidth: { value: marker.borderWidth },
+      opacity: { value: marker.opacity },
+      borderOpacity: { value: marker.borderOpacity },
     },
     vertexShader: /* glsl */ `
       varying vec2 vLocal;
@@ -65,24 +71,30 @@ export function createLastTileMarkerMaterial(color: string): ShaderMaterial {
     fragmentShader: /* glsl */ `
       uniform vec3 player;
       uniform vec3 outline;
+      uniform float cornerEdge;
+      uniform float cornerEnd;
+      uniform float cornerInside;
+      uniform float borderWidth;
+      uniform float opacity;
+      uniform float borderOpacity;
       varying vec2 vLocal;
 
       float cornerDistance(vec2 p, float pad) {
-        float outer = max(p.x, p.y) - (${EDGE.toFixed(2)} + pad);
-        float end = ${(EDGE - LENGTH).toFixed(2)} - min(p.x, p.y) - pad;
-        float inside = ${(EDGE - WIDTH).toFixed(2)} - max(p.x, p.y) - pad;
+        float outer = max(p.x, p.y) - (cornerEdge + pad);
+        float end = cornerEnd - min(p.x, p.y) - pad;
+        float inside = cornerInside - max(p.x, p.y) - pad;
         return max(outer, max(end, inside));
       }
 
       void main() {
         vec2 p = abs(vLocal);
         float body = cornerDistance(p, 0.0);
-        float edge = cornerDistance(p, ${BORDER.toFixed(2)});
+        float edge = cornerDistance(p, borderWidth);
         float aa = clamp(0.5 * fwidth(body), 0.02, 0.85);
         float ink = 1.0 - smoothstep(-aa, aa, body);
         float coverage = 1.0 - smoothstep(-aa, aa, edge);
         if (coverage < 0.003) discard;
-        gl_FragColor = vec4(mix(outline, player, ink), coverage * mix(0.72, 0.91, ink));
+        gl_FragColor = vec4(mix(outline, player, ink), coverage * mix(borderOpacity, opacity, ink));
         #include <colorspace_fragment>
       }
     `,

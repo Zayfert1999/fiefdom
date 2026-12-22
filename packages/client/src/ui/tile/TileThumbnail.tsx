@@ -1,4 +1,4 @@
-/** Связывает HUD с кэшем миниатюр партии и отображает PNG, загрузку или ошибку. */
+/** Связывает HUD с кэшем миниатюр партии и отображает миниатюру, загрузку или ошибку. */
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { ImageOff } from 'lucide-react';
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
@@ -10,11 +10,11 @@ const ThumbnailContext = createContext<ThumbnailCache | null>(null);
 
 async function loadRenderer(isCurrent: () => boolean) {
   const { createTileThumbnailRenderer } = await import('@/renderer3d/thumbnails/TileThumbnailRenderer');
-  return isCurrent() ? createTileThumbnailRenderer() : undefined;
+  return createTileThumbnailRenderer(isCurrent);
 }
 
 function afterFrame(callback: () => void, background: boolean): () => void {
-  // Пока колода закрыта, доска получает весь доступный бюджет ближайшего кадра.
+  // При генерации каталога доска получает весь доступный бюджет ближайшего кадра.
   // Ограничение ожидания позволяет медленно заполнить кэш и на загруженном клиенте.
   if (background && typeof requestIdleCallback === 'function') {
     const idle = requestIdleCallback(callback, { timeout: 500 });
@@ -42,8 +42,12 @@ export function TileThumbnailSession({ ownsTurn, children }: { ownsTurn: boolean
 
   useEffect(() => {
     if (!cache) return;
-    const unsubscribe = cache.watchBoardRecovery();
+    const unsubscribe = cache.registerDiagnostics();
+    const syncCompletion = () => cache.setCompletionActive(useGameStore.getState().completionAnimations.length > 0);
+    const unsubscribeCompletion = useGameStore.subscribe(syncCompletion);
+    syncCompletion();
     return () => {
+      unsubscribeCompletion();
       unsubscribe();
       cache.clear();
     };
@@ -69,7 +73,7 @@ export const TileThumbnail = memo((props: ThumbnailInput) => {
   const subscribe = useCallback((listener: () => void) => cache?.subscribe(key, listener) ?? (() => {}), [cache, key]);
   const snapshot = useCallback(() => cache ? cache.get(key) : null, [cache, key]);
   const image = useSyncExternalStore(subscribe, snapshot);
-  useEffect(() => cache?.show(input), [cache, input]);
+  useEffect(() => { cache?.request(input); }, [cache, input]);
 
   const hasShield = getTileDefinition(id)?.features.some(feature => feature.type === 'city' && feature.shieldSpot);
   const label = hasShield ? `Тайл ${id}, есть щит` : `Тайл ${id}`;

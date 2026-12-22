@@ -10,6 +10,7 @@ import { useHotkeys } from '@/ui/hotkeys/useHotkeys';
 import type { RootState } from '@react-three/fiber';
 import stylesDebugger from '@/ui/game/game.module.css';
 import { GameControls } from '@/ui/game/GameControls';
+import { TileThumbnailSession } from '@/ui/tile/TileThumbnail';
 import { ErrorBoundary } from '@/ui/common/ErrorBoundary';
 import { MainMenu } from '@/ui/menu/MainMenu';
 import { ReconnectingOverlay } from '@/ui/common/ReconnectingOverlay';
@@ -278,7 +279,9 @@ function AppScreens() {
     <div className="fief-ui" style={{ height: '100dvh', display: 'flex', flexDirection: 'column', background: '#111' }}>
 
       {/* 🖼️ Единый GameHUD — НЕ рендерим при gameOver */}
-      {phase !== 'gameOver' && <GameControls ownsTurn={ownsTurn} />}
+      <TileThumbnailSession ownsTurn={ownsTurn}>
+        {phase !== 'gameOver' && <GameControls ownsTurn={ownsTurn} />}
+      </TileThumbnailSession>
 
       {/* 🗺️ Игровое поле (3D) */}
       <ErrorBoundary name="Board">

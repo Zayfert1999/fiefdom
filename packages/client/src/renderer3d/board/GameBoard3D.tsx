@@ -31,6 +31,7 @@ import { CityTownLayer3D } from '../cities/town/CityTownLayer3D';
 import { DebugLayer3D, LastPlacedLayer3D } from '../overlays/MarkerLayers3D';
 import { MeepleLayer3D } from '../props/meeple/MeepleLayer3D';
 import { MeepleSelectionLayer3D } from '../props/meeple/MeepleSelectionLayer3D';
+import { loadMeepleGeometry } from '../props/meeple/meepleGeometry';
 import { PlacedTileAnimation3D } from '../animations/PlacedTileAnimation3D';
 import { PreviewTileLayer3D } from '../tiles/PreviewTileLayer3D';
 import { RegionOverlayLayer3D } from '../overlays/RegionOverlayLayer3D';
@@ -178,11 +179,15 @@ export const GameBoard3D = ({
   onGridClick, validCells, onCreated, frameloop, debugFeature, onDebugFrame,
 }: BoardProps & Pick<CanvasProps, 'onCreated' | 'frameloop'> & { debugFeature?: string; onDebugFrame?: (delta: number) => void }) => {
   const [view, setView] = useState<CameraView>('perspective');
+  const gameStartTime = useGameStore(s => s.gameStartTime);
   const commands = useRef<CameraCommands | null>(null);
   const available = useRef(validCells);
   useLayoutEffect(() => { available.current = validCells; }, [validCells]);
   const placementAnimation = useGameStore((s) => s.placementAnimation);
   const setPlacementAnimation = useGameStore((s) => s.setPlacementAnimation);
+
+  // При входе и восстановлении партии доска может работать, пока модель загружается.
+  useEffect(() => { void loadMeepleGeometry(); }, [gameStartTime]);
 
   // MapControls ищет корень canvas при снятии обработчика клавиатуры.
   // Очистка внешнего React-дерева проходит до отсоединения холста, а
@@ -229,6 +234,7 @@ export const GameBoard3D = ({
       <CameraButtons tactical={view === 'topDown'} onToggle={() => commands.current?.toggleView()}
         onOverview={() => commands.current?.overview()} />
       <BoardCanvas
+        key={gameStartTime ?? 'game'}
         onCreated={onCreated}
         frameloop={frameloop}
         camera={INITIAL_CAMERA}

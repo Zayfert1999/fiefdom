@@ -17,6 +17,7 @@ import { useCursor } from '@react-three/drei';
 import { useGameStore } from '@/state/useGameStore';
 import { BOARD_DRAG_THRESHOLD_PX, toStorePoint } from '../../board/boardMath';
 import { MEEPLE_HEIGHT, MEEPLE_HIT_RADIUS, MeepleFigure, useMeepleMaterial } from './MeepleModel';
+import { useMeepleGeometry } from './meepleGeometry';
 import { availableMeepleSpots } from './spotUtils';
 import { fieldSurfaceY } from '../../terrain/fieldTerrain';
 import { useFieldTerrain } from '../../terrain/useFieldTerrain';
@@ -36,10 +37,12 @@ const SpotGhost = memo(({ featureId, lying, overlay, position, playerColor, onSe
   const [hovered, setHovered] = useState(false);
   useCursor(hovered);
 
-  // Призрак: белый полупрозрачный; при наведении — цвет игрока
-  const material = useMeepleMaterial(hovered ? playerColor : '#ffffff', {
+  // Загруженный призрак белый до наведения, временный маркер сразу окрашен в цвет игрока.
+  const geometry = useMeepleGeometry();
+  const color = hovered || !geometry ? playerColor : '#ffffff';
+  const material = useMeepleMaterial(color, {
     opacity: hovered ? 1 : 0.8,
-    emissive: hovered ? playerColor : '#ffffff',
+    emissive: color,
     emissiveIntensity: hovered ? 0.35 : 0.15,
   });
 

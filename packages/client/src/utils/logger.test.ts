@@ -139,3 +139,15 @@ it('сохраняет критический отчёт, записанный �
     report: { origin: { event: 'startup-failed' } },
   });
 });
+
+it('включает потерю контекста миниатюр, доставленную до события доски, в тот же отчёт', async () => {
+  const { logger } = await import('./logger');
+  const incident = {};
+  logger.warn('thumbnails', 'thumbnail-context-lost', 'Контекст потерян');
+  logger.warn('thumbnails', 'thumbnail-context-lost', 'Контекст потерян', { incident });
+  logger.error('renderer', 'board-context-lost', 'Контекст потерян', { critical: true, incident });
+  expect(persisted().report).toMatchObject({
+    origin: { event: 'board-context-lost' },
+    recovery: [{ event: 'thumbnail-context-lost', count: 1 }],
+  });
+});

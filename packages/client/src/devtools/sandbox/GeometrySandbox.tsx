@@ -174,7 +174,7 @@ export const GeometrySandbox = () => {
             flagControls={<FlagControls params={renderParams} onChange={next => changeRender(() => next)}
               color={flagColor} onColorChange={setFlagColor} />}
             roadControls={<RoadWaveControls preview={roadPreview}
-              onRender={patch => changeRender(current => ({ ...current, effects: { completion: { ...current.effects.completion, road: { ...current.effects.completion.road, ...patch } } } }))}
+              onRender={patch => changeRender(current => ({ ...current, effects: { ...current.effects, completion: { ...current.effects.completion, road: { ...current.effects.completion.road, ...patch } } } }))}
               onCompleted={viewMode === 'tile' ? setRoadCompleted : undefined} onColors={setRoadColors} />}
             params={params}
             renderParams={renderParams}

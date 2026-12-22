@@ -117,7 +117,7 @@ export const ParamsPanel = ({
   const city = renderParams.effects.completion.city;
   const changeCity = (patch: Partial<typeof city>) => onRender(current => ({
     ...current,
-    effects: { completion: { ...current.effects.completion, city: { ...current.effects.completion.city, ...patch } } },
+    effects: { ...current.effects, completion: { ...current.effects.completion, city: { ...current.effects.completion.city, ...patch } } },
   }));
 
   // 📌 НАСТРОЙКИ ВЫБРАННОГО ТАЙЛА

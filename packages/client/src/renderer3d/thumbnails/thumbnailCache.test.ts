@@ -1,4 +1,4 @@
-/** Проверяет ключи, порядок очереди и владение PNG без создания WebGL-контекста. */
+/** Проверяет ключи, порядок очереди и владение Blob URL без создания WebGL-контекста. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ThumbnailCache, thumbnailKey, type ThumbnailInput } from './thumbnailCache';
 
@@ -14,8 +14,9 @@ function deferredBlob() {
 }
 
 function setup(capture = vi.fn<(input: ThumbnailInput) => Promise<Blob>>().mockResolvedValue(blob)) {
-  const dispose = vi.fn();
-  const factory = vi.fn(() => ({ capture, dispose }));
+  const dispose = vi.fn<() => void | Promise<void>>();
+  const factory = vi.fn<() => { capture: typeof capture; dispose: typeof dispose } |
+    Promise<{ capture: typeof capture; dispose: typeof dispose }>>(() => ({ capture, dispose }));
   const frames = new Set<() => void>();
   const cache = new ThumbnailCache(factory, run => {
     frames.add(run);
@@ -27,7 +28,8 @@ function setup(capture = vi.fn<(input: ThumbnailInput) => Promise<Blob>>().mockR
       frames.delete(frame);
       frame();
     }
-    await Promise.resolve();
+    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
+    else await new Promise(resolve => setTimeout(resolve, 0));
   };
   let serial = 0;
   const createUrl = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:test-${++serial}`);
@@ -48,12 +50,12 @@ describe('миниатюры тайлов', () => {
     ]).size).toBe(5);
   });
 
-  it('даёт приоритет руке, затем открытому каталогу и переиспользует готовые снимки', async () => {
+  it('даёт приоритет руке, затем каталогу и переиспользует готовые снимки', async () => {
     const { cache, advance, capture, factory } = setup();
     const visible = { ...catalog, id: 'tile_RFRF' };
     cache.request(catalog);
     cache.request(visible);
-    const hide = cache.show(visible);
+    cache.request(visible);
     const notify = vi.fn();
     const unsubscribe = cache.subscribe(thumbnailKey(hand), notify);
     cache.retainHand(hand);
@@ -61,12 +63,12 @@ describe('миниатюры тайлов', () => {
     await advance();
     await advance();
     await advance();
-    expect(capture.mock.calls.map(([input]) => input)).toEqual([hand, visible, catalog]);
+    expect(capture.mock.calls.map(([input]) => input)).toEqual([hand, catalog, visible]);
     expect(factory).toHaveBeenCalledOnce();
     expect(notify).toHaveBeenCalledOnce();
     const url = cache.get(thumbnailKey(visible));
-    hide();
-    cache.show(visible);
+
+    cache.request(visible);
     await advance();
     expect(cache.get(thumbnailKey(visible))).toBe(url);
     expect(capture).toHaveBeenCalledTimes(3);
@@ -98,38 +100,20 @@ describe('миниатюры тайлов', () => {
       cache.request(hand);
       cache.request(catalog);
       await advance();
-      await vi.advanceTimersByTimeAsync(600);
       await advance();
-      await vi.advanceTimersByTimeAsync(600);
       await advance();
       expect(cache.get(thumbnailKey(hand))).toBeNull();
       expect(cache.get(thumbnailKey(catalog))).toBeNull();
-      expect(factory).toHaveBeenCalledTimes(3);
+      const notify = vi.fn();
+      cache.subscribe(thumbnailKey(nextHand), notify);
+      cache.retainHand(nextHand);
+      expect(cache.get(thumbnailKey(nextHand))).toBeNull();
+      expect(notify).toHaveBeenCalledOnce();
+      expect(factory).toHaveBeenCalledOnce();
     } finally {
       cache.clear();
       vi.useRealTimers();
     }
-  });
-
-  it('сохраняет готовую PNG и повторяет прерванную задачу после восстановления доски', async () => {
-    const { cache, capture, dispose, frames, advance, createUrl, factory } = setup();
-    cache.request(catalog);
-    await advance();
-    const pending = deferredBlob();
-    capture.mockReturnValueOnce(pending.promise);
-    cache.retainHand(hand);
-    await advance();
-    cache.setPaused(true);
-    pending.resolve(blob);
-    await Promise.resolve();
-    expect(dispose).toHaveBeenCalledOnce();
-    expect(frames.size).toBe(0);
-    expect(createUrl).toHaveBeenCalledOnce();
-    expect(cache.get(thumbnailKey(catalog))).toBe('blob:test-1');
-    cache.setPaused(false);
-    await advance();
-    expect(factory).toHaveBeenCalledTimes(2);
-    expect(cache.get(thumbnailKey(hand))).toBe('blob:test-2');
   });
 
   it('отбрасывает запоздалый кадр при смене экземпляра', async () => {
@@ -170,5 +154,48 @@ describe('миниатюры тайлов', () => {
     await Promise.resolve();
     expect(cache.get(thumbnailKey(hand))).toBe('blob:test-2');
     expect(createUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it('переиспользует рендерер после простоя и освобождает его при выходе', async () => {
+    vi.useFakeTimers();
+    const { cache, dispose, advance, factory } = setup();
+    try {
+      cache.request(catalog);
+      await advance();
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(dispose).not.toHaveBeenCalled();
+      cache.retainHand(hand);
+      await advance();
+      expect(factory).toHaveBeenCalledOnce();
+      expect(cache.get(thumbnailKey(hand))).toBe('blob:test-2');
+    } finally {
+      cache.clear();
+      vi.useRealTimers();
+    }
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it('завершает текущий захват и приостанавливает каталог до конца анимации', async () => {
+    const { cache, capture, dispose, advance } = setup();
+    const pending = deferredBlob();
+    const nextCatalog = { ...catalog, id: 'tile_RFRF' };
+    capture.mockReturnValueOnce(pending.promise);
+    cache.request(catalog);
+    cache.request(nextCatalog);
+    await advance();
+    cache.setCompletionActive(true);
+    cache.retainHand(hand);
+    await advance();
+    expect(capture).toHaveBeenCalledOnce();
+    pending.resolve(blob);
+    await Promise.resolve();
+    await advance();
+    expect(dispose).not.toHaveBeenCalled();
+    expect(cache.get(thumbnailKey(hand))).toBe('blob:test-2');
+    expect(cache.get(thumbnailKey(nextCatalog))).toBeUndefined();
+    cache.setCompletionActive(false);
+    await advance();
+    expect(cache.get(thumbnailKey(nextCatalog))).toBe('blob:test-3');
+    cache.clear();
   });
 });

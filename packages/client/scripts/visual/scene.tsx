@@ -13,6 +13,7 @@ import {
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { GameControls } from '@/ui/game/GameControls';
+import { TileThumbnailSession } from '@/ui/tile/TileThumbnail';
 import { syncCssVariables } from '@/theme/cssVariables';
 import { GameBoard3D } from '@/renderer3d/board/GameBoard3D';
 import { DEFAULT_OFFSET, equivalentDistance } from '@/renderer3d/camera/cameraMotion';
@@ -65,7 +66,10 @@ function inspectPreview(scene: Scene, camera: Camera, canvas: HTMLCanvasElement)
   const viewport = canvas.getBoundingClientRect();
   const hatchOpacity = body.parent.children
     .filter((object) => object.name === 'ownership-overlay' && object.visible)
-    .map((object) => Number((object as Mesh<BufferGeometry, ShaderMaterial>).material.uniforms.uOpacity.value));
+    .map((object) => {
+      const { uStripeOpacity, uVisibility, uIntensity } = (object as Mesh<BufferGeometry, ShaderMaterial>).material.uniforms;
+      return Number(uStripeOpacity.value) * Number(uVisibility.value) * Number(uIntensity.value);
+    });
   return {
     rotation: preview.rotation,
     yaw: body.parent.rotation.y,
@@ -463,6 +467,19 @@ async function benchmarkCompletion(kind: 'city' | 'road') {
 Object.assign(window, {
   visualCheck: {
     frame, inspect, roadFrame, monasteryFrame, resetMonasteryFrame, benchmarkCompletion, ready: () => Boolean(root?.get().controls),
+    meepleMeshes: () => {
+      const meshes: Mesh<BufferGeometry, MeshStandardMaterial>[] = [];
+      root?.get().scene.traverse(node => {
+        if (node.name === 'meeple-body') meshes.push(node as Mesh<BufferGeometry, MeshStandardMaterial>);
+      });
+      return {
+        triangles: meshes.map(({ geometry }) => (geometry.index?.count ?? geometry.getAttribute('position').count) / 3),
+        sharedGeometry: new Set(meshes.map(mesh => mesh.geometry)).size === 1,
+        separateMaterials: new Set(meshes.map(mesh => mesh.material)).size === meshes.length,
+        colors: meshes.map(mesh => mesh.material.color.getHexString()),
+        opacities: meshes.map(mesh => mesh.material.opacity),
+      };
+    },
     cameraFrame: async (seconds: number) => {
       await settle();
       const { camera, controls, clock, advance } = root!.get();
@@ -699,9 +716,7 @@ Object.assign(window, {
       const { scene, camera, gl } = root!.get();
       const hit = scene.getObjectByName(`hit-${feature.id}`);
       if (!hit) throw new Error('Missing monastery meeple target');
-      const marker = hit.parent?.children.flatMap(object => object.children)
-        .flatMap(object => object.children)
-        .find(object => object.userData.meepleOverlayHit) as Mesh<BufferGeometry, MeshStandardMaterial> | undefined;
+      const marker = hit.parent?.getObjectByName('meeple-body') as Mesh<BufferGeometry, MeshStandardMaterial> | undefined;
       const position = hit.getWorldPosition(new Vector3());
       const point = position.clone().project(camera);
       const rect = gl.domElement.getBoundingClientRect();
@@ -791,7 +806,7 @@ Object.assign(window, {
 await Promise.all([loadTileModels(), RENDER_PARAMS.props.flags.enabled && loadCityFlagModel(), loadRoadBollardModel()]);
 createRoot(document.getElementById('root')!).render(
   <div className="fief-ui">
-    <GameControls ownsTurn />
+    <TileThumbnailSession ownsTurn><GameControls ownsTurn /></TileThumbnailSession>
     <GameBoard3D
       onGridClick={() => {}}
       validCells={fixture.validCells}

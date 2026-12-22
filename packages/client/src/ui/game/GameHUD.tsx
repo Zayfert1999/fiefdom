@@ -13,6 +13,7 @@ import { Button } from '../common/Button';
 import { SettingsDialog } from '../common/SettingsDialog';
 import { RulesDialog } from '../common/RulesDialog';
 import styles from '@/ui/game/game.module.css';
+import { ReactionPicker, useReactions } from './Reactions';
 import { HudPlayerCard } from './HudPlayerCard';
 
 // Ленивые импорты модалок
@@ -54,6 +55,9 @@ export const GameHUD = () => {
     // Остаток колоды приходит из стора: локально — deck.length, онлайн — deckCount от сервера
     // (формула «всего − на доске − в руке» врала после пропущенных и выброшенных тайлов)
     const deckRemaining = useGameStore(s => s.deckCount);
+
+    const reactionRoom = isConnected && !isReconnecting && phase !== 'lobby' && phase !== 'gameOver' ? roomId : null;
+    const reactions = useReactions(reactionRoom);
 
     // ⌨️ Модалки и хоткеи
     const hotkeysModal = useHotkeysModal();
@@ -102,6 +106,7 @@ export const GameHUD = () => {
                 }} />
             )}
             <div className={styles.gameHud}>
+                {reactionRoom && playerId && <ReactionPicker key={reactionRoom} disabled={reactions.has(playerId)} />}
                 <div className={styles.topRow}>
                     <button className={styles.deckWidget} data-camera-occluder aria-label={`Колода · ${deckRemaining} из ${totalTiles}`} disabled={!canOpenDeck}
                         onClick={deckModal.open} title={canOpenDeck ? 'Посмотреть колоду (D)' : enabledDeckView ? 'Завершение хода' : 'Просмотр колоды отключён'}>
@@ -118,7 +123,7 @@ export const GameHUD = () => {
                 </div>
                 <div className={styles.playersSection} data-camera-occluder data-count={players.length}>
                     {players.map((player, index) => (
-                        <HudPlayerCard key={player.id} player={player}
+                        <HudPlayerCard key={player.id} player={player} reaction={reactions.get(player.id)}
                             pendingPoints={pending[player.id]} pendingCategories={pendingCategories[player.id]}
                             pendingMeeples={pendingMeeples.get(player.id)} onInspect={inspect} inspected={inspected === player.id}
                             isActive={currentTurn === index} isSelf={roomId !== null && player.id === playerId}

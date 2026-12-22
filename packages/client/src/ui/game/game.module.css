@@ -227,3 +227,95 @@
   /* На низком экране пара помещается между HUD и панелью действий. */
   .cameraButtons { flex-direction: row; }
 }
+
+.reactionPicker {
+  position: fixed;
+  left: max(3%, env(safe-area-inset-left));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  pointer-events: auto;
+  z-index: 3;
+}
+.reactionPicker button { display: grid; place-items: center; }
+.reactionPicker button:disabled { opacity: .5; }
+.reactionPicker > div {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  display: grid;
+  grid-template-columns: repeat(4, 46px);
+  background: #172820;
+  padding: 6px;
+  border: 1px solid var(--ui-border);
+  border-radius: 14px;
+}
+.reactionPicker > div button {
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  font-size: 24px;
+  height: 46px;
+  padding: 0;
+  cursor: pointer;
+}
+.reactionPicker > div button:is(:hover,:focus-visible) { background: #ffffff24; }
+.reaction {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  top: calc(100% + 9px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 50px;
+  background: #172820fa;
+  border: 2px solid;
+  border-radius: 15px;
+  font-size: 30px;
+  line-height: 1;
+  box-shadow: 0 4px 12px #101c1866;
+}
+@media (min-width: 901px) and (min-height: 501px) {
+  .reaction::before {
+    content: "";
+    position: absolute;
+    top: -2px;
+    left: 50%;
+    box-sizing: content-box;
+    width: 8px;
+    height: 8px;
+    background: inherit;
+    border: inherit;
+    border-right: 0;
+    border-bottom: 0;
+    transform: translate(-50%, -50%) rotate(45deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reaction { animation: reactionIn .18s ease-out; }
+}
+@keyframes reactionIn { from { opacity: 0; scale: .85; } }
+@media (max-width: 900px), (max-height: 500px) {
+  .reactionPicker {
+    left: max(10px, env(safe-area-inset-left));
+    bottom: calc(var(--dock-bottom, env(safe-area-inset-bottom)) + max(76px, var(--hand-size, 0px)) + 18px);
+  }
+  .reaction {
+    inset: -1px;
+    transform: none;
+    width: auto;
+    height: auto;
+    border-radius: inherit;
+    font-size: 32px;
+  }
+  .playerCardActive .reaction { font-size: 42px; }
+}
+@media (max-width: 600px) {
+  /* Уведомления начинаются выше кнопки и раскрытой палитры. */
+  :global(body):has(.reactionPicker) {
+    --notice-bottom: calc(var(--dock-bottom, env(safe-area-inset-bottom)) + max(76px, var(--hand-size, 0px)) + 72px);
+  }
+  :global(body):has(.reactionPicker [aria-expanded="true"]) {
+    --notice-bottom: calc(var(--dock-bottom, env(safe-area-inset-bottom)) + max(76px, var(--hand-size, 0px)) + 184px);
+  }
+}

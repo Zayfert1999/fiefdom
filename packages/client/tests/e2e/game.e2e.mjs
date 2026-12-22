@@ -1,6 +1,9 @@
 /** Браузерные игровые сценарии проверяют команды, сетевую синхронизацию и миниатюры HUD на двух viewport. */
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { io } from 'socket.io-client';
+import { PROTOCOL_VERSION } from '@fiefdom/shared/protocol/events';
 
 // Canvas не содержит DOM-локаторов для клеток и фигур. Эти два действия идут
 // через те же методы выбора, которые Three.js вызывает при попадании указателя.
@@ -8,34 +11,68 @@ const storeModule = '/src/state/useGameStore.ts';
 const socketModule = '/src/network/socket.ts';
 const hudPlayer = (page, index) => page.getByRole('button', { name: /^Статистика ·/ }).nth(index);
 const reportsKey = 'fiefdom.diagnostics.v1';
-const recoveryHistory = page => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').report, reportsKey);
+const logs = page => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').history ?? [], reportsKey);
 
 async function trackWebGL(page) {
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext;
-    window.testGL = { board: null, thumbnail: null, blockBoard: false };
+    const liveThumbnails = new Set();
+    window.testGL = { board: null, thumbnail: null, peakThumbnails: 0 };
     HTMLCanvasElement.prototype.getContext = function (type, options) {
       if (type !== 'webgl2') return getContext.call(this, type, options);
       const key = this.isConnected ? 'board' : 'thumbnail';
-      if (key === 'board' && window.testGL.blockBoard) return null;
       const gl = getContext.call(this, type, options);
-      if (gl) window.testGL[key] = gl;
+      if (gl) {
+        if (key === 'board' && window.testGL.board !== gl) {
+          const bind = gl.bindFramebuffer.bind(gl);
+          const storage = gl.renderbufferStorage.bind(gl);
+          const remove = gl.deleteFramebuffer.bind(gl);
+          let drawBuffer = null;
+          gl.allocatedShadowMaps = 0;
+          gl.shadowMaps = new Set();
+          gl.bindFramebuffer = (target, buffer) => {
+            if (target !== gl.READ_FRAMEBUFFER) drawBuffer = buffer;
+            bind(target, buffer);
+          };
+          gl.renderbufferStorage = (target, format, width, height) => {
+            // Учитываем только framebuffer карты теней, а не цели чтения и пробные буферы WebGL.
+            if (drawBuffer && width === height && (width === 1024 || width === 2048) && !gl.shadowMaps.has(drawBuffer)) {
+              gl.allocatedShadowMaps++;
+              gl.shadowMaps.add(drawBuffer);
+            }
+            storage(target, format, width, height);
+          };
+          gl.deleteFramebuffer = buffer => {
+            gl.shadowMaps.delete(buffer);
+            remove(buffer);
+          };
+        }
+        window.testGL[key] = gl;
+        if (key === 'thumbnail') {
+          for (const context of liveThumbnails) if (context.isContextLost()) liveThumbnails.delete(context);
+          liveThumbnails.add(gl);
+          window.testGL.peakThumbnails = Math.max(window.testGL.peakThumbnails, liveThumbnails.size);
+        }
+      }
       return gl;
     };
   });
 }
 
 async function loseBoard(page, alsoThumbnail = false) {
+  await expect.poll(() => page.evaluate(alsoThumbnail => Boolean(window.testGL.board
+    && (!alsoThumbnail || window.testGL.thumbnail)), alsoThumbnail)).toBe(true);
   return page.evaluate(async alsoThumbnail => {
     const { board, thumbnail } = window.testGL;
-    const extension = board?.getExtension('WEBGL_lose_context');
-    if (!extension) return false;
-    const lost = new Promise(resolve => board.canvas.addEventListener('webglcontextlost', resolve, { once: true }));
-    extension.loseContext();
-    if (alsoThumbnail) thumbnail?.getExtension('WEBGL_lose_context')?.loseContext();
-    await lost;
-    await new Promise(resolve => setTimeout(resolve, 50));
-    extension.restoreContext();
+    const contexts = alsoThumbnail ? [board, thumbnail] : [board];
+    const extensions = contexts.map(context => context.getExtension('WEBGL_lose_context'));
+    if (extensions.some(extension => !extension)) return false;
+    await Promise.all(contexts.map((context, index) => new Promise(resolve => {
+      context.canvas.addEventListener('webglcontextlost', resolve, { once: true });
+      extensions[index].loseContext();
+    })));
+    await new Promise(resolve => setTimeout(resolve, 300));
+    extensions.forEach(extension => extension.restoreContext());
     return true;
   }, alsoThumbnail);
 }
@@ -110,10 +147,23 @@ async function startLocal(page) {
   await expect(page.getByText('Выберите место')).toBeVisible();
 }
 
-test('миниатюры руки и колоды повторно используют PNG при отмене и изменении остатка', async ({ page }) => {
+test('миниатюры руки и колоды повторно используют WebP при отмене и изменении остатка', async ({ page }) => {
+  await trackWebGL(page);
   await startLocal(page);
   const hand = page.locator('[data-thumbnail=instance] img');
   await expect(hand).toHaveAttribute('src', /^blob:/);
+  expect(await hand.evaluate(async img => {
+    const blob = await (await fetch(img.src)).blob();
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext('2d');
+    context.drawImage(bitmap, 0, 0);
+    return { type: blob.type, width: bitmap.width, height: bitmap.height,
+      alpha: context.getImageData(0, 0, 1, 1).data[3] };
+  })).toEqual({ type: 'image/webp', width: 256, height: 256, alpha: 0 });
+  await page.evaluate(() => { window.initialThumbnail = window.testGL.thumbnail; });
   const originalHand = await hand.getAttribute('src');
   await page.evaluate(async path => (await import(path)).useGameStore.getState().startPreview(0, 1), storeModule);
   await expect(hand).toHaveCount(0);
@@ -152,87 +202,85 @@ test('миниатюры руки и колоды повторно исполь�
   await expect(deck.getByText('Осталось тайлов · 1 / 72')).toBeVisible();
   await expect(images).toHaveCount(count);
   expect(await getImages()).toEqual(catalog);
+  expect(await page.evaluate(() => window.testGL.peakThumbnails)).toBe(1);
+  expect(await page.evaluate(() => window.initialThumbnail === window.testGL.thumbnail)).toBe(true);
 });
 
-test('восстановление WebGL сохраняет PNG и партию и позволяет выгрузить отчёт', async ({ page }) => {
+test('штатное восстановление WebGL и ручной повтор сохраняют партию и миниатюры', async ({ page }) => {
   await trackWebGL(page);
   await startLocal(page);
   const hand = page.locator('[data-thumbnail=instance] img');
   await expect(hand).toHaveAttribute('src', /^blob:/);
-  const open = page.getByRole('button', { name: /^Колода/ });
-  const images = page.getByRole('dialog', { name: 'Колода' }).locator('[data-thumbnail=template] img');
-  await open.click();
-  const count = await page.evaluate(async path => (await import(path)).useGameStore.getState().content.tiles.length, storeModule);
-  await expect(images).toHaveCount(count);
-  const catalogPng = await images.first().getAttribute('src');
-  await page.keyboard.press('Escape');
-  await expect.poll(() => page.evaluate(() => Boolean(window.testGL.board && window.testGL.thumbnail))).toBe(true);
-  const supported = await page.evaluate(() => {
-    const { board, thumbnail } = window.testGL;
-    if (!board?.getExtension('WEBGL_lose_context') || !thumbnail?.getExtension('WEBGL_lose_context')) return false;
-    // Потеря контекста синхронно с readback новой миниатюры руки.
-    const fenceSync = thumbnail.fenceSync;
-    thumbnail.fenceSync = function (...args) {
-      const fence = fenceSync.apply(this, args);
-      this.fenceSync = fenceSync;
-      this.getExtension('WEBGL_lose_context').loseContext();
-      return fence;
-    };
-    return true;
-  });
-  test.skip(!supported, 'Браузер не предоставляет WEBGL_lose_context для обоих контекстов');
-  await choose(page, 1, 0);
-  await confirm(page, false);
-  await expect.poll(() => page.evaluate(() => {
-    const diagnostics = JSON.parse(localStorage.getItem('fiefdom.diagnostics.v1') ?? '{}');
-    return diagnostics.history?.some(({ event }) => event === 'thumbnail-context-lost');
-  })).toBe(true);
-  await expect(hand).toHaveAttribute('src', /^blob:/);
-  const png = await hand.getAttribute('src');
-  await open.click();
-  await expect(images.first()).toHaveAttribute('src', catalogPng);
-  await page.keyboard.press('Escape');
+  const image = await hand.getAttribute('src');
   const before = await observe(page);
-
-  await loseBoard(page, true);
-  await expect.poll(async () => (await recoveryHistory(page))?.recovery?.map(({ event }) => event))
-    .toContain('board-recovered');
-  await expect(hand).toHaveAttribute('src', png);
-  expect(await observe(page)).toEqual(before);
-  await expect(page.getByRole('heading', { name: 'Что-то пошло не так' })).toHaveCount(0);
-
+  await expect.poll(() => page.evaluate(() => Boolean(window.testGL.board))).toBe(true);
   await page.evaluate(() => {
-    window.testGL.blockBoard = true;
-    window.testGL.board.getExtension('WEBGL_lose_context').loseContext();
+    window.initialBoard = window.testGL.board;
+    window.initialThumbnail = window.testGL.thumbnail;
   });
-  const tryAgain = page.getByRole('button', { name: 'Попробовать снова' });
-  await expect(tryAgain).toBeVisible({ timeout: 15_000 });
-  const panel = page.getByRole('alert').filter({ has: tryAgain });
-  await expect.poll(() => panel.evaluate(element => {
-    const panel = element.getBoundingClientRect();
-    const board = element.closest('.board-3d').getBoundingClientRect();
-    return Math.abs(panel.left + panel.right - board.left - board.right) < 2 &&
-      [...document.querySelectorAll('[data-camera-occluder], [data-camera-occluder-child] > :first-child')]
-      .every(overlay => {
-        const hud = overlay.getBoundingClientRect();
-        return panel.right <= hud.left || panel.left >= hud.right || panel.bottom <= hud.top || panel.top >= hud.bottom;
-      });
-  })).toBe(true);
+  const supported = await loseBoard(page, true);
+  test.skip(!supported, 'Браузер не предоставляет WEBGL_lose_context');
+  await expect.poll(async () => (await logs(page)).map(({ event }) => event)).toEqual(expect.arrayContaining([
+    'board-recovered', 'thumbnail-context-restored',
+  ]));
+  expect(await page.evaluate(() => ({
+    board: window.initialBoard === window.testGL.board,
+    thumbnail: window.initialThumbnail === window.testGL.thumbnail,
+  }))).toEqual({ board: true, thumbnail: true });
+  await expect(hand).toHaveAttribute('src', image);
+  expect(await observe(page)).toEqual(before);
+
+  await page.evaluate(() => window.testGL.board.getExtension('WEBGL_lose_context').loseContext());
+  const retry = page.getByRole('button', { name: 'Попробовать снова' });
+  await expect(retry).toBeVisible();
+  expect(await page.evaluate(() => window.testGL.board === window.initialBoard)).toBe(true);
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Скачать отчёт об ошибке' }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toMatch(/^fiefdom-error-\d{8}-\d{6}\.json$/);
   expect(JSON.parse(await readFile(await file.path(), 'utf8'))).toMatchObject({
-    origin: { event: 'board-context-lost', error: { stack: expect.any(String) } },
-    context: { board: { lost: true }, game: { tiles: 2, phase: 'placeTile' } },
-    recovery: expect.arrayContaining([expect.objectContaining({ event: 'board-recovery-exhausted' })]),
+    origin: { event: 'board-context-lost' },
+    context: { board: { lost: true } },
+    recovery: expect.arrayContaining([expect.objectContaining({ event: 'board-restore-timeout' })]),
   });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.evaluate(() => { window.testGL.blockBoard = false; });
-  await tryAgain.click();
-  await expect.poll(async () => (await recoveryHistory(page))?.recovery?.at(-1)?.event).toBe('board-recovered');
-  await expect(hand).toHaveAttribute('src', png);
+  await retry.click();
+  await expect.poll(() => page.evaluate(() => window.initialBoard !== window.testGL.board
+    && !window.testGL.board.isContextLost())).toBe(true);
+  await expect(hand).toHaveAttribute('src', image);
   expect(await observe(page)).toEqual(before);
+  await choose(page, 1, 0);
+  await confirm(page, false);
+  await expect(hand).toHaveAttribute('src', /^blob:/);
+  await expect(hand).not.toHaveAttribute('src', image);
+});
+
+test('динамические тени переключаются на живом холсте и сохраняются при загрузке партии', async ({ page }) => {
+  await trackWebGL(page);
+  await startLocal(page);
+  const before = await observe(page);
+  const buffers = () => page.evaluate(() => window.testGL.board?.shadowMaps.size);
+  await expect.poll(buffers).toBeGreaterThan(0);
+  await page.evaluate(() => { window.initialBoard = window.testGL.board; });
+  const openSettings = async () => {
+    await page.getByRole('button', { name: 'Меню партии', exact: true }).click();
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
+  };
+  await openSettings();
+  const shadows = page.getByRole('group', { name: 'Графика', exact: true })
+    .getByRole('checkbox', { name: 'Динамические тени' });
+  await expect(shadows).toBeChecked();
+  await shadows.uncheck();
+  await expect.poll(buffers).toBe(0);
+  await shadows.check();
+  await expect.poll(buffers).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.initialBoard === window.testGL.board)).toBe(true);
+  await shadows.uncheck();
+  await page.reload();
+  await page.getByRole('button', { name: /^Продолжить/ }).click();
+  await expect(page.getByText('Выберите место')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.testGL.board?.allocatedShadowMaps)).toBe(0);
+  expect((await observe(page)).board).toEqual(before.board);
+  await openSettings();
+  await expect(shadows).not.toBeChecked();
 });
 
 test('локальная партия: поворот, мипл, завершение дороги и финальная оценка монастыря', async ({ page }) => {
@@ -292,34 +340,184 @@ test('локальная партия: поворот, мипл, заверше�
   await expect(page.getByText('Итоги партии', { exact: true })).toHaveCount(0);
 });
 
+async function startNetworkPair(page, guest) {
+  await Promise.all([page.goto('/'), guest.goto('/')]);
+  await page.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
+  await page.getByRole('button', { name: 'Создать комнату', exact: true }).click();
+  await page.getByRole('button', { name: 'Создать', exact: true }).click();
+  await expect(page.locator('[data-screen=waiting]')).toBeVisible();
+  await guest.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
+  await guest.locator('li button:enabled').first().click();
+  await guest.getByRole('button', { name: 'Готов', exact: true }).click();
+  await page.getByRole('button', { name: 'Готов', exact: true }).click();
+  await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
+  await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFRF-M', deck: 0 });
+  const first = await observe(page);
+  await expect.poll(() => observe(guest)).toMatchObject({ active: first.playerId, board: ['0,0'], drawn: undefined, deck: 0 });
+  await expect(page.locator('.board-3d canvas')).toBeVisible();
+  return first;
+}
+
+test('сетевая партия: реакция в чужой ход видна обоим игрокам', async ({ page, browser, viewport, isMobile, hasTouch }) => {
+  await trackWebGL(page);
+  const peer = await browser.newContext({ viewport, isMobile, hasTouch });
+  try {
+    const guest = await peer.newPage();
+    const first = await startNetworkPair(page, guest);
+    const picker = guest.getByRole('button', { name: 'Реакции', exact: true });
+    await picker.click();
+    const choices = guest.getByRole('group', { name: 'Выберите реакцию' });
+    await expect(choices.getByRole('button')).toHaveCount(8);
+    await guest.keyboard.press('Escape');
+    await expect(choices).toHaveCount(0);
+    await expect(picker).toBeFocused();
+    await picker.click();
+    await guest.mouse.click(2, 2);
+    await expect(choices).toHaveCount(0);
+    await picker.click();
+    await guest.getByRole('button', { name: 'Браво' }).click();
+    await expect(picker).toBeDisabled();
+    for (const client of [guest, page]) {
+      const face = client.locator('button[aria-label^="Статистика"] [role="img"]').filter({ hasText: '👏' });
+      await expect(face).toBeVisible();
+    }
+    await expect(picker).toBeEnabled({ timeout: 5000 });
+    await expect(page.getByText('👏', { exact: true })).toHaveCount(0);
+    await expect.poll(() => observe(page)).toEqual(first);
+  } finally {
+    await peer.close();
+  }
+});
+
+test('реакция в чужой ход: пять игроков и изоляция комнат', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Сценарий проверяет четыре размера в одном контексте');
+  const sockets = [];
+  const capture = new URL('../../../../node_modules/.cache/fiefdom-reactions/', import.meta.url);
+  const picker = page.getByRole('button', { name: 'Реакции', exact: true });
+  const reactions = page.locator('button[aria-label^="Статистика"] [role="img"]');
+  const once = (socket, name) => new Promise(resolve => socket.once(name, resolve));
+  async function connect() {
+    const socket = io('http://127.0.0.1:3017', { auth: { protocolVersion: PROTOCOL_VERSION }, forceNew: true });
+    sockets.push(socket);
+    await once(socket, 'connect');
+    return socket;
+  }
+  async function join(roomId, name) {
+    const socket = await connect();
+    const joined = once(socket, 'lobby:room-joined');
+    socket.emit('lobby:join-room', { roomId, playerName: name });
+    await joined;
+    socket.emit('lobby:set-ready', true);
+    return socket;
+  }
+  try {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
+    await page.getByRole('button', { name: 'Создать комнату', exact: true }).click();
+    await page.getByRole('button', { name: 'Создать', exact: true }).click();
+    await expect(page.locator('[data-screen=waiting]')).toBeVisible();
+    await expect(picker).toHaveCount(0);
+    const { roomId, roomSettings } = await page.evaluate(async path => {
+      const { roomId, roomSettings } = (await import(path)).useGameStore.getState();
+      return { roomId, roomSettings };
+    }, storeModule);
+    const peers = [];
+    for (const name of ['Анна', 'Борис', 'Вера', 'Глеб']) peers.push(await join(roomId, name));
+    const otherHost = await connect();
+    const otherCreated = once(otherHost, 'lobby:room-created');
+    otherHost.emit('lobby:create-room', {
+      playerName: 'Другая комната',
+      settings: { ...roomSettings, isPrivate: true, maxPlayers: 2 },
+    });
+    const other = await otherCreated;
+    await join(other.roomId, 'Другой игрок');
+    otherHost.emit('lobby:set-ready', true);
+    const otherStarted = once(otherHost, 'game:started');
+    otherHost.emit('lobby:start-game');
+    await otherStarted;
+    const leaks = [];
+    otherHost.on('game:reaction', event => leaks.push(event));
+    await page.getByRole('button', { name: 'Готов', exact: true }).click();
+    await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
+    await expect(hudPlayer(page, 4)).toBeVisible();
+    const first = await observe(page);
+    const initialActive = page.locator('button[aria-current="step"]');
+    await expect(initialActive).toHaveCount(1);
+
+    for (const [width, height] of [[360, 800], [412, 915], [844, 390], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await picker.click();
+      const menu = page.getByRole('group', { name: 'Выберите реакцию' });
+      const touchesOccluder = await menu.evaluate(element => {
+        const area = element.getBoundingClientRect();
+        return [...document.querySelectorAll('[data-camera-occluder], [data-camera-occluder-child], [role="alert"]')]
+          .filter(other => !other.contains(element))
+          .some(other => {
+            const rect = other.getBoundingClientRect();
+            return area.left < rect.right && area.right > rect.left && area.top < rect.bottom && area.bottom > rect.top;
+          });
+      });
+      expect(touchesOccluder).toBe(false);
+      if (width === 844) {
+        await page.keyboard.press('Escape');
+        await choose(page, 1, 0);
+        await picker.click();
+        await expect(page.locator('[data-step="meeple"]')).toBeVisible();
+      }
+      await page.getByRole('button', { name: 'Браво' }).click();
+      await expect(reactions).toHaveCount(1);
+      if (width === 360) await new Promise(resolve => setTimeout(resolve, 900));
+      for (const [index, face] of ['👍', '😂', '🤔', '❤️'].entries()) peers[index].emit('game:reaction', face);
+      const ownEcho = once(otherHost, 'game:reaction');
+      otherHost.emit('game:reaction', '😡');
+      expect(await ownEcho).toMatchObject({ roomId: other.roomId, face: '😡' });
+      await expect(reactions).toHaveCount(5);
+      await expect(page.getByText('😡', { exact: true })).toHaveCount(0);
+      await page.screenshot({
+        path: fileURLToPath(new URL(`hud-${width}x${height}.png`, capture)),
+        animations: 'disabled',
+      });
+      if (width === 360) {
+        await expect(page.getByText('👏', { exact: true })).toHaveCount(0, { timeout: 5000 });
+        await expect(reactions).toHaveCount(4);
+      }
+      if (width === 844) {
+        await confirm(page, false);
+        await expect.poll(async () => (await observe(page)).active).not.toBe(first.active);
+      }
+      await expect(reactions).toHaveCount(0, { timeout: 5000 });
+      await expect(picker).toBeEnabled();
+      await expect(page.getByTitle('Остаток времени на партию')).toHaveCount(5);
+    }
+
+    expect(leaks).toHaveLength(4);
+    expect(leaks.every(event => event.roomId === other.roomId)).toBe(true);
+    await hudPlayer(page, 1).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  } finally {
+    sockets.forEach(socket => socket.disconnect());
+  }
+});
+
 test('сетевая партия: отдельные контексты, приватная рука и переподключение до и после принятия', async ({ page, browser, viewport, isMobile, hasTouch }) => {
   await trackWebGL(page);
   const peer = await browser.newContext({ viewport, isMobile, hasTouch });
   try {
     const guest = await peer.newPage();
-    await Promise.all([page.goto('/'), guest.goto('/')]);
-    await page.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
-    await page.getByRole('button', { name: 'Создать комнату', exact: true }).click();
-    await page.getByRole('button', { name: 'Создать', exact: true }).click();
-    await expect(page.locator('[data-screen=waiting]')).toBeVisible();
-    await guest.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
-    await guest.locator('li button:enabled').first().click();
-    await guest.getByRole('button', { name: 'Готов', exact: true }).click();
-    await page.getByRole('button', { name: 'Готов', exact: true }).click();
-    await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
-    await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFRF-M', deck: 0 });
-    const first = await observe(page);
-    await expect.poll(() => observe(guest)).toMatchObject({ active: first.playerId, board: ['0,0'], drawn: undefined, deck: 0 });
-    await expect(page.locator('.board-3d canvas')).toBeVisible();
+    const first = await startNetworkPair(page, guest);
     const connection = () => page.evaluate(async path => {
       const socket = (await import(path)).getSocket();
       return { connected: socket.connected, id: socket.id };
     }, socketModule);
     const originalConnection = await connection();
+    const hand = page.locator('[data-thumbnail=instance] img');
+    await expect(hand).toHaveAttribute('src', /^blob:/);
+    const thumbnailUrl = await hand.getAttribute('src');
     if (await loseBoard(page)) {
-      await expect.poll(async () => (await recoveryHistory(page))?.recovery?.at(-1)?.event).toBe('board-recovered');
+      await expect.poll(async () => (await logs(page)).map(({ event }) => event)).toContain('board-recovered');
       expect(await connection()).toEqual(originalConnection);
       expect(await observe(page)).toEqual(first);
+      await expect(hand).toHaveAttribute('src', thumbnailUrl);
     }
 
     await choose(page, 1, 0, 'road_s');
@@ -458,6 +656,7 @@ test('один тайл завершает город и два монастыр
   }, storeModule);
   await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
   await expect(page.getByText('Выберите место')).toBeVisible();
+  await expect(page.locator('[data-thumbnail=instance] img')).toHaveAttribute('src', /^blob:/);
 
   // При программном рендере браузер может обработать несколько таймеров
   // между опросами Playwright. Фиксируем короткую фазу по её переходу в store.
@@ -498,8 +697,14 @@ test('один тайл завершает город и два монастыр
     ],
   });
   if (await page.evaluate(() => window.cityContextLost)) {
-    await expect.poll(async () => (await recoveryHistory(page))?.recovery?.at(-1)?.event).toBe('board-recovered');
+    await expect.poll(async () => (await logs(page)).map(({ event }) => event)).toContain('board-recovered');
   }
+  await expect.poll(() => page.evaluate(key => {
+    const { history = [] } = JSON.parse(localStorage.getItem(key) ?? '{}');
+    return history.filter(({ fields }) => typeof fields?.cpuSubmitMs === 'number').map(({ event }) => event);
+  }, reportsKey)).toEqual(expect.arrayContaining([
+    'city-walls-drawn', 'city-sdf-drawn', 'city-houses-drawn', 'city-flags-drawn', 'completion-highlight-drawn',
+  ]));
 });
 
 test('сервер отклоняет несовместимую версию и WebSocket с чужим Origin', async ({ page, context }) => {

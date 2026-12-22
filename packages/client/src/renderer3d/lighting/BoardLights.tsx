@@ -1,12 +1,11 @@
 /** Общее освещение доски и миниатюр. Для доски также подгоняет тени под область камеры. */
-import { useContext, useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
 import { useGameStore, type GameStore } from '@/state/useGameStore';
 import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
 import { RENDER_PARAMS } from '../config/renderParams';
-import { BoardRenderProfile } from '../board/boardRenderProfile';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const { sun: sunParams, hemisphere } = RENDER_PARAMS.lighting;
@@ -44,7 +43,6 @@ export const BoardLights = ({ shadowSize, shadows, shadowHz, bounds }: BoardLigh
   const maxBoardZ = bounds ? bounds.depth / 2 : WORLD_MAX_Z;
   // Песочница меняет геометрию независимо от игрового состояния.
   const dynamicShadows = bounds !== undefined;
-  const { flagWind } = useContext(BoardRenderProfile);
   const sun = useRef<THREE.DirectionalLight>(null);
   const fit = useMemo(() => ({
     ray: new THREE.Vector3(),
@@ -108,7 +106,7 @@ export const BoardLights = ({ shadowSize, shadows, shadowHz, bounds }: BoardLigh
       // Состав башен меняется при обновлении доски и владельцев. Между
       // ходами анимированным флагам достаточно той же частоты теней, что и миплам.
       if (boardChanged || state.regionManager !== previous?.regionManager || state.players !== previous?.players) {
-        tracked.hasFlags = flagWind && RENDER_PARAMS.props.flags.wind.enabled && scene.getObjectByName('city-flag-cloths') !== undefined;
+        tracked.hasFlags = RENDER_PARAMS.props.flags.wind.enabled && scene.getObjectByName('city-flag-cloths') !== undefined;
       }
       if (casterChange || (frameDue && (movingCasters ||
         ((tracked.hasMeeples || tracked.hasFlags) && elapsed >= shadowParams.idleFigureIntervalMs)))) {

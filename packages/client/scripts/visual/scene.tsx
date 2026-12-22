@@ -13,6 +13,7 @@ import {
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { GameControls } from '@/ui/game/GameControls';
+import { TileThumbnailSession } from '@/ui/tile/TileThumbnail';
 import { syncCssVariables } from '@/theme/cssVariables';
 import { GameBoard3D } from '@/renderer3d/board/GameBoard3D';
 import { DEFAULT_OFFSET, equivalentDistance } from '@/renderer3d/camera/cameraMotion';
@@ -805,7 +806,7 @@ Object.assign(window, {
 await Promise.all([loadTileModels(), RENDER_PARAMS.props.flags.enabled && loadCityFlagModel(), loadRoadBollardModel()]);
 createRoot(document.getElementById('root')!).render(
   <div className="fief-ui">
-    <GameControls ownsTurn />
+    <TileThumbnailSession ownsTurn><GameControls ownsTurn /></TileThumbnailSession>
     <GameBoard3D
       onGridClick={() => {}}
       validCells={fixture.validCells}

@@ -1,4 +1,4 @@
-/** Проверяет ключи, порядок очереди и владение PNG без создания WebGL-контекста. */
+/** Проверяет ключи, порядок очереди и владение Blob URL без создания WebGL-контекста. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ThumbnailCache, thumbnailKey, type ThumbnailInput } from './thumbnailCache';
 
@@ -50,12 +50,12 @@ describe('миниатюры тайлов', () => {
     ]).size).toBe(5);
   });
 
-  it('даёт приоритет руке, затем открытому каталогу и переиспользует готовые снимки', async () => {
+  it('даёт приоритет руке, затем каталогу и переиспользует готовые снимки', async () => {
     const { cache, advance, capture, factory } = setup();
     const visible = { ...catalog, id: 'tile_RFRF' };
     cache.request(catalog);
     cache.request(visible);
-    const hide = cache.show(visible);
+    cache.request(visible);
     const notify = vi.fn();
     const unsubscribe = cache.subscribe(thumbnailKey(hand), notify);
     cache.retainHand(hand);
@@ -63,12 +63,12 @@ describe('миниатюры тайлов', () => {
     await advance();
     await advance();
     await advance();
-    expect(capture.mock.calls.map(([input]) => input)).toEqual([hand, visible, catalog]);
+    expect(capture.mock.calls.map(([input]) => input)).toEqual([hand, catalog, visible]);
     expect(factory).toHaveBeenCalledOnce();
     expect(notify).toHaveBeenCalledOnce();
     const url = cache.get(thumbnailKey(visible));
-    hide();
-    cache.show(visible);
+
+    cache.request(visible);
     await advance();
     expect(cache.get(thumbnailKey(visible))).toBe(url);
     expect(capture).toHaveBeenCalledTimes(3);
@@ -100,38 +100,20 @@ describe('миниатюры тайлов', () => {
       cache.request(hand);
       cache.request(catalog);
       await advance();
-      await vi.advanceTimersByTimeAsync(600);
       await advance();
-      await vi.advanceTimersByTimeAsync(600);
       await advance();
       expect(cache.get(thumbnailKey(hand))).toBeNull();
       expect(cache.get(thumbnailKey(catalog))).toBeNull();
-      expect(factory).toHaveBeenCalledTimes(3);
+      const notify = vi.fn();
+      cache.subscribe(thumbnailKey(nextHand), notify);
+      cache.retainHand(nextHand);
+      expect(cache.get(thumbnailKey(nextHand))).toBeNull();
+      expect(notify).toHaveBeenCalledOnce();
+      expect(factory).toHaveBeenCalledOnce();
     } finally {
       cache.clear();
       vi.useRealTimers();
     }
-  });
-
-  it('сохраняет готовую PNG и повторяет прерванную задачу после восстановления доски', async () => {
-    const { cache, capture, dispose, frames, advance, createUrl, factory } = setup();
-    cache.request(catalog);
-    await advance();
-    const pending = deferredBlob();
-    capture.mockReturnValueOnce(pending.promise);
-    cache.retainHand(hand);
-    await advance();
-    cache.setPaused(true);
-    pending.resolve(blob);
-    await Promise.resolve();
-    expect(dispose).toHaveBeenCalledOnce();
-    expect(frames.size).toBe(0);
-    expect(createUrl).toHaveBeenCalledOnce();
-    expect(cache.get(thumbnailKey(catalog))).toBe('blob:test-1');
-    cache.setPaused(false);
-    await advance();
-    expect(factory).toHaveBeenCalledTimes(2);
-    expect(cache.get(thumbnailKey(hand))).toBe('blob:test-2');
   });
 
   it('отбрасывает запоздалый кадр при смене экземпляра', async () => {
@@ -174,75 +156,46 @@ describe('миниатюры тайлов', () => {
     expect(createUrl).toHaveBeenCalledTimes(2);
   });
 
-  it('освобождает простаивающий рендерер без отзыва PNG и ждёт окончания dispose', async () => {
+  it('переиспользует рендерер после простоя и освобождает его при выходе', async () => {
     vi.useFakeTimers();
-    const { cache, capture, dispose, frames, advance, revokeUrl, factory } = setup();
+    const { cache, dispose, advance, factory } = setup();
     try {
-      const released = deferredBlob();
-      dispose.mockReturnValueOnce(released.promise.then(() => {}));
       cache.request(catalog);
       await advance();
-      await vi.advanceTimersByTimeAsync(6999);
+      await vi.advanceTimersByTimeAsync(8000);
       expect(dispose).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1);
-      expect(dispose).toHaveBeenCalledOnce();
-      expect(cache.get(thumbnailKey(catalog))).toBe('blob:test-1');
-      expect(revokeUrl).not.toHaveBeenCalled();
       cache.retainHand(hand);
-      expect(frames.size).toBe(0);
-      expect(factory).toHaveBeenCalledOnce();
-      released.resolve(blob);
-      await vi.advanceTimersByTimeAsync(0);
       await advance();
-      expect(capture.mock.calls.map(([input]) => input)).toEqual([catalog, hand]);
-      expect(factory).toHaveBeenCalledTimes(2);
+      expect(factory).toHaveBeenCalledOnce();
+      expect(cache.get(thumbnailKey(hand))).toBe('blob:test-2');
     } finally {
       cache.clear();
       vi.useRealTimers();
     }
+    expect(dispose).toHaveBeenCalledOnce();
   });
 
-  it('отменяет фоновый кадр при завершении региона и обслуживает руку до окончания анимации', async () => {
-    const { cache, capture, dispose, frames, advance } = setup();
+  it('завершает текущий захват и приостанавливает каталог до конца анимации', async () => {
+    const { cache, capture, dispose, advance } = setup();
     const pending = deferredBlob();
+    const nextCatalog = { ...catalog, id: 'tile_RFRF' };
     capture.mockReturnValueOnce(pending.promise);
     cache.request(catalog);
+    cache.request(nextCatalog);
     await advance();
     cache.setCompletionActive(true);
-    expect(dispose).toHaveBeenCalledOnce();
-    cache.request(hand);
+    cache.retainHand(hand);
     await advance();
+    expect(capture).toHaveBeenCalledOnce();
     pending.resolve(blob);
-    expect(cache.get(thumbnailKey(hand))).toBe('blob:test-1');
-    expect(cache.get(thumbnailKey(catalog))).toBeUndefined();
-    expect(frames.size).toBe(0);
+    await Promise.resolve();
+    await advance();
+    expect(dispose).not.toHaveBeenCalled();
+    expect(cache.get(thumbnailKey(hand))).toBe('blob:test-2');
+    expect(cache.get(thumbnailKey(nextCatalog))).toBeUndefined();
     cache.setCompletionActive(false);
     await advance();
-    expect(cache.get(thumbnailKey(catalog))).toBe('blob:test-2');
-    cache.clear();
-  });
-
-  it('приостанавливает фабрику на смене поколения до освобождения запоздалого рендерера', async () => {
-    const { cache, capture, dispose, frames, advance, factory } = setup();
-    const created = deferredBlob();
-    const released = deferredBlob();
-    factory.mockReturnValueOnce(created.promise.then(() => ({ capture, dispose })));
-    dispose.mockReturnValueOnce(released.promise.then(() => {}));
-    cache.request(catalog);
-    await advance();
-    const teardown = cache.setPaused(true);
-    cache.setPaused(false);
-    created.resolve(blob);
-    await advance();
-    expect(dispose).toHaveBeenCalledWith('cancelled-creation');
-    expect(factory).toHaveBeenCalledOnce();
-    expect(capture).not.toHaveBeenCalled();
-    expect(frames.size).toBe(0);
-    released.resolve(blob);
-    await teardown;
-    await advance();
-    expect(factory).toHaveBeenCalledTimes(2);
-    expect(cache.get(thumbnailKey(catalog))).toBe('blob:test-1');
+    expect(cache.get(thumbnailKey(nextCatalog))).toBe('blob:test-3');
     cache.clear();
   });
 });

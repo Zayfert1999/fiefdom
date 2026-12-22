@@ -1,4 +1,4 @@
-/** Захватывает PNG из одного внеэкранного холста R3F, используя визуальные компоненты доски. */
+/** Захватывает WebP из одного внеэкранного холста R3F, используя визуальные компоненты доски. */
 import { Component, useLayoutEffect, type ReactNode } from 'react';
 import { createRoot, extend, unmountComponentAtNode, useThree, type RootState } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -12,10 +12,10 @@ import { TileVisual3D } from '../tiles/TileVisual3D';
 import type { TileBundle } from '@/geometry/tile/tileMesh';
 import { thumbnailKey, ThumbnailContextError, TILE_THUMBNAIL_SIZE, type ThumbnailInput } from './thumbnailCache';
 import { contextStatus, rendererStats } from '../rendererStats';
-import { boardRecoveryIncident, thumbnailLossIncident } from '../board/boardRecovery';
 import { diagnosticSource, logger } from '@/utils/logger';
 
 const CAPTURE_TIMEOUT_MS = 15_000;
+const RESTORE_TIMEOUT_MS = 5000;
 let rendererLifetime: Promise<void> | undefined;
 
 export function createThumbnailCamera() {
@@ -93,7 +93,7 @@ function writeImage(pixels: Uint8Array, image: ImageData): void {
     for (let x = row; x < row + stride; x += 4) {
       const alpha = image.data[x + 3];
       // WebGL отсчитывает строки снизу, а сглаженный край хранит цвет,
-      // умноженный на покрытие пикселя. PNG нужен прямой альфа-канал.
+      // умноженный на покрытие пикселя. кодировщику нужен прямой альфа-канал.
       if (alpha === 0 || alpha === 255) continue;
       const scale = 255 / alpha;
       image.data[x] *= scale;
@@ -127,9 +127,9 @@ export async function createTileThumbnailRenderer(isCurrent: () => boolean) {
 
 async function initializeThumbnailRenderer(release: () => void) {
   const resolution = TILE_THUMBNAIL_SIZE;
-  const png = document.createElement('canvas');
-  png.width = png.height = resolution;
-  const context = png.getContext('2d', { willReadFrequently: true });
+  const encodingCanvas = document.createElement('canvas');
+  encodingCanvas.width = encodingCanvas.height = resolution;
+  const context = encodingCanvas.getContext('2d', { willReadFrequently: true });
   if (!context) throw new Error('Не удалось создать холст для кодирования миниатюр');
   const image = context.createImageData(resolution, resolution);
   const pixels = new Uint8Array(image.data.length);
@@ -147,7 +147,7 @@ async function initializeThumbnailRenderer(release: () => void) {
   } catch (error) {
     webgl?.getExtension('WEBGL_lose_context')?.loseContext();
     logger.warn('thumbnails', 'thumbnail-context-create-failed', 'Не удалось создать WebGL-контекст миниатюр', {
-      error, fields: { statusMessage }, incident: boardRecoveryIncident(),
+      error, fields: { statusMessage },
     });
     throw error;
   } finally {
@@ -158,21 +158,26 @@ async function initializeThumbnailRenderer(release: () => void) {
   let hasRoot = false;
   let disposal: Promise<void> | undefined;
   let unavailable = false;
+  let restoration: Promise<boolean> | undefined;
+  let completeRestoration: ((restored: boolean) => void) | undefined;
+  let restoreTimer: ReturnType<typeof setTimeout> | undefined;
+  const interrupted = new Error('Захват прерван потерей WebGL-контекста');
   let rejectShot: ((error: unknown) => void) | undefined;
   const stats = () => rendererStats(gl, 'thumbnail');
   const unsubscribe = diagnosticSource('thumbnailRenderer', stats);
   const dispose = (reason = 'session-end') => {
     if (disposal) return disposal;
     unavailable = true;
+    clearTimeout(restoreTimer);
+    completeRestoration?.(false);
     rejectShot?.(new ThumbnailContextError('Сеанс миниатюр завершён'));
     const fields = { ...stats(), reason };
     disposal = new Promise<void>(resolve => {
       if (hasRoot) unmountComponentAtNode(canvas, () => resolve());
       else resolve();
     }).then(() => {
-      // Принудительная потеря при размонтировании R3F публикует событие
-      // асинхронно. До завершения teardown оставляем слушатель для аварийной потери.
       canvas.removeEventListener('webglcontextlost', loseContext);
+      canvas.removeEventListener('webglcontextrestored', restoreContext);
       materials.dispose();
       readback.dispose();
       gl.dispose();
@@ -180,19 +185,37 @@ async function initializeThumbnailRenderer(release: () => void) {
     }).finally(() => {
       unsubscribe();
       logger.info('thumbnails', 'thumbnail-renderer-disposed', 'Рендерер миниатюр освобождён', {
-        fields, incident: boardRecoveryIncident(),
+        fields,
       });
       release();
     });
     return disposal;
   };
-  const loseContext = (event: Event) => {
+  const beginRestoration = (statusMessage = '') => {
+    if (unavailable || restoration) return;
+    restoration = new Promise(resolve => { completeRestoration = resolve; });
+    restoreTimer = setTimeout(() => { void dispose('restore-timeout'); }, RESTORE_TIMEOUT_MS);
+    rejectShot?.(interrupted);
     logger.warn('thumbnails', 'thumbnail-context-lost', 'Потерян WebGL-контекст миниатюр', {
-      fields: { ...stats(), statusMessage: contextStatus(event) }, incident: thumbnailLossIncident(),
+      fields: { ...stats(), statusMessage },
     });
-    void dispose('context-lost');
+  };
+  const loseContext = (event: Event) => {
+    if (unavailable) return;
+    event.preventDefault();
+    beginRestoration(contextStatus(event));
+  };
+  const restoreContext = () => {
+    if (!restoration || unavailable) return;
+    clearTimeout(restoreTimer);
+    gl.initRenderTarget(readback);
+    restoration = undefined;
+    completeRestoration?.(true);
+    completeRestoration = undefined;
+    logger.info('thumbnails', 'thumbnail-context-restored', 'WebGL-контекст миниатюр восстановлен');
   };
   canvas.addEventListener('webglcontextlost', loseContext);
+  canvas.addEventListener('webglcontextrestored', restoreContext);
   let root: ReturnType<typeof createRoot<HTMLCanvasElement>>;
   try {
     gl.toneMappingExposure = RENDER_PARAMS.renderer.toneMappingExposure;
@@ -209,6 +232,8 @@ async function initializeThumbnailRenderer(release: () => void) {
       gl, camera, size: { width: resolution, height: resolution, top: 0, left: 0 },
       dpr: 1, shadows: false, frameloop: 'never',
     });
+    if (gl.getContext().isContextLost()) beginRestoration();
+    if (restoration) await restoration;
     if (unavailable || gl.getContext().isContextLost()) throw new ThumbnailContextError('Контекст миниатюр потерян при создании');
     logger.info('thumbnails', 'thumbnail-renderer-created', 'Создан рендерер миниатюр', { fields: stats() });
   } catch (error) {
@@ -216,57 +241,78 @@ async function initializeThumbnailRenderer(release: () => void) {
     throw error;
   }
 
+  const capture = async (input: ThumbnailInput): Promise<Blob> => {
+    if (gl.getContext().isContextLost()) beginRestoration();
+    if (restoration) await restoration;
+    if (unavailable) throw new ThumbnailContextError('WebGL-контекст миниатюр недоступен');
+
+    let done = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await new Promise<Blob>((resolve, reject) => {
+        rejectShot = reject;
+        let submitted = false;
+        timeout = setTimeout(() => {
+          unavailable = true;
+          reject(new ThumbnailContextError('Истекло время захвата миниатюры'));
+        }, CAPTURE_TIMEOUT_MS);
+        const committed = (advance: RootState['advance']) => {
+          if (done || unavailable || submitted) return;
+          submitted = true;
+          try {
+            // Один кадр применяет обычную ориентацию щитов и привязывает их
+            // к камере миниатюры. Глобальные эффекты R3F доски не запускаются.
+            advance(0, false);
+            if (gl.getContext().isContextLost()) throw new ThumbnailContextError('Потерян WebGL-контекст миниатюр');
+            // Копируем уже сглаженный sRGB-кадр с текущим tone mapping.
+            // GPU-копия ставится в очередь сразу, чтение не блокирует ввод.
+            gl.copyFramebufferToTexture(readback.texture);
+            void gl.readRenderTargetPixelsAsync(readback, 0, 0, resolution, resolution, pixels).then(result => {
+              if (done || unavailable) return;
+              const center = 4 * (resolution * (resolution / 2) + resolution / 2) + 3;
+              if (!result || pixels[center] === 0) throw new Error('Получен пустой кадр миниатюры');
+              writeImage(pixels, image);
+              context.putImageData(image, 0, 0);
+              encodingCanvas.toBlob(blob => {
+                if (done || unavailable) return;
+                if (blob?.size) resolve(blob);
+                else reject(new Error('Браузер не закодировал миниатюру'));
+              }, 'image/webp', 0.9);
+            }).catch(reject);
+          } catch (error) {
+            reject(error);
+          }
+        };
+        void loadTileModels().then(() => {
+          if (done || unavailable) return;
+          const bundle = input.source === 'instance' ? getBundle(input.id, input.geometrySeed) : getTemplateBundle(input.id);
+          if (!bundle) throw new Error('Геометрия миниатюры недоступна');
+          root.render(<ThumbnailScene materials={materials} shot={{ bundle, input, committed, reject }} />);
+        }).catch(reject);
+      });
+    } finally {
+      done = true;
+      clearTimeout(timeout);
+      rejectShot = undefined;
+      if (!unavailable) root.render(<ThumbnailScene materials={materials} />);
+    }
+  };
+
   return {
     async capture(input: ThumbnailInput): Promise<Blob> {
-      if (unavailable) throw new ThumbnailContextError('WebGL-контекст миниатюр недоступен');
-
-      let timeout: ReturnType<typeof setTimeout> | undefined;
-      try {
-        return await new Promise<Blob>((resolve, reject) => {
-          rejectShot = reject;
-          let submitted = false;
-          timeout = setTimeout(() => {
-            unavailable = true;
-            reject(new ThumbnailContextError('Истекло время захвата миниатюры'));
-          }, CAPTURE_TIMEOUT_MS);
-          const committed = (advance: RootState['advance']) => {
-            if (unavailable || submitted) return;
-            submitted = true;
-            try {
-              // Один кадр применяет обычную ориентацию щитов и привязывает их
-              // к камере миниатюры. Глобальные эффекты R3F доски не запускаются.
-              advance(0, false);
-              if (gl.getContext().isContextLost()) throw new ThumbnailContextError('Потерян WebGL-контекст миниатюр');
-              // Копируем уже сглаженный sRGB-кадр с текущим tone mapping.
-              // GPU-копия ставится в очередь сразу, чтение не блокирует ввод.
-              gl.copyFramebufferToTexture(readback.texture);
-              void gl.readRenderTargetPixelsAsync(readback, 0, 0, resolution, resolution, pixels).then(result => {
-                if (unavailable) return;
-                const center = 4 * (resolution * (resolution / 2) + resolution / 2) + 3;
-                if (!result || pixels[center] === 0) throw new Error('Получен пустой кадр миниатюры');
-                writeImage(pixels, image);
-                context.putImageData(image, 0, 0);
-                png.toBlob(blob => {
-                  if (unavailable) return;
-                  if (blob?.size) resolve(blob);
-                  else reject(new Error('Браузер не закодировал PNG миниатюры'));
-                }, 'image/png');
-              }).catch(reject);
-            } catch (error) {
-              reject(error);
-            }
-          };
-          void loadTileModels().then(() => {
-            if (unavailable) return;
-            const bundle = input.source === 'instance' ? getBundle(input.id, input.geometrySeed) : getTemplateBundle(input.id);
-            if (!bundle) throw new Error('Геометрия миниатюры недоступна');
-            root.render(<ThumbnailScene materials={materials} shot={{ bundle, input, committed, reject }} />);
-          }).catch(reject);
-        });
-      } finally {
-        clearTimeout(timeout);
-        rejectShot = undefined;
-        if (!unavailable) root.render(<ThumbnailScene materials={materials} />);
+      for (;;) {
+        try {
+          return await capture(input);
+        } catch (error) {
+          if (error !== interrupted) {
+            if (unavailable || !gl.getContext().isContextLost()) throw error;
+            beginRestoration();
+          }
+          // Потерянный кадр повторяем после восстановления того же контекста.
+          if (restoration && !await restoration) {
+            throw new ThumbnailContextError('WebGL-контекст миниатюр не восстановился');
+          }
+        }
       }
     },
     dispose,

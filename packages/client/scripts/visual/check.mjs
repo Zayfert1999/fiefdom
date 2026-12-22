@@ -1,4 +1,4 @@
-/** Браузерная проверка интерфейса, PNG-миниатюр, звука, камеры, рендера и Geometry Lab. */
+/** Браузерная проверка интерфейса, миниатюр, звука, камеры, рендера и Geometry Lab. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
@@ -223,7 +223,7 @@ async function checkBrowser() {
       const { triangles, sharedGeometry, separateMaterials } = window.visualCheck.meepleMeshes();
       return triangles.length === 2 && triangles.every(count => count === 380) && sharedGeometry && separateMaterials;
     })()`), 'shared meeple GLB and separate materials');
-    await waitFor(() => evaluate('window.visualCheck.inspect().thumbnails.some(tile => tile.source === "instance" && tile.ready)'), 'hand thumbnail PNG');
+    await waitFor(() => evaluate('window.visualCheck.inspect().thumbnails.some(tile => tile.source === "instance" && tile.ready)'), 'hand thumbnail');
   }
 
   const landscape = { name: 'landscape', width: 844, height: 390, dpr: 1.25 };
@@ -555,7 +555,7 @@ async function checkBrowser() {
     await waitFor(() => evaluate(`(() => {
       const { thumbnails, templateCount } = window.visualCheck.inspect();
       return thumbnails.filter(tile => tile.source === 'template' && tile.ready).length === templateCount;
-    })()`), 'deck thumbnail PNGs');
+    })()`), 'deck thumbnails');
     const deck = await capture(`${viewport.name}-deck`, 'board');
     assert.equal(deck.thumbnails.filter(tile => tile.source === 'template' && tile.ready).length, deck.templateCount);
     if (viewport.name === 'desktop') {

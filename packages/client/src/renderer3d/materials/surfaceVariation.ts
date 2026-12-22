@@ -77,14 +77,22 @@ export function applySurfaceVariation(material: MeshStandardMaterial, terrain: b
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
           attribute vec2 aRoadCoord;
+          #ifdef USE_INSTANCING
           ${slots.map(index => `attribute vec4 aRoadState${index};`).join('\n')}
+          #else
+          attribute vec4 aRoadState;
+          #endif
           varying vec4 vRoadState;
           varying float vRoadAxis;
         `)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vRoadState = vec4(0.0, 0.0, 0.0, -1.0);
           vRoadAxis = aRoadCoord.y;
+          #ifdef USE_INSTANCING
           ${slots.map(index => `if (aRoadCoord.x == ${index + 1}.0) vRoadState = aRoadState${index};`).join('\n')}
+          #else
+          vRoadState = aRoadState;
+          #endif
         `);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>

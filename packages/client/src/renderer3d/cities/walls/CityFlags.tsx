@@ -10,7 +10,6 @@ import { getCityFlagModel, loadCityFlagModel } from '@/renderer3d/models/propMod
 import type { FlagParams } from '@/renderer3d/config/renderParams';
 import type { WallGrowth } from './CityWallMeshObject';
 import { attachFlagWind } from './flagWind';
-import { BoardRenderProfile } from '../../board/boardRenderProfile';
 import { reportFirstDraw } from '../../rendererStats';
 
 const noRaycast = () => undefined;
@@ -33,7 +32,7 @@ const FlagSceneContext = createContext<{
 export function CityFlagScene({ params, children }: { params: FlagParams; children: ReactNode }) {
   const [model, setModel] = useState(getCityFlagModel);
   const { enabled, scale, appearFrom, wind } = params;
-  const windy = useContext(BoardRenderProfile).flagWind && wind.enabled;
+  const windy = wind.enabled;
   useEffect(() => {
     // В игре модель уже загружена. Песочница может впервые включить
     // выключенные в файле флаги и тогда запрашивает GLB по требованию.

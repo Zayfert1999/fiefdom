@@ -12,7 +12,7 @@
 // Клики: ЛКМ — клетка (перетаскивание камеры отличается по event.delta),
 //        Ctrl/Cmd+клик — debug-выбор тайла, как в SVG.
 import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
-import { memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useFrame, type CanvasProps, type ThreeEvent } from '@react-three/fiber';
 import { useCursor } from '@react-three/drei';
 import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
@@ -36,7 +36,6 @@ import { PlacedTileAnimation3D } from '../animations/PlacedTileAnimation3D';
 import { PreviewTileLayer3D } from '../tiles/PreviewTileLayer3D';
 import { RegionOverlayLayer3D } from '../overlays/RegionOverlayLayer3D';
 import { CompletionOverlay3D } from '../overlays/CompletionOverlay3D';
-import { BoardRenderProfile } from './boardRenderProfile';
 import { ShieldsLayer3D } from '../props/shield/ShieldsLayer3D';
 import { TilesLayer3D } from '../tiles/TilesLayer3D';
 import { BoardCanvas } from './BoardCanvas';
@@ -106,7 +105,6 @@ function DebugFrameSampler({ sample }: { sample: (delta: number) => void }) {
 
 const Scene = ({ onGridClick, validCells, debugFeature }: BoardProps & { debugFeature?: string }) => {
   const roadPlayback = useGameRoadPlayback();
-  const { completionHighlight } = useContext(BoardRenderProfile);
   const setDebugSelectedTile = useGameStore((s) => s.setDebugSelectedTile);
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(null);
 
@@ -152,7 +150,7 @@ const Scene = ({ onGridClick, validCells, debugFeature }: BoardProps & { debugFe
       <ShieldsLayer3D />
       <CellsLayer3D validCells={validCells} hoverCell={hoverCell} />
       <RegionOverlayLayer3D debugFeature={import.meta.env.DEV ? debugFeature : undefined} />
-      {completionHighlight && <CompletionOverlay3D roads={roadPlayback.completions} />}
+      <CompletionOverlay3D roads={roadPlayback.completions} />
       <LastPlacedLayer3D />
       {import.meta.env.DEV && <DebugLayer3D />}
       <PreviewTileLayer3D />

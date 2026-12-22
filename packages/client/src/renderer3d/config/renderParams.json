@@ -11,13 +11,6 @@
       "dpr": 1.25,
       "shadowSize": 1024,
       "shadowHz": 30
-    },
-    "emergency": {
-      "dpr": 1,
-      "msaa": false,
-      "shadows": false,
-      "flagWind": false,
-      "completionHighlight": false
     }
   },
   "lighting": {

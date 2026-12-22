@@ -8,30 +8,16 @@ const storeModule = '/src/state/useGameStore.ts';
 const socketModule = '/src/network/socket.ts';
 const hudPlayer = (page, index) => page.getByRole('button', { name: /^Статистика ·/ }).nth(index);
 const reportsKey = 'fiefdom.diagnostics.v1';
-const recoveryHistory = page => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').report, reportsKey);
-const recovered = async page => (await recoveryHistory(page))?.recovery?.filter(({ event }) => event === 'board-recovered').length ?? 0;
+const logs = page => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').history ?? [], reportsKey);
 
-async function trackWebGL(page, breakFirstThumbnail = false) {
-  await page.addInitScript(breakFirstThumbnail => {
+async function trackWebGL(page) {
+  await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext;
-    const rejected = new WeakSet();
-    const announced = new WeakSet();
     const liveThumbnails = new Set();
-    window.testGL = { board: null, thumbnail: null, blockBoard: false, blockNextBoards: 0, peakThumbnails: 0 };
+    window.testGL = { board: null, thumbnail: null, peakThumbnails: 0 };
     HTMLCanvasElement.prototype.getContext = function (type, options) {
       if (type !== 'webgl2') return getContext.call(this, type, options);
       const key = this.isConnected ? 'board' : 'thumbnail';
-      if (key === 'board' && window.testGL.blockNextBoards > 0 && !rejected.has(this)) {
-        window.testGL.blockNextBoards--;
-        rejected.add(this);
-      }
-      if (rejected.has(this) || (key === 'board' && window.testGL.blockBoard)) {
-        if (!announced.has(this)) {
-          announced.add(this);
-          this.dispatchEvent(new WebGLContextEvent('webglcontextcreationerror', { statusMessage: 'Тестовый отказ WebGL' }));
-        }
-        return null;
-      }
       const gl = getContext.call(this, type, options);
       if (gl) {
         if (key === 'board' && window.testGL.board !== gl) {
@@ -63,33 +49,27 @@ async function trackWebGL(page, breakFirstThumbnail = false) {
           for (const context of liveThumbnails) if (context.isContextLost()) liveThumbnails.delete(context);
           liveThumbnails.add(gl);
           window.testGL.peakThumbnails = Math.max(window.testGL.peakThumbnails, liveThumbnails.size);
-          if (breakFirstThumbnail && gl.getExtension('WEBGL_lose_context')) {
-            breakFirstThumbnail = false;
-            window.testGL.failedThumbnail = gl;
-            const readAttributes = gl.getContextAttributes;
-            gl.getContextAttributes = function () {
-              gl.getContextAttributes = readAttributes;
-              throw new Error('Тестовый сбой после выделения WebGL-контекста миниатюр');
-            };
-          }
         }
       }
       return gl;
     };
-  }, breakFirstThumbnail);
+  });
 }
 
 async function loseBoard(page, alsoThumbnail = false) {
+  await expect.poll(() => page.evaluate(alsoThumbnail => Boolean(window.testGL.board
+    && (!alsoThumbnail || window.testGL.thumbnail)), alsoThumbnail)).toBe(true);
   return page.evaluate(async alsoThumbnail => {
     const { board, thumbnail } = window.testGL;
-    const extension = board?.getExtension('WEBGL_lose_context');
-    if (!extension) return false;
-    const lost = new Promise(resolve => board.canvas.addEventListener('webglcontextlost', resolve, { once: true }));
-    extension.loseContext();
-    if (alsoThumbnail) thumbnail?.getExtension('WEBGL_lose_context')?.loseContext();
-    await lost;
-    await new Promise(resolve => setTimeout(resolve, 50));
-    extension.restoreContext();
+    const contexts = alsoThumbnail ? [board, thumbnail] : [board];
+    const extensions = contexts.map(context => context.getExtension('WEBGL_lose_context'));
+    if (extensions.some(extension => !extension)) return false;
+    await Promise.all(contexts.map((context, index) => new Promise(resolve => {
+      context.canvas.addEventListener('webglcontextlost', resolve, { once: true });
+      extensions[index].loseContext();
+    })));
+    await new Promise(resolve => setTimeout(resolve, 300));
+    extensions.forEach(extension => extension.restoreContext());
     return true;
   }, alsoThumbnail);
 }
@@ -164,12 +144,23 @@ async function startLocal(page) {
   await expect(page.getByText('Выберите место')).toBeVisible();
 }
 
-test('миниатюры руки и колоды повторно используют PNG при отмене и изменении остатка', async ({ page }) => {
-  await trackWebGL(page, true);
+test('миниатюры руки и колоды повторно используют WebP при отмене и изменении остатка', async ({ page }) => {
+  await trackWebGL(page);
   await startLocal(page);
   const hand = page.locator('[data-thumbnail=instance] img');
   await expect(hand).toHaveAttribute('src', /^blob:/);
-  expect(await page.evaluate(() => window.testGL.failedThumbnail?.isContextLost() ?? true)).toBe(true);
+  expect(await hand.evaluate(async img => {
+    const blob = await (await fetch(img.src)).blob();
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext('2d');
+    context.drawImage(bitmap, 0, 0);
+    return { type: blob.type, width: bitmap.width, height: bitmap.height,
+      alpha: context.getImageData(0, 0, 1, 1).data[3] };
+  })).toEqual({ type: 'image/webp', width: 256, height: 256, alpha: 0 });
+  await page.evaluate(() => { window.initialThumbnail = window.testGL.thumbnail; });
   const originalHand = await hand.getAttribute('src');
   await page.evaluate(async path => (await import(path)).useGameStore.getState().startPreview(0, 1), storeModule);
   await expect(hand).toHaveCount(0);
@@ -209,92 +200,54 @@ test('миниатюры руки и колоды повторно исполь�
   await expect(images).toHaveCount(count);
   expect(await getImages()).toEqual(catalog);
   expect(await page.evaluate(() => window.testGL.peakThumbnails)).toBe(1);
+  expect(await page.evaluate(() => window.initialThumbnail === window.testGL.thumbnail)).toBe(true);
 });
 
-test('восстановление WebGL сохраняет PNG и партию и позволяет выгрузить отчёт', async ({ page }) => {
+test('штатное восстановление WebGL и ручной повтор сохраняют партию и миниатюры', async ({ page }) => {
   await trackWebGL(page);
   await startLocal(page);
   const hand = page.locator('[data-thumbnail=instance] img');
   await expect(hand).toHaveAttribute('src', /^blob:/);
-  const open = page.getByRole('button', { name: /^Колода/ });
-  const images = page.getByRole('dialog', { name: 'Колода' }).locator('[data-thumbnail=template] img');
-  await open.click();
-  const count = await page.evaluate(async path => (await import(path)).useGameStore.getState().content.tiles.length, storeModule);
-  await expect(images).toHaveCount(count);
-  const catalogImages = () => images.evaluateAll(nodes => Object.fromEntries(
-    nodes.map(img => [img.parentElement.dataset.tileId, img.src]),
-  ));
-  const catalogPng = await catalogImages();
-  await page.keyboard.press('Escape');
-  await expect.poll(() => page.evaluate(() => Boolean(window.testGL.board && window.testGL.thumbnail))).toBe(true);
-  const supported = await page.evaluate(() => {
-    const { board, thumbnail } = window.testGL;
-    if (!board?.getExtension('WEBGL_lose_context') || !thumbnail?.getExtension('WEBGL_lose_context')) return false;
-    // Потеря контекста синхронно с readback новой миниатюры руки.
-    const fenceSync = thumbnail.fenceSync;
-    thumbnail.fenceSync = function (...args) {
-      const fence = fenceSync.apply(this, args);
-      this.fenceSync = fenceSync;
-      this.getExtension('WEBGL_lose_context').loseContext();
-      return fence;
-    };
-    return true;
-  });
-  test.skip(!supported, 'Браузер не предоставляет WEBGL_lose_context для обоих контекстов');
-  await choose(page, 1, 0);
-  await confirm(page, false);
-  await expect.poll(() => page.evaluate(() => {
-    const diagnostics = JSON.parse(localStorage.getItem('fiefdom.diagnostics.v1') ?? '{}');
-    return diagnostics.history?.some(({ event }) => event === 'thumbnail-context-lost');
-  })).toBe(true);
-  await expect(hand).toHaveAttribute('src', /^blob:/);
-  const png = await hand.getAttribute('src');
-  await open.click();
-  await expect(images).toHaveCount(count);
-  expect(await catalogImages()).toEqual(catalogPng);
-  await page.keyboard.press('Escape');
+  const image = await hand.getAttribute('src');
   const before = await observe(page);
-
-  await loseBoard(page, true);
-  await expect.poll(async () => (await recoveryHistory(page))?.recovery?.map(({ event }) => event))
-    .toContain('board-recovered');
-  await expect(hand).toHaveAttribute('src', png);
-  expect(await observe(page)).toEqual(before);
-  await expect(page.getByRole('heading', { name: 'Что-то пошло не так' })).toHaveCount(0);
-
+  await expect.poll(() => page.evaluate(() => Boolean(window.testGL.board))).toBe(true);
   await page.evaluate(() => {
-    window.testGL.blockBoard = true;
-    window.testGL.board.getExtension('WEBGL_lose_context').loseContext();
+    window.initialBoard = window.testGL.board;
+    window.initialThumbnail = window.testGL.thumbnail;
   });
-  const tryAgain = page.getByRole('button', { name: 'Попробовать снова' });
-  await expect(tryAgain).toBeVisible({ timeout: 25_000 });
-  const panel = page.getByRole('alert').filter({ has: tryAgain });
-  await expect.poll(() => panel.evaluate(element => {
-    const panel = element.getBoundingClientRect();
-    const board = element.closest('.board-3d').getBoundingClientRect();
-    return Math.abs(panel.left + panel.right - board.left - board.right) < 2 &&
-      [...document.querySelectorAll('[data-camera-occluder], [data-camera-occluder-child] > :first-child')]
-      .every(overlay => {
-        const hud = overlay.getBoundingClientRect();
-        return panel.right <= hud.left || panel.left >= hud.right || panel.bottom <= hud.top || panel.top >= hud.bottom;
-      });
-  })).toBe(true);
+  const supported = await loseBoard(page, true);
+  test.skip(!supported, 'Браузер не предоставляет WEBGL_lose_context');
+  await expect.poll(async () => (await logs(page)).map(({ event }) => event)).toEqual(expect.arrayContaining([
+    'board-recovered', 'thumbnail-context-restored',
+  ]));
+  expect(await page.evaluate(() => ({
+    board: window.initialBoard === window.testGL.board,
+    thumbnail: window.initialThumbnail === window.testGL.thumbnail,
+  }))).toEqual({ board: true, thumbnail: true });
+  await expect(hand).toHaveAttribute('src', image);
+  expect(await observe(page)).toEqual(before);
+
+  await page.evaluate(() => window.testGL.board.getExtension('WEBGL_lose_context').loseContext());
+  const retry = page.getByRole('button', { name: 'Попробовать снова' });
+  await expect(retry).toBeVisible();
+  expect(await page.evaluate(() => window.testGL.board === window.initialBoard)).toBe(true);
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Скачать отчёт об ошибке' }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toMatch(/^fiefdom-error-\d{8}-\d{6}\.json$/);
   expect(JSON.parse(await readFile(await file.path(), 'utf8'))).toMatchObject({
-    commit: expect.stringMatching(/^[a-f0-9]{40}$/),
-    origin: { event: 'board-context-lost', error: { stack: expect.any(String) } },
-    context: { board: { lost: true }, game: { tiles: 2, phase: 'placeTile' } },
-    recovery: expect.arrayContaining([expect.objectContaining({ event: 'board-recovery-exhausted' })]),
+    origin: { event: 'board-context-lost' },
+    context: { board: { lost: true } },
+    recovery: expect.arrayContaining([expect.objectContaining({ event: 'board-restore-timeout' })]),
   });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.evaluate(() => { window.testGL.blockBoard = false; });
-  await tryAgain.click();
-  await expect.poll(() => recovered(page)).toBeGreaterThan(0);
-  await expect(hand).toHaveAttribute('src', png);
+  await retry.click();
+  await expect.poll(() => page.evaluate(() => window.initialBoard !== window.testGL.board
+    && !window.testGL.board.isContextLost())).toBe(true);
+  await expect(hand).toHaveAttribute('src', image);
   expect(await observe(page)).toEqual(before);
+  await choose(page, 1, 0);
+  await confirm(page, false);
+  await expect(hand).toHaveAttribute('src', /^blob:/);
+  await expect(hand).not.toHaveAttribute('src', image);
 });
 
 test('динамические тени переключаются на живом холсте и сохраняются при загрузке партии', async ({ page }) => {
@@ -325,105 +278,6 @@ test('динамические тени переключаются на живо
   expect((await observe(page)).board).toEqual(before.board);
   await openSettings();
   await expect(shadows).not.toBeChecked();
-});
-
-test('восстановление WebGL без теней сохраняет настройку и обычное сглаживание', async ({ page }) => {
-  await trackWebGL(page);
-  await startLocal(page);
-  const before = await observe(page);
-  await expect.poll(() => page.evaluate(() => window.testGL.board?.shadowMaps.size)).toBeGreaterThan(0);
-  const supported = await page.evaluate(() => {
-    const extension = window.testGL.board.getExtension('WEBGL_lose_context');
-    if (!extension) return false;
-    window.testGL.blockNextBoards = 1;
-    extension.loseContext();
-    return true;
-  });
-  test.skip(!supported, 'Браузер не предоставляет WEBGL_lose_context');
-  await expect.poll(() => recovered(page), { timeout: 20_000 }).toBe(1);
-  expect((await recoveryHistory(page)).recovery).toContainEqual(expect.objectContaining({
-    event: 'board-recovered',
-    fields: expect.objectContaining({ reduced: false, shadowsEnabled: false, shadowReason: 'recovery',
-      shadowBufferWidth: 0, shadowBufferHeight: 0 }),
-  }));
-  expect(await page.evaluate(() => ({
-    setting: JSON.parse(localStorage.getItem('fiefdom.graphics.v1')).dynamicShadows,
-    antialias: window.testGL.board.getContextAttributes().antialias,
-    shadowMaps: window.testGL.board.allocatedShadowMaps,
-  }))).toEqual({ setting: false, antialias: true, shadowMaps: 0 });
-  await expect(page.getByText('Поле восстановлено. Динамические тени отключены в настройках.')).toBeVisible();
-  expect(await observe(page)).toEqual(before);
-});
-
-test('после потери обоих контекстов и двух отказов доска восстанавливается в аварийном профиле', async ({ page }) => {
-  await trackWebGL(page);
-  await startLocal(page);
-  const hand = page.locator('[data-thumbnail=instance] img');
-  await expect(hand).toHaveAttribute('src', /^blob:/);
-  const png = await hand.getAttribute('src');
-  const before = await observe(page);
-
-  await expect.poll(() => page.evaluate(() => {
-    const { board, thumbnail } = window.testGL;
-    return Boolean(board && !board.isContextLost() && thumbnail && !thumbnail.isContextLost());
-  })).toBe(true);
-  const supported = await page.evaluate(async () => {
-    const { board, thumbnail } = window.testGL;
-    const boardLoss = board?.getExtension('WEBGL_lose_context');
-    const thumbnailLoss = thumbnail?.getExtension('WEBGL_lose_context');
-    if (!boardLoss || !thumbnailLoss) return false;
-    window.testGL.blockNextBoards = 2;
-    const lost = new Promise(resolve => thumbnail.canvas.addEventListener('webglcontextlost', resolve, { once: true }));
-    thumbnailLoss.loseContext();
-    await lost;
-    boardLoss.loseContext();
-    return true;
-  });
-  test.skip(!supported, 'Браузер не предоставляет WEBGL_lose_context для обоих контекстов');
-
-  await expect.poll(() => recovered(page), { timeout: 25_000 }).toBe(1);
-  const { recovery } = await recoveryHistory(page);
-  expect(recovery).toContainEqual(expect.objectContaining({ event: 'thumbnail-context-lost' }));
-  const attempts = recovery.filter(({ event }) => ['board-recreate', 'board-context-create-failed', 'board-recovered'].includes(event));
-  expect(attempts).toMatchObject([
-    { event: 'board-recreate', fields: { attempt: 1, reduced: false } },
-    { event: 'board-context-create-failed', fields: { statusMessage: 'Тестовый отказ WebGL' }, context: expect.any(Object) },
-    { event: 'board-recreate', fields: { attempt: 2, reduced: false, shadowTrial: true } },
-    { event: 'board-context-create-failed', fields: { statusMessage: 'Тестовый отказ WebGL' } },
-    { event: 'board-recreate', fields: { attempt: 3, reduced: true } },
-    { event: 'board-recovered', fields: { reduced: true, profile: 'emergency', shadowSize: 0, programs: expect.any(Number) } },
-  ]);
-  expect(attempts[2].time - attempts[1].time).toBeGreaterThanOrEqual(2900);
-  const released = recovery.findIndex(({ event }) => event === 'thumbnail-renderer-disposed');
-  expect(released).toBeGreaterThanOrEqual(0);
-  expect(released).toBeLessThan(recovery.findIndex(({ event }) => event === 'board-recreate'));
-  await expect.poll(() => page.evaluate(() => {
-    const { board } = window.testGL;
-    const { width, height } = board.canvas.getBoundingClientRect();
-    return {
-      antialias: board.getContextAttributes()?.antialias,
-      nativeSize: Math.abs(board.drawingBufferWidth - width) < 1 && Math.abs(board.drawingBufferHeight - height) < 1,
-    };
-  })).toEqual({ antialias: false, nativeSize: true });
-  await expect(hand).toHaveAttribute('src', png);
-  expect(await observe(page)).toEqual(before);
-  const firstFrame = attempts.at(-1);
-  const repeatedFrame = async () => (await recoveryHistory(page))?.recovery?.find(
-    ({ event, time }) => event === 'board-recovered' && time > firstFrame.time,
-  );
-  expect(await loseBoard(page, true)).toBe(true);
-  await expect.poll(async () => Boolean(await repeatedFrame())).toBe(true);
-  expect((await repeatedFrame()).fields).toMatchObject({
-    profile: 'emergency', geometries: firstFrame.fields.geometries, textures: firstFrame.fields.textures,
-    programs: firstFrame.fields.programs,
-  });
-  expect(await observe(page)).toEqual(before);
-  await expect(hand).toHaveAttribute('src', png);
-  await choose(page, 1, 0);
-  await confirm(page, false);
-  await expect(hand).toHaveAttribute('src', /^blob:/);
-  await expect(hand).not.toHaveAttribute('src', png);
-  expect(await page.evaluate(() => window.testGL.peakThumbnails)).toBe(1);
 });
 
 test('локальная партия: поворот, мипл, завершение дороги и финальная оценка монастыря', async ({ page }) => {
@@ -509,12 +363,12 @@ test('сетевая партия: отдельные контексты, при
     const originalConnection = await connection();
     const hand = page.locator('[data-thumbnail=instance] img');
     await expect(hand).toHaveAttribute('src', /^blob:/);
-    const png = await hand.getAttribute('src');
-    if (await loseBoard(page, true)) {
-      await expect.poll(() => recovered(page)).toBeGreaterThan(0);
+    const thumbnailUrl = await hand.getAttribute('src');
+    if (await loseBoard(page)) {
+      await expect.poll(async () => (await logs(page)).map(({ event }) => event)).toContain('board-recovered');
       expect(await connection()).toEqual(originalConnection);
       expect(await observe(page)).toEqual(first);
-      await expect(hand).toHaveAttribute('src', png);
+      await expect(hand).toHaveAttribute('src', thumbnailUrl);
     }
 
     await choose(page, 1, 0, 'road_s');
@@ -671,14 +525,12 @@ test('один тайл завершает город и два монастыр
       };
       const board = window.testGL.board;
       const extension = board?.getExtension('WEBGL_lose_context');
-      const thumbnail = window.testGL.thumbnail?.getExtension('WEBGL_lose_context');
       if (extension) {
         window.cityContextLost = true;
         board.canvas.addEventListener('webglcontextlost', () => {
           setTimeout(() => extension.restoreContext(), 300);
         }, { once: true });
         extension.loseContext();
-        thumbnail?.loseContext();
       }
       unsubscribe();
     });
@@ -696,7 +548,7 @@ test('один тайл завершает город и два монастыр
     ],
   });
   if (await page.evaluate(() => window.cityContextLost)) {
-    await expect.poll(() => recovered(page)).toBeGreaterThan(0);
+    await expect.poll(async () => (await logs(page)).map(({ event }) => event)).toContain('board-recovered');
   }
   await expect.poll(() => page.evaluate(key => {
     const { history = [] } = JSON.parse(localStorage.getItem(key) ?? '{}');

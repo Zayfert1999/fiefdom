@@ -12,7 +12,6 @@ const renderShape = {
   quality: {
     desktop: { dpr: numeric, shadowSize: numeric },
     mobile: { dpr: numeric, shadowSize: numeric, shadowHz: numeric },
-    emergency: { dpr: numeric, msaa: flag, shadows: flag, flagWind: flag, completionHighlight: flag },
   },
   lighting: {
     sun: { intensity: numeric, azimuthDeg: numeric, altitudeDeg: numeric },
@@ -130,7 +129,6 @@ export function parseRenderParams(input: unknown): { params: RenderParams; warni
     if (!Number.isInteger(profile.shadowSize)) throw new Error(path + '.shadowSize: ожидалось целое число');
   }
   configRange(quality.mobile.shadowHz, 1, 30, 'renderParams.quality.mobile.shadowHz');
-  configRange(quality.emergency.dpr, 1, 1, 'renderParams.quality.emergency.dpr');
   configRange(lighting.sun.intensity, 0, Infinity, 'renderParams.lighting.sun.intensity');
   configRange(lighting.sun.azimuthDeg, -180, 180, 'renderParams.lighting.sun.azimuthDeg');
   configRange(lighting.sun.altitudeDeg, 0, 90, 'renderParams.lighting.sun.altitudeDeg');

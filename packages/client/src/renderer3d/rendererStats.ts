@@ -1,7 +1,6 @@
 /** Считывает доступные счётчики Three.js для диагностического снимка. */
 import type { Object3D, WebGLRenderer } from 'three';
 import { cleanDiagnosticText, logger } from '@/utils/logger';
-import { boardRecoveryIncident } from './board/boardRecovery';
 
 export function contextStatus(event: Event) {
   return cleanDiagnosticText((event as WebGLContextEvent).statusMessage ?? '', 240);
@@ -32,7 +31,6 @@ export function reportFirstDraw(event: string, message: string): Pick<Object3D, 
       logger.info('renderer', event, message, {
         fields: { programs, newPrograms: Math.max(0, programs - start.programs),
           cpuSubmitMs: Math.round((performance.now() - start.time) * 10) / 10 },
-        incident: boardRecoveryIncident(),
       });
     },
   };

@@ -173,7 +173,6 @@ const geometryShape = {
       mainSmoothing: numeric,
       sideSmoothing: numeric,
       archRun: numeric,
-      entranceMinSep: numeric,
       maxRays: numeric,
       raySep: numeric,
       wobble: numeric,

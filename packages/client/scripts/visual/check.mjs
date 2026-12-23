@@ -360,6 +360,10 @@ async function checkBrowser() {
     return;
   }
 
+  const renderJson = await readFile(join(client, 'src/renderer3d/config/renderParams.json'), 'utf8');
+  const render = JSON.parse(renderJson);
+  const stripeOpacity = render.effects.ownership.stripeOpacity;
+
   // Проверки камеры прогрели шейдеры выбора мипла. Замеры геометрии
   // начинаются на чистом WebGL-контексте, чтобы сохранить сравнимую базу.
   for (const viewport of viewports) {
@@ -530,7 +534,7 @@ async function checkBrowser() {
     assert.equal(preview.border, 'cfb582');
     assert.equal(preview.emissive, 0);
     assert.ok(preview.hatchOpacity.length > 0);
-    assert.ok(preview.hatchOpacity.every((opacity) => Math.abs(opacity - 0.245) < 0.005));
+    assert.ok(preview.hatchOpacity.every((opacity) => Math.abs(opacity - stripeOpacity) < 0.005));
     if (viewport.name === 'desktop') {
       const { x, y } = preview.pointer;
       await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
@@ -622,8 +626,6 @@ async function checkBrowser() {
   const geometryJson = await readFile(join(client, 'src/geometry/config/geometryParams.json'), 'utf8');
   const geometry = JSON.parse(geometryJson);
   const { shapes, tessellation, noiseByType, town } = geometry;
-  const renderJson = await readFile(join(client, 'src/renderer3d/config/renderParams.json'), 'utf8');
-  const render = JSON.parse(renderJson);
   assert.ok(await evaluate(`(() => {
     const summary = [...document.querySelectorAll("summary")].find(item => item.textContent.trim() === "Монастырь");
     const panel = summary?.parentElement?.textContent ?? "";

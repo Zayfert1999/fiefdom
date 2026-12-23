@@ -204,7 +204,6 @@
       "mainSmoothing": 15,
       "sideSmoothing": 5,
       "archRun": 10,
-      "entranceMinSep": 40,
       "maxRays": 3,
       "raySep": 45,
       "wobble": 1.5,

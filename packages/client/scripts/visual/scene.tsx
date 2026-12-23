@@ -297,11 +297,13 @@ async function roadFrame(status: 'open' | 'queued' | 'active' | 'done', ms: numb
         if (key.startsWith('surface-terrain')) terrainPrograms.add(key);
       }
     }
-    if ('isInstancedMesh' in object) {
-      const mesh = object as InstancedMesh;
+    if ('isMesh' in object) {
+      const mesh = object as Mesh<BufferGeometry>;
       for (const [name, attribute] of Object.entries(mesh.geometry.attributes)) {
         if (!name.startsWith('aRoadState')) continue;
-        for (let i = 0; i < mesh.count; i++) {
+        // У игровых тайлов покрытие записано на вершинах, у батчей — на экземплярах.
+        const count = mesh instanceof InstancedMesh ? mesh.count : attribute.count;
+        for (let i = 0; i < count; i++) {
           const time = attribute.getW(i);
           if (time === -2) counts.paved++;
           if (time >= 0) counts.paving++;

@@ -17,9 +17,9 @@ import {
     townParamsKey,
     townProgressAt,
 } from './townParams';
-import { signedDistanceToPolygon } from '../../tile/spots';
+import { poleOfInaccessibility, signedDistanceToPolygon } from '../../tile/spots';
 import { getCityBoundary } from '../walls/wallLayout';
-import { insideStrip, polygonEdges, segmentHit } from './townSpatial';
+import { insideStrip, polygonCentroid, polygonEdges, segmentHit } from './townSpatial';
 import type { TileMeshData } from '../../tile/tileMesh';
 import { crossTiles, lensTiles, ringTiles } from '../walls/wallTestFixtures';
 
@@ -109,13 +109,13 @@ function plainRegion(signature: string, polygons?: readonly Polygon[]): CityRegi
     } as unknown as CityRegion;
 }
 
-/** Город 200×130 с тремя воротами на одной стороне: ворота должны получить разные въезды на площадь */
-function threeGateRegion(signature: string): CityRegion {
+/** Город 200×130 с тремя воротами на одной стороне. */
+function threeGateRegion(signature: string, spacing = 55): CityRegion {
     const ring = [
         [14, 0], [186, 0], [200, 14], [200, 116], [186, 130], [14, 130], [0, 116], [0, 14],
     ] as const;
     const gate = (x: number) => ({ x, z: 14, dirX: 0, dirZ: 1, path: [[x, 14], [x, -40]] });
-    return { ...plainRegion(signature, [[ring]]), gates: [gate(45), gate(100), gate(155)] } as unknown as CityRegion;
+    return { ...plainRegion(signature, [[ring]]), gates: [gate(100 - spacing), gate(100), gate(100 + spacing)] } as unknown as CityRegion;
 }
 
 /** Доля застраиваемой площади (не ближе отступа от стены, вне площади) в пределах `reach` от улицы */
@@ -148,10 +148,10 @@ function streetCoverage(region: CityRegion, layout: TownLayout, reach = 13): num
 }
 
 /** Концы улиц на кромке площади и угол подхода к радиусу (°): 0 — строго к центру */
-function rimEntrances(layout: TownLayout): { kind: 'main' | 'side'; angle: number; at: number }[] {
+function rimEntrances(layout: TownLayout): { kind: 'main' | 'side'; angle: number }[] {
     const sq = layout.squares[0];
     if (!sq) return [];
-    const out: { kind: 'main' | 'side'; angle: number; at: number }[] = [];
+    const out: { kind: 'main' | 'side'; angle: number }[] = [];
     for (const street of layout.streets) {
         for (const end of [0, street.points.length - 1]) {
             const p = street.points[end];
@@ -161,7 +161,7 @@ function rimEntrances(layout: TownLayout): { kind: 'main' | 'side'; angle: numbe
             const tx = q[0] - p[0];
             const tz = q[1] - p[1];
             const cos = Math.abs((tx * (p[0] - sq.x) + tz * (p[1] - sq.z)) / (Math.hypot(tx, tz) * d || 1));
-            out.push({ kind: street.kind, angle: (Math.acos(Math.min(1, cos)) * 180) / Math.PI, at: Math.atan2(p[1] - sq.z, p[0] - sq.x) });
+            out.push({ kind: street.kind, angle: (Math.acos(Math.min(1, cos)) * 180) / Math.PI });
         }
     }
     return out;
@@ -215,7 +215,7 @@ describe('layoutCityTown', () => {
         expect(layoutCityTown(plainRegion('other'), params, GEOMETRY_PARAMS.walls)).not.toEqual(a);
     });
 
-    it('площадь стоит в самой удалённой от границ точке (polylabel) и умещается в город', () => {
+    it('площадь остаётся близко к центру компактного города и умещается в него', () => {
         const region = plainRegion('square');
         const layout = layoutCityTown(region, params, GEOMETRY_PARAMS.walls);
         expect(layout.squares).toHaveLength(1);
@@ -224,7 +224,6 @@ describe('layoutCityTown', () => {
         expect(clearance).toBeGreaterThanOrEqual(sq.radius + params.edgeInset - 1e-6);
         expect(sq.radius).toBeLessThanOrEqual(params.square.maxRadius);
         expect(sq.radius).toBeGreaterThanOrEqual(params.square.minRadius);
-        // Центр прямоугольника 140×110 — точка с наибольшим просветом (55)
         expect(Math.hypot(sq.x - 70, sq.z - 55)).toBeLessThan(10);
     });
 
@@ -374,21 +373,81 @@ describe('layoutCityTown', () => {
 });
 
 describe('площадь как место назначения', () => {
-    it('каждые ворота получают свой въезд, и подход к кромке строго радиальный', () => {
-        for (const signature of ['a', 'b', 'c', 'd']) {
-            const layout = layoutCityTown(threeGateRegion(signature), params, GEOMETRY_PARAMS.walls);
+    it('центроид вычитает отверстие при обоих направлениях обхода', () => {
+        const outer = [[0, 0], [100, 0], [100, 100], [0, 100]] as const;
+        const hole = [[60, 30], [90, 30], [90, 70], [60, 70]] as const;
+        const center = polygonCentroid([outer, hole])!;
+        expect(center[0]).toBeCloseTo((50 * 10000 - 75 * 1200) / 8800);
+        expect(center[1]).toBe(50);
+        expect(polygonCentroid([outer, [...hole].reverse()])).toEqual(center);
+    });
+
+    it('в вогнутом городе площадь ближе к центроиду, чем точка наибольшего просвета', () => {
+        const polygon = [[[0, 0], [210, 0], [210, 60], [100, 60], [100, 160], [0, 160]]] as const;
+        const region = { ...plainRegion('central-square', [polygon]), gates: [] };
+        const layout = layoutCityTown(region, params, GEOMETRY_PARAMS.walls);
+        const center = polygonCentroid(polygon)!;
+        const square = layout.squares.find(q => q.kind === 'main')!;
+        const pole = poleOfInaccessibility(polygon, 0.5, 0)!.point;
+        const poleDistance = Math.hypot(center[0] - pole[0], center[1] - pole[1]);
+        expect(Math.hypot(center[0] - square.x, center[1] - square.z)).toBeLessThan(poleDistance * 0.8);
+    });
+
+    it('магистрали от ворот образуют единое дерево с радиальными въездами на площадь', () => {
+        const regions = ['a', 'b', 'c', 'd'].map(signature => threeGateRegion(signature));
+        regions.push(threeGateRegion('close-gates', 22));
+        for (const region of regions) {
+            const layout = layoutCityTown(region, params, GEOMETRY_PARAMS.walls);
             const entrances = rimEntrances(layout).filter((e) => e.kind === 'main');
-            // Три ворот — не меньше трёх разных въездов, и они разведены по кромке
-            expect(entrances.length).toBeGreaterThanOrEqual(3);
+            expect(layout.warnings.filter(warning => !warning.includes('оставлен простой проход'))).toEqual([]);
+            expect(entrances.length).toBeGreaterThan(0);
+            expect(entrances.length).toBeLessThan(3);
             for (const e of entrances) expect(e.angle).toBeLessThan(6);
-            const angles = entrances.map((e) => e.at);
-            for (let i = 0; i < angles.length; i++) {
-                for (let j = i + 1; j < angles.length; j++) {
-                    const d = Math.abs(angles[i] - angles[j]) % (2 * Math.PI);
-                    const sep = ((d > Math.PI ? 2 * Math.PI - d : d) * 180) / Math.PI;
-                    expect(sep).toBeGreaterThan(params.streets.entranceMinSep - 1);
+            const square = layout.squares.find(q => q.kind === 'main')!;
+            const key = ([x, z]: readonly [number, number]) =>
+                Math.abs(Math.hypot(x - square.x, z - square.z) - square.radius) < 1e-4 ? 'square' : `${x.toFixed(5)},${z.toFixed(5)}`;
+            const components = new Map<string, string>();
+            const root = (node: string): string => {
+                while (components.has(node)) node = components.get(node)!;
+                return node;
+            };
+            const vertices = new Set<string>();
+            for (const street of layout.streets.filter(s => s.kind === 'main')) {
+                for (let i = 1; i < street.points.length; i++) {
+                    const a = key(street.points[i - 1]), b = key(street.points[i]);
+                    vertices.add(a);
+                    vertices.add(b);
+                    expect(root(a)).not.toBe(root(b));
+                    components.set(root(a), root(b));
                 }
             }
+            for (const node of vertices) expect(root(node)).toBe(root('square'));
+        }
+    });
+
+    it('допустимое слияние образует малую площадь на общей оси магистралей и в SDF', () => {
+        const base = threeGateRegion('tall');
+        const region = { ...base, polygons: base.polygons.map(poly => poly.map(ring =>
+            ring.map(([x, z]) => [x, z * 2] as const))) };
+        const layout = layoutCityTown(region, params, GEOMETRY_PARAMS.walls);
+        expect(layout.warnings).toEqual([]);
+        const main = layout.squares.find(q => q.kind === 'main')!;
+        const small = layout.squares.find(q => q.kind === 'secondary')!;
+        expect(small.radius).toBeLessThan(main.radius);
+        expect(layout.wave?.center).toEqual([main.x, main.z]);
+        const degree = layout.streets.filter(s => s.kind === 'main').flatMap(s =>
+            s.points.slice(1).map((b, i) => [s.points[i], b] as const)).filter(segment =>
+            segment.some(([x, z]) => Math.hypot(x - small.x, z - small.z) < 1e-5)).length;
+        expect(degree).toBeGreaterThanOrEqual(3);
+        const sdf = buildTownSdf(layout, params)!;
+        expect(sampleTownSdf(sdf, small.x, small.z, 0, softness).coverage).toBe(1);
+        expect(sampleTownSdf(sdf, small.x, small.z, 2, softness).coverage).toBe(1);
+        for (const house of layout.houses) {
+            const dx = small.x - house.x, dz = small.z - house.z;
+            const sin = Math.sin(house.yaw), cos = Math.cos(house.yaw);
+            const u = Math.max(0, Math.abs(dx * cos + dz * sin) - house.width / 2);
+            const v = Math.max(0, Math.abs(-dx * sin + dz * cos) - house.depth / 2);
+            expect(Math.hypot(u, v)).toBeGreaterThanOrEqual(small.radius + params.square.gap);
         }
     });
 
@@ -410,7 +469,7 @@ describe('площадь как место назначения', () => {
         }
     });
 
-    it('вторичных лучей к площади не больше maxRays; 0 — ни одного; без ворот — не меньше 4', () => {
+    it('вторичных лучей не больше maxRays, без ворот остаются хотя бы два подхода', () => {
         const region = threeGateRegion('rays');
         for (const maxRays of [0, 1, 3]) {
             const layout = layoutCityTown(region, { ...params, streets: { ...params.streets, maxRays } }, GEOMETRY_PARAMS.walls);
@@ -431,7 +490,8 @@ describe('площадь как место назначения', () => {
                 const p = { ...params, square: { ...params.square, passWidth } };
                 const layout = layoutCityTown(region, p, GEOMETRY_PARAMS.walls);
                 for (const sq of layout.squares) {
-                    const approach = Math.min(p.square.approachMax, Math.max(p.square.approachMin, sq.radius * p.square.approachRatio));
+                    const approach = sq.kind === 'main'
+                        ? Math.min(p.square.approachMax, Math.max(p.square.approachMin, sq.radius * p.square.approachRatio)) : 0;
                     const clearance = Math.max(...region.polygons.map((poly) => signedDistanceToPolygon(sq.x, sq.z, poly))) - p.edgeInset;
                     expect(clearance - (sq.radius + approach)).toBeGreaterThanOrEqual(passWidth - 0.51);
                 }
@@ -699,7 +759,8 @@ describe('Центры городских площадей', () => {
     });
 
     it('сохраняет мировые центры и выбирает варианты воспроизводимо', () => {
-        const squares = [{ x: 1, z: 2, radius: 6 }, { x: -73, z: 235, radius: 12 }, { x: 51, z: -64, radius: 18 }];
+        const squares = [{ x: 1, z: 2, radius: 6, kind: 'main' }, { x: -73, z: 235, radius: 18, kind: 'secondary' },
+            { x: 51, z: -64, radius: 18, kind: 'main' }] as const;
         const sites = townCenterProps(squares, 'city', params.centerProps);
         expect(sites).toEqual([{ x: -73, z: 235, kind: expect.stringMatching(/^well_(open|bucket|roof)$/) },
             { x: 51, z: -64, kind: 'fountain' }]);

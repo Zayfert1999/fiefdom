@@ -48,7 +48,6 @@ const label = '';
 
 const geometryShape = {
   shapes: {
-    city: { capDepth: numeric, roadArcDepth: numeric, diagBulge: numeric },
     monastery: { size: numeric, groundLevel: numeric, flattenStrength: numeric, flattenFade: numeric },
     road: {
       width: numeric,
@@ -231,15 +230,20 @@ function validateNoiseByType(profile: GeometryParams['noiseByType'], path: strin
     });
 }
 
-/** Принимает полную конфигурацию и возвращает её без изменения значений. */
+/** Проверяет пресет, включая перенос устаревших настроек. */
 export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     const path = 'geometryParams';
-    validateConfigShape(raw, geometryShape, path);
-    const params = raw as GeometryParams;
+    let normalized = raw;
+    // У старых пресетов формы городов теперь определяет каталог тайлов.
+    if (configRecord(normalized) && configRecord(normalized.shapes) && configRecord(normalized.shapes.city)) {
+        const shapes = Object.fromEntries(Object.entries(normalized.shapes).filter(([key]) => key !== 'city'));
+        normalized = { ...normalized, shapes };
+    }
+    validateConfigShape(normalized, geometryShape, path);
+    const params = normalized as GeometryParams;
     const { shapes, tessellation, noiseByType, plaza, junctionProps, roadCurbs, roadBollards, nature, spots, mesh, walls, town } = params;
     const positive = [Number.MIN_VALUE, Infinity] as const;
     const fraction = [0, 1] as const;
-    validateNumbers(shapes.city, path + '.shapes.city', { capDepth: [0, HALF], roadArcDepth: [0, HALF], diagBulge: [0, HALF] });
     validateNumbers(shapes.monastery, path + '.shapes.monastery', {
         size: [Number.MIN_VALUE, 2 * HALF], groundLevel: fraction, flattenStrength: fraction,
     });

@@ -23,7 +23,6 @@ import {
   mod4,
   rotatePoint,
   type Side,
-  type TileContext,
 } from '../generators/sides';
 
 // ⚙️ ПАРАМЕТРЫ ФОРМЫ
@@ -72,10 +71,8 @@ function rotatePath(
 // 🏗️ ПОСТРОЕНИЕ ФОРМЫ
 function build(
   road: TileFeature,
-  ctx: TileContext,
   arcDepth: ReadonlyMap<Side, number>,
   P: RoadShapeParams,
-  fallbackArcDepth: number,
   approach?: RoadApproach
 ): LineGeometry | null {
   const width = P.width;
@@ -137,9 +134,8 @@ function build(
         line([x, z + approach.inset]),
       ], side, width);
     }
-    if (ctx.cityArcSides.has(side)) {
-      reach = (arcDepth.get(side) ?? fallbackArcDepth) + endOverlap;
-    }
+    const cut = arcDepth.get(side);
+    if (cut !== undefined) reach = cut + endOverlap;
 
     return rotatePath([0, -HALF], [line([0, -HALF + reach])], side, width);
   }
@@ -151,14 +147,11 @@ function build(
  */
 export function generateRoad(
   road: TileFeature,
-  ctx: TileContext,
   arcDepth: ReadonlyMap<Side, number>,
   params: RoadShapeParams,
-  /** Глубина выреза города под дорогу, если города на этой стороне нет в arcDepth (запасное значение) */
-  fallbackArcDepth: number,
   approach?: RoadApproach
 ): RoadResult | null {
-  const geometry = build(road, ctx, arcDepth, params, fallbackArcDepth, approach);
+  const geometry = build(road, arcDepth, params, approach);
   if (!geometry) return null;
   return { geometry };
 }

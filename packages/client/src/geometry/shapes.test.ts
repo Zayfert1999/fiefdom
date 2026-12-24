@@ -3,7 +3,8 @@ import { describe, it, expect } from 'vitest';
 import { getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import { GEOMETRY_PARAMS } from './config/loadedGeometryParams';
 import { auditTile, type AuditTile } from './diagnostics/geometryAudit';
-import { hashGeometryParams } from './config/geometryParams';
+import { tileBundleCacheKey } from './cache/geometryBundleCache';
+import { cityDepthRange } from '@fiefdom/shared/content/cityDepth';
 import {
     SHAPE_PARAM_LIMITS,
     type ShapeParams,
@@ -16,7 +17,6 @@ const tileById = (id: string): AuditTile => tiles.find((t) => t.id === id)!;
 
 type ShapeFixture = { [K in keyof ShapeParams]?: Partial<ShapeParams[K]> };
 const fixtureShapes = (patch: ShapeFixture = {}): ShapeParams => ({
-    city: { ...GEOMETRY_PARAMS.shapes.city, ...patch.city },
     monastery: { ...GEOMETRY_PARAMS.shapes.monastery, ...patch.monastery },
     road: { ...GEOMETRY_PARAMS.shapes.road, ...patch.road },
 });
@@ -34,33 +34,59 @@ const MONASTERY = 'tile_FFRF-M'; // монастырь с тупиковой д�
 const ROAD_CORNER = 'tile_CFRR'; // поворот дороги
 const ROAD_STRAIGHT = 'tile_RFRF'; // прямая дорога
 
-describe('ключ кеша форм', () => {
-    it('хэш параметров меняется при правке формы', () => {
-        const edited = { ...GEOMETRY_PARAMS, shapes: fixtureShapes({ city: { capDepth: 22 } }) };
-        expect(hashGeometryParams(edited)).not.toBe(hashGeometryParams(GEOMETRY_PARAMS));
+function editCity(id: string, depth: number) {
+    const tile = tileById(id);
+    return { ...tile, features: tile.features.map(feature => feature.type === 'city' ? { ...feature, depth } : feature) };
+}
+
+describe('глубина отдельного города', () => {
+    it('входит в ключ кеша тайла', () => {
+        const tile = { ...tileById(CITY_CAP), geometrySeed: 'cache' };
+        const edited = { ...editCity(CITY_CAP, -22), geometrySeed: 'cache' };
+        expect(tileBundleCacheKey(edited, GEOMETRY_PARAMS)).not.toBe(tileBundleCacheKey(tile, GEOMETRY_PARAMS));
+    });
+
+    it.each([[CITY_CAP, -22], [CITY_DIAG, 0]] as const)('меняет контур %s', (id, depth) => {
+        expect(auditTile(editCity(id, depth)).signature).not.toBe(baseline(id));
+    });
+
+    it('меняет торец примыкающей дороги вместе с вырезом', () => {
+        const options = { shapes: GEOMETRY_PARAMS.shapes };
+        const tile = tileById(CITY_ROAD_ARC);
+        const road = tile.features.find(feature => feature.type === 'road')!;
+        const old = generateFeatureGeometries(tile.features, options);
+        const next = generateFeatureGeometries(editCity(CITY_ROAD_ARC, -38).features, options);
+        expect(next.geometries.get(road.id)).not.toEqual(old.geometries.get(road.id));
+    });
+
+    it('вся колода проходит аудит на разных seed', () => {
+        for (const tile of tiles) {
+            for (const seedOverride of ['city-depth-0', 'city-depth-1', 'city-depth-2']) {
+                const audit = auditTile(tile, { seedOverride, monasteryModel });
+                expect(audit.issues.filter(issue => issue.severity === 'error'), tile.id).toEqual([]);
+            }
+            for (const city of tile.features.filter(feature => feature.type === 'city')) {
+                const [min, max] = cityDepthRange(city, tile.features)!;
+                expect(city.depth).toBeGreaterThanOrEqual(min);
+                expect(city.depth).toBeLessThanOrEqual(max);
+            }
+        }
+    });
+
+    it('крайние значения сохраняют базовую топологию города', () => {
+        for (const tile of tiles) {
+            for (const city of tile.features.filter(feature => feature.type === 'city')) {
+                for (const depth of new Set(cityDepthRange(city, tile.features))) {
+                    const features = tile.features.map(feature => feature === city ? { ...feature, depth } : feature);
+                    const audit = auditTile({ ...tile, features }, { noiseEnabled: false, monasteryModel });
+                    expect(audit.issues.filter(issue => issue.severity === 'error'), `${tile.id}/${city.id}/${depth}`).toEqual([]);
+                }
+            }
+        }
     });
 });
 
 describe('каждый параметр доходит до геометрии', () => {
-    it('city.capDepth меняет город с вырезом, но не монастырь и не дорогу', () => {
-        const current = GEOMETRY_PARAMS.shapes.city.capDepth;
-        const capDepth = current >= 25 ? current - 10 : current + 10;
-        const shapes = { city: { capDepth } };
-        expect(signature(CITY_CAP, shapes)).not.toBe(baseline(CITY_CAP));
-        expect(signature(MONASTERY, shapes)).toBe(baseline(MONASTERY));
-        expect(signature(ROAD_STRAIGHT, shapes)).toBe(baseline(ROAD_STRAIGHT));
-    });
-
-    it('city.roadArcDepth меняет вырез под тупиковую дорогу (и вместе с ним длину дороги)', () => {
-        const shapes = { city: { roadArcDepth: 38 } };
-        expect(signature(CITY_ROAD_ARC, shapes)).not.toBe(baseline(CITY_ROAD_ARC));
-        expect(signature(CITY_CAP, shapes)).toBe(baseline(CITY_CAP));
-    });
-
-    it('city.diagBulge меняет диагональную границу', () => {
-        expect(signature(CITY_DIAG, { city: { diagBulge: 8 } })).not.toBe(baseline(CITY_DIAG));
-    });
-
     it('масштаб монастыря меняет подход к модели и сохраняет геометрию города', () => {
         const shapes = { monastery: { size: 56 } };
         expect(signature(MONASTERY, shapes)).not.toBe(baseline(MONASTERY));
@@ -152,7 +178,7 @@ describe('форма остаётся простой в допустимых д�
         };
 
         for (let i = 0; i < 10; i++) {
-            const shapes: Record<string, Record<string, number>> = { city: {}, monastery: {}, road: {} };
+            const shapes: Record<string, Record<string, number>> = { monastery: {}, road: {} };
             for (const group of groups) {
                 for (const [key, [min, max]] of Object.entries(SHAPE_PARAM_LIMITS[group])) {
                     const r = random();

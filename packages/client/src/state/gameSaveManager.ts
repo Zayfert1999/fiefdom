@@ -155,21 +155,29 @@ export function deserializeGameState(data: SavedGameInput): Omit<DeserializedGam
     const legacy = data.saveVersion === undefined && !Object.prototype.hasOwnProperty.call(data, 'expansions');
     if (!legacy && data.saveVersion !== 1) throw new Error('Неизвестный формат сохранения');
 
-    const content = legacy ? resolveGameContent({ expansions: [] }) : restoreGameContent(data.expansions);
+    // Глубина дорисовывается из каталога, старые экземпляры сохраняют идентификаторы и зерна.
+    const expansions = Array.isArray(data.expansions) ? data.expansions.map((ref: unknown) =>
+        ref && typeof ref === 'object' && 'id' in ref && ref.id === 'base' &&
+        'version' in ref && (ref.version === '2.1.0' || ref.version === '2.2.0') ? { ...ref, version: '2.3.0' } : ref
+    ) : data.expansions;
+    const content = legacy ? resolveGameContent({ expansions: [] }) : restoreGameContent(expansions);
     const definitions = new Map(content.tiles.map(tile => [tile.id, tile]));
-    const restoreShields = (id: string, features: TileInstance['features']): TileInstance['features'] => {
+    const restoreFeatureDefaults = (id: string, features: TileInstance['features']): TileInstance['features'] => {
         const definition = definitions.get(id);
         if (!definition) throw new Error(`Тайл «${id}» отсутствует в составе партии`);
         // Старые сохранения содержат только положение эмблемы. Игровое свойство
         // восстанавливаем из каталога, сохраняя исходные споты и поворот фич.
-        const shieldIds = definition.features.filter(feature => feature.hasShield).map(feature => feature.id);
-        if (!shieldIds.some(id => features.some(feature => feature.id === id && feature.hasShield === undefined))) {
-            return features;
-        }
-        return features.map(feature => shieldIds.includes(feature.id) ? { ...feature, hasShield: true } : feature);
+        const restored = features.map(feature => {
+            const template = definition.features.find(candidate => candidate.id === feature.id);
+            const restoreShield = template?.hasShield && feature.hasShield === undefined;
+            const depth = feature.depth === undefined ? template?.depth : undefined;
+            if (!restoreShield && depth === undefined) return feature;
+            return { ...feature, ...(restoreShield ? { hasShield: true } : {}), ...(depth === undefined ? {} : { depth }) };
+        });
+        return restored.some((feature, index) => feature !== features[index]) ? restored : features;
     };
     const restoreInstance = ({ id, features, geometrySeed }: LegacyTile): TileInstance => {
-        const restoredFeatures = restoreShields(id, features);
+        const restoredFeatures = restoreFeatureDefaults(id, features);
         // До появления зерна геометрия использовала ID шаблона. Сохраняем этот результат.
         if (legacy && geometrySeed === undefined) return { id, features: restoredFeatures, geometrySeed: id };
         if (typeof geometrySeed !== 'string' || geometrySeed.length === 0) {
@@ -179,7 +187,7 @@ export function deserializeGameState(data: SavedGameInput): Omit<DeserializedGam
     };
     const board = new Map(Object.entries(data.board));
     for (const [key, tile] of board) {
-        const features = restoreShields(tile.templateId, tile.features);
+        const features = restoreFeatureDefaults(tile.templateId, tile.features);
         if (features !== tile.features || tile.geometrySeed === undefined) {
             board.set(key, { ...tile, features, geometrySeed: tile.geometrySeed ?? tile.templateId });
         }

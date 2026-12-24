@@ -158,7 +158,7 @@ export const useSandboxParams = () => {
     [setParams]
   );
   const resetShapes = useCallback((group: 'general' | 'monastery') => {
-    const { city, monastery, road } = GEOMETRY_PARAMS.shapes;
+    const { monastery, road } = GEOMETRY_PARAMS.shapes;
     setParams((prev) => ({
       ...prev,
       shapes: group === 'monastery'
@@ -173,7 +173,6 @@ export const useSandboxParams = () => {
           }
         : {
             ...prev.shapes,
-            city: { ...city },
             road: {
               ...road,
               entranceWidthRatio: prev.shapes.road.entranceWidthRatio,

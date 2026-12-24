@@ -23,7 +23,6 @@ export {
     roadCornerRadiusFloor,
 } from './shapeParams';
 export type {
-    CityShapeParams,
     MonasteryShapeParams,
     RoadShapeParams,
     ShapeParams,
@@ -36,7 +35,7 @@ export { computeFieldPolygons, assignFieldFeatures } from './field';
 // ⚙️ ОПЦИИ (БЕЗ seed и jitter)
 export interface GenerateOptions {
     /**
-     * Параметры форм городов, монастырей и дорог (shapes в geometryParams.json).
+     * Параметры форм монастырей и дорог (shapes в geometryParams.json).
      */
     readonly shapes: ShapeParams;
     readonly monasteryModel?: ModelMetadata;
@@ -68,7 +67,7 @@ export function generateFeatureGeometries(
     // 1. Города
     for (const f of features) {
         if (f.type !== 'city') continue;
-        const res = generateCity(f, ctx, shapes.city);
+        const res = generateCity(f, ctx);
         if (!res) {
             warnings.push(`city "${f.id}": неподдерживаемые порты [${f.ports.join(', ')}]`);
             continue;
@@ -83,7 +82,7 @@ export function generateFeatureGeometries(
         const approach = entrance && f.id === access?.id
             ? { entrance, inset: monasteryRoadInset(shapes.monastery.size) }
             : undefined;
-        const res = generateRoad(f, ctx, arcDepth, shapes.road, shapes.city.roadArcDepth, approach);
+        const res = generateRoad(f, arcDepth, shapes.road, approach);
         if (!res) {
             warnings.push(`road "${f.id}": неподдерживаемые порты [${f.ports.join(', ')}]`);
             continue;

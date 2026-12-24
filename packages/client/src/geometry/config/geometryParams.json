@@ -1,10 +1,5 @@
 {
   "shapes": {
-    "city": {
-      "capDepth": 30,
-      "roadArcDepth": 30,
-      "diagBulge": 20
-    },
     "monastery": {
       "size": 50,
       "groundLevel": 0.3,

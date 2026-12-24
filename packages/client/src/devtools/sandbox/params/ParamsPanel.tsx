@@ -12,6 +12,7 @@ import type { TileDefinition } from '@fiefdom/shared/game/types';
 import type { SandboxTileInstance } from '../types';
 import { ParamCategory, ParamGroup, collapseAllParamGroups, paramsDiffer } from './ParamGroup';
 import { SandboxParamsBar } from './SandboxParamsBar';
+import { CityDepthControls } from './controls/CityDepthControls';
 import { CurbControls } from './controls/RoadControls';
 import {
   MeshControls,
@@ -49,6 +50,7 @@ interface ParamsPanelProps {
   actions: SandboxParamsActions;
   tiles: readonly TileDefinition[];
   selectedTile: SandboxTileInstance | null;
+  onCityDepth: (tileId: string, featureId: string, depth: number | undefined) => void;
   noiseEnabled: boolean;
   onNoiseEnabledChange: (value: boolean) => void;
   sandboxSeed: string;
@@ -70,6 +72,7 @@ export const ParamsPanel = ({
   actions,
   tiles,
   selectedTile,
+  onCityDepth,
   noiseEnabled,
   onNoiseEnabledChange: setNoiseEnabled,
   sandboxSeed,
@@ -92,8 +95,8 @@ export const ParamsPanel = ({
   // Какие блоки отличаются от файла (жёлтая точка в заголовке свёрнутого блока)
   const changed = useMemo(() => {
     const meshWithoutTerrain = (m: GeometryParams['mesh']) => ({ ...m, terrain: undefined });
-    const generalShapes = ({ city, road }: GeometryParams['shapes']) =>
-      [city, road.width, road.cornerRadius, road.cornerTension, road.endOverlap];
+    const generalShapes = ({ road }: GeometryParams['shapes']) =>
+      [road.width, road.cornerRadius, road.cornerTension, road.endOverlap];
     const monasterySettings = ({ shapes }: GeometryParams) => [
       shapes.monastery, shapes.road.entranceWidthRatio, shapes.road.entranceTaperLength,
     ];
@@ -189,9 +192,15 @@ export const ParamsPanel = ({
       {/* ГЕОМЕТРИЯ ТАЙЛА: до шума */}
       {/* ======================================== */}
       {show('general', 'road', 'city', 'monastery') && (<ParamCategory title="Геометрия тайла">
-        {show('road', 'city') && (<ParamGroup id="shapes" title="🏗 Формы" changed={changed.shapes}>
-          <ShapeControls section={profile} params={params.shapes} onChange={patchShapes} onReset={() => resetShapes('general')} />
+        {show('road') && (<ParamGroup id="shapes" title="🏗 Формы" changed={changed.shapes}>
+          <ShapeControls params={params.shapes} onChange={patchShapes} onReset={() => resetShapes('general')} />
         </ParamGroup>)}
+
+        {show('city') && <ParamGroup id="city-depth" title="Базовая форма города">
+          {selectedTile ? <CityDepthControls key={selectedTile.id} tile={selectedTile}
+            catalogTile={tiles.find(tile => tile.id === selectedTile.id)} onChange={onCityDepth} />
+            : <p>Выберите тайл.</p>}
+        </ParamGroup>}
 
         {show('monastery') && (<ParamGroup id="monastery" title="Монастырь" changed={changed.monastery}>
           <MonasteryControls params={params.shapes} onChange={patchShapes} onReset={() => resetShapes('monastery')} />

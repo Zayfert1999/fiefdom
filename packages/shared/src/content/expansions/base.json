@@ -2,7 +2,7 @@
   "$schema": "./expansionSchema.json",
   "id": "base",
   "name": "Fiefdom Base Game",
-  "version": "2.1.0",
+  "version": "2.3.0",
   "description": "Базовый набор тайлов Fiefdom (72 тайла) — 12-портовая система. Система координат: [-50, 50], центр = (0, 0).",
   "setup": { "startTileId": "tile_CRFR" },
   "pieces": { "meeple": 8 },
@@ -14,6 +14,7 @@
         {
           "id": "city_nesw",
           "type": "city",
+          "depth": 0,
           "hasShield": true,
           "shieldSpot": { "x": -34, "y": -34 },
           "ports": [1, 4, 7, 10],
@@ -28,6 +29,7 @@
         {
           "id": "city_new",
           "type": "city",
+          "depth": -30,
           "hasShield": true,
           "shieldSpot": { "x": -34, "y": -34 },
           "ports": [1, 4, 10],
@@ -49,6 +51,7 @@
         {
           "id": "city_new",
           "type": "city",
+          "depth": -30,
           "ports": [1, 4, 10],
           "meepleSpot": { "x": 0, "y": 0 }
         },
@@ -68,6 +71,7 @@
         {
           "id": "city_ne",
           "type": "city",
+          "depth": 14.14213562373095,
           "hasShield": true,
           "shieldSpot": { "x": 34, "y": -34 },
           "ports": [1, 4],
@@ -89,6 +93,7 @@
         {
           "id": "city_ne",
           "type": "city",
+          "depth": 14.14213562373095,
           "ports": [1, 4],
           "meepleSpot": { "x": 15, "y": -15 }
         },
@@ -108,6 +113,7 @@
         {
           "id": "city_new",
           "type": "city",
+          "depth": -30,
           "hasShield": true,
           "shieldSpot": { "x": -34, "y": -34 },
           "ports": [1, 4, 10],
@@ -142,6 +148,7 @@
         {
           "id": "city_new",
           "type": "city",
+          "depth": -30,
           "ports": [1, 4, 10],
           "meepleSpot": { "x": 0, "y": -10 }
         },
@@ -174,6 +181,7 @@
         {
           "id": "city_n",
           "type": "city",
+          "depth": 30,
           "ports": [1],
           "meepleSpot": { "x": 0, "y": -40 }
         },
@@ -187,6 +195,7 @@
         {
           "id": "city_s",
           "type": "city",
+          "depth": 30,
           "ports": [7],
           "meepleSpot": { "x": 0, "y": 40 }
         }
@@ -199,6 +208,7 @@
         {
           "id": "city_n",
           "type": "city",
+          "depth": 30,
           "ports": [1],
           "meepleSpot": { "x": 0, "y": -40 }
         },
@@ -212,6 +222,7 @@
         {
           "id": "city_w",
           "type": "city",
+          "depth": 30,
           "ports": [10],
           "meepleSpot": { "x": -40, "y": 0 }
         }
@@ -224,6 +235,7 @@
         {
           "id": "city_n",
           "type": "city",
+          "depth": 30,
           "ports": [1],
           "meepleSpot": { "x": 0, "y": -40 }
         },
@@ -243,6 +255,7 @@
         {
           "id": "city_n",
           "type": "city",
+          "depth": 30,
           "ports": [1],
           "meepleSpot": { "x": 0, "y": -40 }
         },
@@ -274,6 +287,7 @@
         {
           "id": "city_n",
           "type": "city",
+          "depth": 30,
           "ports": [1],
           "meepleSpot": { "x": 0, "y": -40 }
         },
@@ -305,6 +319,7 @@
         {
           "id": "city_nw",
           "type": "city",
+          "depth": -14.14213562373095,
           "hasShield": true,
           "shieldSpot": { "x": -34, "y": -34 },
           "ports": [1, 10],
@@ -339,6 +354,7 @@
           {
           "id": "city_nw",
           "type": "city",
+          "depth": -14.14213562373095,
           "ports": [1, 10],
           "meepleSpot": { "x": -25, "y": -25 }
           
@@ -371,6 +387,7 @@
         {
           "id": "city_n",
           "type": "city",
+          "depth": 30,
           "ports": [1],
           "meepleSpot": { "x": 0, "y": -40 }
         },
@@ -402,6 +419,7 @@
         {
           "id": "city_n",
           "type": "city",
+          "depth": 30,
           "ports": [1],
           "meepleSpot": { "x": 0, "y": -40 }
         },
@@ -458,6 +476,7 @@
         {
           "id": "city_ew",
           "type": "city",
+          "depth": -30,
           "hasShield": true,
           "shieldSpot": { "x": 34, "y": 0 },
           "ports": [4, 10],
@@ -486,6 +505,7 @@
         {
           "id": "city_ew",
           "type": "city",
+          "depth": -30,
           "ports": [4, 10],
           "meepleSpot": { "x": 0, "y": 0 }
         },

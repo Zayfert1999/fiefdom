@@ -16,6 +16,8 @@ export interface Spot {
 export interface TileFeature {
   id: string;
   type: FeatureType;
+  /** Максимальное отклонение контура города от хорды по внешней нормали. */
+  depth?: number;
   hasShield?: boolean;
   shieldSpot?: Spot;
   ports: Port[];

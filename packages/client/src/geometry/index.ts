@@ -71,7 +71,7 @@ export {
 } from './tile/generators/index.ts';
 export type {
     GenerateOptions, GeneratedGeometries, PlazaParams,
-    CityShapeParams, MonasteryShapeParams, RoadShapeParams, ShapeParams,
+    MonasteryShapeParams, RoadShapeParams, ShapeParams,
 } from './tile/generators/index.ts';
 
 // 🏰 Городские стены

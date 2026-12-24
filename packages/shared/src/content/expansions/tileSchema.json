@@ -20,6 +20,9 @@
     "feature": {
       "type": "object",
       "required": ["id", "type", "ports", "meepleSpot"],
+      "if": { "properties": { "type": { "const": "city" } } },
+      "then": { "required": ["depth"] },
+      "else": { "not": { "required": ["depth"] } },
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1 },
@@ -30,6 +33,7 @@
           "items": { "type": "integer", "minimum": 0, "maximum": 11 }
         },
         "meepleSpot": { "$ref": "#/definitions/spot" },
+        "depth": { "type": "number", "minimum": -45, "maximum": 45 },
         "hasShield": { "type": "boolean" },
         "shieldSpot": { "$ref": "#/definitions/spot" },
         "adjacentCities": {

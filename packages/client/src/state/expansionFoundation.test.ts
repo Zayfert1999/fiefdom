@@ -46,7 +46,7 @@ afterEach(() => {
 describe('каталог и конфигурация партии', () => {
   it('загружает 72 физических тайла, стартовый тайл и восемь миплов из базового набора', () => {
     const content = resolveGameContent(config);
-    expect(content.expansions).toEqual([{ id: 'base', version: '2.1.0' }]);
+    expect(content.expansions).toEqual([{ id: 'base', version: '2.3.0' }]);
     expect(content.tiles.reduce((sum, tile) => sum + tile.quantity, 0)).toBe(72);
     expect(content.startTileId).toBe('tile_CRFR');
     expect(content.tiles.some(tile => tile.id === content.startTileId)).toBe(true);
@@ -193,7 +193,7 @@ describe('границы восстановления партии', () => {
     const own = server.serializeForPlayer('a', common);
     expect(spectator.drawnTile).toBeNull();
     expect(own.drawnTile).toEqual(server.drawnTile);
-    expect(own.expansions).toEqual([{ id: 'base', version: '2.1.0' }]);
+    expect(own.expansions).toEqual([{ id: 'base', version: '2.3.0' }]);
     expect(own).not.toHaveProperty('deck');
     expect(JSON.stringify(own)).not.toContain('private-test-seed');
     expect(applyServerState(own)).toBe(true);
@@ -372,7 +372,7 @@ describe('границы восстановления партии', () => {
       expect(files.get('Fiefdom_player_name')).toBe(profile.playerName);
       expect(files.get('Fiefdom_player_color')).toBe(profile.playerColor);
       expect(useGameStore.getState().clockSnapshot?.banksMs).toEqual({ a: 290000, b: 300000 });
-      expect(useGameStore.getState().content?.expansions).toEqual([{ id: 'base', version: '2.1.0' }]);
+      expect(useGameStore.getState().content?.expansions).toEqual([{ id: 'base', version: '2.3.0' }]);
     }
 
     const saved = JSON.parse(files.get(SAVE_KEYS.LOCAL)!);
@@ -389,7 +389,7 @@ describe('границы восстановления партии', () => {
     const historicalTile = { id: drawnTile.id, features: drawnTile.features, quantity: 1 };
     const legacy = { ...saved, drawnTile: historicalTile, deck: [historicalTile] };
     const migrated = deserializeGameState(legacy);
-    expect(migrated.content.expansions).toEqual([{ id: 'base', version: '2.1.0' }]);
+    expect(migrated.content.expansions).toEqual([{ id: 'base', version: '2.3.0' }]);
     expect(migrated.drawnTile?.geometrySeed).toBe(drawnTile.id);
     const historicalStart = migrated.board.get('0,0')!;
     expect(historicalStart.geometrySeed).toBe(historicalStart.templateId);

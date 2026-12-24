@@ -15,7 +15,7 @@ let hits = 0;
 let misses = 0;
 
 export function tileBundleCacheKey(tile: TileGeometryInput, params: GeometryParams): string {
-    return JSON.stringify([tile.id, tile.geometrySeed, hashGeometryParams(params, 'tile')]);
+    return JSON.stringify([tile.id, tile.geometrySeed, tile.features.map(({ id, depth }) => [id, depth]), hashGeometryParams(params, 'tile')]);
 }
 
 /** Бандл тайла из кэша или построенный заново */

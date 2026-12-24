@@ -1,6 +1,6 @@
 /** Настройки форм города и дороги, масштаба модели и рельефа вокруг неё. */
 import { memo } from 'react';
-import { MUTED, ParamNumber, ResetButton } from './base';
+import { ParamNumber, ResetButton } from './base';
 import { ParamSection } from '../ParamGroup';
 import type {
   ShapeParams,
@@ -14,33 +14,10 @@ interface ShapeControlsProps {
   onReset: () => void;
 }
 
-export const ShapeControls = memo(({ params, onChange, onReset, section }: ShapeControlsProps & { section?: "road" | "city" }) => {
+export const ShapeControls = memo(({ params, onChange, onReset }: ShapeControlsProps) => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ fontSize: 10.5, color: MUTED, lineHeight: 1.3 }}>
-        Формы до шума: из этих параметров строятся контуры городов, монастырей и дорог.
-        Диапазоны подобраны так, чтобы форма оставалась простой на любом тайле.
-      </div>
-
-      {section !== "road" && <ParamSection title="Город">
-        <ParamNumber
-          label="Глубина шапки / выреза" value={params.city.capDepth}
-          hint="Глубина дуги, которой город «отрезан» от стороны тайла без дороги."
-          onChange={(v) => onChange('city', { capDepth: v })}
-        />
-        <ParamNumber
-          label="Глубина выреза под дорогу" value={params.city.roadArcDepth}
-          hint="Глубина дуги там, где к городу подходит дорога."
-          onChange={(v) => onChange('city', { roadArcDepth: v })}
-        />
-        <ParamNumber
-          label="Изгиб диагонали" value={params.city.diagBulge}
-          hint="Насколько выгнута граница города между двумя соседними сторонами. 0 — прямая."
-          onChange={(v) => onChange('city', { diagBulge: v })}
-        />
-      </ParamSection>}
-
-      {section !== "city" && <ParamSection title="Дорога">
+      <ParamSection title="Дорога">
         <ParamNumber
           label="Ширина" value={params.road.width}
           hint="Если ширина больше радиуса мипла × 2, мипл помещается на дороге."
@@ -61,9 +38,9 @@ export const ShapeControls = memo(({ params, onChange, onReset, section }: Shape
           hint="Тупиковая дорога заходит под город перед обрезкой. Должен перекрывать амплитуду шума на их контуре, иначе у торца видна щель, а при нуле поля по бокам дороги могут слиться (аудит: field-unassigned)."
           onChange={(v) => onChange('road', { endOverlap: v })}
         />
-      </ParamSection>}
+      </ParamSection>
 
-      <div><ResetButton onClick={onReset} label="↺ Сбросить формы города и дороги" /></div>
+      <div><ResetButton onClick={onReset} label="↺ Сбросить настройки формы дороги" /></div>
     </div>
   );
 });

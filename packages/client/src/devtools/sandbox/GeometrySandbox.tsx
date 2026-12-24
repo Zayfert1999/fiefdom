@@ -48,6 +48,16 @@ const VIEW_TABS: ReadonlyArray<readonly [SandboxViewMode, string]> = [
 export const GeometrySandbox = () => {
   const setLobbyScreen = useGameStore((s) => s.setLobbyScreen);
   const definitions = useLiveTiles();
+  const [cityDepths, setCityDepths] = useState<ReadonlyMap<string, number>>(new Map());
+  const setCityDepth = (tileId: string, featureId: string, depth: number | undefined) => {
+    setCityDepths(previous => {
+      const next = new Map(previous);
+      const key = JSON.stringify([tileId, featureId]);
+      if (depth === undefined) next.delete(key);
+      else next.set(key, depth);
+      return next;
+    });
+  };
 
   // 🎯 ВЫБОР ТАЙЛА И ВКЛАДКА
   const [selectedTileKey, setSelectedTileKey] = useState('');
@@ -81,9 +91,14 @@ export const GeometrySandbox = () => {
     const instances = definitions.flatMap(tile => Array.from({ length: tile.quantity }, () => tile));
     const seed = deferredSeed.trim() || 'sandbox';
     return instances.map(({ id, features }, instanceIndex) => ({
-      id, features, instanceIndex, geometrySeed: `${seed}:${id}:${instanceIndex}`,
+      id, instanceIndex,
+      features: features.map(feature => {
+        const depth = cityDepths.get(JSON.stringify([id, feature.id]));
+        return depth === undefined ? feature : { ...feature, depth };
+      }),
+      geometrySeed: `${seed}:${id}:${instanceIndex}`,
     }));
-  }, [definitions, deferredSeed]);
+  }, [definitions, deferredSeed, cityDepths]);
 
   // 🎛 ПАРАМЕТРЫ ГЕОМЕТРИИ (geometryParams.json)
   const { params, error: geometryError, savedParams, deferredParams, tileParams, isPending, dirty, actions } = useSandboxParams();
@@ -184,6 +199,7 @@ export const GeometrySandbox = () => {
             actions={actions}
             tiles={definitions}
             selectedTile={selectedTile}
+            onCityDepth={setCityDepth}
             noiseEnabled={noiseEnabled}
             onNoiseEnabledChange={setNoiseEnabled}
             sandboxSeed={sandboxSeed}

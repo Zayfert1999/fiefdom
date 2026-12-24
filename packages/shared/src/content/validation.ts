@@ -1,4 +1,5 @@
 /** Проверка JSON до его использования игровым каталогом и песочницей. */
+import { cityDepthRange } from './cityDepth';
 import { z } from 'zod';
 import { PORTS_COUNT } from '../game/portUtils';
 import type { ExpansionDefinition } from './types';
@@ -9,11 +10,13 @@ const spot = z.strictObject({ x: spotCoordinate, y: spotCoordinate });
 const positiveCount = z.number().int().positive();
 
 export const expansionRefSchema = z.strictObject({ id, version: z.string().min(1) });
+const cityDepthEditSchema = z.strictObject({ tileId: id, featureId: id, depth: z.number(), previousDepth: z.number() });
 const featureSchema = z.strictObject({
   id,
   type: z.enum(['road', 'city', 'monastery', 'field']),
   ports: z.array(z.number().int().min(0).max(PORTS_COUNT - 1)),
   meepleSpot: spot,
+  depth: z.number().optional(),
   hasShield: z.boolean().optional(),
   shieldSpot: spot.optional(),
   adjacentCities: z.array(id).optional(),
@@ -67,6 +70,14 @@ export function parseExpansion(input: unknown, source = 'JSON'): ExpansionDefini
       const path = `тайл «${tile.id}».features.${feature.id}`;
       if (featureIds.has(feature.id)) fail(`${path}.id`, 'повторный ID фичи');
       featureIds.add(feature.id);
+      if (feature.type === 'city') {
+        const range = cityDepthRange(feature, tile.features);
+        if (!range || feature.depth === undefined || feature.depth < range[0] || feature.depth > range[1]) {
+          fail(`${path}.depth`, range ? `ожидается значение от ${range[0]} до ${range[1]}` : 'неподдерживаемая топология города');
+        }
+      } else if (feature.depth !== undefined) {
+        fail(`${path}.depth`, 'параметр доступен только городу');
+      }
 
       // Пустые порты допустимы, а занятый порт однозначно определяет фичу для стыковки.
       for (const port of feature.ports) {
@@ -80,4 +91,17 @@ export function parseExpansion(input: unknown, source = 'JSON'): ExpansionDefini
   }
   const { id, name, version, description, setup, pieces, tiles } = expansion;
   return { id, name, version, description, setup, pieces, tiles };
+}
+
+/** Применяет правку одной фичи к текущему файлу, включая проверку диапазона по портам. */
+export function editBaseCityDepth(input: unknown, current: unknown): unknown {
+  const { tileId, featureId, depth, previousDepth } = cityDepthEditSchema.parse(input);
+  const base = expansionSchema.parse(current);
+  const tile = base.tiles.find(tile => tile.id === tileId);
+  const city = tile?.features.find(feature => feature.id === featureId && feature.type === 'city');
+  if (base.id !== 'base' || !city) throw new Error('Город отсутствует в базовом наборе');
+  if (city.depth !== previousDepth) throw new Error('Глубина в файле изменилась. Дождитесь обновления каталога.');
+  city.depth = depth;
+  parseExpansion(base);
+  return base;
 }

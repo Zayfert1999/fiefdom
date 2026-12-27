@@ -10,7 +10,7 @@ import { applyTileToBoardAndRM, getValidRotations } from '@fiefdom/shared/game/t
 import type { GameStore } from '../useGameStore';
 import type { MoveSnapshot, PlacementAnimation, UnitActionDraft, UnitActionSelection } from '../types';
 import { audioManager } from '@/audio/audioManager';
-import { activeUnitDraft } from '../unitActionSelectors';
+import { activeUnitDraft, matchesPlacementChoice } from '../unitActionSelectors';
 
 export interface ClientSlice {
     previewTile: PreviewTile | null;
@@ -218,7 +218,7 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
         if (!draft) return;
         const unitType = action.type === 'placeUnit' ? action.unitType
             : getPlacedUnits(state.board.get(action.tileKey)).find(unit => unit.id === action.unitId)?.unitType;
-        if (!unitType || (action.type === 'placeUnit' && unitType !== draft.unitType) || !draft.actions.some(candidate =>
+        if (!unitType || (action.type === 'placeUnit' && !matchesPlacementChoice(draft, action)) || !draft.actions.some(candidate =>
             candidate.type !== 'skip' && sameUnitAction(action, candidate))) {
             audioManager.playSfx('invalid');
             return;

@@ -3,6 +3,7 @@
 import { logger } from '@/utils/logger';
 import type { GameSocket } from '@/network/socket';
 import { useGameStore } from '@/state/useGameStore';
+import { setPreferredGameConfig } from '@/state/preferredGameConfig';
 import { clearConnectionInfo } from '@/network/persistence';
 import { toast } from '@/state/useToastStore';
 import { applyServerState } from './applyServerState';
@@ -149,6 +150,7 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     const store = useGameStore.getState();
     if (store.roomId === roomId && store.phase === 'lobby' && store.roomSettings) {
       store._setRoomSettings({ ...store.roomSettings, gameConfig: config });
+      if (store.isHost) setPreferredGameConfig(config);
     }
   });
 

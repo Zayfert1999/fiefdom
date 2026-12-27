@@ -18,6 +18,8 @@ import type { UnitTypeId } from '@fiefdom/shared/game/unitRegistry';
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { getBundle } from '@/assets/tileGeometry';
 import type { TileBundle } from '@/geometry/tile/tileMesh';
+import type { UnitActionDraft } from '@/state/types';
+import { matchesPlacementChoice } from '@/state/unitActionSelectors';
 import { featureSurface, localToWorld, surfaceTopY, type LocalPoint } from '../../board/boardMath';
 import { BOARD_MESH_PARAMS } from '@/renderer3d/board/boardRenderSettings';
 
@@ -60,6 +62,20 @@ export function availableUnitSpots(tile: PlacedTile, regions: RegionManager, pla
       world: localToWorld(tile.x, tile.y, tile.rotation, placement.local),
     }];
   });
+}
+
+export function draftPlacementSpots(tile: PlacedTile, regions: RegionManager, player: Player, draft: UnitActionDraft) {
+  const targets = new Map<UnitTypeId, Set<string>>();
+  for (const action of draft.actions) {
+    if (action.type !== 'placeUnit' || !matchesPlacementChoice(draft, action)) continue;
+    const features = targets.get(action.unitType) ?? new Set<string>();
+    features.add(action.featureId);
+    targets.set(action.unitType, features);
+  }
+  return [...targets].flatMap(([unitType, features]) =>
+    availableUnitSpots(tile, regions, player, unitType)
+      .filter(({ feature }) => features.has(feature.id))
+      .map(spot => ({ ...spot, unitType })));
 }
 
 /** Фича тайла по id */

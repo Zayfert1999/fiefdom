@@ -8,7 +8,7 @@ import { SessionSettings } from '@/ui/lobby/SessionSettings';
 import { RoomBrowser } from '@/ui/lobby/RoomBrowser';
 import { TimeControlSettings } from '@/ui/lobby/TimeControlSettings';
 import { ExpansionSettings } from './ExpansionSettings';
-import type { GameConfig } from '@fiefdom/shared/game/gameConfig';
+import { setPreferredGameConfig, usePreferredGameConfig } from '@/state/preferredGameConfig';
 import { DEFAULT_TIME_CONTROL, formatTimeControl, normalizeTimeControl, type TimeControl } from '@fiefdom/shared/game/fischerClock';
 
 // 🌟 Единый CSS-модуль для всех лобби
@@ -37,7 +37,7 @@ export function NetworkLobbyView({
   const [showRegions, setShowRegions] = useState(true);
   const [showDeadCells, setShowDeadCells] = useState(true);
   const [enabledDeckView, setEnabledDeckView] = useState(true);
-  const [gameConfig, setGameConfig] = useState<GameConfig>({ expansions: [] });
+  const gameConfig = usePreferredGameConfig();
 
   // 🌟 Если уже в комнате — показываем экран ожидания
   useEffect(() => {
@@ -145,7 +145,7 @@ export function NetworkLobbyView({
             value={timeControl}
             onChange={(value) => setTimeControl(value ?? DEFAULT_TIME_CONTROL)}
           />
-          <ExpansionSettings value={gameConfig} onChange={setGameConfig} />
+          <ExpansionSettings value={gameConfig} onChange={setPreferredGameConfig} />
 
           {/*  Настройки сессии */}
           <SessionSettings
@@ -175,10 +175,7 @@ export function NetworkLobbyView({
     return (
       <RoomBrowser connectionError={connectionError} roomList={roomList} playerName={profileName} playerColor={profileColor}
         startRoomBrowsing={startRoomBrowsing} stopRoomBrowsing={stopRoomBrowsing} refreshRoomList={refreshRoomList} joinRoom={joinRoom}
-        onBack={handleBackToMainMenu} onCreate={() => {
-          setGameConfig({ expansions: [] });
-          setScreen('create');
-        }}>
+        onBack={handleBackToMainMenu} onCreate={() => setScreen('create')}>
         <form className={styles.joinCode} onSubmit={event => { event.preventDefault(); if (roomId.length === 6) handleJoinRoom(); }}>
           <input aria-label="Код комнаты" placeholder="Код комнаты" value={roomId}
             onChange={e => setRoomId(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))} maxLength={6} className={styles.input} />

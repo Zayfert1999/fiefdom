@@ -269,8 +269,12 @@ describe('границы восстановления партии', () => {
     const place = (x: number, y: number, featureId: string) => {
       store.startPreview(x, y);
       store.confirmPreview();
-      store.selectUnitType('abbot');
+      if (featureId === 'garden') expect(useGameStore.getState().unitActionDraft?.unitType).toBe('meeple');
+      else store.selectUnitType('abbot');
       store.selectUnitAction({ type: 'placeUnit', unitType: 'abbot', featureId }, { x: 50, y: 50 });
+      expect(useGameStore.getState().unitActionDraft).toMatchObject({
+        unitType: 'abbot', selected: { type: 'placeUnit', unitType: 'abbot', featureId },
+      });
       store.confirmUnitAction();
     };
     store.drawTile();

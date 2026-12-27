@@ -63,7 +63,7 @@ export function ActionPanel({ ownsTurn }: { ownsTurn: boolean }) {
                   disabled={!draft?.availableTypes.includes(type)}>
                   {type === 'abbot' ? <Abbot className={styles.unitIcon} aria-hidden="true" />
                     : <Meeple className={styles.unitIcon} viewBox="8 8 34 34" aria-hidden="true" />}
-                  <span>{unitTypeLabel(type)} ×{getUnitCount(player.inventory, type)}</span>
+                  <span>×{getUnitCount(player.inventory, type)}</span>
                   {recallTypes.has(type) && <Undo2 size={16} aria-hidden="true" />}
                 </Button>
               ))}

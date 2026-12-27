@@ -25,6 +25,7 @@ import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { resolveGameContent } from '@fiefdom/shared/content/resolveGameContent';
 import { applyTileToBoardAndRM } from '@fiefdom/shared/game/tileUtils';
 import { applyMove } from '@fiefdom/shared/game/applyMove';
+import { getPreparedActions } from '@fiefdom/shared/game/moveActions';
 import { createScoreBreakdown } from '@fiefdom/shared/game/scoreCategories';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { createUnitRegistry } from '@fiefdom/shared/game/unitRegistry';
@@ -77,16 +78,19 @@ async function startAbbotSelection(kind: 'garden' | 'monastery', tileId?: string
   const regionManager = new RegionManager(createUnitRegistry(content.units));
   const { newBoard, newRM } = applyTileToBoardAndRM(board, regionManager, drawnTile, x, y, rotation);
   const players = fixture.players.map(player => ({ ...player, inventory: createUnitInventory(content.units) }));
+  const currentTurn = kind === 'garden' ? 0 : 1;
+  const actions = getPreparedActions({
+    ok: true, board: newBoard, regionManager: newRM, tileKey: key, placedTile: newBoard.get(key)!,
+  }, players[currentTurn]);
   useGameStore.setState({
     content, board: newBoard, players, regionManager: newRM, phase: 'unitAction',
-    currentTurn: kind === 'garden' ? 0 : 1, previewTile: null,
+    currentTurn, previewTile: null,
     moveSnapshot: {
       board, drawnTile, deck: [], players, regionManager, previewTileRegionManager: newRM,
       previewTile: { x, y, tile: drawnTile, rotation, displayRotation: rotation, validRotations: [rotation], currentRotationIndex: 0 },
     },
     unitActionDraft: {
-      actions: [{ type: 'placeUnit', unitType: 'abbot', featureId: kind }],
-      availableTypes: ['abbot'], unitType: 'abbot', selected: null,
+      actions, availableTypes: ['meeple', 'abbot'], unitType: kind === 'garden' ? 'meeple' : 'abbot', selected: null,
     },
   });
   const geometry = await getUnitModel('abbot').load();

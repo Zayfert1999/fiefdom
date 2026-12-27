@@ -15,7 +15,7 @@ import { BOARD_DRAG_THRESHOLD_PX } from '../board/boardMath';
 import { registerBoardTap } from '../board/boardTap';
 import { BOARD_TOP_Y } from '../board/boardRenderSettings';
 import { MEEPLE_HEIGHT, MEEPLE_HIT_RADIUS } from '../props/meeple/MeepleModel';
-import { availableUnitSpots } from '../props/meeple/spotUtils';
+import { availableUnitSpots, draftPlacementSpots } from '../props/meeple/spotUtils';
 import { CAMERA_PARAMS, type CameraView } from './cameraParams';
 import {
   acceptsMotion, clampZoom, controlsLimits, equivalentDistance, interruptMotion, offsetFromAngles,
@@ -205,8 +205,10 @@ export function CameraRig({ commands, onViewChange, available }: {
       const originalZoom = clampZoom(current.distance);
       const state = useGameStore.getState();
       const player = state.players[state.currentTurn];
-      const unitType = state.unitActionDraft?.unitType ?? (player && Object.keys(player.inventory)[0]);
-      const spots = player && unitType ? availableUnitSpots(last, state.regionManager, player, unitType) : [];
+      const draft = activeUnitDraft(state);
+      const unitType = player && Object.keys(player.inventory)[0];
+      const spots = player && draft ? draftPlacementSpots(last, state.regionManager, player, draft)
+        : player && unitType ? availableUnitSpots(last, state.regionManager, player, unitType) : [];
       let bounds = lastBounds(spots.length ? Math.max(focus.meepleRadiusTiles, 0.5) : 0.5);
       // Добавляем габариты доступных фигур. Верхнюю границу рельефа берём
       // из настроек доски, чтобы кадр не зависел от перестроения меша поля.

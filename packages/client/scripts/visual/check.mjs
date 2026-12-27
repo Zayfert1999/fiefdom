@@ -241,10 +241,14 @@ async function checkBrowser() {
     for (const [kind, color] of [['garden', 'ec3131'], ['monastery', '376dfa']]) {
       const abbot = await evaluate(`window.visualCheck.startAbbotSelection("${kind}")`);
       assert.ok(abbot.aligned && abbot.abbot && abbot.overlay, `${viewport.name} abbot on ${kind}`);
+      const buttons = () => evaluate(`Array.from(document.querySelectorAll('[aria-label="Тип фигурки"] button'),
+        button => [button.textContent, button.getAttribute('aria-pressed')])`);
+      assert.deepEqual(await buttons(), [['×7', String(kind === 'garden')], ['×1', String(kind === 'monastery')]]);
       const shot = await call('Page.captureScreenshot', { format: 'png' });
       await writeFile(join(output, `${viewport.name}-abbot-${kind}.png`), Buffer.from(shot.data, 'base64'));
       await selectTarget(abbot.pointer);
       await waitFor(() => evaluate(`window.visualCheck.hasSelectedAbbot("${abbot.key}")`), `Выбор аббата на ${kind}`);
+      assert.deepEqual(await buttons(), [['×7', 'false'], ['×1', 'true']]);
       const marker = await evaluate(`window.visualCheck.checkAbbotPlacement("${abbot.key}")`);
       assert.equal(marker.unitType, 'abbot');
       for (const phase of [marker.temporary, marker.placed, marker.returning]) {

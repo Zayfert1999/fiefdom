@@ -1,15 +1,4 @@
-/** Показывает модель выбранного типа фигурки в доступных точках тайла примерки. */
-// Предлагает споты из геометрии размещённого экземпляра тайла.
-// Использует порог перетаскивания доски, чтобы панорама не ставила мипла.
-// 🔶 СПОТЫ ДЛЯ ВЫБОРА МИПЛА (аналог SVG MeepleSelectionLayer)
-// В фазе unitAction на последнем тайле показываются полупрозрачные
-// «призраки» миплов на каждой свободной фиче. Наведение окрашивает призрак
-// в цвет игрока и увеличивает ×1.3, клик ставит временного мипла
-// (selectUnitAction).
-//
-// Какие фичи доступны — логика SVG-слоя без изменений. В стор уходят
-// координаты в системе [0, 100] (протокол прежний), но вычисленные из
-// процедурной геометрии, а не из ручных данных.
+/** Показывает доступные цели на тайле и передаёт тип фигурки вместе с выбранной целью. */
 import { memo, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
@@ -22,7 +11,7 @@ import { unitTargetEvents } from '../../board/boardTap';
 import { MeepleFigure, useMeepleMaterial } from './MeepleModel';
 import { UnitHitTarget } from './UnitHitTarget';
 import { getUnitModel, useUnitGeometry } from './meepleGeometry';
-import { availableUnitSpots } from './spotUtils';
+import { draftPlacementSpots } from './spotUtils';
 import { fieldSurfaceY } from '../../terrain/fieldTerrain';
 import { useFieldTerrain } from '../../terrain/useFieldTerrain';
 
@@ -90,33 +79,29 @@ export const MeepleSelectionLayer3D = memo(() => {
   const currentPlayer = useGameStore((s) => s.players[s.currentTurn]);
   const regionManager = useGameStore((s) => s.regionManager);
   const selectUnitAction = useGameStore((s) => s.selectUnitAction);
-  const unitType = draft?.unitType;
   const terrain = useFieldTerrain();
 
   const target = useMemo(() => {
-    if (!draft || !targetKey || !currentPlayer || !unitType) return null;
+    if (!draft || !targetKey || !currentPlayer) return null;
     const tile = board.get(targetKey);
     if (!tile) return null;
 
-    const allowed = new Set(draft.actions.flatMap(action =>
-      action.type === 'placeUnit' && action.unitType === unitType ? [action.featureId] : []));
-    const spots = availableUnitSpots(tile, regionManager, currentPlayer, unitType)
-      .filter(({ feature }) => allowed.has(feature.id))
-      .map(({ feature, local, world, surfaceY }) => {
+    return draftPlacementSpots(tile, regionManager, currentPlayer, draft)
+      .map(({ feature, unitType, local, world, surfaceY }) => {
         // Поле с рельефом: призрак стоит на холме, а не на плоском уровне.
         const hill = feature.type === 'field' && terrain.tiles ? fieldSurfaceY(terrain, world.x, world.z) : null;
         return {
           featureId: feature.id,
+          unitType,
           lying: feature.type === 'field',
           overlay: feature.type === 'monastery' || feature.type === 'garden',
           position: [world.x, hill ?? surfaceY, world.z] as [number, number, number],
           store: toStorePoint(local),
         };
       });
-    return spots.length > 0 ? spots : null;
-  }, [board, draft, targetKey, currentPlayer, regionManager, terrain, unitType]);
+  }, [board, draft, targetKey, currentPlayer, regionManager, terrain]);
 
-  if (!target || !currentPlayer || !unitType) return null;
+  if (!target || !currentPlayer) return null;
 
   return (
     <>
@@ -124,12 +109,12 @@ export const MeepleSelectionLayer3D = memo(() => {
         <SpotGhost
           key={spot.featureId}
           featureId={spot.featureId}
-          unitType={unitType}
+          unitType={spot.unitType}
           lying={spot.lying}
           overlay={spot.overlay}
           position={spot.position}
           playerColor={currentPlayer.color}
-          onSelect={() => selectUnitAction({ type: 'placeUnit', unitType, featureId: spot.featureId }, spot.store)}
+          onSelect={() => selectUnitAction({ type: 'placeUnit', unitType: spot.unitType, featureId: spot.featureId }, spot.store)}
         />
       ))}
     </>

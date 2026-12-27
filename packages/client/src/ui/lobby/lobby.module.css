@@ -83,7 +83,25 @@
 .settingsPanel,.roomCodeContainer { padding: 10px; background: #151c1899; border-radius: var(--ui-radius); }
 .expansionSettings { min-inline-size: 0; margin: 8px 0 0; padding: 0 10px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); }
 .expansionSettings legend { padding-inline: 5px; font-size: 14px; font-weight: 600; }
-.expansionSettings:disabled .settingRow { cursor: default; }
+.expansionRow { display: grid; grid-template-columns: minmax(0,1fr) 44px; align-items: center; gap: 4px; }
+.card .expansionTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 2px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+.card .expansionTitle:hover:enabled { color: var(--ui-accent); border-color: transparent; }
+.expansionTitle span { flex: 1; }
+.expansionIcon { color: var(--ui-accent); width: 24px; height: 24px; flex: none; }
+.expansionChevron { flex: none; color: var(--ui-text-muted); }
+.expansionTitle[aria-expanded="true"] .expansionChevron { transform: rotate(180deg); }
+.expansionToggle { min-height: 44px; display: grid; place-items: center; cursor: pointer; }
+.expansionToggle:has(:disabled) { cursor: default; }
+.expansionDescription { margin: 0 2px 12px 35px; color: var(--ui-text-muted); font: 400 14px/1.5 var(--ui-body-font); }
 .settingRow { cursor: pointer; }
 .settingCheckbox { width: 20px; height: 20px; accent-color: var(--ui-accent); flex: none; }
 .settingLabel { flex: 1; }

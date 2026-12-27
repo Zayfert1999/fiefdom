@@ -342,14 +342,14 @@ test('локальная партия: поворот, мипл, заверше�
   await expect(page.getByText('Итоги партии', { exact: true })).toHaveCount(0);
 });
 
-async function startNetworkPair(page, guest, { abbots = false } = {}) {
+async function startNetworkPair(page, guest, { abbots = false, rememberedAbbots = false } = {}) {
   await Promise.all([page.goto('/'), guest.goto('/')]);
   await page.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
   await page.getByRole('button', { name: 'Создать комнату', exact: true }).click();
-  const hostAbbots = page.getByRole('checkbox', { name: 'Аббаты', exact: true });
-  const guestAbbots = guest.getByRole('checkbox', { name: 'Аббаты', exact: true });
-  await expect(hostAbbots).not.toBeChecked();
-  if (abbots) await hostAbbots.check();
+  const hostAbbots = page.getByRole('checkbox', { name: 'Аббаты и сады', exact: true });
+  const guestAbbots = guest.getByRole('checkbox', { name: 'Аббаты и сады', exact: true });
+  await expect(hostAbbots).toBeChecked({ checked: rememberedAbbots });
+  await hostAbbots.setChecked(abbots);
   await page.getByRole('button', { name: 'Создать', exact: true }).click();
   await expect(page.locator('[data-screen=waiting]')).toBeVisible();
   await guest.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
@@ -365,9 +365,14 @@ async function startNetworkPair(page, guest, { abbots = false } = {}) {
   }, expansions);
   if (abbots) {
     await expect(guestAbbots).toBeChecked();
+    const guestDetails = guest.getByRole('button', { name: 'Аббаты и сады', exact: true });
+    await guestDetails.click();
+    await expect(guest.getByText(/^Каждый игрок получает одного аббата\./)).toBeVisible();
+    await expect(guestAbbots).toBeDisabled();
     await hostAbbots.click();
     await expect(hostAbbots).not.toBeChecked();
     await expect(guestAbbots).not.toBeChecked();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('fiefdom.expansions.v1'))).toBe('[]');
     expect(await changeConfig(guest, ['abbots'])).toMatchObject({ code: 'NOT_HOST' });
     expect(await changeConfig(page, ['missing'])).toMatchObject({ code: 'INVALID_DATA' });
     await expect(hostAbbots).not.toBeChecked();
@@ -389,9 +394,19 @@ async function startNetworkPair(page, guest, { abbots = false } = {}) {
 test('аббаты в локальной партии: выбор дополнения, ноль в итогах и новая базовая партия', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Локальная игра', exact: true }).click();
-  const expansion = page.getByRole('checkbox', { name: 'Аббаты', exact: true });
+  const expansion = page.getByRole('checkbox', { name: 'Аббаты и сады', exact: true });
+  const details = page.getByRole('button', { name: 'Аббаты и сады', exact: true });
+  const description = page.getByText(/^Каждый игрок получает одного аббата\./);
+  await expect(description).toBeHidden();
+  await details.click();
+  await expect(details).toHaveAttribute('aria-expanded', 'true');
+  await expect(description).toBeVisible();
   await expect(expansion).not.toBeChecked();
   await expansion.check();
+  await expect(description).toBeVisible();
+  await details.click();
+  await expect(description).toBeHidden();
+  await expect(expansion).toBeChecked();
   await page.evaluate(async path => {
     const { useGameStore } = await import(path);
     const initGame = useGameStore.getState().initGame;
@@ -432,6 +447,10 @@ test('аббаты в локальной партии: выбор дополне
   await page.getByRole('button', { name: 'Выйти в лобби' }).click();
   await page.getByRole('dialog', { name: 'Выйти в лобби?' }).getByRole('button', { name: 'Выйти', exact: true }).click();
   await page.getByRole('button', { name: 'Локальная игра', exact: true }).click();
+  await expect(expansion).toBeChecked();
+  await expansion.uncheck();
+  await page.reload();
+  await page.getByRole('button', { name: 'Локальная игра', exact: true }).click();
   await expect(expansion).not.toBeChecked();
   await start();
   await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', board: ['0,0'], ghosts: 0, animations: 0,
@@ -446,11 +465,18 @@ test('аббаты в сетевой партии: отзыв последним
   try {
     const guest = await peer.newPage();
     const selectAbbot = async (target, featureId) => {
-      await target.getByRole('button', { name: 'Аббаты ×1', exact: true }).click();
+      const abbot = target.getByRole('button', { name: 'Аббаты ×1', exact: true });
+      await expect(abbot).toHaveText('×1');
+      if (featureId === 'garden') {
+        await expect(target.getByRole('button', { name: 'Миплы ×7', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      } else {
+        await abbot.click();
+      }
       await target.evaluate(async ({ path, featureId }) => {
         const { useGameStore } = await import(path);
         useGameStore.getState().selectUnitAction({ type: 'placeUnit', unitType: 'abbot', featureId }, { x: 50, y: 50 });
       }, { path: storeModule, featureId });
+      await expect(abbot).toHaveAttribute('aria-pressed', 'true');
       await confirm(target, true);
     };
 
@@ -488,7 +514,10 @@ test('аббаты в сетевой партии: отзыв последним
       await target.getByRole('button', { name: 'Выйти в лобби' }).click();
       await target.getByRole('dialog', { name: 'Выйти в лобби?' }).getByRole('button', { name: 'Выйти', exact: true }).click();
     }
-    await startNetworkPair(page, guest);
+    await page.reload();
+    await guest.getByRole('button', { name: 'Локальная игра', exact: true }).click();
+    await expect(guest.getByRole('checkbox', { name: 'Аббаты и сады', exact: true })).not.toBeChecked();
+    await startNetworkPair(page, guest, { rememberedAbbots: true });
     for (const target of [page, guest]) {
       await expect(target.getByTitle('Запас юнитов')).toHaveText(['7', '7']);
       expect(await observe(target)).toMatchObject({ board: ['0,0'], ghosts: 0, animations: 0,

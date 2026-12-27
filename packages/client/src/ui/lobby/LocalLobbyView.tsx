@@ -5,7 +5,7 @@ import type { useGameStore } from '@/state/useGameStore';
 import { SessionSettings } from '@/ui/lobby/SessionSettings';
 import { TimeControlSettings } from '@/ui/lobby/TimeControlSettings';
 import { ExpansionSettings } from './ExpansionSettings';
-import type { GameConfig } from '@fiefdom/shared/game/gameConfig';
+import { setPreferredGameConfig, usePreferredGameConfig } from '@/state/preferredGameConfig';
 import { MenuBar } from '../common/MenuBar';
 import { LobbyPlayerRow } from '@/ui/lobby/LobbyPlayerRow';
 import { ColorPicker } from '../common/ColorPicker';
@@ -26,7 +26,7 @@ export function LocalLobbyView({
   const [editingValue, setEditingValue] = useState('');
 
   const [colorId, setColorId] = useState<string | null>(null);
-  const [gameConfig, setGameConfig] = useState<GameConfig>({ expansions: [] });
+  const gameConfig = usePreferredGameConfig();
   const target = lobbyPlayers.find(player => player.id === colorId);
   const canStart = lobbyPlayers.length >= 2;
   const canAdd = lobbyPlayers.length < 5;
@@ -146,7 +146,7 @@ export function LocalLobbyView({
           <div>
             <h3 className={styles.sectionTitle}><Castle size={20} aria-hidden="true" /> Базовая игра</h3>
             <TimeControlSettings value={localTimeControl} onChange={setLocalTimeControl} allowDisable />
-            <ExpansionSettings value={gameConfig} onChange={setGameConfig} />
+            <ExpansionSettings value={gameConfig} onChange={setPreferredGameConfig} />
             <SessionSettings
               showRegions={showRegions}
               showDeadCells={showDeadCells}

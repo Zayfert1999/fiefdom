@@ -55,8 +55,8 @@ describe('дополнение «Аббаты»', () => {
     expect(active.totalTiles).toBe(72);
     expect(base.deck.every(tile => !tile.gardenCenter)).toBe(true);
     expect(active.deck.filter(tile => tile.gardenCenter)).toHaveLength(8);
-    expect(active.players.map(player => getTotalUnitCount(player.inventory))).toEqual([9, 9]);
-    expect(base.players.map(player => getTotalUnitCount(player.inventory))).toEqual([8, 8]);
+    expect(active.players.map(player => getTotalUnitCount(player.inventory))).toEqual([8, 8]);
+    expect(base.players.map(player => getTotalUnitCount(player.inventory))).toEqual([7, 7]);
     expect(active.content.scoreCategories.map(category => category.id)).toEqual(['city', 'road', 'monastery', 'garden', 'field']);
     expect(base.players[0].pointsByCategory).not.toHaveProperty('garden');
   });
@@ -110,7 +110,7 @@ describe('дополнение «Аббаты»', () => {
       });
       expect(placedTile.features).toHaveLength(drawnTile.features.length);
       expect(regionManager.getMetadata('0,1:garden')).toMatchObject({ type: 'garden', featureKeys: new Set(['0,1:garden']) });
-      expect(players[0].inventory).toMatchObject({ meeple: { available: 8 }, abbot: { available: 0 } });
+      expect(players[0].inventory).toMatchObject({ meeple: { available: 7 }, abbot: { available: 0 } });
     }
   });
 

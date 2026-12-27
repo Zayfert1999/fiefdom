@@ -64,7 +64,7 @@ function prepareAbbots(lastMove: boolean): MoveCommand {
   expect(latest('a').gameState).toMatchObject({
     expansions: [{ id: 'base' }, { id: 'abbots', version: '1.0.0' }],
     drawnTile: { id: gardenTile.id, gardenCenter: gardenTile.gardenCenter },
-    players: [{ inventory: { meeple: 8, abbot: 1 } }, { inventory: { meeple: 8, abbot: 1 } }],
+    players: [{ inventory: { meeple: 7, abbot: 1 } }, { inventory: { meeple: 7, abbot: 1 } }],
   });
   expect(latest('b').gameState.drawnTile).toBeNull();
   expect(loop.handleCommitMove('a', MoveCommandSchema.parse({
@@ -165,7 +165,7 @@ describe('серверная обработка хода', () => {
     const closeAck = loop.handleCommitMove('b', close, Date.now());
     expect(closeAck.ok).toBe(true);
     expect(latest('a')).toMatchObject({
-      gameState: { players: [{ score: 3, inventory: { meeple: 8 } }, { score: 0, inventory: { meeple: 8 } }], turnOpen: false },
+      gameState: { players: [{ score: 3, inventory: { meeple: 7 } }, { score: 0, inventory: { meeple: 7 } }], turnOpen: false },
       presentation: { kind: 'move', regions: [{ points: 3 }] },
     });
     expect(getPlacedUnits(latest('b').gameState.board['1,0'])).toEqual([]);
@@ -318,7 +318,7 @@ describe('серверная обработка хода', () => {
     const turnId = state.turnId;
     loop.onPlayerLeft('b');
     expect(latest('a')).toMatchObject({
-      gameState: { turnId, phase: 'gameOver', players: [{ score: 2, inventory: { meeple: 8 } }, { score: 0, inventory: { meeple: 8 } }] },
+      gameState: { turnId, phase: 'gameOver', players: [{ score: 2, inventory: { meeple: 7 } }, { score: 0, inventory: { meeple: 7 } }] },
       presentation: { kind: 'final', reason: 'forfeit', regions: [{ type: 'road', isComplete: false }] },
     });
     vi.advanceTimersByTime(10_000);
@@ -362,7 +362,7 @@ describe('серверная обработка хода', () => {
     expect(latest('a').presentation).toMatchObject({
       kind: 'final', regions: [{ type: 'field', isComplete: false, points: 0 }],
     });
-    expect(getUnitCount(state.players[0].inventory, 'meeple')).toBe(8);
+    expect(getUnitCount(state.players[0].inventory, 'meeple')).toBe(7);
     expect([...state.board.values()].every(tile => getPlacedUnits(tile).length === 0)).toBe(true);
   });
 
@@ -373,7 +373,7 @@ describe('серверная обработка хода', () => {
     expect(loop.handleCommitMove('b', command(-1, true), Date.now()).ok).toBe(true);
     const moveUpdate = messages.get('b')?.mock.calls.filter(([event]) => event === 'game:state-update').at(-2)?.[1];
     expect(moveUpdate).toMatchObject({
-      gameState: { players: [{ score: 0, inventory: { meeple: 8 } }, { score: 3, inventory: { meeple: 8 } }] },
+      gameState: { players: [{ score: 0, inventory: { meeple: 7 } }, { score: 3, inventory: { meeple: 7 } }] },
       presentation: { kind: 'move', regions: [{ meeples: [{ playerId: 'b' }] }] },
     });
     expect(getPlacedUnits(state.board.get('-1,0'))).toHaveLength(0);

@@ -244,7 +244,7 @@ describe('queuedRegionKeys', () => {
       await vi.runAllTimersAsync();
       await expect(done).resolves.toBe(true);
       expect(store.getState().phase).toBe('gameOver');
-      expect(store.getState().players[0]).toMatchObject({ score: meeplePlaced ? 2 : 0, inventory: { meeple: { available: 8 } } });
+      expect(store.getState().players[0]).toMatchObject({ score: meeplePlaced ? 2 : 0, inventory: { meeple: { available: 7 } } });
       expectIdle(store.getState());
     } finally {
       store.getState().resetScoreAnimations(store.getInitialState());

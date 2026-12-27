@@ -36,10 +36,10 @@ describe('реестр типов юнитов', () => {
     const disabled = resolveGameContent({ expansions: [] }, catalog);
     featureTypes.pop();
     expect(active.units).toEqual([
-      { ...meeple, initialCount: 8 },
+      { ...meeple, initialCount: 7 },
       { ...scout, initialCount: 2 },
     ]);
-    expect(disabled.units).toEqual([{ ...meeple, initialCount: 8 }]);
+    expect(disabled.units).toEqual([{ ...meeple, initialCount: 7 }]);
     expect(Object.isFrozen(active.units)).toBe(true);
     expect(Object.isFrozen(active.units[1].rules.placement.featureTypes)).toBe(true);
   });

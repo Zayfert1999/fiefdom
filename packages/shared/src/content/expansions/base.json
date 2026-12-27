@@ -2,10 +2,10 @@
   "$schema": "./expansionSchema.json",
   "id": "base",
   "name": "Fiefdom Base Game",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Базовый набор тайлов Fiefdom (72 тайла) — 12-портовая система. Система координат: [-50, 50], центр = (0, 0).",
   "setup": { "startTileId": "tile_CRFR" },
-  "pieces": { "meeple": 8 },
+  "pieces": { "meeple": 7 },
   "tiles": [
     {
       "id": "tile_CCCC-S",

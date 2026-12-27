@@ -40,7 +40,7 @@ it('начисляет очки по категории события и сох
   regions.addUnit('0,0:road_s', 'a', 'meeple');
   const player: Player = {
     id: 'a', name: 'Аня', color: '#334455', score: 0,
-    inventory: createUnitInventory(units, { meeple: 7 }), pointsByCategory: createScoreBreakdown(scoreCategories),
+    inventory: createUnitInventory(units, { meeple: 6 }), pointsByCategory: createScoreBreakdown(scoreCategories),
   };
   const event = buildCompletedRegion(board, regions, '0,0:road_s')!;
   expect(event).toMatchObject({ category: 'road', reason: 'final', isComplete: false });
@@ -53,7 +53,7 @@ it('начисляет очки по категории события и сох
   const result = settleRegions(board, regions, [player], [early, early]);
   expect(result.regions).toMatchObject([{ type: 'road', category: 'garden', reason: 'recall', isComplete: false }]);
   const [winner] = result.players;
-  expect(winner).toMatchObject({ score: 1, pointsByCategory: { garden: 1, road: 0 }, inventory: { meeple: { available: 8 } } });
+  expect(winner).toMatchObject({ score: 1, pointsByCategory: { garden: 1, road: 0 }, inventory: { meeple: { available: 7 } } });
   expect(winner.score).toBe(Object.values(winner.pointsByCategory).reduce((sum, points) => sum + points, 0));
   expect(regions.getMetadata(event.rootKey)).toMatchObject({ isScored: true, isComplete: false });
   expect(settleRegions(board, regions, result.players, [early]).regions).toEqual([]);

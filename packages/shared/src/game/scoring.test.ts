@@ -84,7 +84,7 @@ it('считает два щита и возвращает двух миплов
   const found = findCompletedRegionsOnTile(game.board, game.rm, last);
   expect(found).toMatchObject([{ type: 'city', points: 14, winners: ['a'], isComplete: true }]);
   const result = settleRegions(game.board, game.rm, game.players, found);
-  expect(result.players).toMatchObject([{ score: 14, inventory: { meeple: { available: 8 } } }, { score: 0, inventory: { meeple: { available: 8 } } }]);
+  expect(result.players).toMatchObject([{ score: 14, inventory: { meeple: { available: 7 } } }, { score: 0, inventory: { meeple: { available: 7 } } }]);
   expect([...game.board.values()].every(tile => getPlacedUnits(tile).length === 0)).toBe(true);
   expect(game.rm.getMetadata('1,0:city_ew')?.scoredUnitCounts.get('meeple')).toEqual(new Map([['a', 2], ['b', 1]]));
 });
@@ -101,7 +101,7 @@ it('финальная оценка поля учитывает один зав�
   game.claim('-1,0', fieldId, 0);
   const end = finalizeRegions(game.board, game.rm, game.players);
   expect(end.regions).toMatchObject([{ type: 'field', points: 3, isComplete: false }]);
-  expect(end.players[0]).toMatchObject({ score: 3, inventory: { meeple: { available: 8 } } });
+  expect(end.players[0]).toMatchObject({ score: 3, inventory: { meeple: { available: 7 } } });
   expect(end.regionManager.getMetadata(`${north.x},${north.y}:city_n`)?.isComplete).toBe(true);
 });
 
@@ -119,8 +119,8 @@ it('после объединения занятых частей начисля
 
   const result = settleRegions(game.board, game.rm, game.players, completed);
   expect(result.players).toMatchObject([
-    { score: 8, inventory: { meeple: { available: 8 } }, pointsByCategory: { city: 8 } },
-    { score: 8, inventory: { meeple: { available: 8 } }, pointsByCategory: { city: 8 } },
+    { score: 8, inventory: { meeple: { available: 7 } }, pointsByCategory: { city: 8 } },
+    { score: 8, inventory: { meeple: { available: 7 } }, pointsByCategory: { city: 8 } },
   ]);
   expect([...game.board.values()].every(tile => getPlacedUnits(tile).length === 0)).toBe(true);
 });
@@ -147,8 +147,8 @@ it('одним ходом оценивает занятые город и мон
   ]));
   const result = settleRegions(game.board, game.rm, game.players, completed);
   expect(result.players).toMatchObject([
-    { score: 9, inventory: { meeple: { available: 8 } }, pointsByCategory: { monastery: 9 } },
-    { score: 4, inventory: { meeple: { available: 8 } }, pointsByCategory: { city: 4 } },
+    { score: 9, inventory: { meeple: { available: 7 } }, pointsByCategory: { monastery: 9 } },
+    { score: 4, inventory: { meeple: { available: 7 } }, pointsByCategory: { city: 4 } },
   ]);
   expect([...game.board.values()].every(tile => getPlacedUnits(tile).length === 0)).toBe(true);
 });
@@ -165,7 +165,7 @@ it('открытый щитованный город получает по од�
     ...city, features: city.features.map(entry => entry === feature ? { ...feature, shieldSpot: undefined } : entry),
   });
   const result = finalizeRegions(board, game.rm, game.players);
-  expect(result.players[0]).toMatchObject({ pointsByCategory: { city: 2 }, inventory: { meeple: { available: 8 } } });
+  expect(result.players[0]).toMatchObject({ pointsByCategory: { city: 2 }, inventory: { meeple: { available: 7 } } });
   expect(result.regionManager.getMetadata('0,0:city_ew')).toMatchObject({ isScored: true, isComplete: false });
 });
 

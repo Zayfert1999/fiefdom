@@ -289,7 +289,7 @@ async function checkBrowser() {
     await waitFor(() => evaluate(`window.innerWidth === ${viewport.width}`), 'возврат исходного размера');
     await evaluate('window.visualCheck.frame("monastery")');
     if (viewport.name === 'mobile') {
-      for (const [type, selector] of [['abbot', typeButton], ['meeple', buttonByLabel('Миплы ×8')]]) {
+      for (const [type, selector] of [['abbot', typeButton], ['meeple', buttonByLabel('Миплы ×7')]]) {
         const center = await evaluate(`(() => {
           const rect = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
           return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
@@ -336,7 +336,7 @@ async function checkBrowser() {
     await show('start');
     await evaluate(`${card(1)}.click()`);
     await waitFor(() => evaluate('!!document.querySelector("dialog[open]")'), 'карточка соперника');
-    assert.deepEqual(await unitRows(), ['8 / 8', '1 / 1']);
+    assert.deepEqual(await unitRows(), ['7 / 7', '1 / 1']);
     assert.equal(await evaluate('document.querySelector("dialog[open] h3 i").style.backgroundColor'), 'rgb(55, 109, 250)');
     assert.equal(await evaluate('document.querySelector("dialog[open] h3").textContent'), 'Александр-Максимилиан');
     await evaluate('document.querySelector(\'dialog[open] button[aria-label="Закрыть"]\').click()');
@@ -344,18 +344,18 @@ async function checkBrowser() {
     await waitFor(() => evaluate('!!document.querySelector("dialog[open]")'), 'карточка текущего игрока');
     assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('dialog[open] section:has(h4[id$="-score"]) dt'), el => el.textContent)`),
       ['Города', 'Дороги', 'Монастыри', 'Сады', 'Поля', 'Итого']);
-    assert.deepEqual(await hudCounts(), ['9', '9']);
+    assert.deepEqual(await hudCounts(), ['8', '8']);
     for (const [step, total, rows] of [
-      ['meeple', '8', ['7 / 8', '1 / 1']],
-      ['abbot', '7', ['7 / 8', '0 / 1']],
-      ['recall', '7', ['7 / 8', '0 / 1']],
+      ['meeple', '7', ['6 / 7', '1 / 1']],
+      ['abbot', '6', ['6 / 7', '0 / 1']],
+      ['recall', '6', ['6 / 7', '0 / 1']],
     ]) {
       await show(step);
-      assert.deepEqual(await hudCounts(), [total, '9']);
+      assert.deepEqual(await hudCounts(), [total, '8']);
       assert.deepEqual(await unitRows(), rows);
     }
-    await waitFor(async () => (await hudCounts())[0] === '8', 'запас после исчезновения аббата');
-    assert.deepEqual(await unitRows(), ['7 / 8', '1 / 1']);
+    await waitFor(async () => (await hudCounts())[0] === '7', 'запас после исчезновения аббата');
+    assert.deepEqual(await unitRows(), ['6 / 7', '1 / 1']);
     assert.equal(await evaluate(`document.querySelector('dialog[open] section:has(h4[id$="-score"]) dd:nth-of-type(4)').textContent`), '3');
     const screenshot = await call('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(output, `${viewport.name}-abbot-inventory.png`), Buffer.from(screenshot.data, 'base64'));

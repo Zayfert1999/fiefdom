@@ -275,7 +275,7 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
           rows: [...units.querySelectorAll('dt,dd')].map(entry => entry.textContent),
           noHorizontalScroll: [...dialog.querySelectorAll('dl,h3')].every(element => element.scrollWidth <= element.clientWidth),
         };
-      })()`), { rows: ['Миплы', '8 / 8'], noHorizontalScroll: true });
+      })()`), { rows: ['Миплы', '7 / 7'], noHorizontalScroll: true });
       await escape();
       await closed();
       assert.equal(await evaluate(`document.activeElement.matches(${JSON.stringify(opponent)})`), true);

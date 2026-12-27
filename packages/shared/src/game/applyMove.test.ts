@@ -92,7 +92,7 @@ describe('атомарный ход', () => {
     expect(closed.regionManager.getMetadata('1,0:road_s')).toMatchObject({
       isComplete: true, isScored: true, unitCounts: new Map(), scoredUnitCounts: new Map([['meeple', new Map([['a', 1]])]]),
     });
-    expect(closed.players[0]).toMatchObject({ score: 3, inventory: { meeple: { available: 8 } }, pointsByCategory: { road: 3 } });
+    expect(closed.players[0]).toMatchObject({ score: 3, inventory: { meeple: { available: 7 } }, pointsByCategory: { road: 3 } });
   });
 
   it('возвращает только что размещённого мипла, но сохраняет его для презентации', () => {
@@ -103,7 +103,7 @@ describe('атомарный ход', () => {
     expect(getPlacedUnits(closed.placedTile)[0]).toMatchObject({ playerId: 'b' });
     expect(getPlacedUnits(closed.board.get('-1,0'))[0]).toBeUndefined();
     expect(closed.regions[0].meeples).toMatchObject([{ tileKey: '-1,0', playerId: 'b' }]);
-    expect(closed.players[1]).toMatchObject({ score: 3, inventory: { meeple: { available: 8 } } });
+    expect(closed.players[1]).toMatchObject({ score: 3, inventory: { meeple: { available: 7 } } });
   });
 
   it('окончательно оценивает открытую дорогу и монастырь, сохраняя их незавершённость', () => {
@@ -241,7 +241,7 @@ describe('свойства базовой игры', () => {
       (seed, choices) => { expect(simulate(seed, choices)).toEqual(simulate(seed, choices)); }), { numRuns: 40 });
   });
 
-  it('фиксирует результат полной базовой партии до перехода на инвентарь юнитов', () => {
+  it('фиксирует результат полной базовой партии с семью миплами', () => {
     const choices = Array.from({ length: 72 }, (_, turn) => (turn * 31 + 17) % 97);
     const result = simulate('unit-inventory-baseline', choices);
     // Контрольный снимок описывает результат партии без привязки к формату DSU.
@@ -258,25 +258,25 @@ describe('свойства базовой игры', () => {
         "players": [
           {
             "id": "a",
-            "meepleReserve": 8,
+            "meepleReserve": 7,
             "pointsByCategory": {
               "city": 18,
               "field": 3,
               "monastery": 0,
-              "road": 12,
+              "road": 10,
             },
-            "score": 33,
+            "score": 31,
           },
           {
             "id": "b",
-            "meepleReserve": 8,
+            "meepleReserve": 7,
             "pointsByCategory": {
               "city": 9,
               "field": 12,
               "monastery": 0,
-              "road": 14,
+              "road": 7,
             },
-            "score": 35,
+            "score": 28,
           },
         ],
         "remaining": 0,

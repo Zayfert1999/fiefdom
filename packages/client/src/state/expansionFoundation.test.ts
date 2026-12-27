@@ -48,9 +48,9 @@ afterEach(() => {
 });
 
 describe('каталог и конфигурация партии', () => {
-  it('загружает 72 физических тайла, стартовый тайл и восемь миплов из базового набора', () => {
+  it('загружает 72 физических тайла, стартовый тайл и семь миплов из базового набора', () => {
     const content = resolveGameContent(config);
-    expect(content.expansions).toEqual([{ id: 'base', version: '2.3.0' }]);
+    expect(content.expansions).toEqual([{ id: 'base', version: '2.4.0' }]);
     expect(content.tiles.reduce((sum, tile) => sum + tile.quantity, 0)).toBe(72);
     const gardens = content.tiles.filter(tile => tile.garden);
     expect(gardens).toHaveLength(8);
@@ -64,7 +64,7 @@ describe('каталог и конфигурация партии', () => {
     }
     expect(content.startTileId).toBe('tile_CRFR');
     expect(content.tiles.some(tile => tile.id === content.startTileId)).toBe(true);
-    expect(content.units).toMatchObject([{ id: 'meeple', initialCount: 8 }]);
+    expect(content.units).toMatchObject([{ id: 'meeple', initialCount: 7 }]);
   });
 
   it('использует порядок регистрации, поддерживает набор без тайлов и изолирует партии', () => {
@@ -80,10 +80,10 @@ describe('каталог и конфигурация партии', () => {
     expect(first).toEqual(second);
     expect(first.tiles).not.toBe(second.tiles);
     expect(first.tiles.slice(-2).map(tile => tile.id)).toEqual(['tile_forest', 'tile_meadow']);
-    expect(first.units.map(({ id, initialCount }) => [id, initialCount])).toEqual([['meeple', 8], ['scout', 1]]);
-    expect(first.units.map(({ id, initialCount }) => [id, initialCount])).toEqual([['meeple', 8], ['scout', 1]]);
+    expect(first.units.map(({ id, initialCount }) => [id, initialCount])).toEqual([['meeple', 7], ['scout', 1]]);
+    expect(first.units.map(({ id, initialCount }) => [id, initialCount])).toEqual([['meeple', 7], ['scout', 1]]);
     expect(third.expansions.map(set => set.id)).toEqual(['base', 'meadow']);
-    expect(third.units.map(({ id, initialCount }) => [id, initialCount])).toEqual([['meeple', 8]]);
+    expect(third.units.map(({ id, initialCount }) => [id, initialCount])).toEqual([['meeple', 7]]);
     expect(third.units.map(({ id }) => id)).toEqual(['meeple']);
     forest.tiles[0].id = 'edited';
     expect(registry.getTileDefinition('tile_forest')?.id).toBe('tile_forest');
@@ -246,7 +246,7 @@ describe('границы восстановления партии', () => {
 
     const connectToServer = vi.fn();
     useGameStore.setState({ connectToServer });
-    const incompatible = { ...after, expansions: [{ id: 'base', version: '2.3.0' }, { id: 'abbots', version: 'wrong' }] };
+    const incompatible = { ...after, expansions: [{ id: 'base', version: '2.4.0' }, { id: 'abbots', version: 'wrong' }] };
     expect(applyServerState(incompatible)).toBe(false);
     expect(useGameStore.getState().phase).toBe('lobby');
     expect(connectToServer).toHaveBeenCalledOnce();
@@ -364,13 +364,13 @@ describe('границы восстановления партии', () => {
     const own = server.serializeForPlayer('a', common);
     expect(spectator.drawnTile).toBeNull();
     expect(own.drawnTile).toEqual(server.drawnTile);
-    expect(own.expansions).toEqual([{ id: 'base', version: '2.3.0' }]);
+    expect(own.expansions).toEqual([{ id: 'base', version: '2.4.0' }]);
     expect(own).not.toHaveProperty('deck');
     expect(JSON.stringify(own)).not.toContain('private-test-seed');
     expect(applyServerState(own)).toBe(true);
-    expect(own.players[0]).toMatchObject({ inventory: { meeple: 8 } });
+    expect(own.players[0]).toMatchObject({ inventory: { meeple: 7 } });
     expect(own.players[0]).not.toHaveProperty('meepleCount');
-    expect(useGameStore.getState().players[0].inventory).toEqual({ meeple: { available: 8, initialCount: 8 } });
+    expect(useGameStore.getState().players[0].inventory).toEqual({ meeple: { available: 7, initialCount: 7 } });
     expect(useGameStore.getState().content?.expansions).toEqual(own.expansions);
     const restoredStart = useGameStore.getState().board.get('0,0')!;
     expect(restoredStart.geometrySeed).toBe(server.board.get('0,0')?.geometrySeed);
@@ -443,7 +443,7 @@ describe('границы восстановления партии', () => {
     stop();
     expect(states[0]).toMatchObject({ pendingScore: { a: 3 }, ghostMeeples: [{ playerId: 'a' }] });
     expect(getPlacedUnits(states[0].board.get('1,0'))[0]).toBeUndefined();
-    expect(states[0].players[0]).toMatchObject({ score: 3, inventory: { meeple: { available: 8 } } });
+    expect(states[0].players[0]).toMatchObject({ score: 3, inventory: { meeple: { available: 7 } } });
   });
 
   it('замыкает стартовую дорогу, возвращает мипла и доигрывает локальную партию', async () => {
@@ -463,7 +463,7 @@ describe('границы восстановления партии', () => {
     store.confirmPreview();
     store.selectUnitAction({ type: 'placeUnit', unitType: 'meeple', featureId: 'road_s' }, { x: 50, y: 50 });
     store.confirmUnitAction();
-    expect(getUnitCount(useGameStore.getState().players[0].inventory, 'meeple')).toBe(7);
+    expect(getUnitCount(useGameStore.getState().players[0].inventory, 'meeple')).toBe(6);
     expect(getPlacedUnits(useGameStore.getState().board.get('1,0'))[0]).toMatchObject({ playerId: 'a', featureId: 'road_s' });
 
     store.drawTile();
@@ -477,7 +477,7 @@ describe('границы восстановления партии', () => {
     expect(states[0]).toMatchObject({ pendingScore: { a: 3 }, ghostMeeples: [{ playerId: 'a' }] });
     expect(getPlacedUnits(states[0].board.get('1,0'))[0]).toBeUndefined();
     await vi.runAllTimersAsync();
-    expect(useGameStore.getState().players[0]).toMatchObject({ score: 3, inventory: { meeple: { available: 8 } } });
+    expect(useGameStore.getState().players[0]).toMatchObject({ score: 3, inventory: { meeple: { available: 7 } } });
     expect(getPlacedUnits(useGameStore.getState().board.get('1,0'))[0]).toBeUndefined();
 
     store.drawTile();
@@ -505,7 +505,7 @@ describe('границы восстановления партии', () => {
     await vi.runAllTimersAsync();
     expect(useGameStore.getState()).toMatchObject({
       phase: 'placeTile', ghostMeeples: [], completionAnimations: [], gameEndTime: null,
-      players: [{ score: 0, inventory: { meeple: { available: 8 } } }, { score: 0, inventory: { meeple: { available: 8 } } }],
+      players: [{ score: 0, inventory: { meeple: { available: 7 } } }, { score: 0, inventory: { meeple: { available: 7 } } }],
     });
   });
 
@@ -549,12 +549,12 @@ describe('границы восстановления партии', () => {
       expect(files.get('Fiefdom_player_name')).toBe(profile.playerName);
       expect(files.get('Fiefdom_player_color')).toBe(profile.playerColor);
       expect(useGameStore.getState().clockSnapshot?.banksMs).toEqual({ a: 290000, b: 300000 });
-      expect(useGameStore.getState().content?.expansions).toEqual([{ id: 'base', version: '2.3.0' }]);
+      expect(useGameStore.getState().content?.expansions).toEqual([{ id: 'base', version: '2.4.0' }]);
     }
 
     const saved = JSON.parse(files.get(SAVE_KEYS.LOCAL)!);
     expect(saved.saveVersion).toBe(3);
-    expect(saved.players[0]).toMatchObject({ inventory: { meeple: 8 } });
+    expect(saved.players[0]).toMatchObject({ inventory: { meeple: 7 } });
     expect(saved.players[0]).not.toHaveProperty('meepleCount');
     expect(deserializeGameState(saved).board.get('0,0')?.geometrySeed).toBe(board.get('0,0')?.geometrySeed);
     const invalid = JSON.stringify({ ...saved, expansions: [{ id: 'base', version: 'wrong' }] });

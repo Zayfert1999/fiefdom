@@ -302,17 +302,17 @@ test('локальная партия: поворот, мипл, заверше�
   await confirm(page, true);
   await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', availableMeeples: 1, drawn: 'tile_FFRF-M' });
   const before = await observe(page);
-  expect(before.players[0].meepleReserve).toBe(7);
-  await expect(hudPlayer(page, 0).getByTitle('Запас юнитов')).toHaveText('7');
+  expect(before.players[0].meepleReserve).toBe(6);
+  await expect(hudPlayer(page, 0).getByTitle('Запас юнитов')).toHaveText('6');
   await expect(hudPlayer(page, 1)).toHaveAttribute('aria-current', 'step');
   await choose(page, -1, 0);
   await confirm(page, false);
   await expect.poll(() => observe(page)).toMatchObject({
-    players: [{ score: 3, meepleReserve: 8 }, { score: 0, meepleReserve: 8 }], ghosts: 1, availableMeeples: 0,
+    players: [{ score: 3, meepleReserve: 7 }, { score: 0, meepleReserve: 7 }], ghosts: 1, availableMeeples: 0,
   });
   await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFFF-M', ghosts: 0 });
   const firstCard = hudPlayer(page, 0);
-  await expect(firstCard.getByTitle('Запас юнитов')).toHaveText('8');
+  await expect(firstCard.getByTitle('Запас юнитов')).toHaveText('7');
   await firstCard.click();
   const stats = page.getByRole('dialog', { name: 'Игрок' });
   await expect(stats.getByRole('region', { name: 'Очки' }).getByText('Итого', { exact: true })
@@ -325,7 +325,7 @@ test('локальная партия: поворот, мипл, заверше�
   await expectFinalScoreOnBoard(page);
   await expect.poll(() => observe(page)).toMatchObject({
     phase: 'gameOver', ghosts: 0, availableMeeples: 0,
-    players: [{ score: 5, meepleReserve: 8, pointsByCategory: { road: 3, monastery: 2 } }, { score: 0 }],
+    players: [{ score: 5, meepleReserve: 7, pointsByCategory: { road: 3, monastery: 2 } }, { score: 0 }],
   });
   await expect(page.getByText('Итоги партии', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('table', { name: 'Очки по категориям' }).getByText('Сады', { exact: true })).toHaveCount(0);
@@ -337,7 +337,7 @@ test('локальная партия: поворот, мипл, заверше�
   await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
   await expect.poll(() => observe(page)).toMatchObject({
     phase: 'placeTile', ghosts: 0, animations: 0, board: ['0,0'],
-    players: [{ score: 0, meepleReserve: 8 }, { score: 0, meepleReserve: 8 }],
+    players: [{ score: 0, meepleReserve: 7 }, { score: 0, meepleReserve: 7 }],
   });
   await expect(page.getByText('Итоги партии', { exact: true })).toHaveCount(0);
 });
@@ -405,12 +405,12 @@ test('аббаты в локальной партии: выбор дополне
   }, storeModule);
   const start = () => page.getByRole('button', { name: 'Начать игру', exact: true }).click();
   await start();
-  await expect(page.getByTitle('Запас юнитов')).toHaveText(['9', '9']);
+  await expect(page.getByTitle('Запас юнитов')).toHaveText(['8', '8']);
   await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_CFFF-G' });
   await page.reload();
   await page.getByRole('button', { name: /Продолжить/ }).click();
   await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_CFFF-G' });
-  await expect(page.getByTitle('Запас юнитов')).toHaveText(['9', '9']);
+  await expect(page.getByTitle('Запас юнитов')).toHaveText(['8', '8']);
   await hudPlayer(page, 0).click();
   const stats = page.getByRole('dialog', { name: 'Игрок' });
   await expect(stats.getByRole('region', { name: 'Очки' }).getByText('Сады', { exact: true })
@@ -435,8 +435,8 @@ test('аббаты в локальной партии: выбор дополне
   await expect(expansion).not.toBeChecked();
   await start();
   await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', board: ['0,0'], ghosts: 0, animations: 0,
-    players: [{ score: 0, meepleReserve: 8 }, { score: 0, meepleReserve: 8 }] });
-  await expect(page.getByTitle('Запас юнитов')).toHaveText(['8', '8']);
+    players: [{ score: 0, meepleReserve: 7 }, { score: 0, meepleReserve: 7 }] });
+  await expect(page.getByTitle('Запас юнитов')).toHaveText(['7', '7']);
   await hudPlayer(page, 0).click();
   await expect(stats.getByText('Сады', { exact: true })).toHaveCount(0);
 });
@@ -455,15 +455,15 @@ test('аббаты в сетевой партии: отзыв последним
     };
 
     await startNetworkPair(page, guest, { abbots: true });
-    for (const target of [page, guest]) await expect(target.getByTitle('Запас юнитов')).toHaveText(['9', '9']);
+    for (const target of [page, guest]) await expect(target.getByTitle('Запас юнитов')).toHaveText(['8', '8']);
     await choose(page, 0, 1);
     await selectAbbot(page, 'garden');
     await expect.poll(() => observe(guest)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFFF-M', availableMeeples: 1 });
-    await expect(guest.getByTitle('Запас юнитов')).toHaveText(['8', '9']);
+    await expect(guest.getByTitle('Запас юнитов')).toHaveText(['7', '8']);
     await choose(guest, 0, 2);
     await selectAbbot(guest, 'monastery');
     await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFFF-M', availableMeeples: 2 });
-    await expect(page.getByTitle('Запас юнитов')).toHaveText(['8', '8']);
+    await expect(page.getByTitle('Запас юнитов')).toHaveText(['7', '7']);
     await choose(page, -1, 1);
     await expect(page.getByRole('button', { name: 'Аббаты ×0, доступен отзыв', exact: true })).toBeEnabled();
     await page.evaluate(async path => {
@@ -490,9 +490,9 @@ test('аббаты в сетевой партии: отзыв последним
     }
     await startNetworkPair(page, guest);
     for (const target of [page, guest]) {
-      await expect(target.getByTitle('Запас юнитов')).toHaveText(['8', '8']);
+      await expect(target.getByTitle('Запас юнитов')).toHaveText(['7', '7']);
       expect(await observe(target)).toMatchObject({ board: ['0,0'], ghosts: 0, animations: 0,
-        players: [{ score: 0, meepleReserve: 8 }, { score: 0, meepleReserve: 8 }] });
+        players: [{ score: 0, meepleReserve: 7 }, { score: 0, meepleReserve: 7 }] });
     }
   } finally {
     await peer.close();
@@ -720,9 +720,9 @@ test('сетевая партия: отдельные контексты, при
     await expect.poll(() => observe(guest)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFRF-M', board: ['0,0', '1,0'] });
     const second = await observe(guest);
     expect(second.active).toBe(second.playerId);
-    expect(second.players[0].meepleReserve).toBe(7);
+    expect(second.players[0].meepleReserve).toBe(6);
     expect((await observe(page)).drawn).toBeUndefined();
-    await expect(hudPlayer(guest, 0).getByTitle('Запас юнитов')).toHaveText('7');
+    await expect(hudPlayer(guest, 0).getByTitle('Запас юнитов')).toHaveText('6');
     await expect(hudPlayer(guest, 1)).toHaveAttribute('aria-current', 'step');
     await expect(hudPlayer(guest, 1).getByTitle('Остаток времени на партию')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Разместить', exact: true })).toHaveCount(0);
@@ -731,13 +731,13 @@ test('сетевая партия: отдельные контексты, при
     await confirm(guest, false);
     await expect.poll(() => observe(page)).toMatchObject({
       board: ['-1,0', '0,0', '1,0'], clock: null, ghosts: 1, availableMeeples: 0,
-      players: [{ score: 3, meepleReserve: 8 }, { score: 0, meepleReserve: 8 }],
+      players: [{ score: 3, meepleReserve: 7 }, { score: 0, meepleReserve: 7 }],
     });
     await page.reload();
     await page.getByRole('button', { name: /Продолжить/ }).click();
     await expect.poll(() => observe(page)).toMatchObject({
       board: ['-1,0', '0,0', '1,0'], ghosts: 0, animations: 0, availableMeeples: 0, reconnecting: false,
-      players: [{ score: 3, meepleReserve: 8 }, { score: 0, meepleReserve: 8 }],
+      players: [{ score: 3, meepleReserve: 7 }, { score: 0, meepleReserve: 7 }],
     });
     await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFFF-M' });
     await choose(page, 2, 0, 'monastery');
@@ -764,7 +764,7 @@ test('сетевая партия: отдельные контексты, при
     for (const client of [page, guest]) {
       await expect.poll(() => observe(client)).toMatchObject({
         phase: 'gameOver', ghosts: 0, availableMeeples: 0, drawn: undefined,
-        players: [{ score: 5, meepleReserve: 8, pointsByCategory: { road: 3, monastery: 2 } }, { score: 0 }],
+        players: [{ score: 5, meepleReserve: 7, pointsByCategory: { road: 3, monastery: 2 } }, { score: 0 }],
       });
     }
     await page.getByRole('button', { name: 'Выйти в лобби' }).click();
@@ -828,7 +828,7 @@ test('один тайл завершает город и два монастыр
   await confirm(page, false);
   await expect.poll(() => page.evaluate(() => window.regionsPlayedTogether)).toEqual({
     phase: 'endTurn', animations: ['city', 'monastery', 'monastery'], ghosts: 3,
-    players: [{ score: 13, meepleReserve: 8 }, { score: 9, meepleReserve: 8 }],
+    players: [{ score: 13, meepleReserve: 7 }, { score: 9, meepleReserve: 7 }],
   });
   await expect.poll(() => observe(page)).toMatchObject({
     phase: 'gameOver', ghosts: 0, players: [

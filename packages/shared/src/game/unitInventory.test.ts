@@ -48,10 +48,10 @@ it('сериализует запас по типам и восстанавли�
   };
   const player = deserializePlayer(saved, units);
   expect(player).not.toHaveProperty('meepleCount');
-  expect(player.inventory).toEqual({ meeple: { available: 5, initialCount: 8 } });
+  expect(player.inventory).toEqual({ meeple: { available: 5, initialCount: 7 } });
   const serialized = serializePlayer(player);
   expect(serialized).toMatchObject({ inventory: { meeple: 5 } });
   expect(serialized).not.toHaveProperty('meepleCount');
   expect(deserializePlayer(JSON.parse(JSON.stringify(serialized)), units)).toEqual(player);
-  expect(() => deserializePlayer({ ...saved, inventory: { meeple: 9 } }, units)).toThrow(/Недопустимый запас/);
+  expect(() => deserializePlayer({ ...saved, inventory: { meeple: 8 } }, units)).toThrow(/Недопустимый запас/);
 });

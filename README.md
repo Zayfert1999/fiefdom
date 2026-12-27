@@ -43,7 +43,7 @@ Players take turns drawing and placing tiles to expand the shared landscape. Pla
 
 Enable **Abbots (Аббаты)** under **Expansions (Дополнения)** when setting up a local or online match. In an online lobby the host can change the selection until the match starts.
 
-Each player gains one abbot alongside their eight meeples. Select an abbot in the action panel to place it on a monastery or garden. To recall it early, select its highlighted figure on the board and confirm the displayed points. Gardens are shown on their base tiles in every match and score in their own category when the expansion is enabled.
+Each player gains one abbot alongside their seven meeples. Select an abbot in the action panel to place it on a monastery or garden. To recall it early, select its highlighted figure on the board and confirm the displayed points. Gardens are shown on their base tiles in every match and score in their own category when the expansion is enabled.
 
 Current local saves use format 3, and online play requires a client and server on protocol 4. Start a new match to play after updating from an older save format.
 

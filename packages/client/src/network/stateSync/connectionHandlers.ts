@@ -2,7 +2,7 @@
 // connect / disconnect / reconnect / session:active-games
 
 import { PROTOCOL_VERSION } from '@fiefdom/shared/protocol/events';
-import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
+import { protocolErrorKey } from '@/i18n/protocolError';
 import type { GameSocket } from '@/network/socket';
 import { useGameStore } from '@/state/useGameStore';
 import { loadConnectionInfo } from '@/network/persistence';
@@ -58,7 +58,7 @@ export function registerConnectionHandlers(socket: GameSocket): void {
 
   // 🔌 БАЗОВЫЕ СОБЫТИЯ ПОДКЛЮЧЕНИЯ
   const incompatible = () => {
-    const message = getErrorMessage('PROTOCOL_MISMATCH');
+    const message = protocolErrorKey('PROTOCOL_MISMATCH');
     socket.disconnect();
     useGameStore.getState()._setConnectionError(message);
     toast.error(message, { dedupeKey: CONNECTION_TOAST, duration: 0 });
@@ -78,7 +78,7 @@ export function registerConnectionHandlers(socket: GameSocket): void {
 
     // Повторное подключение → сообщаем, что связь вернулась
     if (hasConnectedBefore) {
-      toast.success('Связь с сервером восстановлена', { dedupeKey: CONNECTION_TOAST });
+      toast.success('connection.restored', { dedupeKey: CONNECTION_TOAST });
     }
     hasConnectedBefore = true;
 
@@ -115,7 +115,7 @@ export function registerConnectionHandlers(socket: GameSocket): void {
     // Намеренное отключение (destroySocket) — не повод для тревоги
     if (reason === 'io client disconnect') return;
 
-    toast.warning('Связь с сервером потеряна. Переподключение…', {
+    toast.warning('connection.lost', {
       dedupeKey: CONNECTION_TOAST,
       duration: 0, // висит, пока связь не вернётся (заменится toast-ом «восстановлена»)
     });
@@ -137,8 +137,8 @@ export function registerConnectionHandlers(socket: GameSocket): void {
 
   socket.io.on('reconnect_failed', () => {
     useGameStore.getState()._setReconnecting(false);
-    useGameStore.getState()._setConnectionError('Не удалось переподключиться к серверу');
-    toast.error('Не удалось переподключиться к серверу. Обновите страницу.', {
+    useGameStore.getState()._setConnectionError('connection.failed');
+    toast.error('connection.failedReload', {
       dedupeKey: CONNECTION_TOAST,
       duration: 0,
     });
@@ -148,16 +148,17 @@ export function registerConnectionHandlers(socket: GameSocket): void {
   // (без toast-а: во время переподключения они приходят пачкой,
   //  а состояние уже отображает toast «связь потеряна»)
   socket.on('connect_error', (error) => {
-    useGameStore.getState()._setConnectionError(error.message);
-
     if (error.message === 'PROTOCOL_MISMATCH') {
       incompatible();
       return;
     }
 
+    const key = error.message === 'TOO_MANY_CONNECTIONS' ? protocolErrorKey(error.message) : 'connection.noServer';
+    useGameStore.getState()._setConnectionError(key);
+
     // Сервер отклонил соединение: с этого адреса уже открыто слишком много подключений
     if (error.message === 'TOO_MANY_CONNECTIONS') {
-      toast.error('Слишком много подключений с вашего адреса. Закройте лишние вкладки.', {
+      toast.error(key, {
         dedupeKey: 'too-many-connections',
         duration: 8000,
       });

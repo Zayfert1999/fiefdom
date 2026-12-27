@@ -1,6 +1,7 @@
 /** Состояние локального лобби, запуск выбранного состава партии и выход. */
 // НЕ содержит игровую логику — только управление лобби.
 
+import { i18n } from '@/i18n';
 import { logger } from '@/utils/logger';
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
@@ -32,7 +33,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
                 // 🌟 Первый игрок — из профиля (главное меню)
                 { id: 'p1', name: profileName, color: profileColor },
                 // 🌟 Второй игрок — по умолчанию, первый свободный цвет
-                { id: 'p2', name: 'Игрок 2', color: AVAILABLE_COLORS.find(c => c !== profileColor) || AVAILABLE_COLORS[0] },
+                { id: 'p2', name: i18n.t('lobby.defaultPlayer', { number: 2 }), color: AVAILABLE_COLORS.find(c => c !== profileColor) || AVAILABLE_COLORS[0] },
             ],
         });
     },
@@ -50,7 +51,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
         const freeColor = AVAILABLE_COLORS.find(c => !usedColors.has(c)) || '#ffffff';
 
         const newId = `p${Date.now()}`;
-        const newName = `Игрок ${state.lobbyPlayers.length + 1}`;
+        const newName = i18n.t('lobby.defaultPlayer', { number: state.lobbyPlayers.length + 1 });
 
         set({
             lobbyPlayers: [...state.lobbyPlayers, { id: newId, name: newName, color: freeColor }]

@@ -119,7 +119,7 @@ export type GamePresentation =
 
 export type MoveAck =
   | { ok: true; revision: number }
-  | { ok: false; code: string; message: string };
+  | { ok: false; code: string };
 
 export const REACTION_MS = 3000;
 export const REACTIONS = ['👍', '👏', '😂', '😮', '😢', '😡', '🤔', '❤️'] as const;
@@ -208,9 +208,7 @@ export interface ServerToClientEvents {
     snapshot: RoomSnapshot;
   }) => void;
 
-  'lobby:reconnect-failed': (data: {
-    reason: string;
-  }) => void;
+  'lobby:reconnect-failed': (data: { code: string } | { reason: string }) => void;
 
   'lobby:player-joined': (player: LobbyPlayer) => void;
   /**
@@ -283,10 +281,10 @@ export interface ServerToClientEvents {
     secondsLeft: number;
   }) => void;
 
-  // code — один из ErrorCode (см. errors.ts), message — текст на русском
+  // code — один из ErrorCode (см. errors.ts)
   'error': (data: {
     code: string;
-    message: string;
+    detail?: string;
   }) => void;
 
   'session:active-games': (data: {

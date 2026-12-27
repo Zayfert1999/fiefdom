@@ -1,4 +1,5 @@
 /** Настройки игроков и запуск локальной партии. */
+import { useTranslation } from 'react-i18next';
 import { Plus, X, Pencil, Castle, Play } from 'lucide-react';
 import { useState } from 'react';
 import type { useGameStore } from '@/state/useGameStore';
@@ -20,6 +21,7 @@ type Props = Pick<LobbyState,
 export function LocalLobbyView({
   lobbyPlayers, showRegions, showDeadCells, enabledDeckView, addPlayer, removePlayer, renamePlayer, startGame, toggleRegions, toggleDeadCells, toggleDeckView, setLobbyScreen, localTimeControl, setLocalTimeControl, updatePlayers
 }: Props) {
+  const { t } = useTranslation();
 
   // 🌟 Состояние inline-редактирования
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -60,7 +62,7 @@ export function LocalLobbyView({
     <div className={`fief-ui ${styles.overlay}`}>
       <MenuBar onBack={handleBackToMainMenu} />
       {target && (
-        <Modal title="Цвет игрока" onClose={() => setColorId(null)}>
+        <Modal title={t("lobby.playerColor")} onClose={() => setColorId(null)}>
           <ColorPicker value={target.color}
             taken={lobbyPlayers.filter(p => p.id !== target.id).map(p => p.color)}
             onChange={color => {
@@ -68,18 +70,18 @@ export function LocalLobbyView({
               updatePlayers(lobbyPlayers.map(p => p.id === target.id ? { ...p, color } : p));
               setColorId(null);
             }} />
-          <p>Занятые цвета недоступны</p>
+          <p>{t("lobby.colorsTaken")}</p>
         </Modal>
       )}
       <div className={`${styles.card} ${styles.local}`}>
         {/* Заголовок */}
-        <h1 className={styles.title}>Локальная игра</h1>
+        <h1 className={styles.title}>{t("lobby.local")}</h1>
 
         <div className={styles.localContent}>
           {/* Список игроков */}
           <div>
             <h3 className={styles.sectionTitle}>
-              Игроки · {lobbyPlayers.length}/5
+              {t("lobby.players")} {lobbyPlayers.length}/5
             </h3>
 
             <div className={styles.playersList}>
@@ -90,14 +92,14 @@ export function LocalLobbyView({
 
                 return (
                   <LobbyPlayerRow key={player.id}>
-                    <button aria-label={`Цвет игрока · ${player.name}`} onClick={() => setColorId(player.id)}>
+                    <button aria-label={t('lobby.playerColorNamed', { name: player.name })} onClick={() => setColorId(player.id)}>
                       <span className={styles.playerColor} style={{ backgroundColor: player.color }} />
                     </button>
 
                     {/* Имя (кликабельное) или input для редактирования */}
                     {isEditing ? (
                       <input
-                        aria-label="Имя игрока"
+                        aria-label={t("lobby.playerName")}
                         autoFocus
                         type="text"
                         value={editingValue}
@@ -114,7 +116,7 @@ export function LocalLobbyView({
                       <button
                         onClick={() => handleStartEdit(player)}
                         className={`${styles.playerName} ${styles.editable}`}
-                        title="Нажмите, чтобы переименовать"
+                        title={t("lobby.renamePlayer")}
                       >
                         <span>{player.name}</span><Pencil size={16} aria-hidden="true" />
                       </button>
@@ -125,7 +127,7 @@ export function LocalLobbyView({
                       <button
                         onClick={() => removePlayer(player.id)}
                         className={styles.removeButton}
-                        title="Удалить игрока"
+                        title={t("lobby.removePlayer")}
                       >
                         <X size={20} />
                       </button>
@@ -138,13 +140,13 @@ export function LocalLobbyView({
             {/* Кнопка добавления игрока */}
             {canAdd && (
               <button onClick={addPlayer} className={styles.addButton}>
-                <Plus size={20} /> Добавить игрока
+                <Plus size={20} /> {t("lobby.addPlayer")}
               </button>
             )}
           </div>
 
           <div>
-            <h3 className={styles.sectionTitle}><Castle size={20} aria-hidden="true" /> Базовая игра</h3>
+            <h3 className={styles.sectionTitle}><Castle size={20} aria-hidden="true" /> {t("lobby.baseGame")}</h3>
             <TimeControlSettings value={localTimeControl} onChange={setLocalTimeControl} allowDisable />
             <ExpansionSettings value={gameConfig} onChange={setPreferredGameConfig} />
             <SessionSettings
@@ -158,7 +160,7 @@ export function LocalLobbyView({
           </div>
         </div>
         <button onClick={() => startGame(gameConfig)} disabled={!canStart} className={styles.buttonSuccess}>
-          <Play size={20} fill="currentColor" aria-hidden="true" /> {canStart ? 'Начать игру' : 'Нужно минимум 2 игрока'}
+          <Play size={20} fill="currentColor" aria-hidden="true" /> {canStart ? t("lobby.start") : t("lobby.minimumPlayers")}
         </button>
       </div>
     </div>

@@ -2,7 +2,6 @@
 
 import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
 import { resolutionDurationMs } from '@fiefdom/shared/game/animationTiming';
-import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
 import type { ClockState } from '@fiefdom/shared/serialization/serialization';
 import type { GameEndReason, MoveAck, MoveCommand, RoomSettings } from '@fiefdom/shared/protocol/events';
 import type { PlayerConnection } from '../state/PlayerConnection';
@@ -469,7 +468,7 @@ export class RoomGameLoop {
 
     handleCommitMove(playerId: string, command: MoveCommand, receivedAt: number): MoveAck {
         const gs = this.gameState;
-        const reject = (code: string): MoveAck => ({ ok: false, code, message: getErrorMessage(code) });
+        const reject = (code: string): MoveAck => ({ ok: false, code });
         if (command.gameId !== gs.gameId) return reject('STALE_TURN');
         const { turnId, commandId, tile, action } = command;
         const key = JSON.stringify([playerId, commandId]);

@@ -144,6 +144,37 @@
 .settingsSection h3 { margin: 0; }
 .settingsToggle { display: flex; align-items: center; gap: 8px; min-height: 46px; margin-bottom: 12px; cursor: pointer; }
 .settingsToggle input { width: 20px; height: 20px; accent-color: var(--ui-accent); }
+.languageRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(8.5rem, 44%, 11rem);
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding-block-end: 12px;
+  margin-block-end: 12px;
+  border-block-end: 1px solid color-mix(in srgb, var(--ui-border) 55%, transparent);
+}
+.languageLabel { margin: 0; overflow-wrap: anywhere; }
+.languageControl { position: relative; }
+.languageControl svg {
+  position: absolute;
+  inset-inline-end: 10px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.languageSelect {
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 14px 30px;
+  color: inherit;
+  font: inherit;
+  background: var(--ui-background);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+}
+.languageSelect:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 .settingsKeys { display: flex; align-items: center; gap: 8px; width: 100%; }
 
 .modal .modalHeader button:focus-visible { outline-width: 1px; outline-offset: 2px; }

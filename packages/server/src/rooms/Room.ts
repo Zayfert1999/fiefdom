@@ -183,14 +183,14 @@ export class Room {
   /** Восстановить игрока в комнате */
   reconnectPlayer(oldPlayerId: string, newSocket: GameSocket, sessionToken: string): {
     success: boolean;
-    reason?: string;
+    code?: ErrorCode;
     snapshot?: RoomSnapshot;
   } {
     // 🚪 Выбывший из партии игрок (вышел / пропустил 3 хода подряд) вернуться не может
     if (this.gameState.isGameStarted && this.isPlayerAbandoned(oldPlayerId)) {
       return {
         success: false,
-        reason: 'Вы выбыли из этой игры (выход или 3 пропущенных хода подряд)',
+        code: 'PLAYER_ABANDONED',
       };
     }
 

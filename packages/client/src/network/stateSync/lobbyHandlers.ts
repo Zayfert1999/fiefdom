@@ -1,5 +1,6 @@
 /** Применяет снимки лобби и обновления участников и настроек комнаты. */
 
+import { protocolErrorKey } from '@/i18n/protocolError';
 import { logger } from '@/utils/logger';
 import type { GameSocket } from '@/network/socket';
 import { useGameStore } from '@/state/useGameStore';
@@ -101,7 +102,7 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     const withoutDuplicate = store.networkLobbyPlayers.filter(p => p.id !== player.id);
     store._setLobbyPlayers([...withoutDuplicate, player]);
 
-    toast.info(`👋 ${player.name} присоединился`);
+    toast.info('notice.joined', { values: { name: player.name } });
   });
 
   socket.on('lobby:player-left', ({ playerId, newHostId, reason }) => {
@@ -116,8 +117,8 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     // timeout — игрок потерял соединение и не вернулся за 15 секунд
     toast.info(
       reason === 'timeout'
-        ? `📴 ${name} потерял соединение и исключён из комнаты`
-        : `🚪 ${name} вышел из комнаты`
+        ? 'notice.lobbyEvicted'
+        : 'notice.leftRoom', { values: { name } }
     );
 
     if (newHostId) {
@@ -128,10 +129,10 @@ export function registerLobbyHandlers(socket: GameSocket): void {
       const iAmHost = store.playerId === newHostId;
       store._setHost(iAmHost);
       if (iAmHost) {
-        toast.info('👑 Вы стали хостом комнаты');
+        toast.info('notice.hostSelf');
       } else if (!isMe(playerId)) {
         const hostChanged = store.networkLobbyPlayers.find(p => p.id === playerId)?.isHost;
-        if (hostChanged) toast.info(`👑 ${getPlayerName(newHostId)} — новый хост`);
+        if (hostChanged) toast.info('notice.newHost', { values: { name: getPlayerName(newHostId) } });
       }
     }
   });
@@ -162,14 +163,14 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     store._setLobbyPlayers(
       store.networkLobbyPlayers.filter(p => p.id !== playerId)
     );
-    toast.info(`👢 ${name} исключён из комнаты`);
+    toast.info('notice.kickedPlayer', { values: { name } });
   });
 
   socket.on('lobby:kicked', () => {
     const store = useGameStore.getState();
     store.leaveRoom();
     useGameStore.setState({ isReconnectingToRoom: false });
-    toast.error('Вас исключили из комнаты', { duration: 8000 });
+    toast.error('notice.kickedSelf', { duration: 8000 });
   });
 
   // 🔌 ОТКЛЮЧЕНИЕ ДРУГИХ ИГРОКОВ (лобби + игра)
@@ -188,8 +189,9 @@ export function registerLobbyHandlers(socket: GameSocket): void {
       const inLobby = useGameStore.getState().phase === 'lobby';
       toast.warning(
         inLobby
-          ? `⚠️ ${getPlayerName(playerId)} отключился — исключим через 15 с, если не вернётся`
-          : `⚠️ ${getPlayerName(playerId)} отключился`
+          ? 'notice.disconnectEvict'
+          : 'notice.disconnected',
+        { values: { name: getPlayerName(playerId), seconds: 15 } },
       );
     }
   });
@@ -205,7 +207,7 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     );
 
     if (!isMe(playerId)) {
-      toast.success(`✅ ${getPlayerName(playerId)} вернулся в игру`);
+      toast.success('notice.rejoined', { values: { name: getPlayerName(playerId) } });
     }
   });
 
@@ -215,10 +217,10 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     if (!state.isReconnectingToRoom || (state.roomId && state.roomId !== snapshot.roomId)) return;
     logger.info('network', 'network-game-resumed', 'Сетевая партия восстановлена');
     if (!applySnapshot(snapshot)) return;
-    toast.success('Вы снова в комнате', { dedupeKey: 'session' });
+    toast.success('notice.backInRoom', { dedupeKey: 'session' });
   });
 
-  socket.on('lobby:reconnect-failed', ({ reason }) => {
+  socket.on('lobby:reconnect-failed', (failure) => {
     logger.warn('network', 'room-resume-failed', 'Не удалось восстановиться');
     const store = useGameStore.getState();
     if (!store.isReconnectingToRoom) return;
@@ -233,7 +235,8 @@ export function registerLobbyHandlers(socket: GameSocket): void {
       // Обрыв связи посреди игры/лобби, а вернуться некуда → в главное меню
       store.exitToLobby();
     }
-    store.setReconnectError(reason);
-    toast.error(`Не удалось вернуться в игру: ${reason}`, { duration: 8000 });
+    const key = 'code' in failure ? protocolErrorKey(failure.code) : 'errors.resumeRoom';
+    store.setReconnectError(key);
+    toast.error(key, { duration: 8000 });
   });
 }

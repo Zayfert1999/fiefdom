@@ -3,7 +3,6 @@
 import type { GameServer, GameSocket } from '../types';
 import type { RoomManager } from '../rooms/RoomManager';
 import { isReaction, REACTION_MS, type MoveAck } from '@fiefdom/shared/protocol/events';
-import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
 import { MoveCommandSchema } from '@fiefdom/shared/protocol/schemas';
 import { logger } from '../utils/logger';
 import { emitError, onSafe } from '../utils/socketUtils';
@@ -39,10 +38,9 @@ export function registerGameHandlers(io: GameServer, socket: GameSocket, roomMan
     const ctx = getContext();
 
     /** Отклонить ход: сообщить причину и вернуть клиенту актуальное состояние */
-    const reject = (code: string, message?: string): void => {
-      const text = message ?? getErrorMessage(code);
-      if (ack) ack({ ok: false, code, message: text });
-      else emitError(socket, code, text);
+    const reject = (code: string): void => {
+      if (ack) ack({ ok: false, code });
+      else emitError(socket, code);
       // Клиент к этому моменту уже перевёл себя в фазу endTurn и ждёт ответа:
       // без ресинка он остался бы в ней навсегда
       ctx?.room.resyncPlayer(ctx.playerId);
@@ -68,7 +66,7 @@ export function registerGameHandlers(io: GameServer, socket: GameSocket, roomMan
 
     const result = room.handleCommitMove(playerId, parsed.data, receivedAt);
     if (!result.ok) {
-      reject(result.code, result.message);
+      reject(result.code);
       return;
     }
     ack?.(result);

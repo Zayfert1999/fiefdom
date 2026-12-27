@@ -1,4 +1,5 @@
 /** Игровой HUD показывает игроков и колоду, даёт доступ к общим настройкам через меню партии. */
+import { useTranslation } from 'react-i18next';
 import { BookOpen, Layers, Menu, Keyboard, LogOut, Settings } from 'lucide-react';
 import { useState, useEffect, useMemo, memo, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
@@ -22,6 +23,7 @@ const HotkeysModal = lazy(() => import('@/ui/hotkeys/HotkeysModal').then(m => ({
 const DeckModal = lazy(() => import('@/ui/game/DeckModal').then(m => ({ default: m.DeckModal })));
 
 export const GameHUD = () => {
+  const { t } = useTranslation();
     const [inspected, inspect] = useState<string | null>(null);
     const [timerHost, setTimerHost] = useState<HTMLSpanElement | null>(null);
     const [menu, setMenu] = useState<'game' | 'exit' | 'settings' | 'rules' | null>(null);
@@ -79,20 +81,20 @@ export const GameHUD = () => {
           🌟 ОСНОВНОЙ HUD (компактный блок по центру)
           ============================================ */}
             {menu === 'exit' && (
-                <Modal confirm title="Выйти в меню?" onClose={() => setMenu('game')}
-                    actions={<Button variant="primary" onClick={exitToLobby}>Выйти</Button>}>
-                    Прогресс текущего хода будет потерян.
+                <Modal confirm title={t("game.leaveMenuConfirm")} onClose={() => setMenu('game')}
+                    actions={<Button variant="primary" onClick={exitToLobby}>{t("common.leave")}</Button>}>
+                    {t("game.loseTurn")}
                 </Modal>
             )}
             {(menu === 'game' || menu === 'settings' || menu === 'rules') && (
-                <Modal title="Меню партии" onClose={() => setMenu(null)}
-                    actions={<Button onClick={() => setMenu('exit')}><LogOut size={20} /> Выйти из игры</Button>}>
+                <Modal title={t("game.menu")} onClose={() => setMenu(null)}
+                    actions={<Button onClick={() => setMenu('exit')}><LogOut size={20} /> {t("game.leave")}</Button>}>
                     <div className={styles.menuActions}>
-                        <Button variant="primary" onClick={() => setMenu(null)}>Продолжить</Button>
-                        <small>Время партии · <span ref={setTimerHost} /></small>
-                        <Button onClick={() => setMenu('rules')}><BookOpen size={20} aria-hidden="true" /> Как играть?</Button>
-                        <Button onClick={() => setMenu('settings')}><Settings size={20} aria-hidden="true" /> Настройки</Button>
-                        <Button onClick={() => { setMenu(null); hotkeysModal.open(); }}><Keyboard size={20} /> Управление</Button>
+                        <Button variant="primary" onClick={() => setMenu(null)}>{t("common.resume")}</Button>
+                        <small>{t('game.matchTime')} · <span ref={setTimerHost} /></small>
+                        <Button onClick={() => setMenu('rules')}><BookOpen size={20} aria-hidden="true" /> {t("rules.title")}</Button>
+                        <Button onClick={() => setMenu('settings')}><Settings size={20} aria-hidden="true" /> {t("settings.title")}</Button>
+                        <Button onClick={() => { setMenu(null); hotkeysModal.open(); }}><Keyboard size={20} /> {t("settings.controls")}</Button>
                     </div>
                 </Modal>
             )}
@@ -106,8 +108,8 @@ export const GameHUD = () => {
             <div className={styles.gameHud}>
                 {reactionRoom && playerId && <ReactionPicker key={reactionRoom} disabled={reactions.has(playerId)} />}
                 <div className={styles.topRow}>
-                    <button className={styles.deckWidget} data-camera-occluder aria-label={`Колода · ${deckRemaining} из ${totalTiles}`} disabled={!canOpenDeck}
-                        onClick={deckModal.open} title={canOpenDeck ? 'Посмотреть колоду (D)' : enabledDeckView ? 'Завершение хода' : 'Просмотр колоды отключён'}>
+                    <button className={styles.deckWidget} data-camera-occluder aria-label={t('game.deckCount', { remaining: deckRemaining, total: totalTiles })} disabled={!canOpenDeck}
+                        onClick={deckModal.open} title={canOpenDeck ? t("game.viewDeckHotkey") : enabledDeckView ? t("game.turnEnding") : t("game.deckDisabled")}>
                         <Layers size={20} strokeWidth={1.75} aria-hidden="true" />
                         <span className={styles.deckCount}>{deckRemaining}</span>
                         <span className={styles.deckTotal}>/ {totalTiles}</span>
@@ -115,8 +117,8 @@ export const GameHUD = () => {
                     <GameTimer host={timerHost} />
                     <div className={styles.controlsSection} data-camera-occluder>
                         {roomId !== null && <span className={`${styles.connectionDot} ${isReconnecting ? styles.connectionDotReconnecting : !isConnected ? styles.connectionDotOffline : ''}`}
-                          title={isConnected ? 'Онлайн' : 'Нет сети'} />}
-                        <button className={styles.controlButton} onClick={() => setMenu('game')} aria-label="Меню партии"><Menu size={20} aria-hidden="true" /></button>
+                          title={isConnected ? t("game.online") : t("game.offline")} />}
+                        <button className={styles.controlButton} onClick={() => setMenu('game')} aria-label={t("game.menu")}><Menu size={20} aria-hidden="true" /></button>
                     </div>
                 </div>
                 <div className={styles.playersSection} data-camera-occluder data-count={players.length}>

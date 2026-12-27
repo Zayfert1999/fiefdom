@@ -1,5 +1,6 @@
 // ⌨️ Модальное окно с подсказками по горячим клавишам.
 
+import { useTranslation } from 'react-i18next';
 import { Camera, Gamepad2, Lightbulb, Settings } from 'lucide-react';
 import {
   HOTKEYS_BY_CATEGORY,
@@ -20,6 +21,7 @@ interface HotkeysModalProps {
 }
 
 export const HotkeysModal = ({ isOpen, onClose }: HotkeysModalProps) => {
+  const { t } = useTranslation();
 
   if (!isOpen) return null;
 
@@ -29,14 +31,14 @@ export const HotkeysModal = ({ isOpen, onClose }: HotkeysModalProps) => {
     return (
       <div key={category} className={styles.hotkeysSection}>
         <h3 className={styles.hotkeysSectionTitle}>
-          <Icon size={18} aria-hidden="true" /> {CATEGORY_LABELS[category]}
+          <Icon size={18} aria-hidden="true" /> {t(CATEGORY_LABELS[category])}
         </h3>
         <div className={styles.hotkeysList}>
           {hotkeys.map((def) => (
             <div key={`${category}-${def.key}`} className={styles.hotkeyRow}>
-              <span className={styles.hotkeyDescription}>{def.description}</span>
+              <span className={styles.hotkeyDescription}>{def.devOnly ? def.description : t(def.description)}</span>
               <kbd className={styles.hotkeyKey}>
-                {formatHotkeyKey(def)}
+                {def.key === ' ' ? t('hotkeys.space') : formatHotkeyKey(def)}
               </kbd>
             </div>
           ))}
@@ -46,7 +48,7 @@ export const HotkeysModal = ({ isOpen, onClose }: HotkeysModalProps) => {
   };
 
   return (
-    <Modal title="Управление" onClose={onClose} allowDialogHotkeys>
+    <Modal title={t("settings.controls")} onClose={onClose} allowDialogHotkeys>
         <div className={styles.hotkeysContent}>
           {CATEGORY_ORDER.map(cat =>
             renderCategory(
@@ -57,8 +59,8 @@ export const HotkeysModal = ({ isOpen, onClose }: HotkeysModalProps) => {
 
           {/* Подсказка внизу */}
           <div className={styles.hotkeysHint}>
-            <Lightbulb size={16} aria-hidden="true" /> <strong>Совет:</strong>{' '}
-            <kbd>Esc</kbd> — закрыть
+            <Lightbulb size={16} aria-hidden="true" /> <strong>{t("hotkeys.hint")}</strong>{' '}
+            <kbd>Esc</kbd> {t("hotkeys.close")}
           </div>
         </div>
     </Modal>

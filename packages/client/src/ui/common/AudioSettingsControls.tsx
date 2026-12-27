@@ -1,4 +1,5 @@
 /** Секция звука в общем диалоге настроек меню, лобби и партии. */
+import { useTranslation } from 'react-i18next';
 import { VolumeX, Volume2, Music, Trees, MousePointerClick } from 'lucide-react';
 import { Button } from './Button';
 import { useEffect, useRef } from 'react';
@@ -8,13 +9,14 @@ import { setAudioMuted, setAudioVolume, useAudioSettings } from '@/audio/audioSe
 import styles from './AudioSettingsControls.module.css';
 
 const channels: Record<AudioChannel, string> = {
-  master: 'Общая громкость',
-  music: 'Музыка',
-  ambient: 'Окружение',
-  sfx: 'Эффекты',
+  master: "sound.master",
+  music: "sound.music",
+  ambient: "sound.ambient",
+  sfx: "sound.sfx",
 };
 
 export function AudioSettingsControls() {
+  const { t, i18n } = useTranslation();
   const settings = useAudioSettings(state => state.settings);
   const effectSlider = useRef<HTMLInputElement>(null);
   const keyboardInteraction = useRef(false);
@@ -36,26 +38,27 @@ export function AudioSettingsControls() {
   }, []);
 
   return (
-    <div className={styles.controls} role="group" aria-label="Звук">
+    <div className={styles.controls} role="group" aria-label={t("sound.title")}>
       <div className={styles.header}>
-        <h3>Звук</h3>
-        <Button role="switch" aria-label="Включить звук" aria-checked={!settings.muted}
+        <h3>{t("sound.title")}</h3>
+        <Button role="switch" aria-label={t("sound.muteToggle")} aria-checked={!settings.muted}
           onClick={() => setAudioMuted(!settings.muted)}>
           {settings.muted ? <VolumeX size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
-          {settings.muted ? 'Включить' : 'Выключить'}
+          {settings.muted ? t("sound.enable") : t("sound.disable")}
         </Button>
       </div>
       {(Object.keys(channels) as AudioChannel[]).map(channel => {
         const Icon = { master: Volume2, music: Music, ambient: Trees, sfx: MousePointerClick }[channel];
         const level = Math.round(settings[channel] * 100);
+        const percent = new Intl.NumberFormat(i18n.resolvedLanguage, { style: 'percent' }).format(level / 100);
         const isEffect = channel === 'sfx';
         return (
           <label key={channel} className={styles.channel}>
             <Icon size={20} aria-hidden="true" />
-            <span>{channels[channel]}</span>
-            <span className={styles.percent} aria-hidden="true">{level}%</span>
+            <span>{t(channels[channel])}</span>
+            <span className={styles.percent} aria-hidden="true">{percent}</span>
             <input ref={isEffect ? effectSlider : undefined} type="range" min={0} max={100}
-              value={level} aria-valuetext={level + '%'} onChange={event => {
+              value={level} aria-valuetext={percent} onChange={event => {
                 if (isEffect) changed.current = true;
                 setAudioVolume(channel, event.currentTarget.valueAsNumber / 100);
               }}

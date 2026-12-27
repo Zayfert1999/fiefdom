@@ -1,6 +1,7 @@
 // 🌟 Переиспользуемый компонент настроек сессии.
 // Используется в LocalLobby и NetworkLobby.
 
+import { useTranslation } from 'react-i18next';
 import styles from '@/ui/lobby/lobby.module.css';
 
 interface SessionSettingsProps {
@@ -25,9 +26,10 @@ export const SessionSettings = ({
   onToggleDeadCells,
   onToggleDeckView,
 }: SessionSettingsProps) => {
+  const { t } = useTranslation();
   return (
     <details className={styles.settingsPanel}>
-      <summary>Параметры партии</summary>
+      <summary>{t("lobby.sessionSettings")}</summary>
 
       {/* Показывать регионы */}
       <label className={styles.settingRow}>
@@ -38,7 +40,7 @@ export const SessionSettings = ({
           disabled={disabled}
           className={styles.settingCheckbox}
         />
-        <span className={styles.settingLabel}>Показывать регионы</span>
+        <span className={styles.settingLabel}>{t("lobby.showRegions")}</span>
       </label>
 
       {/* Показывать мёртвые клетки */}
@@ -50,7 +52,7 @@ export const SessionSettings = ({
           disabled={disabled}
           className={styles.settingCheckbox}
         />
-        <span className={styles.settingLabel}>Показывать мёртвые клетки</span>
+        <span className={styles.settingLabel}>{t("lobby.showDeadCells")}</span>
       </label>
 
       {/* Просмотр колоды */}
@@ -62,7 +64,7 @@ export const SessionSettings = ({
           disabled={disabled}
           className={styles.settingCheckbox}
         />
-        <span className={styles.settingLabel}>Просмотр колоды</span>
+        <span className={styles.settingLabel}>{t("lobby.viewDeck")}</span>
       </label>
     </details>
   );

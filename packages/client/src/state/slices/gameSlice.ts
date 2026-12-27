@@ -26,7 +26,7 @@ import type { GameConfig } from '@fiefdom/shared/game/gameConfig';
 import type { ResolvedGameContent } from '@fiefdom/shared/content/types';
 import { finalizeRegions } from '@fiefdom/shared/game/applyRegions';
 import { applyMove } from '@fiefdom/shared/game/applyMove';
-import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
+import { protocolErrorKey } from '@/i18n/protocolError';
 import { toast } from '@/state/useToastStore';
 import { normalizeTimeControl, type TimeControl } from '@fiefdom/shared/game/fischerClock';
 
@@ -325,7 +325,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
 
         const result = applyMove({ ...snapshot, currentTurn: state.currentTurn }, player.id, tileData, action);
         if (!result.ok) {
-            toast.error(getErrorMessage(result.error));
+            toast.error(protocolErrorKey(result.error));
             return;
         }
         const lastPlacedTiles = new Map(state.lastPlacedTiles);
@@ -382,7 +382,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         if (state.phase === 'unitAction' && state.moveSnapshot) {
             get().rollbackMove();
         }
-        toast.warning(`⏰ У ${loser.name} вышло время — дальше он наблюдает за игрой`, { duration: 8000 });
+        toast.warning('notice.timedOutPlayer', { values: { name: loser.name }, duration: 8000 });
 
         // Тайл из руки выбрасывается (в колоду не возвращается), превью отменяется
         set({

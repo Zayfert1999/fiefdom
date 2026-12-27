@@ -2,7 +2,7 @@
 // Отдельный store (а не слайс useGameStore): уведомления — UI-слой, не связанный
 // с игровым состоянием, а вызывать их нужно и из React, и из сетевых обработчиков.
 //
-// Использование вне React:   toast.success('Готово');
+// Использование вне React:   toast.success('common.done');
 // Использование в React:     const toasts = useToastStore(s => s.toasts);
 
 import { create } from 'zustand';
@@ -13,11 +13,14 @@ export interface Toast {
   id: number;
   type: ToastType;
   message: string;
+  values?: Record<string, string | number>;
   /** Время показа, мс. 0 — не закрывается сам (только крестиком) */
   duration: number;
 }
 
 export interface ToastOptions {
+  /** Параметры интерполяции ключа i18next. */
+  values?: Toast['values'];
   /** Время показа, мс (0 — «залипающий» toast). По умолчанию зависит от типа */
   duration?: number;
   /**
@@ -64,6 +67,7 @@ export const useToastStore = create<ToastState>()((set) => ({
       id,
       type,
       message: separator > 0 && markers.has(message.slice(0, separator)) ? message.slice(separator + 1) : message,
+      values: options?.values,
       duration: options?.duration ?? DEFAULT_DURATION[type],
       dedupeKey: options?.dedupeKey,
     };

@@ -1,4 +1,5 @@
 /** Показывает установку, ручные инструкции и статус обновления в главном меню. */
+import { useTranslation } from 'react-i18next';
 import { useState, useSyncExternalStore } from 'react';
 import { Download, RefreshCw, Info } from 'lucide-react';
 import { Modal } from '../ui/common/Modal';
@@ -8,17 +9,17 @@ import styles from './install.module.css';
 
 const guides = {
   'iPhone / iPad': [
-    'Откройте игру в Safari и нажмите «Поделиться».',
-    'Выберите «На экран Домой». Если пункт скрыт, откройте «Изменить действия».',
-    'Если доступно, включите «Открывать как веб-приложение» и нажмите «Добавить».',
+    "pwa.iosShare",
+    "pwa.iosHome",
+    "pwa.iosAdd",
   ],
   Android: [
-    'Откройте игру в Chrome и нажмите ⋮.',
-    'Выберите «Установить приложение» или «Добавить на главный экран». Подтвердите установку, если она доступна.',
+    "pwa.androidMenu",
+    "pwa.androidAdd",
   ],
-  ПК: [
-    'Откройте игру в Chrome или Edge.',
-    'Нажмите значок установки в адресной строке или найдите установку приложения в меню браузера.',
+  desktop: [
+    "pwa.desktopBrowser",
+    "pwa.desktopInstall",
   ],
 };
 type Device = keyof typeof guides;
@@ -28,9 +29,10 @@ function device(): Device {
     ? 'iPhone / iPad'
     : /Android/.test(navigator.userAgent)
       ? 'Android'
-      : 'ПК';
+      : 'desktop';
 }
 export function InstallApp() {
+  const { t } = useTranslation();
   const status = useSyncExternalStore(subscribe, getStatus);
   const [dialog, open] = useState<'install' | 'update' | 'failure' | null>(null);
   const [platform, select] = useState(device);
@@ -43,34 +45,34 @@ export function InstallApp() {
     const outcome = await install();
     setMessage(
       outcome === 'dismissed'
-        ? 'Установка отменена. Вы можете вернуться к ней позже.'
+        ? "pwa.dismissed"
         : outcome === 'error'
-          ? 'Не удалось открыть запрос. Попробуйте через меню браузера.'
+          ? "pwa.promptFailed"
           : '',
     );
   }
-  const failureTitle = status.offlineReady ? 'Не удалось подготовить обновление' : 'Офлайн-режим недоступен';
+  const failureTitle = status.offlineReady ? t("pwa.updateFailed") : t("pwa.offlineUnavailable");
   const title =
     dialog === 'update'
-      ? 'Доступно обновление'
+      ? t("pwa.update")
       : dialog === 'failure'
         ? failureTitle
         : status.installed
-          ? 'Приложение установлено'
+          ? t("pwa.installed")
           : status.accepted
-            ? 'Запрос принят'
-            : 'Установка приложения';
+            ? t("pwa.accepted")
+            : t("pwa.title");
   if (!dialog && status.installed && !status.update && !status.failed) return null;
   return (
     <div className={styles.install}>
       {!status.installed && (
         <Button onClick={() => open('install')}>
-          <Download size={18} /> Установка приложения
+          <Download size={18} /> {t("pwa.title")}
         </Button>
       )}
       {status.update ? (
         <Button onClick={() => open('update')}>
-          <RefreshCw size={18} /> Доступно обновление
+          <RefreshCw size={18} aria-hidden="true" /> {t("pwa.update")}
         </Button>
       ) : (
         status.failed && (
@@ -86,49 +88,46 @@ export function InstallApp() {
           actions={
             dialog === 'install' && !status.installed && status.ready && !status.busy ? (
               <Button variant="primary" onClick={request}>
-                Установить
+                {t("pwa.install")}
               </Button>
             ) : (
-              <Button onClick={close}>Понятно</Button>
+              <Button onClick={close}>{t("common.gotIt")}</Button>
             )
           }
         >
           {dialog === 'update' ? (
-            <p>
-              Завершите партию и закройте все вкладки и окна Fiefdom. При следующем запуске игра обновится.
-            </p>
+            <p>{t("pwa.applyUpdate")}</p>
           ) : dialog === 'failure' ? (
             <p>
-              {status.offlineReady ? 'Можно продолжать играть на текущей версии. ' : ''}
-              Проверьте подключение и свободное место, затем откройте игру снова.
+              {status.offlineReady ? t('pwa.currentVersion') + ' ' : ''}
+              {t("pwa.checkStorage")}
             </p>
           ) : status.installed ? (
-            <p>Откройте Fiefdom с помощью значка приложения.</p>
+            <p>{t("pwa.openIcon")}</p>
           ) : (
             <div className={styles.guide}>
               <p>
-                Запускайте Fiefdom с домашнего экрана или рабочего стола. Для сетевой партии нужен интернет.
+                {t("pwa.intro")}
               </p>
-              <div role="status">{status.busy ? 'Подтвердите установку в браузере.' : message ||
-                (status.accepted ? 'Дождитесь завершения установки в браузере.' :
-                  status.offlineReady ? 'Локальная игра доступна без сети.' : '')}</div>
+              <div role="status">{status.busy ? t("pwa.confirm") : (message ? t(message) : '') ||
+                (status.accepted ? t("pwa.wait") :
+                  status.offlineReady ? t("pwa.offlineReady") : '')}</div>
               {!status.ready && !status.busy && (
                 <>
                   <div className={styles.tabs}>
                     {(Object.keys(guides) as Device[]).map((d) => (
                       <Button key={d} aria-pressed={platform === d} onClick={() => select(d)}>
-                        {d}
+                        {d === 'desktop' ? t('pwa.desktop') : d}
                       </Button>
                     ))}
                   </div>
                   <ol>
                     {guides[platform].map((line) => (
-                      <li key={line}>{line}</li>
+                      <li key={line}>{t(line)}</li>
                     ))}
                   </ol>
                   <p>
-                    Нет пункта установки? Проверьте, установлена ли игра, или откройте ссылку в другом
-                    браузере.
+                    {t("pwa.noInstallOption")}
                   </p>
                 </>
               )}

@@ -2,11 +2,11 @@
 import { Castle, Church, Flower2, Route, Trophy, Wheat, type LucideIcon } from 'lucide-react';
 
 const categories = new Map<string, { icon: LucideIcon; label: string }>([
-  ['city', { icon: Castle, label: 'Города' }],
-  ['road', { icon: Route, label: 'Дороги' }],
-  ['monastery', { icon: Church, label: 'Монастыри' }],
-  ['garden', { icon: Flower2, label: 'Сады' }],
-  ['field', { icon: Wheat, label: 'Поля' }],
+  ['city', { icon: Castle, label: "categories.city" }],
+  ['road', { icon: Route, label: "categories.road" }],
+  ['monastery', { icon: Church, label: "categories.monastery" }],
+  ['garden', { icon: Flower2, label: "categories.garden" }],
+  ['field', { icon: Wheat, label: "categories.field" }],
 ]);
 
 export function scoreCategoryPresentation(id: string) {

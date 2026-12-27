@@ -1,5 +1,6 @@
 /** Модальное окно колоды показывает шаблонные миниатюры и остаток тайлов текущей партии. */
 
+import { useTranslation } from 'react-i18next';
 import { useMemo } from 'react';
 import { useGameStore } from '@/state/useGameStore';
 import { getVirtualDeck } from '@/state/deckUtils';
@@ -13,6 +14,7 @@ interface DeckModalProps {
 }
 
 export const DeckModal = ({ isOpen, onClose }: DeckModalProps) => {
+  const { t } = useTranslation();
   // 🎯 Селекторы
   const content = useGameStore(s => s.content);
   const board = useGameStore(s => s.board);
@@ -44,8 +46,8 @@ export const DeckModal = ({ isOpen, onClose }: DeckModalProps) => {
   if (!isOpen) return null;
 
   return (
-    <Modal title="Колода" onClose={onClose} allowDialogHotkeys>
-        <h3 className={styles.remaining}>Осталось тайлов · {deckRemaining} / {totalTiles}</h3>
+    <Modal title={t("game.deck")} onClose={onClose} allowDialogHotkeys>
+        <h3 className={styles.remaining}>{t('game.deckRemaining', { remaining: deckRemaining, total: totalTiles })}</h3>
         <div className={styles.deckGrid}>
           {tileList.map(tile => {
             const isEmpty = tile.remaining === 0;

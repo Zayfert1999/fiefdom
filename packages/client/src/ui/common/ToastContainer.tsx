@@ -1,4 +1,5 @@
 /** Общая очередь уведомлений. Нативные диалоги располагаются выше любого z-index. */
+import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -28,6 +29,7 @@ interface ToastItemProps {
 }
 
 const ToastItem = ({ toast, onDismiss }: ToastItemProps) => {
+  const { t } = useTranslation();
   const [leaving, setLeaving] = useState(false);
 
   // После начала анимации выхода убираем toast из store
@@ -42,18 +44,18 @@ const ToastItem = ({ toast, onDismiss }: ToastItemProps) => {
       className={`${styles.toast} ${TYPE_CLASS[toast.type]} ${leaving ? styles.leaving : ''}`}
       role={toast.type === 'error' ? 'alert' : 'status'}
       onClick={() => setLeaving(true)}
-      title="Нажмите, чтобы закрыть"
+      title={t("toast.dismissHint")}
     >
       <svg className={styles.icon} width="20" height="20" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
         <circle cx="12" cy="12" r="10" />
         <path d={ICONS[toast.type]} />
       </svg>
-      <span className={styles.message}>{toast.message}</span>
+      <span className={styles.message}>{t(toast.message, { ...toast.values, defaultValue: toast.message })}</span>
       <button
         type="button"
         className={styles.close}
-        aria-label="Закрыть уведомление"
+        aria-label={t("toast.dismiss")}
         onClick={(e) => {
           e.stopPropagation();
           setLeaving(true);
@@ -91,12 +93,13 @@ export const ToastContainer = () => {
 };
 
 function ActiveToasts() {
+  const { t } = useTranslation();
   const host = useSyncExternalStore(watchDialogs, toastHost);
   const toasts = useToastStore((s) => s.toasts);
   const dismiss = useToastStore((s) => s.dismiss);
 
   return createPortal(
-    <div className={styles.container} role="region" aria-label="Уведомления">
+    <div className={styles.container} role="region" aria-label={t("toast.title")}>
       {toasts.map((t) => (
         <ToastItem key={t.id} toast={t} onDismiss={dismiss} />
       ))}

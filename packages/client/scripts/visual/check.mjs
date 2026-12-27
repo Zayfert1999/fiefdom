@@ -171,6 +171,9 @@ async function checkBrowser() {
   const { call, evaluate } = devtools;
   await call('Runtime.enable');
   await call('Page.enable');
+  // Существующие сценарии используют русские подписи в локаторах.
+  const localeScript = "Object.defineProperty(navigator, 'languages', { get: () => ['ru-RU'] })";
+  await call('Page.addScriptToEvaluateOnNewDocument', { source: localeScript });
 
   if (ui) {
     const { checkGameUI } = await import('./game-ui.mjs');
@@ -185,6 +188,7 @@ async function checkBrowser() {
       const peer = await connect(targets.find(target => target.id === targetId).webSocketDebuggerUrl, issues);
       try {
         await peer.call('Runtime.enable');
+        await peer.call('Page.addScriptToEvaluateOnNewDocument', { source: localeScript });
         await checkGameUI({ origin, call, evaluate, waitFor, peer });
       } finally {
         peer.close();

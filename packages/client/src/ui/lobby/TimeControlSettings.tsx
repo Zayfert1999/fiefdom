@@ -6,15 +6,16 @@
 // Локальная игра: `allowDisable` показывает переключатель «Таймер», выключенный
 // таймер = value === null.
 
+import { Trans, useTranslation } from 'react-i18next';
 import { Clock } from 'lucide-react';
 import { useState } from 'react';
 import {
   TIME_CONTROL_LIMITS,
   DEFAULT_TIME_CONTROL,
   normalizeTimeControl,
-  formatTimeControl,
   type TimeControl,
 } from '@fiefdom/shared/game/fischerClock';
+import { formatTimeControl } from './formatTimeControl';
 import styles from '@/ui/lobby/timeControl.module.css';
 import lobbyStyles from '@/ui/lobby/lobby.module.css';
 
@@ -44,6 +45,7 @@ export const TimeControlSettings = ({
   allowDisable = false,
   disabled = false,
 }: TimeControlSettingsProps) => {
+  const { t } = useTranslation();
   const [custom, setCustom] = useState(false);
   const enabled = value !== null;
   const current = value ?? DEFAULT_TIME_CONTROL;
@@ -55,7 +57,7 @@ export const TimeControlSettings = ({
 
   return (
     <div className={`${lobbyStyles.settingsPanel} ${styles.panel}`}>
-      <h3 className={lobbyStyles.sectionTitle}><Clock size={20} aria-hidden="true" /> Часы Фишера</h3>
+      <h3 className={lobbyStyles.sectionTitle}><Clock size={20} aria-hidden="true" /> {t("time.fischer")}</h3>
 
       {/* Переключатель — только там, где таймер можно отключить */}
       {allowDisable && (
@@ -67,14 +69,14 @@ export const TimeControlSettings = ({
             disabled={disabled}
             className={lobbyStyles.settingCheckbox}
           />
-          <span className={lobbyStyles.settingLabel}>Ограничить время</span>
+          <span className={lobbyStyles.settingLabel}>{t("time.limit")}</span>
         </label>
       )}
 
       {enabled && (
         <>
           <div className={styles.summary} aria-live="polite">
-            {formatTimeControl(current)}
+            {formatTimeControl(current, t)}
           </div>
 
           <div className={styles.presets}>
@@ -92,14 +94,14 @@ export const TimeControlSettings = ({
             ))}
             <button type="button" disabled={disabled} aria-pressed={showCustom}
               className={`${styles.preset} ${showCustom ? styles.presetActive : ''}`}
-              onClick={() => setCustom(true)}>Свой</button>
+              onClick={() => setCustom(true)}>{t("time.custom")}</button>
           </div>
           {showCustom && (
             <div>
               {/* Основное время */}
               <label className={styles.sliderRow}>
                 <span className={styles.sliderLabel}>
-                  Основное время: <b>{Math.round(current.baseSeconds / 60)} мин</b>
+                  <Trans t={t} i18nKey="time.baseValue" values={{ minutes: Math.round(current.baseSeconds / 60) }} />
                 </span>
                 <input
                   type="range"
@@ -116,7 +118,7 @@ export const TimeControlSettings = ({
               {/* Инкремент */}
               <label className={styles.sliderRow}>
                 <span className={styles.sliderLabel}>
-                  Добавка за ход: <b>+{current.incrementSeconds} с</b>
+                  <Trans t={t} i18nKey="time.incrementValue" values={{ seconds: current.incrementSeconds }} />
                 </span>
                 <input
                   type="range"

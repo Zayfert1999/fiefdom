@@ -1,5 +1,6 @@
 /** Точка входа клиента. До запуска React подготавливает модели тайлов и декор регионов. */
 import './utils/diagnosticsBootstrap';
+import '@/i18n';
 import './pwa/runtime';
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -38,7 +39,7 @@ void Promise.resolve().then(() => {
   logger.error('app', 'startup-failed', 'Не удалось загрузить приложение', { error, critical: true });
   createRoot(root).render(
     <main className="fief-ui">
-      <ErrorFallback name="загрузка игры" message="Не удалось загрузить ресурсы игры."
+      <ErrorFallback kind="startup"
         retry={() => window.location.reload()} />
     </main>,
   );

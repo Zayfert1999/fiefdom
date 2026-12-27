@@ -1,7 +1,9 @@
 /** Компоновка знака, названия и слогана Fiefdom на общей центральной оси. */
+import { useTranslation } from 'react-i18next';
 import styles from './designSystem.module.css';
 
 export function BrandLockup({ headingLevel = 1 }: { headingLevel?: 1 | 2 }) {
+  const { t } = useTranslation();
   const Heading = headingLevel === 1 ? 'h1' : 'h2';
   return (
     <header className={styles.brand}>
@@ -22,7 +24,7 @@ export function BrandLockup({ headingLevel = 1 }: { headingLevel?: 1 | 2 }) {
       </svg>
       <Heading>Fiefdom</Heading>
       <span className={styles.rule} aria-hidden="true">◆</span>
-      <p>Твои земли. Твоя история.</p>
+      <p>{t("menu.tagline")}</p>
     </header>
   );
 }

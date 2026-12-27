@@ -1,4 +1,5 @@
 /** Модальное окно дизайн-системы. Монтируется на время показа поверх текущего экрана. */
+import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Button } from './Button';
@@ -7,6 +8,7 @@ import styles from './designSystem.module.css';
 export function Modal({
   title, onClose, children, actions, className, allowDialogHotkeys, confirm,
 }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode; className?: string; allowDialogHotkeys?: boolean; confirm?: boolean }) {
+  const { t } = useTranslation();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -51,10 +53,10 @@ export function Modal({
       <div className={styles.modalLayout}>
         <div className={styles.modalHeader}>
           <h2 id={titleId}>{title}</h2>
-          <Button ref={closeRef} variant="quiet" aria-label="Закрыть" onClick={onClose}><X size={20} aria-hidden="true" /></Button>
+          <Button ref={closeRef} variant="quiet" aria-label={t("common.close")} onClick={onClose}><X size={20} aria-hidden="true" /></Button>
         </div>
         <div className={styles.modalBody} tabIndex={0}>{children}</div>
-        {actions && <footer className={styles.actions}>{confirm && <Button onClick={onClose}>Отмена</Button>}{actions}</footer>}
+        {actions && <footer className={styles.actions}>{confirm && <Button onClick={onClose}>{t("common.cancel")}</Button>}{actions}</footer>}
       </div>
     </dialog>
   );

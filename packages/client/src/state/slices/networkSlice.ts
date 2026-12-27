@@ -12,7 +12,7 @@ import type {
 import { getSocket, destroySocket, type GameSocket } from '@/network/socket';
 import { toast } from '@/state/useToastStore';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
-import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
+import { protocolErrorKey } from '@/i18n/protocolError';
 import type { GameConfig } from '@fiefdom/shared/game/gameConfig';
 import type { GameStore } from '../useGameStore';
 import { registerStateSync, unregisterStateSync } from '@/network/stateSync';
@@ -41,7 +41,7 @@ const COMMIT_ACK_TIMEOUT_MS = 8000;
  */
 function ensureConnected(socket: GameSocket): boolean {
   if (socket.connected) return true;
-  toast.error('Нет подключения к серверу', { dedupeKey: 'no-connection' });
+  toast.error('connection.noServer', { dedupeKey: 'no-connection' });
   return false;
 }
 
@@ -273,7 +273,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
         } else {
           if (get().roomId === roomId && MOVE_REJECTION_CODES.has(result.code)) audioManager.playSfx('invalid');
           logger.warn('network', 'move-rejected', 'Сервер отклонил ход');
-          toast.error(result.message || getErrorMessage(result.code), { dedupeKey: `error:${result.code}` });
+          toast.error(protocolErrorKey(result.code), { dedupeKey: `error:${result.code}` });
 
           // Обычные отказы сервер сопровождает ресинком сам. Но при лимите запросов или
           // внутренней ошибке он состояние не присылает — запрашиваем сами, чтобы не зависнуть.
@@ -288,7 +288,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
         if (!isSameGame() || !socket.connected || get().serverVersion?.revision !== serverVersion.revision) return;
         // Ответа нет: ход мог дойти, а мог нет — просим сервер прислать актуальное состояние.
         logger.warn('network', 'move-ack-timeout', 'Нет ack на commit-move — запрашиваем синхронизацию');
-        toast.error('Сервер не ответил на ход. Синхронизируем состояние…', { dedupeKey: 'commit-timeout' });
+        toast.error('errors.moveTimeout', { dedupeKey: 'commit-timeout' });
         socket.emit('game:request-sync');
       });
   },

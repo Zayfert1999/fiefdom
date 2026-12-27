@@ -22,86 +22,86 @@ export const HOTKEY_DEFINITIONS = {
   // 🎮 Игровые
   ROTATE_TILE: {
     key: 'R',
-    description: 'Повернуть тайл',
+    description: "game.rotateTile",
     category: 'game',
   },
   CONFIRM: {
     key: 'Enter',
-    description: 'Подтвердить действие',
+    description: "hotkeys.confirm",
     category: 'game',
   },
   CONFIRM_ALT: {
     key: ' ',  // Space
-    description: 'Подтвердить действие',
+    description: "hotkeys.confirm",
     category: 'game',
   },
   CANCEL: {
     key: 'Z',
-    description: 'Отменить / Откатить ход',
+    description: "hotkeys.cancel",
     category: 'game',
   },
 
   // 📷 Камера
   ZOOM_IN: {
     key: '+',
-    description: 'Приблизить камеру',
+    description: "hotkeys.zoomIn",
     category: 'camera',
   },
   ZOOM_IN_ALT: {
     key: '=',
-    description: 'Приблизить камеру',
+    description: "hotkeys.zoomIn",
     category: 'camera',
   },
   ZOOM_OUT: {
     key: '-',
-    description: 'Отдалить камеру',
+    description: "hotkeys.zoomOut",
     category: 'camera',
   },
   RESET_CAMERA: {
     key: '0',
-    description: 'Сбросить камеру и центрировать',
+    description: "hotkeys.resetCamera",
     category: 'camera',
   },
   TOGGLE_CAMERA_VIEW: {
     key: 'V',
-    description: 'Переключить перспективный и тактический вид',
+    description: "hotkeys.toggleCamera",
     category: 'camera',
   },
   OVERVIEW_CAMERA: {
     key: 'Home',
-    description: 'Показать всю карту',
+    description: "hotkeys.overview",
     category: 'camera',
   },
   PAN_UP: {
     key: 'ArrowUp',
-    description: 'Камера вверх',
+    description: "hotkeys.up",
     category: 'camera',
   },
   PAN_DOWN: {
     key: 'ArrowDown',
-    description: 'Камера вниз',
+    description: "hotkeys.down",
     category: 'camera',
   },
   PAN_LEFT: {
     key: 'ArrowLeft',
-    description: 'Камера влево',
+    description: "hotkeys.left",
     category: 'camera',
   },
   PAN_RIGHT: {
     key: 'ArrowRight',
-    description: 'Камера вправо',
+    description: "hotkeys.right",
     category: 'camera',
   },
 
   // ⚙️ Системные
   SHOW_HOTKEYS: {
     key: 'F1',
-    description: 'Показать подсказку по хоткеям',
+    description: "hotkeys.help",
     category: 'system',
   },
   SHOW_DECK: {
     key: 'D',
-    description: 'Показать/скрыть содержимое колоды',
+    description: "hotkeys.deck",
     category: 'system',
   },
   SHOW_GEOMETRY_SANDBOX: {
@@ -116,9 +116,9 @@ export const HOTKEY_DEFINITIONS = {
 export const CATEGORY_ORDER: HotkeyCategory[] = ['game', 'camera', 'system'];
 
 export const CATEGORY_LABELS: Record<HotkeyCategory, string> = {
-  game: 'Игровые действия',
-  camera: 'Управление камерой',
-  system: 'Системные',
+  game: "hotkeys.game",
+  camera: "hotkeys.camera",
+  system: "hotkeys.system",
 };
 
 // 🌟 АВТОГЕНЕРАЦИЯ ГРУППИРОВКИ ПО КАТЕГОРИЯМ
@@ -145,7 +145,6 @@ const KEY_DISPLAY_MAP: Record<string, string> = {
   'ArrowDown': '↓',
   'ArrowLeft': '←',
   'ArrowRight': '→',
-  ' ': 'Пробел',
   'Enter': '↵',
 };
 

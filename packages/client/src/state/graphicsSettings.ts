@@ -1,26 +1,34 @@
-/** Локальная настройка графики для меню и доски, независимая от сохранения партии. */
+/** Глобальные настройки устройства для интерфейса и доски, независимые от партии. */
 import { create } from 'zustand';
+import { isLanguage, type LanguagePreference } from '@/i18n/languages';
 
+// Используем прежнюю запись, чтобы сохранить настройку теней у существующих игроков.
 const STORAGE_KEY = 'fiefdom.graphics.v1';
 
-function loadDynamicShadows(): boolean {
+interface DeviceSettings {
+  dynamicShadows: boolean;
+  language: LanguagePreference;
+}
+
+function loadSettings(): DeviceSettings {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')?.dynamicShadows !== false;
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+    return {
+      dynamicShadows: saved?.dynamicShadows !== false,
+      language: isLanguage(saved?.language) ? saved.language : 'auto',
+    };
   } catch {
-    // Если хранилище недоступно, игра запускается с обычным освещением и тенями.
-    return true;
+    return { dynamicShadows: true, language: 'auto' };
   }
 }
 
-export const useGraphicsSettings = create<{ dynamicShadows: boolean }>(() => ({
-  dynamicShadows: loadDynamicShadows(),
-}));
+export const useDeviceSettings = create<DeviceSettings>(loadSettings);
 
-export function setDynamicShadows(dynamicShadows: boolean): void {
-  useGraphicsSettings.setState({ dynamicShadows });
+export function updateDeviceSettings(patch: Partial<DeviceSettings>): void {
+  useDeviceSettings.setState(patch);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ dynamicShadows }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(useDeviceSettings.getState()));
   } catch {
-    // Настройка продолжает действовать до закрытия страницы.
+    // Настройки продолжают действовать до закрытия страницы.
   }
 }

@@ -1,7 +1,7 @@
 /** Карточка игрока показывает подтверждённые значения с учётом этапа презентации. */
+import { useTranslation } from 'react-i18next';
 import { baseScoreCategories, getCategoryPoints, type ScoreCategoryDefinition } from '@fiefdom/shared/game/scoreCategories';
 import { scoreCategoryPresentation } from './scoreCategoryPresentation';
-import { unitTypeLabel } from './unitPresentation';
 import { Modal } from '../common/Modal';
 import { WifiOff } from 'lucide-react';
 import { Fragment, memo, useId, useState, useEffect, useRef } from 'react';
@@ -40,6 +40,7 @@ const bankAt = (bankMs: number, receivedAt: number, running: boolean, now: numbe
     Math.max(0, running ? bankMs - (now - receivedAt) : bankMs);
 
 export const HudPlayerCard = memo(({ player, scoreCategories = baseScoreCategories, reaction, pendingPoints = 0, pendingCategories, pendingUnits, onInspect, inspected, isActive, isSelf, isDisconnected, baseSeconds, clockBankMs, clockReceivedAt, clockRunning, isSpectator }: PlayerCardProps) => {
+  const { t } = useTranslation();
     const id = useId();
     // Авторитетный запас уже включает возврат. В HUD и карточке он виден после исчезновения фигуры.
     const visibleUnits = Object.entries(player.inventory).map(([type, unit]) => ({
@@ -96,7 +97,7 @@ export const HudPlayerCard = memo(({ player, scoreCategories = baseScoreCategori
             <button
                 type="button"
                 onClick={() => onInspect(player.id)}
-                aria-label={`Статистика · ${player.name} · Юнитов в запасе: ${totalUnits}${isDisconnected ? ' · Нет сети' : isSpectator ? ' · Наблюдает' : ''}`}
+                aria-label={t(isDisconnected ? 'game.playerDetailsOffline' : isSpectator ? 'game.playerDetailsSpectating' : 'game.playerDetails', { name: player.name, count: totalUnits })}
                 className={`${styles.playerCard} ${isActive ? styles.playerCardActive : ''
                     } ${isDisconnected ? styles.playerCardDisconnected : ''}`}
                 style={isActive && hasTimer ? {
@@ -104,7 +105,7 @@ export const HudPlayerCard = memo(({ player, scoreCategories = baseScoreCategori
                     border: "2px solid transparent", boxShadow: "none",
                 } : undefined}
                 aria-current={isActive ? "step" : undefined}
-                title={isDisconnected ? `${player.name} отключился` : player.name}
+                title={isDisconnected ? t('game.nameDisconnected', { name: player.name }) : player.name}
             >
                 {reaction && (
                     <span className={styles.reaction} role="img" aria-label={reaction}
@@ -112,7 +113,7 @@ export const HudPlayerCard = memo(({ player, scoreCategories = baseScoreCategori
                 )}
                 {/* Индикатор отключения */}
                 {isDisconnected && (
-                    <span className={styles.disconnectBadge} title="Игрок отключился"><WifiOff size={16} aria-hidden="true" /></span>
+                    <span className={styles.disconnectBadge} title={t("game.playerDisconnected")}><WifiOff size={16} aria-hidden="true" /></span>
                 )}
 
                 {/* Цветовой индикатор */}
@@ -129,16 +130,16 @@ export const HudPlayerCard = memo(({ player, scoreCategories = baseScoreCategori
                 {/* Статистика */}
                 <span className={styles.playerScore}>{player.score - pendingPoints}</span>
                 <span className={styles.playerStats}>
-                    <span title="Запас юнитов" className={styles.playerUnits}>
+                    <span title={t("game.reserve")} className={styles.playerUnits}>
                         <Meeple width={18} height={18} viewBox="8 8 34 34" aria-hidden="true" />{totalUnits}
                     </span>
                     {isDisconnected || isSpectator ? (
-                        <span className={styles.playerStatus}>{isDisconnected ? 'Нет сети' : 'Наблюдает'}</span>
-                    ) : !hasTimer && <span className={styles.playerClock} title="Без ограничения времени">∞</span>}
+                        <span className={styles.playerStatus}>{isDisconnected ? t("game.offline") : t("game.spectating")}</span>
+                    ) : !hasTimer && <span className={styles.playerClock} title={t("game.untimedHint")}>∞</span>}
                     {hasTimer && !isSpectator && !isDisconnected && (
                         <span
                             className={`${styles.playerClock} ${clockRunning ? styles.playerClockRunning : ''} ${isLowTime ? styles.playerClockLow : ''}`}
-                            title="Остаток времени на партию"
+                            title={t("game.timeRemaining")}
                         >
                             {formatClock(displayMs)}
                         </span>
@@ -146,38 +147,38 @@ export const HudPlayerCard = memo(({ player, scoreCategories = baseScoreCategori
                 </span>
             </button>
             {inspected && (
-                <Modal title="Игрок" onClose={() => onInspect(null)}>
+                <Modal title={t("game.player")} onClose={() => onInspect(null)}>
                     <h3 className={styles.detail}><i className={styles.playerColor} style={{ backgroundColor: player.color }} />{player.name}</h3>
                     <dl className={styles.breakdown}>
-                        <dt>Время</dt><dd>{hasTimer ? formatClock(displayMs) : 'Без ограничения'}</dd>
+                        <dt>{t("game.time")}</dt><dd>{hasTimer ? formatClock(displayMs) : t("game.untimed")}</dd>
                     </dl>
-                    <small>{isDisconnected ? 'Нет сети' : isSpectator ? 'Наблюдает' : isActive ? 'Сейчас ходит' : 'Ожидает хода'}</small>
+                    <small>{isDisconnected ? t("game.offline") : isSpectator ? t("game.spectating") : isActive ? t("game.playingTurn") : t("game.waitingTurn")}</small>
                     <section className={styles.playerDetailSection} aria-labelledby={`${id}-units`}>
                         <div className={styles.playerDetailHeading}>
-                            <h4 id={`${id}-units`}>Юниты</h4>
-                            <span>Доступно / всего</span>
+                            <h4 id={`${id}-units`}>{t("game.pieces")}</h4>
+                            <span>{t("game.availableTotal")}</span>
                         </div>
                         <dl className={styles.breakdown}>
                             {visibleUnits.map(({ type, available, initialCount }) => (
                                 <Fragment key={type}>
-                                    <dt>{unitTypeLabel(type)}</dt><dd>{available} / {initialCount}</dd>
+                                    <dt>{t('units.' + type, { defaultValue: type })}</dt><dd>{available} / {initialCount}</dd>
                                 </Fragment>
                             ))}
                         </dl>
                     </section>
                     <section className={styles.playerDetailSection} aria-labelledby={`${id}-score`}>
-                        <h4 id={`${id}-score`}>Очки</h4>
+                        <h4 id={`${id}-score`}>{t("game.score")}</h4>
                         <dl className={styles.breakdown}>
                             {scoreCategories.map(({ id: category }) => {
                                 const { icon: Icon, label } = scoreCategoryPresentation(category);
                                 return (
                                     <Fragment key={category}>
-                                        <dt className={styles.detailCategory}><Icon size={16} aria-hidden="true" />{label}</dt>
+                                        <dt className={styles.detailCategory}><Icon size={16} aria-hidden="true" />{t(label, { defaultValue: category })}</dt>
                                         <dd>{getCategoryPoints(player.pointsByCategory, category) - (pendingCategories?.[category] ?? 0)}</dd>
                                     </Fragment>
                                 );
                             })}
-                            <dt className={styles.detailTotal}>Итого</dt><dd className={styles.detailTotal}>{player.score - pendingPoints}</dd>
+                            <dt className={styles.detailTotal}>{t("game.total")}</dt><dd className={styles.detailTotal}>{player.score - pendingPoints}</dd>
                         </dl>
                     </section>
                 </Modal>

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExtern
 import { Canvas, useStore, type CanvasProps, type RootState } from '@react-three/fiber';
 import { WebGLRenderer, type WebGLRendererParameters } from 'three';
 import { BoardLights } from '../lighting/BoardLights';
-import { useGraphicsSettings } from '@/state/graphicsSettings';
+import { useDeviceSettings } from '@/state/graphicsSettings';
 import { RENDER_PARAMS } from '../config/renderParams';
 import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
 import { BoardSurfaceMaterialsContext, createBoardSurfaceMaterials } from '../materials/surfaceMaterials';
@@ -54,7 +54,7 @@ function BoardError({ retry }: { retry: () => void }) {
 
   return (
     <div ref={container} className={styles.failure}>
-      <ErrorFallback name="игровое поле" message="Графический контекст недоступен." retry={retry} />
+      <ErrorFallback kind="board" retry={retry} />
     </div>
   );
 }
@@ -64,7 +64,7 @@ function BoardSurface({ children, shadowBounds, shadows = true, attach, creation
   creationFailed: (error: unknown, statusMessage: string) => void;
 }) {
   const compact = useSyncExternalStore(subscribeToDisplay, isCompactDisplay);
-  const dynamicShadows = useGraphicsSettings(state => state.dynamicShadows);
+  const dynamicShadows = useDeviceSettings(state => state.dynamicShadows);
   const quality = compact ? RENDER_PARAMS.quality.mobile : RENDER_PARAMS.quality.desktop;
   const renderShadows = shadows && dynamicShadows;
   const materials = useMemo(() => createBoardSurfaceMaterials(), []);

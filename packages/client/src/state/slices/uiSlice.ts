@@ -1,12 +1,12 @@
 // 🌟 Состояние UI: имя, цвет, активная игра, навигация.
 
+import { i18n } from '@/i18n';
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
 import { loadPlayerName, loadPlayerColor, savePlayerName, savePlayerColor, loadLocalTimeControl, saveLocalTimeControl } from '@/network/persistence';
 import type { TimeControl } from '@fiefdom/shared/game/fischerClock';
 
 const MAX_NAME_LENGTH = 20;
-const DEFAULT_NAME = 'Игрок';
 
 /**
  * Валидация имени: пустое или слишком длинное → "Игрок"
@@ -14,7 +14,7 @@ const DEFAULT_NAME = 'Игрок';
 function validatePlayerName(name: string): string {
   const trimmed = name.trim();
   if (trimmed.length === 0 || trimmed.length > MAX_NAME_LENGTH) {
-    return DEFAULT_NAME;
+    return i18n.t('game.player');
   }
   return trimmed;
 }
@@ -87,7 +87,7 @@ export interface UISlice {
 
 export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set) => ({
   // Начальное состояние
-  playerName: loadPlayerName() || DEFAULT_NAME,
+  playerName: loadPlayerName() || i18n.t('game.player'),
   playerColor: loadPlayerColor(),
   activeGame: null,
   reconnectError: null,

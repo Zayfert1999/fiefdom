@@ -1,4 +1,5 @@
 /** Корневая композиция клиента: экраны, доска и подключение аудио к игровому состоянию. */
+import { useTranslation } from 'react-i18next';
 import { Bug } from 'lucide-react';
 import { useEffect, useRef, useState, useMemo, useCallback, lazy, Suspense } from 'react';
 import { useGameStore } from '@/state/useGameStore';
@@ -36,7 +37,10 @@ const GeometrySandbox = import.meta.env.DEV
 const GameBoard3D = lazy(() => import('@/renderer3d/board/GameBoard3D').then(m => ({ default: m.GameBoard3D })));
 
 // 🌟 Fallback для Suspense — минимальный, не мешает UX
-const LazyFallback = () => <div className={stylesDebugger.loading} role="status">Загрузка…</div>;
+function LazyFallback() {
+  const { t } = useTranslation();
+  return <div className={stylesDebugger.loading} role="status">{t('common.loading')}</div>;
+}
 
 /**
  * 🌟 Корень приложения: экраны + toast-уведомления поверх любого экрана

@@ -461,7 +461,7 @@ test('аббаты в локальной партии: выбор дополне
 });
 
 test('аббаты в сетевой партии: отзыв последним ходом и восстановление результата', async ({ page, browser, viewport, isMobile, hasTouch }) => {
-  const peer = await browser.newContext({ viewport, isMobile, hasTouch });
+  const peer = await browser.newContext({ viewport, isMobile, hasTouch, locale: 'ru-RU' });
   try {
     const guest = await peer.newPage();
     const selectAbbot = async (target, featureId) => {
@@ -530,7 +530,7 @@ test('аббаты в сетевой партии: отзыв последним
 
 test('сетевая партия: реакция в чужой ход видна обоим игрокам', async ({ page, browser, viewport, isMobile, hasTouch }) => {
   await trackWebGL(page);
-  const peer = await browser.newContext({ viewport, isMobile, hasTouch });
+  const peer = await browser.newContext({ viewport, isMobile, hasTouch, locale: 'ru-RU' });
   try {
     const guest = await peer.newPage();
     const first = await startNetworkPair(page, guest);
@@ -671,7 +671,7 @@ test('реакция в чужой ход: пять игроков и изоля
 
 test('сетевая партия: отдельные контексты, приватная рука и переподключение до и после принятия', async ({ page, browser, viewport, isMobile, hasTouch }) => {
   await trackWebGL(page);
-  const peer = await browser.newContext({ viewport, isMobile, hasTouch });
+  const peer = await browser.newContext({ viewport, isMobile, hasTouch, locale: 'ru-RU' });
   try {
     const guest = await peer.newPage();
     const first = await startNetworkPair(page, guest);
@@ -892,8 +892,9 @@ test('сервер отклоняет несовместимую версию и
     const socket = getSocket();
     return { connected: socket.connected, retries: socket.active, error: useGameStore.getState().connectionError };
   }, { path: storeModule, socketPath: socketModule })).toMatchObject({
-    connected: false, retries: false, error: expect.stringContaining('несовместимы'),
+    connected: false, retries: false, error: 'protocol.PROTOCOL_MISMATCH',
   });
+  await expect(page.getByText('Версии игры и сервера несовместимы. Обновите игру', { exact: true })).toBeVisible();
 
   // Страница на порту сервера отправляет реальный Origin, отсутствующий в списке клиента.
   const foreign = await context.newPage();

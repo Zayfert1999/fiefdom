@@ -280,7 +280,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
       return;
     }
     if (room.hostId !== playerId) {
-      emitError(socket, 'NOT_HOST', 'Только хост может менять дополнения');
+      emitError(socket, 'NOT_HOST', 'HOST_ONLY_EXPANSIONS');
       return;
     }
     if (room.isGameStarted) {
@@ -315,7 +315,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     }
 
     if (room.hostId !== kickerId) {
-      emitError(socket, 'NOT_HOST', 'Только хост может исключать игроков');
+      emitError(socket, 'NOT_HOST', 'HOST_ONLY_KICK');
       return;
     }
 
@@ -326,7 +326,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     }
 
     if (kickedId === kickerId) {
-      emitError(socket, 'INVALID_ACTION', 'Нельзя исключить самого себя');
+      emitError(socket, 'INVALID_ACTION', 'CANNOT_KICK_SELF');
       return;
     }
 
@@ -357,7 +357,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
       return;
     }
     if (room.hostId !== playerId) {
-      emitError(socket, 'NOT_HOST', 'Только хост может начать игру');
+      emitError(socket, 'NOT_HOST', 'HOST_ONLY_START');
       return;
     }
 
@@ -412,7 +412,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     const parsed = ReconnectSchema.safeParse(data);
     if (!parsed.success) {
       logger.warn('[Lobby]', 'Невалидные данные reconnect', parsed.error.format());
-      socket.emit('lobby:reconnect-failed', { reason: 'Неверные данные' });
+      socket.emit('lobby:reconnect-failed', { code: 'INVALID_DATA' });
       return;
     }
 
@@ -422,7 +422,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     const room = roomManager.getRoom(roomId);
     if (!room) {
       socket.emit('lobby:reconnect-failed', {
-        reason: 'Комната не найдена (возможно, была удалена)',
+        code: 'ROOM_NOT_FOUND',
       });
       return;
     }
@@ -439,7 +439,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
       roomManager.notifyRoomsChanged();
     } else {
       socket.emit('lobby:reconnect-failed', {
-        reason: result.reason || 'Неизвестная ошибка',
+        code: result.code ?? 'INTERNAL_ERROR',
       });
     }
   });

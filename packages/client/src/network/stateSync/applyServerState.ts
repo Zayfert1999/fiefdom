@@ -1,6 +1,7 @@
 /** Применение серверного снимка и подготовка показа новых ходов соперников. */
 // Используется в gameHandlers при получении game:started / game:state-update.
 
+import { logger } from '@/utils/logger';
 import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
 import { useGameStore, type GameStore } from '@/state/useGameStore';
 import { restoreGameContent } from '@fiefdom/shared/content/resolveGameContent';
@@ -38,7 +39,8 @@ export function applyServerState(
     currentState.disconnectFromServer();
     currentState.exitToLobby();
     useGameStore.setState({ isReconnectingToRoom: false });
-    const message = error instanceof Error ? error.message : String(error);
+    logger.warn('network', 'game-content-incompatible', 'Не удалось прочитать снимок партии', { error });
+    const message = 'errors.incompatibleContent';
     currentState.setReconnectError(message);
     toast.error(message, { dedupeKey: 'game-content', duration: 8000 });
     currentState.connectToServer();

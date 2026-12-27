@@ -1,4 +1,5 @@
 /** Итоги и осмотр доски. Порядок и места определяет источник данных. */
+import { useTranslation } from 'react-i18next';
 import { Clock, Crown, Handshake } from 'lucide-react';
 import type { ScoreCategoryDefinition } from '@fiefdom/shared/game/scoreCategories';
 import { useLayoutEffect, useRef, useState } from "react";
@@ -15,6 +16,7 @@ export function GameResultsView({ players, matchDuration, exitToLobby, scoreCate
   matchDuration: number | null;
   exitToLobby: () => void;
 }) {
+  const { t } = useTranslation();
   const formatTime = (seconds: number): string => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
@@ -54,7 +56,7 @@ export function GameResultsView({ players, matchDuration, exitToLobby, scoreCate
         }}
         role="button"
         tabIndex={0}
-        title="Развернуть полную статистику"
+        title={t("results.expand")}
       >
         {/* 🏆 Краткая информация о победителе */}
         <div className={styles.collapsedInfo}>
@@ -63,7 +65,7 @@ export function GameResultsView({ players, matchDuration, exitToLobby, scoreCate
           </span>
           <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
             <span className={styles.collapsedLabel}>
-              {isDraw ? `Ничья (${winners.length})` : 'Победитель'}
+              {isDraw ? t('results.drawShort', { count: winners.length }) : t("results.winner")}
             </span>
             <span className={styles.collapsedWinner} title={winnerNames}>
               {winnerNames}
@@ -71,7 +73,7 @@ export function GameResultsView({ players, matchDuration, exitToLobby, scoreCate
           </div>
           <div className={styles.collapsedScore}>
             {winner.score}
-            <span className={styles.scoreSuffix}>очк.</span>
+            <span className={styles.scoreSuffix}>{t("game.pointShort")}</span>
           </div>
         </div>
 
@@ -94,29 +96,29 @@ export function GameResultsView({ players, matchDuration, exitToLobby, scoreCate
   return (
     <div className={styles.gameOverOverlay}>
       <div className={`${styles.gameOverContainer} ${layout.modalLayout}`}>
-        <h1 className={styles.gameOverTitle}>Итоги партии</h1>
+        <h1 className={styles.gameOverTitle}>{t("results.title")}</h1>
         <div className={layout.modalBody} tabIndex={0}>
           <div className={styles.leader}>
             {isDraw ? <Handshake size={26} aria-hidden="true" /> : <Crown size={26} aria-hidden="true" />}
-            <strong title={winnerNames}>{isDraw ? 'Ничья · ' + winners.length : winnerNames}</strong>
-            <b>{winner.score} очк.</b>
+            <strong title={winnerNames}>{isDraw ? t('results.draw', { count: winners.length }) : winnerNames}</strong>
+            <b>{t('results.points', { score: winner.score })}</b>
           </div>
-          {matchDuration !== null && <small>Продолжительность · {formatTime(matchDuration)}</small>}
+          {matchDuration !== null && <small>{t('results.duration', { time: formatTime(matchDuration) })}</small>}
           <div data-notices />
           <ResultsTable players={players} scoreCategories={scoreCategories} />
         </div>
         <footer className={styles.resultActions}>
-          <Button ref={inspectRef} title="Свернуть и осмотреть доску" onClick={() => setIsCollapsed(true)}>
-            Осмотреть мир
+          <Button ref={inspectRef} title={t("results.inspectHint")} onClick={() => setIsCollapsed(true)}>
+            {t("results.inspect")}
           </Button>
           <Button variant="primary" onClick={() => setConfirmExit(true)}>
-            Выйти в лобби
+            {t("results.leave")}
           </Button>
         </footer>
         {confirmExit && (
-          <Modal confirm title="Выйти в лобби?" onClose={() => setConfirmExit(false)}
-            actions={<Button variant="primary" onClick={exitToLobby}>Выйти</Button>}>
-            Результаты текущей игры будут потеряны.
+          <Modal confirm title={t("results.leaveConfirm")} onClose={() => setConfirmExit(false)}
+            actions={<Button variant="primary" onClick={exitToLobby}>{t("common.leave")}</Button>}>
+            {t("results.lose")}
           </Modal>
         )}
       </div>

@@ -206,7 +206,7 @@ export function loadGameState(key: SaveKey): DeserializedGameState | null {
         return deserializeGameState(data);
     } catch (e) {
         logger.error('storage', 'game-save-manager-error-3', 'Ошибка загрузки', { error: e });
-        toast.error(`Не удалось загрузить сохранение. ${e instanceof Error ? e.message : String(e)}`);
+        toast.error('errors.loadSave');
         return null;
     }
 }

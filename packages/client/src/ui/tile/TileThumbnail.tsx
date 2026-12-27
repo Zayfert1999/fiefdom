@@ -1,4 +1,5 @@
 /** Связывает HUD с кэшем миниатюр партии и отображает миниатюру, загрузку или ошибку. */
+import { useTranslation } from 'react-i18next';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { ImageOff } from 'lucide-react';
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
@@ -63,6 +64,7 @@ export function TileThumbnailSession({ ownsTurn, children }: { ownsTurn: boolean
 }
 
 export const TileThumbnail = memo((props: ThumbnailInput) => {
+  const { t } = useTranslation();
   const { id, source } = props;
   const geometrySeed = source === 'instance' ? props.geometrySeed : undefined;
   const input = useMemo<ThumbnailInput>(() => geometrySeed === undefined
@@ -76,11 +78,11 @@ export const TileThumbnail = memo((props: ThumbnailInput) => {
   useEffect(() => { cache?.request(input); }, [cache, input]);
 
   const hasShield = getTileDefinition(id)?.features.some(feature => feature.type === 'city' && feature.shieldSpot);
-  const label = hasShield ? `Тайл ${id}, есть щит` : `Тайл ${id}`;
+  const label = hasShield ? t('tile.shieldLabel', { id }) : t('tile.label', { id });
   return (
     <span className={styles.thumbnail} data-thumbnail={source} data-tile-id={id}
       role={image ? undefined : 'img'} aria-busy={image === undefined || undefined}
-      aria-label={image ? undefined : `${label}. ${image === null ? 'Миниатюра недоступна' : 'Загрузка миниатюры'}`}>
+      aria-label={image ? undefined : t(image === null ? 'tile.unavailable' : 'tile.loading', { label })}>
       {image && <img src={image} alt={label} width={TILE_THUMBNAIL_SIZE} height={TILE_THUMBNAIL_SIZE} draggable={false} />}
       {image === null && <ImageOff size={20} aria-hidden="true" />}
     </span>

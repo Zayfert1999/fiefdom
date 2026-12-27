@@ -1,4 +1,5 @@
 /** Игровая сцена для проверки камеры, миниатюр, завершения регионов и жизненного цикла геометрии. */
+import { createPlacedUnit, getPlacedUnits, withPlacedUnits } from '@fiefdom/shared/game/placedUnits';
 import { createRoot } from 'react-dom/client';
 import { getTileModel, loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import { loadCityFlagModel, loadRoadBollardModel } from '@/renderer3d/models/propModelRegistry';
@@ -11,7 +12,7 @@ import {
   type MeshBasicMaterial, type MeshStandardMaterial, type Scene, type ShaderMaterial,
 } from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
-import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
+import { ANIMATION_TIMING, RECALL_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { GameControls } from '@/ui/game/GameControls';
 import { TileThumbnailSession } from '@/ui/tile/TileThumbnail';
 import { syncCssVariables } from '@/theme/cssVariables';
@@ -21,6 +22,15 @@ import { parseFeatureKey } from '@/renderer3d/board/boardMath';
 import { tileYaw } from '@/geometry/tile/tileMesh';
 import { fieldSurfaceY, getBoardFieldTerrain } from '@/renderer3d/terrain/fieldTerrain';
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
+import { resolveGameContent } from '@fiefdom/shared/content/resolveGameContent';
+import { applyTileToBoardAndRM } from '@fiefdom/shared/game/tileUtils';
+import { applyMove } from '@fiefdom/shared/game/applyMove';
+import { createScoreBreakdown } from '@fiefdom/shared/game/scoreCategories';
+import { RegionManager } from '@fiefdom/shared/game/regionManager';
+import { createUnitRegistry } from '@fiefdom/shared/game/unitRegistry';
+import { createUnitInventory, getUnitCount, spendUnit } from '@fiefdom/shared/game/unitInventory';
+import type { PlacedTile, RegionType } from '@fiefdom/shared/game/types';
+import { getUnitModel } from '@/renderer3d/props/meeple/meepleGeometry';
 import { useGameStore } from '@/state/useGameStore';
 import '@/theme/base.css';
 import '@/app/App.css';
@@ -55,6 +65,244 @@ const roadFocus = {
 const monasteryTile = [...useGameStore.getState().board.values()].find(tile => tile.features.some(f => f.type === 'monastery'));
 if (!monasteryTile) throw new Error('Missing monastery in visual fixture');
 const monasteryFocus = { x: monasteryTile.x * TILE_SIZE, z: monasteryTile.y * TILE_SIZE };
+
+async function startAbbotSelection(kind: 'garden' | 'monastery', tileId?: string, rotation: PlacedTile['rotation'] = 90) {
+  const content = resolveGameContent({ expansions: ['abbots'] });
+  const definition = getTileDefinition(tileId ?? (kind === 'garden' ? 'tile_CFFF-G' : 'tile_FFFF-M'))!;
+  const drawnTile = { id: definition.id, features: definition.features, gardenCenter: definition.garden?.position,
+    geometrySeed: `abbot-visual:${definition.id}:${rotation}` };
+  const { x, y } = monasteryTile!;
+  const key = `${x},${y}`;
+  const board = new Map<string, PlacedTile>();
+  const regionManager = new RegionManager(createUnitRegistry(content.units));
+  const { newBoard, newRM } = applyTileToBoardAndRM(board, regionManager, drawnTile, x, y, rotation);
+  const players = fixture.players.map(player => ({ ...player, inventory: createUnitInventory(content.units) }));
+  useGameStore.setState({
+    content, board: newBoard, players, regionManager: newRM, phase: 'unitAction',
+    currentTurn: kind === 'garden' ? 0 : 1, previewTile: null,
+    moveSnapshot: {
+      board, drawnTile, deck: [], players, regionManager, previewTileRegionManager: newRM,
+      previewTile: { x, y, tile: drawnTile, rotation, displayRotation: rotation, validRotations: [rotation], currentRotationIndex: 0 },
+    },
+    unitActionDraft: {
+      actions: [{ type: 'placeUnit', unitType: 'abbot', featureId: kind }],
+      availableTypes: ['abbot'], unitType: 'abbot', selected: null,
+    },
+  });
+  const geometry = await getUnitModel('abbot').load();
+  await loadTileModels();
+  await frame('monastery');
+  const { scene, camera, gl } = root!.get();
+  const model = scene.getObjectByName(kind) as InstancedMesh;
+  const hit = scene.getObjectByName(`hit-${kind}`)!;
+  const marker = hit.parent?.getObjectByName('abbot-body') as Mesh;
+  const transform = new Matrix4();
+  model.getMatrixAt(0, transform);
+  const anchor = new Vector3().setFromMatrixPosition(transform.premultiply(model.matrixWorld));
+  const aim = hit.getWorldPosition(new Vector3()).project(camera);
+  const rect = gl.domElement.getBoundingClientRect();
+  return {
+    key, anchor: anchor.toArray(),
+    aligned: hit.parent!.parent!.getWorldPosition(new Vector3()).distanceTo(anchor) < 0.0001,
+    abbot: !!geometry && marker.geometry === geometry,
+    overlay: marker.renderOrder === 101 && !marker.castShadow,
+    pointer: { x: rect.left + (aim.x + 1) * rect.width / 2, y: rect.top + (1 - aim.y) * rect.height / 2 },
+  };
+}
+
+async function checkAbbotPlacement(key: string) {
+  await settle();
+  const state = useGameStore.getState();
+  const tile = state.board.get(key)!;
+  const [unit] = getPlacedUnits(tile);
+  if (!unit) throw new Error('В визуальном сценарии не выбран аббат');
+  const { scene, advance, clock } = root!.get();
+  const marker = () => scene.getObjectByName('abbot-body') as Mesh<BufferGeometry, MeshStandardMaterial>;
+  const inspectMarker = () => ({
+    anchor: marker().parent!.parent!.parent!.getWorldPosition(new Vector3()).toArray(),
+    color: marker().material.color.getHexString(),
+    geometry: marker().geometry === getUnitModel('abbot').getSnapshot(),
+  });
+  const temporary = inspectMarker();
+  useGameStore.setState({ board: new Map(state.board).set(key, withPlacedUnits(tile, [{ ...unit, isTemporary: false }])) });
+  await frame('monastery');
+  const placed = inspectMarker();
+  const figure = marker();
+  let materialDisposed = false;
+  let geometryDisposed = false;
+  const onGeometryDispose = () => { geometryDisposed = true; };
+  figure.material.addEventListener('dispose', () => { materialDisposed = true; });
+  figure.geometry.addEventListener('dispose', onGeometryDispose);
+  const { id: unitId, unitType, featureId, playerId, color, x, y } = unit;
+  const featureType: RegionType = featureId === 'garden' ? 'garden' : 'monastery';
+  const regionKey = `${key}:${featureId}`;
+  const ghost = { unitId, unitType, featureId, playerId, color, x, y, tileKey: key, rotation: tile.rotation, featureType };
+  useGameStore.setState({
+    board: new Map(state.board).set(key, withPlacedUnits(tile, [])),
+    unitActionDraft: null,
+    ghostMeeples: [{ ...ghost, regionKey, status: 'active' }],
+    completionAnimations: [{ region: { rootKey: regionKey, type: featureType, reason: 'recall',
+      isComplete: false, points: 1, winners: [playerId], featureKeys: [regionKey], meeples: [ghost] }, startTime: EPOCH }],
+  });
+  now = EPOCH + RECALL_TIMING.regionMs * 0.9;
+  await settle();
+  advance(clock.elapsedTime + 0.1);
+  const returning = { ...inspectMarker(), opacity: marker().material.opacity };
+  useGameStore.setState({ ...fixture.state, ghostMeeples: [], completionAnimations: [], unitActionDraft: null });
+  await frame('monastery');
+  figure.geometry.removeEventListener('dispose', onGeometryDispose);
+  return {
+    unitType, temporary, placed, returning, materialDisposed,
+    geometryRetained: !geometryDisposed && figure.geometry === getUnitModel('abbot').getSnapshot(),
+    removed: !scene.getObjectByName('abbot-body'),
+  };
+}
+
+async function startAbbotRecall() {
+  const content = resolveGameContent({ expansions: ['abbots'] });
+  const definition = getTileDefinition('tile_CFFF-G')!;
+  const monastery = getTileDefinition('tile_FFFF-M')!;
+  const { x, y } = monasteryTile!;
+  const key = `${x},${y}`;
+  const player = fixture.players[0];
+  const unit = createPlacedUnit({ playerId: player.id, color: player.color, featureId: 'garden', x: 50, y: 50 }, 'abbot');
+  const { newBoard, newRM } = applyTileToBoardAndRM(new Map(),
+    new RegionManager(createUnitRegistry(content.units)), {
+      id: definition.id, features: definition.features, gardenCenter: definition.garden!.position, geometrySeed: 'recall-visual',
+    }, x, y, 90);
+  newBoard.set(key, withPlacedUnits(newBoard.get(key)!, [unit]));
+  newRM.addUnit(`${key}:garden`, player.id, 'abbot');
+  useGameStore.setState({
+    content, board: newBoard, regionManager: newRM, phase: 'placeTile', currentTurn: 0,
+    drawnTile: { id: monastery.id, features: monastery.features, geometrySeed: 'recall-neighbor' }, deck: [],
+    players: fixture.players.map((candidate, i) => {
+      const inventory = createUnitInventory(content.units);
+      return { ...candidate, pointsByCategory: { ...candidate.pointsByCategory, garden: 0 },
+        inventory: i === 0 ? spendUnit(inventory, 'abbot') : inventory };
+    }),
+  });
+  const state = useGameStore.getState();
+  state.startPreview(x, y + 1);
+  state.confirmPreview();
+  await frame('monastery');
+  return { key, id: unit.id, pointer: abbotRecallPointer(key, unit.id) };
+}
+
+function abbotRecallPointer(key: string, id: string) {
+  const { scene, camera, gl } = root!.get();
+  const target = scene.getObjectByName(`recall-${key}:${id}`);
+  if (!target) return null;
+  const aim = target.getWorldPosition(new Vector3()).project(camera);
+  const rect = gl.domElement.getBoundingClientRect();
+  return { x: rect.left + (aim.x + 1) * rect.width / 2, y: rect.top + (1 - aim.y) * rect.height / 2 };
+}
+
+// Отдельный сценарий HUD проводит реальные расчёты хода Shared и штатную очередь возврата.
+async function unitReserveFrame(step: 'start' | 'meeple' | 'abbot' | 'recall') {
+  const content = resolveGameContent({ expansions: ['abbots'] });
+  const monastery = getTileDefinition('tile_FFFF-M')!;
+  const garden = getTileDefinition('tile_CFFF-G')!;
+  const tile = step === 'abbot' ? garden : monastery;
+  const drawnTile = { id: tile.id, features: tile.features, gardenCenter: tile.garden?.position, geometrySeed: `hud:${step}` };
+  const state = useGameStore.getState();
+  if (step === 'start') {
+    const { newBoard, newRM } = applyTileToBoardAndRM(new Map(),
+      new RegionManager(createUnitRegistry(content.units)), drawnTile, 0, 0, 0);
+    state.resetScoreAnimations({
+      content, board: newBoard, regionManager: newRM, phase: 'placeTile', currentTurn: 0,
+      players: fixture.players.map((player, index) => ({
+        ...player, name: index === 1 ? 'Александр-Максимилиан' : player.name,
+        inventory: createUnitInventory(content.units), pointsByCategory: createScoreBreakdown(content.scoreCategories),
+      })),
+    });
+    await settle();
+    return;
+  }
+  const unit = getPlacedUnits(state.board.get('0,2'))[0];
+  const action = step === 'recall' ? { type: 'recallUnit', tileKey: '0,2', unitId: unit.id } as const
+    : { type: 'placeUnit', unitType: step, featureId: step === 'meeple' ? 'monastery' : 'garden' } as const;
+  const placement = { x: 0, y: step === 'meeple' ? 1 : step === 'abbot' ? 2 : 3, rotation: 90 } as const;
+  const result = applyMove({ ...state, drawnTile }, state.players[0].id, placement, action);
+  if (!result.ok) throw new Error(`Не удалось проверить запас: ${step}, ${result.error}`);
+  const { board, regionManager, players, regions } = result;
+  state.publishWithPresentation({ board, regionManager, players }, { regions });
+  await settle();
+}
+
+function gardenCompletionCase(recall: boolean) {
+  const content = resolveGameContent({ expansions: ['abbots'] });
+  const makeTile = (id: string) => {
+    const tile = getTileDefinition(id)!;
+    return { id, features: tile.features, gardenCenter: tile.garden?.position, geometrySeed: `garden-wave:${id}` };
+  };
+  const garden = makeTile('tile_CFFF-G');
+  const field = makeTile('tile_FFFF-M');
+  const city = makeTile('tile_CFFF');
+  let board = new Map<string, PlacedTile>();
+  let regionManager = new RegionManager(createUnitRegistry(content.units));
+  const players = fixture.players.map(player => ({
+    ...player, inventory: createUnitInventory(content.units), pointsByCategory: createScoreBreakdown(content.scoreCategories),
+  }));
+  const player = players[0];
+  const unit = createPlacedUnit({ playerId: player.id, color: player.color, featureId: 'garden', x: 50, y: 50 }, 'abbot');
+  player.inventory = spendUnit(player.inventory, 'abbot');
+  const put = (tile: typeof garden, x: number, y: number, rotation: PlacedTile['rotation']) => {
+    const { newBoard, newRM } = applyTileToBoardAndRM(board, regionManager, tile, x, y, rotation);
+    board = newBoard;
+    regionManager = newRM;
+  };
+  put(garden, 0, 0, 90);
+  put(city, 1, 0, 270);
+  for (const [x, y] of [[0, -1], [1, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1]]) put(field, x, y, 0);
+  board.set('0,0', withPlacedUnits(board.get('0,0')!, [unit]));
+  regionManager.addUnit('0,0:garden', player.id, 'abbot');
+  const neighbor = players[1];
+  const meeple = createPlacedUnit({ playerId: neighbor.id, color: neighbor.color, featureId: 'monastery', x: 50, y: 50 }, 'meeple');
+  board.set('0,1', withPlacedUnits(board.get('0,1')!, [meeple]));
+  regionManager.addUnit('0,1:monastery', neighbor.id, 'meeple');
+  neighbor.inventory = spendUnit(neighbor.inventory, 'meeple');
+  const result = applyMove({ board, regionManager, players, currentTurn: 0, drawnTile: field }, player.id,
+    { x: 1, y: 1, rotation: 0 }, recall ? { type: 'recallUnit', tileKey: '0,0', unitId: unit.id } : { type: 'skip' });
+  if (!result.ok) throw new Error(result.error);
+  const region = result.regions.find(entry => entry.type === 'garden')!;
+  if (!region.isComplete || region.points !== 9) throw new Error('В визуальном сценарии сад должен быть окружён');
+  return { ...result, region };
+}
+
+async function gardenCompletionFrame(recall: boolean, ms: number, active = true) {
+  const { board, regionManager, players, region } = gardenCompletionCase(recall);
+  const { controls: mapControls, camera, advance, clock, scene } = root!.get();
+  const controls = mapControls as unknown as Controls;
+  const meeple = region.meeples[0];
+  const revealed = ms >= (recall ? RECALL_TIMING : ANIMATION_TIMING).regionMs *
+    (recall ? RECALL_TIMING : ANIMATION_TIMING).scoreRevealFraction;
+  now = EPOCH + ms;
+  useGameStore.setState({
+    board, regionManager, players, showRegions: false, phase: 'endTurn', drawnTile: null,
+    lastPlacedTiles: new Map(),
+    completionAnimations: active ? [{ region, startTime: EPOCH, scoreRevealed: revealed }] : [],
+    ghostMeeples: active ? [{ ...meeple, regionKey: region.rootKey, status: 'active', points: 9 }] : [],
+  });
+  await settle();
+  controls.enableDamping = false;
+  controls.target.set(0, 0, 0);
+  camera.position.copy(DEFAULT_OFFSET).setLength(400).add(controls.target);
+  controls.update();
+  clock.elapsedTime = 0;
+  advance(ms / 1000);
+  await settle();
+  const { monasteryCells, fieldMaskCells, completions } = inspect();
+  const garden = scene.getObjectByName('garden') as InstancedMesh | undefined;
+  const abbot = scene.getObjectByName('abbot-body') as Mesh<BufferGeometry, MeshStandardMaterial> | undefined;
+  const neighbor = scene.getObjectByName('meeple-body') as Mesh<BufferGeometry, MeshStandardMaterial> | undefined;
+  return {
+    cells: [...new Set([...monasteryCells, ...fieldMaskCells])], overlays: completions.length,
+    garden: garden?.visible && garden.geometry === getTileModel('garden').geometry,
+    abbot: abbot?.material.opacity ?? null, glow: abbot?.material.emissiveIntensity ?? null,
+    neighboringMeeple: neighbor?.material.opacity === 1,
+    points: document.querySelector('.board3d-points')?.textContent ?? null,
+  };
+}
 
 function inspectPreview(scene: Scene, camera: Camera, canvas: HTMLCanvasElement) {
   const body = scene.getObjectByName('preview-tile') as Mesh<BufferGeometry, MeshStandardMaterial> | undefined;
@@ -227,7 +475,7 @@ async function frame(view: View, scoreMs: number | null = null) {
     useGameStore.setState({
       completionAnimations: showScore ? [{ region, startTime: EPOCH }] : [],
       ghostMeeples: showScore ? region.meeples.map((meeple) => ({
-        ...meeple, id: `visual|${meeple.tileKey}`, regionKey: region.rootKey, points: region.points, status: 'active',
+        ...meeple, regionKey: region.rootKey, points: region.points, status: 'active',
       })) : [],
       players: showScore ? fixture.scoredPlayers : fixture.players,
     });
@@ -468,7 +716,7 @@ async function benchmarkCompletion(kind: 'city' | 'road') {
 
 Object.assign(window, {
   visualCheck: {
-    frame, inspect, roadFrame, monasteryFrame, resetMonasteryFrame, benchmarkCompletion, ready: () => Boolean(root?.get().controls),
+    frame, inspect, roadFrame, monasteryFrame, gardenCompletionFrame, resetMonasteryFrame, benchmarkCompletion, ready: () => Boolean(root?.get().controls),
     meepleMeshes: () => {
       const meshes: Mesh<BufferGeometry, MeshStandardMaterial>[] = [];
       root?.get().scene.traverse(node => {
@@ -498,7 +746,7 @@ Object.assign(window, {
       const ray = new Vector3(2 * (x - left) / width - 1, 1 - 2 * (y - top) / height, 0).unproject(camera).sub(camera.position);
       return camera.position.clone().addScaledVector(ray, -camera.position.y / ray.y).toArray();
     },
-    cameraPhase: (phase: 'placeTile' | 'placeMeeple' | 'endTurn') => useGameStore.setState({ phase }),
+    cameraPhase: (phase: 'placeTile' | 'unitAction' | 'endTurn') => useGameStore.setState({ phase }),
     cameraCompletion: (next: boolean) => {
       const { completedRegion, road } = fixture;
       // Два региона одного действия и следующий пакет, пока первый ещё
@@ -589,7 +837,7 @@ Object.assign(window, {
         });
         await settle();
         const preview = read('preview-tile');
-        useGameStore.setState({ previewTile: null, placementAnimation: { tile, meeple: null, startTime: EPOCH } });
+        useGameStore.setState({ previewTile: null, placementAnimation: { tile, units: [], startTime: EPOCH } });
         await settle();
         advance(0.2);
         const falling = read('placing-tile');
@@ -696,6 +944,32 @@ Object.assign(window, {
         width: 36, height: 32, scale: 1,
       };
     },
+    startAbbotSelection, checkAbbotPlacement, unitReserveFrame,
+    async checkAllGardenPreviews() {
+      const gardens = resolveGameContent({ expansions: ['abbots'] }).tiles.filter(tile => tile.garden);
+      const failures = [];
+      for (const tile of gardens) {
+        for (const rotation of [0, 90, 180, 270] as const) {
+          const preview = await startAbbotSelection('garden', tile.id, rotation);
+          if (!preview.aligned || !preview.abbot || !preview.overlay) failures.push({ tile: tile.id, rotation });
+        }
+      }
+      return { gardens: gardens.length, failures };
+    },
+    startAbbotRecall, abbotRecallPointer,
+    abbotDraft: () => useGameStore.getState().unitActionDraft,
+    abbotRecallResult: (key: string) => {
+      const { players, board } = useGameStore.getState();
+      return { garden: players[0].pointsByCategory.garden, reserve: getUnitCount(players[0].inventory, 'abbot'),
+        units: getPlacedUnits(board.get(key)).length };
+    },
+    endAbbotRecall: async () => {
+      useGameStore.getState().resetScoreAnimations({ ...fixture.state, moveSnapshot: null, unitActionDraft: null,
+        localMoveAcceptedAt: null, previewTile: null });
+      await frame('monastery');
+    },
+    hasSelectedAbbot: (key: string) => getPlacedUnits(useGameStore.getState().board.get(key))
+      .some(unit => unit.unitType === 'abbot' && unit.isTemporary),
     startMonasterySelection: async () => {
       const tile = monasteryTile;
       const feature = tile.features.find(f => f.type === 'monastery')!;
@@ -713,7 +987,13 @@ Object.assign(window, {
           validRotations: [tile.rotation], currentRotationIndex: 0,
         },
       };
-      useGameStore.setState({ board: new Map(board).set(key, tile), phase: 'placeMeeple', currentTurn: 0, moveSnapshot });
+      useGameStore.setState({
+        board: new Map(board).set(key, tile), phase: 'unitAction', currentTurn: 0, moveSnapshot,
+        unitActionDraft: {
+          actions: [{ type: 'placeUnit', unitType: 'meeple', featureId: feature.id }],
+          availableTypes: ['meeple'], unitType: 'meeple', selected: null,
+        },
+      });
       await frame('monastery');
       const { scene, camera, gl } = root!.get();
       const hit = scene.getObjectByName(`hit-${feature.id}`);
@@ -728,20 +1008,20 @@ Object.assign(window, {
         pointer: { x: rect.left + (point.x + 1) * rect.width / 2, y: rect.top + (1 - point.y) * rect.height / 2 },
       };
     },
-    monasterySelection: () => useGameStore.getState().board.get(`${monasteryTile.x},${monasteryTile.y}`)?.meeple,
+    monasterySelection: () => getPlacedUnits(useGameStore.getState().board.get(`${monasteryTile.x},${monasteryTile.y}`))[0],
     confirmMonasteryMarker: async () => {
       const key = `${monasteryTile.x},${monasteryTile.y}`;
       const board = new Map(useGameStore.getState().board);
       const tile = board.get(key);
-      if (!tile?.meeple) throw new Error('Missing selected monk');
-      board.set(key, { ...tile, meeple: { ...tile.meeple, isTemporary: false } });
+      if (!tile || !getPlacedUnits(tile)[0]) throw new Error('Missing selected monk');
+      board.set(key, withPlacedUnits(tile, getPlacedUnits(tile).map(unit => ({ ...unit, isTemporary: false }))));
       useGameStore.setState({ board });
       await frame('monastery');
       const marker = root!.get().scene.getObjectByProperty('renderOrder', 101) as
         Mesh<BufferGeometry, MeshStandardMaterial> | undefined;
       return marker?.material.depthTest === true && marker.material.depthWrite && marker.material.color.getHexString() === 'ec3131';
     },
-    endMonasterySelection: () => useGameStore.setState(fixture.state),
+    endMonasterySelection: () => useGameStore.setState({ ...fixture.state, unitActionDraft: null }),
     checkMonasteryPreviewAndPlacement: async () => {
       const { scene, clock, advance } = root!.get();
       const { templateId: id, geometrySeed } = monasteryTile;
@@ -764,7 +1044,7 @@ Object.assign(window, {
       clock.elapsedTime = 0;
       useGameStore.setState({
         previewTile: null,
-        placementAnimation: { tile: monasteryTile, meeple: null, startTime: EPOCH },
+        placementAnimation: { tile: monasteryTile, units: [], startTime: EPOCH },
       });
       await settle();
       advance(0.2);

@@ -2,7 +2,9 @@
 /** Проверяет замыкание в игре и песочнице, посадку столбиков и восстановление цветов. */
 import { describe, expect, it } from 'vitest';
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
+import { createPlacedUnit } from '@fiefdom/shared/game/placedUnits';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
+import { createUnitRegistry, unitRegistry } from '@fiefdom/shared/game/unitRegistry';
 import { findCompletedRegionsOnTile } from '@fiefdom/shared/game/scoring';
 import { settleRegions } from '@fiefdom/shared/game/applyRegions';
 import { applyTileToBoardAndRM } from '@fiefdom/shared/game/tileUtils';
@@ -14,11 +16,11 @@ import { getBoardRoads, buildRoadRegionVisuals, collectRoadRegions } from './boa
 const preview = (board: Map<string, PlacedTile>, manager: RegionManager) =>
   collectRoadRegions(board, manager, tile => getBundle(tile.templateId, tile.geometrySeed), { preview: true });
 
-function roadBoard() {
+function roadBoard(registry = unitRegistry) {
   const junctionDefinition = getTileDefinition('tile_FRRR')!;
   const junction = { ...junctionDefinition, geometrySeed: 'tile_FRRR' };
   const straight = { ...getTileDefinition('tile_RFRF')!, geometrySeed: 'tile_RFRF' };
-  const first = applyTileToBoardAndRM(new Map<string, PlacedTile>(), new RegionManager(), junction, 0, -1, 0);
+  const first = applyTileToBoardAndRM(new Map<string, PlacedTile>(), new RegionManager(registry), junction, 0, -1, 0);
   const second = applyTileToBoardAndRM(first.newBoard, first.newRM, junction, 0, 1, 180);
   const { newBoard: board, newRM: manager } = applyTileToBoardAndRM(second.newBoard, second.newRM, straight, 0, 0, 0);
   const source = board.get('0,0')!;
@@ -84,9 +86,9 @@ describe('слой завершённых дорог', () => {
     for (const [featureKey, id] of [[first, 'p2'], [second, 'p1']]) {
       const [tileKey, featureId] = featureKey.split(':');
       const tile = board.get(tileKey)!;
-      board.set(tileKey, { ...tile, meeple: { playerId: id, featureId, color: '#000', x: 0, y: 0 } });
+      board.set(tileKey, { ...tile, units: [createPlacedUnit({ playerId: id, featureId, color: '#000', x: 0, y: 0 }, 'meeple')] });
       manager.addOwner(featureKey, id);
-      manager.addMeeple(featureKey, id);
+      manager.addUnit(featureKey, id, 'meeple');
     }
     settleRegions(board, manager, [], findCompletedRegionsOnTile(board, manager, source));
     const [closed] = getBoardRoads(board, RegionManager.deserialize(manager.serialize()));
@@ -120,5 +122,16 @@ describe('слой завершённых дорог', () => {
     expect(events.every(event => event.closingTileKey === '0,0' && event.featureKeys.length === 2)).toBe(true);
     settleRegions(board, manager, [], events);
     expect(getBoardRoads(board, manager).map(road => road.rootKey).sort()).toEqual(events.map(event => event.rootKey).sort());
+  });
+
+  it('восстанавливает цвет дороги по весу фигурок всех типов', () => {
+    const meeple = unitRegistry.getUnit('meeple')!;
+    const registry = createUnitRegistry([meeple, { ...meeple, id: 'large', rules: { ...meeple.rules, majorityWeight: 2 } }]);
+    const { board, manager, key } = roadBoard(registry);
+    manager.addUnit(key, 'p1', 'meeple');
+    manager.addUnit(key, 'p2', 'large');
+    manager.markScored(key, 3, true);
+    const [closed] = getBoardRoads(board, RegionManager.deserialize(manager.serialize(), registry));
+    expect(closed.winners).toEqual(['p2']);
   });
 });

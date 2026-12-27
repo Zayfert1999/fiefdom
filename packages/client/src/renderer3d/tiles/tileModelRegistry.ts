@@ -51,6 +51,11 @@ export const tileModels = {
     url: `${import.meta.env.BASE_URL}models/shield.glb`,
     slots: { 'Shield Face': 'shieldFace', 'Shield Rim': 'shieldRim' },
   },
+  garden: {
+    url: `${import.meta.env.BASE_URL}models/garden_01.glb`,
+    slots: { Violet: 'gardenViolet', Gold: 'gardenGold', Cream: 'gardenCream',
+      Red: 'gardenRed', Stone: 'stone', foliage: 'foliage', Path: 'gardenPath' },
+  },
   monastery: {
     url: `${import.meta.env.BASE_URL}models/monastery.glb`,
     slots: {

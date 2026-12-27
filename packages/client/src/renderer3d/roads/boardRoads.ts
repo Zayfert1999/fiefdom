@@ -46,7 +46,7 @@ export function collectRoadRegions(
     roots.add(rootKey);
     const meta = manager.getMetadata(rootKey);
     if (!meta || (!preview && !meta.isComplete)) continue;
-    const winners = getRegionWinners(meta.scoredMeepleCounts).sort();
+    const winners = getRegionWinners(manager.getMajorityWeights(meta.scoredUnitCounts));
     const old = cached.get(rootKey);
     const sameWinners = old?.winners.length === winners.length && old.winners.every((id, i) => id === winners[i]);
     // У замкнутой дороги соседние порты заняты её собственными фичами.

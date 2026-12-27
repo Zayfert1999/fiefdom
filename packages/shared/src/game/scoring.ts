@@ -1,6 +1,9 @@
 /** Замыкание связных регионов и расчёт очков без применения результата. */
 import type { RegionManager, RegionMetadata, FeatureKey } from './regionManager';
-import type { PlacedTile, FeatureType } from './types';
+import { GARDEN_REGION_ID, type PlacedTile, type RegionType } from './types';
+import { getPlacedUnits } from './placedUnits';
+import type { UnitTypeId } from './unitRegistry';
+import type { ScoreCategoryId, ScoreReason } from './scoreCategories';
 import {
   getPortSide,
   getStitchedPort,
@@ -15,7 +18,7 @@ export function checkRegionCompleteness(
   board: Map<string, PlacedTile>,
   rm: RegionManager,
   rootKey: FeatureKey,
-  featureType: FeatureType
+  featureType: RegionType
 ): boolean {
   const root = rm.find(rootKey);
   const meta = rm.getMetadata(rootKey);
@@ -138,7 +141,9 @@ function calculateFieldPoints(
  * анимации, — клиенту не нужно искать мипла на своей доске (она к моменту
  * анимации уже может быть обновлена сервером).
  */
-export interface RegionMeeple {
+export interface RegionPlacedUnit {
+  unitId: string;
+  unitType: UnitTypeId;
   tileKey: string;       // "x,y" тайла
   featureId: string;
   playerId: string;
@@ -146,17 +151,20 @@ export interface RegionMeeple {
   x: number;             // SVG-координаты мипла внутри тайла
   y: number;
   rotation: number;      // поворот тайла
-  featureType: FeatureType;
+  featureType: RegionType;
 }
 
 export interface CompletedRegion {
   rootKey: FeatureKey;
-  type: FeatureType;
+  type: RegionType;
+  /** В событиях прежних версий категория совпадает с типом региона. */
+  category?: ScoreCategoryId;
+  reason?: ScoreReason;
   points: number;
   winners: string[]; // ID игроков-победителей
   isComplete: boolean; // Геометрическая завершённость в момент оценки
   featureKeys: string[]; // Все featureKey в регионе
-  meeples: RegionMeeple[]; // Миплы региона на момент завершения (для анимации)
+  meeples: RegionPlacedUnit[]; // Фигурки региона на момент оценки (для анимации)
   /** Клетка, на которой замкнулась дорога. У старых событий и финального подсчёта поля нет. */
   closingTileKey?: string;
 }
@@ -185,59 +193,62 @@ export function buildCompletedRegion(
   const meta = rm.getMetadata(rootKey);
   if (!meta || meta.isScored) return null;
 
-  const monastery = meta.type === 'monastery'
-    ? knownComplete ? { points: 9, isComplete: true } : monasteryPointsForRegion(board, rootKey)
+  const surroundings = meta.type === 'monastery' || meta.type === 'garden'
+    ? knownComplete ? { points: 9, isComplete: true } : surroundingPointsForRegion(board, rootKey)
     : null;
-  const isComplete = knownComplete ?? (monastery?.isComplete ?? checkRegionCompleteness(board, rm, rootKey, meta.type));
-  let points: number;
-  switch (meta.type) {
-    case 'road':
-      points = new Set([...meta.featureKeys].map(key => key.split(':')[0])).size;
-      break;
-    case 'city':
-      points = calculateCityPoints(board, meta, isComplete);
-      break;
-    case 'field':
-      points = calculateFieldPoints(board, rm, rootKey);
-      break;
-    case 'monastery':
-      points = monastery?.points ?? 0;
-      break;
-  }
-
-  const winners = getRegionWinners(meta.meepleCounts);
-
-
+  const isComplete = knownComplete ?? (surroundings?.isComplete ?? checkRegionCompleteness(board, rm, rootKey, meta.type));
   return {
     rootKey,
     type: meta.type,
-    points,
-    winners,
+    category: meta.type,
+    reason: knownComplete ? 'completion' : 'final',
+    points: calculateRegionPoints(board, rm, rootKey, meta, isComplete, surroundings?.points ?? 0),
+    winners: getRegionWinners(rm.getMajorityWeights(meta.unitCounts)),
     isComplete,
     featureKeys: [...meta.featureKeys],
     meeples: getRegionMeeples(board, meta),
   };
 }
 
+function calculateRegionPoints(
+  board: Map<string, PlacedTile>,
+  rm: RegionManager,
+  rootKey: FeatureKey,
+  meta: RegionMetadata,
+  isComplete: boolean,
+  surroundingPoints: number,
+): number {
+  switch (meta.type) {
+    case 'road': return new Set([...meta.featureKeys].map(key => key.split(':')[0])).size;
+    case 'city': return calculateCityPoints(board, meta, isComplete);
+    case 'field': return calculateFieldPoints(board, rm, rootKey);
+    case 'monastery':
+    case 'garden': return surroundingPoints;
+  }
+}
+
 /** Проецирует активных миплов региона с доски до их снятия и показа возврата. */
-export function getRegionMeeples(board: ReadonlyMap<string, PlacedTile>, meta: RegionMetadata): RegionMeeple[] {
-  const meeples: RegionMeeple[] = [];
+export function getRegionMeeples(board: ReadonlyMap<string, PlacedTile>, meta: RegionMetadata): RegionPlacedUnit[] {
+  const meeples: RegionPlacedUnit[] = [];
   for (const featureKey of meta.featureKeys) {
     const [tileKey, featureId] = featureKey.split(':');
     const tile = board.get(tileKey);
-    const meeple = tile?.meeple;
-    if (!tile || !meeple || meeple.isTemporary || meeple.featureId !== featureId) continue;
-
-    meeples.push({
-      tileKey,
-      featureId,
-      playerId: meeple.playerId,
-      color: meeple.color,
-      x: meeple.x,
-      y: meeple.y,
-      rotation: tile.rotation,
-      featureType: meta.type,
-    });
+    if (!tile) continue;
+    for (const meeple of getPlacedUnits(tile)) {
+      if (meeple.isTemporary || meeple.featureId !== featureId) continue;
+      meeples.push({
+        unitId: meeple.id,
+        unitType: meeple.unitType,
+        tileKey,
+        featureId,
+        playerId: meeple.playerId,
+        color: meeple.color,
+        x: meeple.x,
+        y: meeple.y,
+        rotation: tile.rotation,
+        featureType: meta.type,
+      });
+    }
   }
 
   return meeples;
@@ -248,7 +259,16 @@ export function findCompletedRegionsOnTile(
   rm: RegionManager,
   tile: PlacedTile
 ): CompletedRegion[] {
+  return scanRegionCompletions(board, rm, tile).evaluations;
+}
+
+export function scanRegionCompletions(
+  board: Map<string, PlacedTile>,
+  rm: RegionManager,
+  tile: PlacedTile,
+) {
   const completed: CompletedRegion[] = [];
+  const previouslyScored: FeatureKey[] = [];
   const processedRoots = new Set<string>();
 
   // 🛣️ ШАГ 1: Дороги и города
@@ -273,9 +293,7 @@ export function findCompletedRegionsOnTile(
 
   }
 
-  // ⛪ ШАГ 2: Монастыри
-  // Проверяем сам тайл + все 8 соседей
-  // Монастырь может завершиться от установки ЛЮБОГО соседнего тайла
+  // Монастырь или сад может завершиться от установки любого из восьми соседей.
   const positionsToCheck: Array<[number, number]> = [
     [tile.x, tile.y],           // сам тайл (если там монастырь)
     [tile.x - 1, tile.y - 1],   // NW
@@ -292,20 +310,24 @@ export function findCompletedRegionsOnTile(
     const neighborTile = board.get(`${x},${y}`);
     if (!neighborTile) continue;
 
-    for (const feature of neighborTile.features) {
-      if (feature.type !== 'monastery') continue;
+    const sites = neighborTile.features.filter(feature => feature.type === 'monastery').map(feature => feature.id);
+    if (neighborTile.gardenCenter) sites.push(GARDEN_REGION_ID);
+    if (!sites.length || !calculateSurroundingTilePoints(board, x, y).isComplete) continue;
 
-      const featureKey: FeatureKey = `${x},${y}:${feature.id}`;
+    for (const site of sites) {
+      const featureKey: FeatureKey = `${x},${y}:${site}`;
       const rootKey = rm.find(featureKey);
 
       if (!rootKey || processedRoots.has(rootKey)) continue;
       processedRoots.add(rootKey);
 
       const meta = rm.getMetadata(rootKey);
-      if (!meta || meta.isScored) continue;
+      if (!meta || meta.isComplete) continue;
 
-      const { isComplete } = calculateMonasteryPoints(board, x, y);
-      if (!isComplete) continue;
+      if (meta.isScored) {
+        previouslyScored.push(rootKey);
+        continue;
+      }
 
       const region = buildCompletedRegion(board, rm, rootKey, true);
       if (region) completed.push(region);
@@ -313,7 +335,7 @@ export function findCompletedRegionsOnTile(
     }
   }
 
-  return completed;
+  return { evaluations: completed, previouslyScored };
 }
 
 /** Финальная оценка посещает только занятые регионы без ранее начисленных очков. */
@@ -325,24 +347,25 @@ export function findUnscoredRegionsWithMeeples(
   const processedRoots = new Set<string>();
 
   for (const [tileKey, tile] of board) {
-    if (!tile.meeple || tile.meeple.isTemporary) continue;
-    const root = rm.find(`${tileKey}:${tile.meeple.featureId}`);
-    if (!root || processedRoots.has(root)) continue;
-    processedRoots.add(root);
+    for (const unit of getPlacedUnits(tile)) {
+      if (unit.isTemporary) continue;
+      const root = rm.find(`${tileKey}:${unit.featureId}`);
+      if (!root || processedRoots.has(root)) continue;
+      processedRoots.add(root);
 
-    const region = buildCompletedRegion(board, rm, root);
-    if (region) regions.push(region);
+      const region = buildCompletedRegion(board, rm, root);
+      if (region) regions.push(region);
+    }
   }
   return regions;
 }
 
 /**
- * 🌟 Подсчёт очков за монастырь
- * 1 очко за сам монастырь + 1 очко за каждый окружающий тайл (максимум 9)
+ * Монастырь и сад дают очко за свой тайл и по очку за каждого соседа.
  * 
  * Завершённость определяется как points === 9 (все 8 соседей на месте)
  */
-export function calculateMonasteryPoints(
+export function calculateSurroundingTilePoints(
   board: Map<string, PlacedTile>,
   x: number,
   y: number
@@ -366,7 +389,9 @@ export function calculateMonasteryPoints(
   return { points, isComplete };
 }
 
-function monasteryPointsForRegion(
+export { calculateSurroundingTilePoints as calculateMonasteryPoints };
+
+function surroundingPointsForRegion(
   board: Map<string, PlacedTile>,
   rootKey: FeatureKey
 ) {
@@ -375,5 +400,5 @@ function monasteryPointsForRegion(
   const x = parseInt(xStr, 10);
   const y = parseInt(yStr, 10);
 
-  return calculateMonasteryPoints(board, x, y);
+  return calculateSurroundingTilePoints(board, x, y);
 }

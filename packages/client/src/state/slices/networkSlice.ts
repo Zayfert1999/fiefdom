@@ -1,4 +1,4 @@
-// Состояние подключения и комнаты, отправка игровых намерений и обработка подтверждений.
+/** Состояние подключения и комнаты, отправка игровых намерений и обработка подтверждений. */
 
 import { logger } from '@/utils/logger';
 import type { StateCreator } from 'zustand';
@@ -13,6 +13,7 @@ import { getSocket, destroySocket, type GameSocket } from '@/network/socket';
 import { toast } from '@/state/useToastStore';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
 import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
+import type { GameConfig } from '@fiefdom/shared/game/gameConfig';
 import type { GameStore } from '../useGameStore';
 import { registerStateSync, unregisterStateSync } from '@/network/stateSync';
 import {
@@ -76,6 +77,7 @@ export interface NetworkSlice {
   joinRoom: (roomId: string, playerName: string, preferredColor?: string) => void;
   leaveRoom: () => void;
   setReady: (ready: boolean) => void;
+  setRoomGameConfig: (config: GameConfig) => void;
   kickPlayer: (playerId: string) => void;
   startNetworkGame: () => void;
   /** «Я на месте»: фоновый сигнал активности в свой ход (см. useActivityReporter) */
@@ -87,7 +89,7 @@ export interface NetworkSlice {
 
   sendCommitMove: (
     tile: { x: number; y: number; rotation: 0 | 90 | 180 | 270 },
-    meeple: MoveCommand['meeple']
+    action: MoveCommand['action']
   ) => void;
 
   _setConnected: (connected: boolean) => void;
@@ -194,6 +196,13 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
     socket.emit('lobby:set-ready', ready);
   },
 
+  setRoomGameConfig: config => {
+    const state = get();
+    if (!state.isHost || !state.roomId || state.phase !== 'lobby') return;
+    const socket = getSocket();
+    if (ensureConnected(socket)) socket.emit('lobby:set-game-config', config);
+  },
+
   kickPlayer: (playerId) => {
     const socket = getSocket();
     if (!ensureConnected(socket)) return;
@@ -238,7 +247,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
 
   sendCommitMove: (
     tile: { x: number; y: number; rotation: 0 | 90 | 180 | 270 },
-    meeple: MoveCommand['meeple']
+    action: MoveCommand['action']
   ) => {
     const socket = getSocket();
     // 🌟 Не буферизуем ход: после реконнекта сервер пришлёт снапшот,
@@ -248,7 +257,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
     if (!roomId || !serverVersion) return;
     const { gameId, turnId } = serverVersion;
     // Идентификатор создаётся один раз. При потере ACK повторяем только ту же команду.
-    const command: MoveCommand = { tile, meeple, gameId, turnId, commandId: generateGameSeed() };
+    const command: MoveCommand = { tile, action, gameId, turnId, commandId: generateGameSeed() };
     const isSameGame = () => get().roomId === roomId && get().serverVersion?.gameId === gameId;
     const send = () => socket.timeout(COMMIT_ACK_TIMEOUT_MS).emitWithAck('game:commit-move', command);
 

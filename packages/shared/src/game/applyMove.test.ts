@@ -1,21 +1,26 @@
 /** Сценарные и генеративные проверки общей транзакции на реальных тайлах каталога. */
+import { getPlacedUnits } from './placedUnits';
+import { createUnitInventory, getUnitCount } from './unitInventory';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { WORLD_BOUNDS } from './constants';
 import { PlaceTileSchema } from '../protocol/schemas';
 import { applyMove } from './applyMove';
+import { getAvailableActions, type MoveAction } from './moveActions';
 import { finalizeRegions } from './applyRegions';
 import { drawPlayableTile } from './deck';
 import { initializeGame } from './initializeGame';
 import { RegionManager } from './regionManager';
 import { getRegionWinners } from './scoring';
-import { applyTileToBoardAndRM, getValidPlacementCells, getValidRotations, rotateFeatures } from './tileUtils';
+import { getValidPlacementCells, getValidRotations, rotateFeatures } from './tileUtils';
 
 const profiles = ['a', 'b'].map(id => ({ id, name: id, color: '#334455' }));
 const start = (seed = 'regression') => initializeGame({
   config: { expansions: [] }, players: profiles, seed, deriveGeometrySeed: value => value,
 });
 const initial = start();
+const meepleAction = (featureId: string | null): MoveAction =>
+  featureId === null ? { type: 'skip' } : { type: 'placeUnit', unitType: 'meeple', featureId };
 const rotations = [0, 90, 180, 270] as const;
 const semanticState = (state: Pick<typeof initial, 'board' | 'regionManager' | 'players'>) => ({
   board: [...state.board],
@@ -38,7 +43,7 @@ describe('атомарный ход', () => {
   ] as const)('отклоняет %j без изменения снимка', (placement, playerId, featureId, code) => {
     const state = { ...start(), drawnTile: cap };
     const before = semanticState(state);
-    expect(applyMove(state, playerId, placement, featureId)).toEqual({ ok: false, error: code });
+    expect(applyMove(state, playerId, placement, meepleAction(featureId))).toEqual({ ok: false, error: code });
     expect(semanticState(state)).toEqual(before);
     expect(state.drawnTile).toBe(cap);
   });
@@ -52,7 +57,7 @@ describe('атомарный ход', () => {
     const before = semanticState(state);
     expect(PlaceTileSchema.safeParse(placement).success).toBe(false);
     // В рантайме некорректный поворот может прийти и от нетипизированного локального вызывающего кода.
-    expect(Reflect.apply(applyMove, undefined, [state, 'a', placement, null])).toMatchObject({
+    expect(Reflect.apply(applyMove, undefined, [state, 'a', placement, { type: 'skip' }])).toMatchObject({
       ok: false, error: 'INVALID_PLACEMENT',
     });
     expect(semanticState(state)).toEqual(before);
@@ -61,48 +66,51 @@ describe('атомарный ход', () => {
 
   it('требует выданный тайл, свободного мипла и корректный спот', () => {
     const state = start();
-    expect(applyMove(state, 'a', east, null)).toMatchObject({ error: 'NO_TILE_DRAWN' });
-    const noMeeples = state.players.map(player => ({ ...player, meepleCount: 0 }));
-    expect(applyMove({ ...state, players: noMeeples, drawnTile: cap }, 'a', east, 'road_s')).toMatchObject({ error: 'NO_MEEPLES' });
+    expect(applyMove(state, 'a', east, { type: 'skip' })).toMatchObject({ error: 'NO_TILE_DRAWN' });
+    const noMeeples = state.players.map(player => ({ ...player, inventory: createUnitInventory(state.content.units, { meeple: 0 }) }));
+    expect(applyMove({ ...state, players: noMeeples, drawnTile: cap }, 'a', east, meepleAction('road_s'))).toMatchObject({ error: 'NO_MEEPLES' });
     const broken = { ...cap, features: cap.features.map(f => ({ ...f, meepleSpot: { x: NaN, y: 0 } })) };
-    expect(applyMove({ ...state, drawnTile: broken }, 'a', east, 'road_s')).toMatchObject({ error: 'FEATURE_NOT_FOUND' });
+    expect(applyMove({ ...state, drawnTile: broken }, 'a', east, meepleAction('road_s'))).toMatchObject({ error: 'FEATURE_NOT_FOUND' });
   });
 
   it('проверяет занятость после объединения, затем закрывает дорогу и возвращает мипла', () => {
-    const first = applyMove({ ...start(), drawnTile: cap }, 'a', east, 'road_s');
+    const first = applyMove({ ...start(), drawnTile: cap }, 'a', east, meepleAction('road_s'));
     if (!first.ok) throw new Error(first.error);
     const state = { ...first, currentTurn: 1, drawnTile: cap };
+    expect(getAvailableActions(state, 'b', west)).not.toContainEqual({
+      type: 'placeUnit', unitType: 'meeple', featureId: 'road_s',
+    });
     const before = semanticState(state);
-    expect(applyMove(state, 'b', west, 'road_s')).toMatchObject({ error: 'FEATURE_OCCUPIED' });
+    expect(applyMove(state, 'b', west, meepleAction('road_s'))).toMatchObject({ error: 'FEATURE_OCCUPIED' });
     expect(semanticState(state)).toEqual(before);
 
-    const closed = applyMove(state, 'b', west, null);
+    const closed = applyMove(state, 'b', west, { type: 'skip' });
     if (!closed.ok) throw new Error(closed.error);
     expect(closed.regions).toHaveLength(1);
     expect(closed.regions[0]).toMatchObject({ type: 'road', points: 3, winners: ['a'] });
-    expect(closed.board.get('1,0')?.meeple).toBeUndefined();
+    expect(getPlacedUnits(closed.board.get('1,0'))[0]).toBeUndefined();
     expect(closed.regionManager.getMetadata('1,0:road_s')).toMatchObject({
-      isComplete: true, isScored: true, meepleCounts: new Map(), scoredMeepleCounts: new Map([['a', 1]]),
+      isComplete: true, isScored: true, unitCounts: new Map(), scoredUnitCounts: new Map([['meeple', new Map([['a', 1]])]]),
     });
-    expect(closed.players[0]).toMatchObject({ score: 3, meepleCount: 8, pointsByCategory: { road: 3 } });
+    expect(closed.players[0]).toMatchObject({ score: 3, inventory: { meeple: { available: 8 } }, pointsByCategory: { road: 3 } });
   });
 
   it('возвращает только что размещённого мипла, но сохраняет его для презентации', () => {
-    const first = applyMove({ ...start(), drawnTile: cap }, 'a', east, null);
+    const first = applyMove({ ...start(), drawnTile: cap }, 'a', east, { type: 'skip' });
     if (!first.ok) throw new Error(first.error);
-    const closed = applyMove({ ...first, currentTurn: 1, drawnTile: cap }, 'b', west, 'road_s');
+    const closed = applyMove({ ...first, currentTurn: 1, drawnTile: cap }, 'b', west, meepleAction('road_s'));
     if (!closed.ok) throw new Error(closed.error);
-    expect(closed.placedTile.meeple).toMatchObject({ playerId: 'b' });
-    expect(closed.board.get('-1,0')?.meeple).toBeUndefined();
+    expect(getPlacedUnits(closed.placedTile)[0]).toMatchObject({ playerId: 'b' });
+    expect(getPlacedUnits(closed.board.get('-1,0'))[0]).toBeUndefined();
     expect(closed.regions[0].meeples).toMatchObject([{ tileKey: '-1,0', playerId: 'b' }]);
-    expect(closed.players[1]).toMatchObject({ score: 3, meepleCount: 8 });
+    expect(closed.players[1]).toMatchObject({ score: 3, inventory: { meeple: { available: 8 } } });
   });
 
   it('окончательно оценивает открытую дорогу и монастырь, сохраняя их незавершённость', () => {
-    const first = applyMove({ ...start(), drawnTile: cap }, 'a', east, 'road_s');
+    const first = applyMove({ ...start(), drawnTile: cap }, 'a', east, meepleAction('road_s'));
     if (!first.ok) throw new Error(first.error);
     const monastery = initial.deck.find(tile => tile.id === 'tile_FFFF-M')!;
-    const second = applyMove({ ...first, currentTurn: 1, drawnTile: monastery }, 'b', { x: 2, y: 0, rotation: 0 }, 'monastery');
+    const second = applyMove({ ...first, currentTurn: 1, drawnTile: monastery }, 'b', { x: 2, y: 0, rotation: 0 }, meepleAction('monastery'));
     if (!second.ok) throw new Error(second.error);
     const final = finalizeRegions(second.board, second.regionManager, second.players);
     expect(final.regions.map(region => [region.type, region.points])).toEqual([['road', 2], ['monastery', 2]]);
@@ -133,7 +141,7 @@ describe('свойства базовой игры', () => {
       (drawnTile, distance, rotation) => {
         const state = { ...start(), drawnTile };
         const before = semanticState(state);
-        expect(applyMove(state, 'a', { x: distance, y: -distance, rotation }, null).ok).toBe(false);
+        expect(applyMove(state, 'a', { x: distance, y: -distance, rotation }, { type: 'skip' }).ok).toBe(false);
         expect(semanticState(state)).toEqual(before);
         expect(state.drawnTile).toBe(drawnTile);
       }), { numRuns: 120 });
@@ -150,14 +158,14 @@ describe('свойства базовой игры', () => {
         const rm = new RegionManager();
         expected.forEach((_, id) => {
           rm.makeSet(String(id), 'road');
-          rm.addMeeple(String(id), 'a');
+          rm.addUnit(String(id), 'a', 'meeple');
         });
         for (const [a, b] of order) rm.union(String(a), String(b));
         expected.forEach((group, id) => {
           const meta = rm.getMetadata(String(id))!;
           const members = expected.flatMap((candidate, key) => candidate === group ? [String(key)] : []);
           expect([...meta.featureKeys].sort()).toEqual(members);
-          expect(meta.meepleCounts.get('a')).toBe(members.length);
+          expect(meta.unitCounts.get('meeple')?.get('a')).toBe(members.length);
         });
       }
     }), { numRuns: 120 });
@@ -176,15 +184,17 @@ describe('свойства базовой игры', () => {
   function simulate(seed: string, choices: number[]) {
     let { board, regionManager, players, deck, content } = start(seed);
     const check = () => {
-      const active = [...board.values()].flatMap(tile => tile.meeple ? [tile.meeple] : []);
+      const active = [...board.values()].flatMap(getPlacedUnits);
       for (const player of players) {
         expect(player.score).toBe(Object.values(player.pointsByCategory).reduce((sum, p) => sum + p, 0));
-        expect(player.meepleCount).toBeGreaterThanOrEqual(0);
-        expect(player.meepleCount + active.filter(m => m.playerId === player.id).length).toBe(content.pieces.meeple);
+        expect(getUnitCount(player.inventory, 'meeple')).toBeGreaterThanOrEqual(0);
+        expect(getUnitCount(player.inventory, 'meeple') + active.filter(m => m.playerId === player.id).length)
+          .toBe(content.units.find(unit => unit.id === 'meeple')?.initialCount);
       }
       const snapshot = regionManager.serialize();
       const byRoot = new Map<string, Record<string, number>>();
-      for (const [tileKey, { meeple }] of board) {
+      for (const [tileKey, tile] of board) {
+        const meeple = getPlacedUnits(tile)[0];
         if (!meeple) continue;
         const root = regionManager.find(`${tileKey}:${meeple.featureId}`);
         if (!root || snapshot.metadata[root]?.isScored !== false) throw new Error('Мипл вне активного региона');
@@ -193,7 +203,7 @@ describe('свойства базовой игры', () => {
         byRoot.set(root, counts);
       }
       for (const [root, meta] of Object.entries(snapshot.metadata)) {
-        expect(meta.meepleCounts).toEqual(byRoot.get(root) ?? {});
+        expect(meta.unitCounts.meeple ?? {}).toEqual(byRoot.get(root) ?? {});
       }
       expect(RegionManager.deserialize(JSON.parse(JSON.stringify(snapshot))).serialize()).toEqual(snapshot);
     };
@@ -207,13 +217,11 @@ describe('свойства базовой игры', () => {
       const rotation = valid[choice % valid.length];
       const currentTurn = index % players.length;
       const state = { board, regionManager, players, currentTurn, drawnTile };
-      const { id: playerId, meepleCount } = players[currentTurn];
-      const { newRM } = applyTileToBoardAndRM(board, regionManager, drawnTile, x, y, rotation);
-      const allowed = meepleCount > 0
-        ? drawnTile.features.filter(feature => feature.meepleSpot && newRM.canPlaceMeeple(`${x},${y}:${feature.id}`))
-        : [];
-      const featureId = allowed[choice % (allowed.length + 1)]?.id ?? null;
-      const result = applyMove(state, playerId, { x, y, rotation }, featureId);
+      const { id: playerId } = players[currentTurn];
+      const placement = { x, y, rotation };
+      const actions = getAvailableActions(state, playerId, placement);
+      const action = actions[(choice + 1) % actions.length];
+      const result = applyMove(state, playerId, placement, action);
       if (!result.ok) throw new Error(result.error);
       ({ board, regionManager, players } = result);
       deck = newDeck;
@@ -231,5 +239,48 @@ describe('свойства базовой игры', () => {
   it('одинаковые партии детерминированы и сохраняют инварианты после каждого хода', () => {
     fc.assert(fc.property(fc.string({ minLength: 1 }), fc.array(fc.nat(99), { minLength: 4, maxLength: 17 }),
       (seed, choices) => { expect(simulate(seed, choices)).toEqual(simulate(seed, choices)); }), { numRuns: 40 });
+  });
+
+  it('фиксирует результат полной базовой партии до перехода на инвентарь юнитов', () => {
+    const choices = Array.from({ length: 72 }, (_, turn) => (turn * 31 + 17) % 97);
+    const result = simulate('unit-inventory-baseline', choices);
+    // Контрольный снимок описывает результат партии без привязки к формату DSU.
+    expect({
+      placed: result.board.length,
+      remaining: result.deck.length,
+      active: result.board.filter(([, tile]) => getPlacedUnits(tile).length > 0).length,
+      players: result.players.map(({ id, score, inventory, pointsByCategory }) =>
+        ({ id, score, meepleReserve: getUnitCount(inventory, 'meeple'), pointsByCategory })),
+    }).toMatchInlineSnapshot(`
+      {
+        "active": 0,
+        "placed": 72,
+        "players": [
+          {
+            "id": "a",
+            "meepleReserve": 8,
+            "pointsByCategory": {
+              "city": 18,
+              "field": 3,
+              "monastery": 0,
+              "road": 12,
+            },
+            "score": 33,
+          },
+          {
+            "id": "b",
+            "meepleReserve": 8,
+            "pointsByCategory": {
+              "city": 9,
+              "field": 12,
+              "monastery": 0,
+              "road": 14,
+            },
+            "score": 35,
+          },
+        ],
+        "remaining": 0,
+      }
+    `);
   });
 });

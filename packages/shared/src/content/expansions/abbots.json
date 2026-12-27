@@ -1,0 +1,9 @@
+{
+  "$schema": "./expansionSchema.json",
+  "id": "abbots",
+  "name": "Аббаты",
+  "version": "1.0.0",
+  "description": "Аббат может занять монастырь или сад и вернуться в запас с досрочным начислением очков.",
+  "pieces": { "abbot": 1 },
+  "tiles": []
+}

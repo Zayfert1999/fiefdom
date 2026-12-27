@@ -10,6 +10,7 @@ import type { WallParams } from '../city/walls/wallParams';
 import type { TownParams } from '../city/town/townParams';
 import type { RoadCurbParams, RoadBollardParams } from '../tile/roads/curbParams';
 import type { NatureParams } from '../tile/naturePlacement';
+import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { HALF } from '../tile/generators/sides';
 import { configRange, configRecord, validateConfigShape } from '../../configValidation';
 
@@ -24,6 +25,7 @@ export interface GeometryParams {
     roadCurbs: RoadCurbParams;
     roadBollards: RoadBollardParams;
     nature: NatureParams;
+    garden: ShapeParams['monastery'];
     spots: SpotParams;
     mesh: MeshParams;
     /** Городские стены: башни, ворота, зубцы. В хэш бандлов тайлов не входят */
@@ -58,6 +60,7 @@ const geometryShape = {
       entranceTaperLength: numeric,
     }
   },
+  garden: { size: numeric, groundLevel: numeric, flattenStrength: numeric, flattenFade: numeric },
   tessellation: {
     curveDensity: numeric,
     minCurveSegments: numeric,
@@ -233,7 +236,13 @@ function validateNoiseByType(profile: GeometryParams['noiseByType'], path: strin
 /** Проверяет пресет, включая перенос устаревших настроек. */
 export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     const path = 'geometryParams';
+    // Старые пресеты брали параметры посадки сада из настроек монастыря.
     let normalized = raw;
+    if (configRecord(raw) && configRecord(raw.garden) && Object.keys(raw.garden).length === 1 &&
+        configRecord(raw.shapes) && configRecord(raw.shapes.monastery)) {
+        const size = typeof raw.garden.scale === 'number' ? raw.garden.scale * TILE_SIZE : raw.garden.size;
+        if (typeof size === 'number') normalized = { ...raw, garden: { ...raw.shapes.monastery, size } };
+    }
     // У старых пресетов формы городов теперь определяет каталог тайлов.
     if (configRecord(normalized) && configRecord(normalized.shapes) && configRecord(normalized.shapes.city)) {
         const shapes = Object.fromEntries(Object.entries(normalized.shapes).filter(([key]) => key !== 'city'));
@@ -274,6 +283,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     validateNumbers(roadBollards, path + '.roadBollards', { heightRatio: positive });
     validateNumbers(spots, path + '.spots', { precision: [0.01, Infinity], roadSampleStep: [0.1, Infinity], centerBias: fraction });
 
+    validateNumbers(params.garden, path + '.garden', { size: [30, TILE_SIZE], groundLevel: fraction, flattenStrength: fraction });
     validateNumbers(nature.clearance, path + '.nature.clearance', {});
     for (const category of ['trees', 'bushes', 'rocks'] as const) {
         const base = path + '.nature.' + category;
@@ -356,9 +366,9 @@ export function serializeGeometryParams(params: GeometryParams): string {
 
 /** Стены, застройка, природа и столбики строятся поверх бандла и имеют собственные зависимости. */
 export function hashGeometryParams(params: GeometryParams, mode: 'all' | 'tile' = 'all'): string {
-    const { shapes, tessellation, noise, noiseByType, plaza, junctionProps, roadCurbs, spots, mesh } = params;
+    const { shapes, tessellation, noise, noiseByType, plaza, junctionProps, roadCurbs, spots, mesh, garden } = params;
     const source = mode === 'tile'
-        ? { shapes, tessellation, noise, noiseByType, plaza, junctionProps, roadCurbs, spots, mesh }
+        ? { shapes, tessellation, noise, noiseByType, plaza, junctionProps, roadCurbs, spots, mesh, garden }
         : params;
     return fnv1a(JSON.stringify(source, (_, value: unknown) =>
         configRecord(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value

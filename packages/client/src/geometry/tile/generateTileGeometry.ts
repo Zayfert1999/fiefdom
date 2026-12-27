@@ -1,5 +1,7 @@
 /** Готовит геометрию экземпляра тайла и передаёт зерно перекрёсткам для производственного кэша и аудита. */
-import type { TileFeature } from '@fiefdom/shared/game/types';
+import { TILE_SIZE } from '@fiefdom/shared/game/constants';
+import type { TileGarden, TileFeature } from '@fiefdom/shared/game/types';
+import type { Point } from '@fiefdom/shared/geometry/types';
 import type { GeometryParams } from '../config/geometryParams';
 import { generateFeatureGeometries } from './generators';
 import type { CityDiagnostic } from './cities/cityDeformation';
@@ -11,6 +13,7 @@ import type { ModelMetadata } from './types';
 export interface TileGeometryInput {
     readonly id: string;
     readonly geometrySeed: string;
+    readonly garden?: TileGarden;
     readonly features: readonly TileFeature[];
 }
 
@@ -20,6 +23,32 @@ export interface TileGenerationOptions {
     readonly noiseEnabled?: boolean;
     readonly onRoadDiagnostic?: (id: string, diagnostic: RoadDiagnostic) => void;
     readonly onCityDiagnostic?: (diagnostic: CityDiagnostic) => void;
+}
+
+/** Одна площадка для игровой доски и лаборатории. Сад не меняет контуры фич. */
+export function gardenPlacement(garden: TileGarden | undefined, placement: GeometryParams['garden']) {
+    if (!garden) return undefined;
+    const { size, groundLevel, flattenStrength, flattenFade } = placement;
+    const x = garden.position.x * TILE_SIZE / 100;
+    const z = garden.position.y * TILE_SIZE / 100;
+    // Основание GLB имеет сторону 0,35 и поворачивается вокруг центра сада.
+    const half = 0.175 * size;
+    const angle = garden.rotation * Math.PI / 180;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const corners: Point[] = [[-half, -half], [half, -half], [half, half], [-half, half]];
+    const footprint = corners.map(([u, v]): Point => [x + u * cos - v * sin, z + u * sin + v * cos]);
+    return {
+        // Радиус покрывает основание GLB шириной 0,35 даже при повороте.
+        groundLevel,
+        flattenStrength,
+        radius: Math.SQRT2 * half,
+        footprint: [footprint],
+        flattenFade,
+        x,
+        z,
+        rotation: garden.rotation,
+        size,
+    };
 }
 
 export function generateTileGeometry(tile: TileGeometryInput, params: GeometryParams, options: TileGenerationOptions = {}) {
@@ -53,7 +82,7 @@ export function generateTileGeometry(tile: TileGeometryInput, params: GeometryPa
         return {
             seed,
             features,
-            result,
+            result: { ...result, garden: gardenPlacement(tile.garden, params.garden) },
             tessellation,
             spots,
             warnings: generated.warnings,

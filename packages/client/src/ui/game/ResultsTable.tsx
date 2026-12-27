@@ -1,21 +1,20 @@
 /** Таблица результатов и её транспонированная мобильная версия. */
-import { Castle, Route, Wheat, Church } from 'lucide-react';
+import { baseScoreCategories, type ScoreBreakdown, type ScoreCategoryDefinition } from '@fiefdom/shared/game/scoreCategories';
+import { scoreCategoryPresentation } from './scoreCategoryPresentation';
 import styles from './GameOverScreen.module.css';
-
-const categories = [
-    { icon: Castle, key: 'city', label: 'Города' },
-    { icon: Route, key: 'road', label: 'Дороги' },
-    { icon: Wheat, key: 'field', label: 'Поля' },
-    { icon: Church, key: 'monastery', label: 'Монастыри' },
-  ] as const;
 
 export type ResultRow = {
   id: string | number; name: string; color: string; score: number;
-  place: number | string; pointsByCategory?: Partial<Record<typeof categories[number]['key'], number>>;
+  place: number | string; pointsByCategory?: ScoreBreakdown;
 };
 
-export function ResultsTable({ players }: { players: readonly ResultRow[] }) {
-  const visibleCategories = categories.filter(cat => players.some(player => player.pointsByCategory?.[cat.key] !== undefined));
+export function ResultsTable({ players, scoreCategories }: {
+  players: readonly ResultRow[];
+  scoreCategories?: readonly ScoreCategoryDefinition[];
+}) {
+  const active = scoreCategories ?? baseScoreCategories.filter(category =>
+    players.some(player => player.pointsByCategory?.[category.id] !== undefined));
+  const visibleCategories = active.map(({ id }) => ({ key: id, ...scoreCategoryPresentation(id) }));
   const rows = players.map(player => ({
     player,
     place: player.place,

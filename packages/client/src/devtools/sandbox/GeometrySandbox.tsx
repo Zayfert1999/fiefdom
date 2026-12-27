@@ -90,8 +90,8 @@ export const GeometrySandbox = () => {
     // построитель доски получают готовые экземпляры с теми же индексами.
     const instances = definitions.flatMap(tile => Array.from({ length: tile.quantity }, () => tile));
     const seed = deferredSeed.trim() || 'sandbox';
-    return instances.map(({ id, features }, instanceIndex) => ({
-      id, instanceIndex,
+    return instances.map(({ id, features, garden }, instanceIndex) => ({
+      id, garden, instanceIndex,
       features: features.map(feature => {
         const depth = cityDepths.get(JSON.stringify([id, feature.id]));
         return depth === undefined ? feature : { ...feature, depth };

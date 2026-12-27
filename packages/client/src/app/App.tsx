@@ -2,6 +2,7 @@
 import { Bug } from 'lucide-react';
 import { useEffect, useRef, useState, useMemo, useCallback, lazy, Suspense } from 'react';
 import { useGameStore } from '@/state/useGameStore';
+import { ownsTurn as playerOwnsTurn } from '@/state/unitActionSelectors';
 import { getValidPlacementCells } from '@fiefdom/shared/game/tileUtils';
 import { HOTKEY_DEFINITIONS } from '../ui/hotkeys/hotkeys';
 import { useHotkeys } from '@/ui/hotkeys/useHotkeys';
@@ -174,8 +175,8 @@ function AppScreens() {
     const state = useGameStore.getState();
     if (state.phase === 'placeTile' && state.previewTile) {
       state.confirmPreview();
-    } else if (state.phase === 'placeMeeple') {
-      state.confirmMeeple();
+    } else if (state.phase === 'unitAction') {
+      state.confirmUnitAction();
     }
   }, []);
 
@@ -183,7 +184,7 @@ function AppScreens() {
     const state = useGameStore.getState();
     if (state.phase === 'placeTile' && state.previewTile) {
       state.cancelPreview();
-    } else if (state.phase === 'placeMeeple') {
+    } else if (state.phase === 'unitAction') {
       state.rollbackMove();
     }
   }, []);
@@ -193,11 +194,10 @@ function AppScreens() {
   }, []);
 
   // ⌨️ РЕГИСТРАЦИЯ ХОТКЕЕВ
-  const ownsTurn = useGameStore(s => s.roomId === null ||
-    (s.isConnected && !s.isReconnecting && s.players[s.currentTurn]?.id === s.playerId));
+  const ownsTurn = useGameStore(playerOwnsTurn);
   const isGameLocked = !ownsTurn || phase === 'endTurn';
 
-  const confirmEnabled = (!isGameLocked && phase === 'placeTile' && previewTile !== null) || (ownsTurn && phase === 'placeMeeple');
+  const confirmEnabled = (!isGameLocked && phase === 'placeTile' && previewTile !== null) || (ownsTurn && phase === 'unitAction');
   const rotateEnabled = !isGameLocked && phase === 'placeTile' && previewTile !== null;
 
   useHotkeys([

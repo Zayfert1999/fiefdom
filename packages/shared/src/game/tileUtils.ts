@@ -8,6 +8,7 @@
 // - Объединение регионов: все 12 портов
 
 import type { TileInstance, TileFeature, PlacedTile, Dir, Spot } from './types';
+import { GARDEN_REGION_ID } from './types';
 import { RegionManager, type FeatureKey } from './regionManager';
 import { WORLD_BOUNDS } from './constants';
 import {
@@ -215,7 +216,7 @@ export function getValidRotations(
 export function applyTileToBoardAndRM(
   board: Map<string, PlacedTile>,
   regionManager: RegionManager,
-  tile: Pick<TileInstance, 'id' | 'features'> & { readonly geometrySeed?: string },
+  tile: Pick<TileInstance, 'id' | 'features' | 'gardenCenter'> & { readonly geometrySeed?: string },
   x: number,
   y: number,
   rotation: 0 | 90 | 180 | 270
@@ -230,6 +231,7 @@ export function applyTileToBoardAndRM(
     x, y, rotation,
     features: rotatedFeatures,
     derivedPorts: getTilePorts({ features: rotatedFeatures }),
+    ...(tile.gardenCenter ? { gardenCenter: tile.gardenCenter } : {}),
   });
 
   // Новый RM
@@ -238,6 +240,8 @@ export function applyTileToBoardAndRM(
     const featureKey: FeatureKey = `${x},${y}:${feature.id}`;
     newRM.makeSet(featureKey, feature.type, feature.hasShield ?? false);
   }
+  // Сад получает собственный регион без портов и не меняет связность поля.
+  if (tile.gardenCenter) newRM.makeSet(`${x},${y}:${GARDEN_REGION_ID}`, 'garden');
 
   // 🌟 Объединение по ВСЕМ портам стороны
   for (const { dx, dy, dir } of NEIGHBOR_OFFSETS) {

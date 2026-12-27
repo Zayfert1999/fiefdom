@@ -1,4 +1,6 @@
 /** Детерминированная доска под одновременное завершение города и двух монастырей. */
+import { createPlacedUnit, withPlacedUnits } from '@fiefdom/shared/game/placedUnits';
+import { MEEPLE_UNIT_ID, spendUnit } from '@fiefdom/shared/game/unitInventory';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { applyTileToBoardAndRM } from '@fiefdom/shared/game/tileUtils';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
@@ -30,9 +32,9 @@ export function prepareTripleCompletion(): void {
     const tile = board.get(tileKey);
     if (!tile) throw new Error(`Отсутствует тайл ${tileKey}`);
     const player = players[playerIndex];
-    tile.meeple = { playerId: player.id, color: player.color, featureId, x: 50, y: 50 };
-    player.meepleCount--;
-    regionManager.addMeeple(`${tileKey}:${featureId}`, player.id);
+    board.set(tileKey, withPlacedUnits(tile, [createPlacedUnit({ playerId: player.id, color: player.color, featureId, x: 50, y: 50 }, 'meeple')]));
+    player.inventory = spendUnit(player.inventory, MEEPLE_UNIT_ID);
+    regionManager.addUnit(`${tileKey}:${featureId}`, player.id, 'meeple');
     regionManager.addOwner(`${tileKey}:${featureId}`, player.id);
   }
   useGameStore.setState({ board, regionManager, players, deck: [city], deckCount: 1 });

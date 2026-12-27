@@ -1,5 +1,4 @@
-// 🌟 Обработчики событий лобби.
-// create / join / leave / ready / kick / disconnect / reconnect / room-list
+/** Применяет снимки лобби и обновления участников и настроек комнаты. */
 
 import { logger } from '@/utils/logger';
 import type { GameSocket } from '@/network/socket';
@@ -144,6 +143,13 @@ export function registerLobbyHandlers(socket: GameSocket): void {
         p.id === playerId ? { ...p, isReady } : p
       )
     );
+  });
+
+  socket.on('lobby:game-config-changed', ({ roomId, config }) => {
+    const store = useGameStore.getState();
+    if (store.roomId === roomId && store.phase === 'lobby' && store.roomSettings) {
+      store._setRoomSettings({ ...store.roomSettings, gameConfig: config });
+    }
   });
 
   // 👢 КИК ИГРОКОВ

@@ -1,14 +1,16 @@
 /** Контракт Socket.IO для снимков комнаты, игровых команд и подтверждений. */
-import type { MovePlacement } from '../game/applyMove';
-import type { PlacedTile } from '../game/types';
+import type { MoveAction, MovePlacement } from '../game/moveActions';
 // packages/shared/src/protocol/events.ts
 // 🌟 Определения всех сетевых событий Client ↔ Server
 // Единый источник истины для обоих сторон
 
 import type { GameConfig } from '../game/gameConfig';
+import type { PlacedTile } from '../game/types';
 import type { SerializedGameState } from '../serialization/serialization';
 import type { CompletedRegion } from '../game/scoring';
 import type { TimeControl } from '../game/fischerClock';
+import type { ScoreBreakdown } from '../game/scoreCategories';
+import type { UnitCounts } from '../game/unitInventory';
 
 // 📦 ТИПЫ ДАННЫХ
 
@@ -63,13 +65,8 @@ export interface SnapshotPlayer {
   color: string;
   // Игровое состояние (если игра началась)
   score?: number;
-  meepleCount?: number;
-  pointsByCategory?: {
-    road: number;
-    city: number;
-    field: number;
-    monastery: number;
-  };
+  inventory?: UnitCounts;
+  pointsByCategory?: ScoreBreakdown;
   // Сетевой статус
   network: PlayerNetworkStatus;
 }
@@ -101,7 +98,7 @@ export interface RoomSnapshot {
  * ok: true — ход принят (новое состояние придёт отдельным game:state-update);
  * ok: false — ход отклонён, состояние игры не изменилось.
  */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 4;
 
 export interface TurnIdentity {
   gameId: string;
@@ -111,7 +108,7 @@ export interface TurnIdentity {
 export interface MoveCommand extends TurnIdentity {
   commandId: string;
   tile: MovePlacement;
-  meeple: { featureId: string } | null;
+  action: MoveAction;
 }
 
 export type GameEndReason = 'completed' | 'abandoned' | 'forfeit';
@@ -165,6 +162,7 @@ export interface ClientToServerEvents {
   'lobby:list-rooms': () => void;
 
   'lobby:set-ready': (ready: boolean) => void;
+  'lobby:set-game-config': (config: GameConfig) => void;
   'lobby:kick-player': (data: { playerId: string }) => void;
   'lobby:start-game': () => void;  // Только хост
 
@@ -221,6 +219,7 @@ export interface ServerToClientEvents {
    */
   'lobby:player-left': (data: { playerId: string; newHostId?: string; reason?: 'timeout' }) => void;
   'lobby:player-ready': (data: { playerId: string; isReady: boolean }) => void;
+  'lobby:game-config-changed': (data: { roomId: string; config: GameConfig }) => void;
   'lobby:room-list': (rooms: RoomInfo[]) => void;
   'lobby:player-disconnected': (data: { playerId: string }) => void;
   'lobby:player-reconnected': (data: { playerId: string }) => void;

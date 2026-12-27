@@ -60,6 +60,10 @@ export function placeNature<Model extends ModelFootprint>(
     for (const site of geometry.junctionProps ?? []) {
         blockers.push({ point: [site.x, site.z], radius: junctionRadius(site) + roadGap });
     }
+    if (geometry.garden) {
+        const { x, z, radius } = geometry.garden;
+        blockers.push({ point: [x, z], radius });
+    }
     const random = createSeededRandom(`${seed}:nature`);
     const sites: NatureSite<Model>[] = [];
     for (const category of NATURE_CATEGORIES) {

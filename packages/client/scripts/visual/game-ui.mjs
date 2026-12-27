@@ -145,6 +145,15 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   await closed();
   await button('Сетевая игра');
   await button('Создать комнату');
+  for (const width of [320, 390, 768, 1440]) {
+    await viewport(width, 720);
+    assert.ok(await evaluate(`(() => {
+      const field = [...document.querySelectorAll('fieldset')].find(field => field.querySelector('legend')?.textContent === 'Дополнения');
+      const box = field.getBoundingClientRect();
+      return box.left >= 0 && box.right <= innerWidth && !field.querySelector('input').checked &&
+        field.querySelector('label').getBoundingClientRect().height >= 44;
+    })()`), `Дополнения в сетевом лобби при ${width}px`);
+  }
   await button('Создать');
   await wait('!!document.querySelector("[data-screen=waiting]")');
   await evaluate(`import('/src/state/useToastStore.ts').then(({toast})=>{
@@ -187,8 +196,10 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
         const start=area.nextElementSibling.getBoundingClientRect();
         area.scrollTop=area.scrollHeight;
         const settings=area.querySelector('summary').getBoundingClientRect();
+        const expansion=area.querySelector('fieldset input');
         return area.clientHeight>0 && area.getBoundingClientRect().bottom<=start.top &&
-          settings.bottom<=start.top && start.bottom<=innerHeight;
+          settings.bottom<=start.top && start.bottom<=innerHeight && !expansion.checked &&
+          expansion.closest('label').getBoundingClientRect().height>=44;
       })()`),`Лобби ${w}, игроков ${n}`);
     }
   }
@@ -245,8 +256,30 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
     assert.ok(await evaluate(`(() => {
       const clocks=[...document.querySelectorAll('[class*=playerClock]')];
       return clocks.length===5 && clocks.every(el=>el.clientWidth>=el.scrollWidth && el.clientWidth>0)
-        && document.querySelectorAll('[title="Запас миплов"]').length===5;
-    })()`),`Обрезан таймер или запас миплов при ${width}px`);
+        && document.querySelectorAll('[title="Запас юнитов"]').length===5;
+    })()`),`Обрезан таймер или запас юнитов при ${width}px`);
+    if (width === 320 || width === 1440) {
+      const opponent = 'button[aria-label^="Статистика · Александр-Максимил1"]';
+      const { x, y } = await evaluate(`(() => {
+        const rect = document.querySelector(${JSON.stringify(opponent)}).getBoundingClientRect();
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      })()`);
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await call('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+      }
+      await wait('!!document.querySelector("dialog[open]")');
+      assert.deepEqual(await evaluate(`(() => {
+        const dialog = document.querySelector('dialog[open]');
+        const units = dialog.querySelector('section:has(h4[id$="-units"])');
+        return {
+          rows: [...units.querySelectorAll('dt,dd')].map(entry => entry.textContent),
+          noHorizontalScroll: [...dialog.querySelectorAll('dl,h3')].every(element => element.scrollWidth <= element.clientWidth),
+        };
+      })()`), { rows: ['Миплы', '8 / 8'], noHorizontalScroll: true });
+      await escape();
+      await closed();
+      assert.equal(await evaluate(`document.activeElement.matches(${JSON.stringify(opponent)})`), true);
+    }
   }
   const tactical = 'button[aria-label="Тактический вид"]';
   const pressed = value => 'document.querySelector(' + JSON.stringify(tactical) +
@@ -284,7 +317,7 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   await viewport(320,568);
   await evaluate('uiStore.setState({timedOutPlayerIds:[uiStore.getState().players[1].id]})');
   await wait('document.body.innerText.includes("Наблюдает")');
-  assert.equal(await evaluate(`document.querySelectorAll('[title="Запас миплов"]').length`),5);
+  assert.equal(await evaluate(`document.querySelectorAll('[title="Запас юнитов"]').length`),5);
   await deck();
   await wait('document.body.innerText.includes("Осталось тайлов")');
   await evaluate("uiStore.setState({isReconnectingToRoom:true})");

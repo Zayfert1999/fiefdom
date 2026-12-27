@@ -203,17 +203,17 @@ export const GameBoard3D = ({
   // Переход этапа одновременно запускает падение мипла и звуковой эффект.
   useEffect(() => {
     if (!placementAnimation) return;
-    const startMeeple = placementAnimation.meeple && !placementAnimation.meepleStarted;
-    const deadline = placementAnimation.startTime + (startMeeple ? MEEPLE_DROP_DELAY_MS : PLACEMENT_ANIMATION_MS);
+    const startUnits = placementAnimation.units.length > 0 && !placementAnimation.unitsStarted;
+    const deadline = placementAnimation.startTime + (startUnits ? MEEPLE_DROP_DELAY_MS : PLACEMENT_ANIMATION_MS);
     const timer = setTimeout(() => {
       const state = useGameStore.getState();
       if (state.placementAnimation !== placementAnimation) return;
-      if (!startMeeple || Date.now() >= placementAnimation.startTime + PLACEMENT_ANIMATION_MS ||
+      if (!startUnits || Date.now() >= placementAnimation.startTime + PLACEMENT_ANIMATION_MS ||
           document.hidden || !state.isConnected || state.isReconnecting ||
           state.isReconnectingToRoom || state.phase === 'lobby' || state.phase === 'gameOver') {
         setPlacementAnimation(null);
       } else {
-        setPlacementAnimation({ ...placementAnimation, meepleStarted: true });
+        setPlacementAnimation({ ...placementAnimation, unitsStarted: true });
       }
     }, Math.max(0, deadline - Date.now()));
     const skipHidden = () => {

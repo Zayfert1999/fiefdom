@@ -25,7 +25,7 @@
 .deckWidget:disabled { cursor: default; }
 .gameHud button:hover:enabled { border-color: var(--ui-accent); }
 .deckCount { font-size: 18px; font-weight: 600; }
-.deckTotal,.playerMeeples,.playerClock { color: var(--ui-text-muted); font-size: 12px; }
+.deckTotal,.playerUnits,.playerClock { color: var(--ui-text-muted); font-size: 12px; }
 
 .menuActions { display: grid; gap: 8px; margin-bottom: 12px; }
 .controlsSection { gap: 4px; }
@@ -34,7 +34,7 @@
 .connectionDotOffline,.disconnectBadge { background: var(--ui-error); }
 .connectionDotReconnecting { background: var(--ui-warning); }
 .playersSection { position: absolute; inset: 0 120px auto; justify-content: center; }
-.breakdown { display: grid; grid-template-columns: 1fr auto; row-gap: 8px; }
+.breakdown { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px 12px; }
 .playerCard {
   cursor: pointer;
   text-align: left;
@@ -57,12 +57,12 @@
 .playerNameSelf,.playerClockRunning { color: var(--ui-accent); }
 .playerStats { grid-area: 2/1/3/3; min-width: 0; gap: 4px; }
 .playerScore { grid-area: 1/3/3/4; }
-.playerClock,.playerMeeples { flex: none; white-space: nowrap; }
+.playerClock,.playerUnits { flex: none; white-space: nowrap; }
 .playerStatus { font-size: 12px; color: var(--ui-text-muted); }
 .playerCardDisconnected .playerStatus { color: #edb095; }
 .playerStats:has(.playerStatus) { flex-wrap: wrap; row-gap: 1px; }
-.playerStats:has(.playerStatus) .playerMeeples { margin-left: 0; }
-.playerMeeples { order: 1; margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
+.playerStats:has(.playerStatus) .playerUnits { margin-left: 0; }
+.playerUnits { order: 1; margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
 .deckWidget svg { flex: none; }
 .controlButton { display: grid; place-items: center; }
 .playerScore { font-size: 23px; font-weight: 700; color: var(--ui-accent); }
@@ -77,6 +77,8 @@
 :global(body):has(.tilePreview) {
   --notice-bottom: calc(var(--dock-bottom) + var(--hand-size) + 24px);
 }
+:global(body):has(.actionPanel[data-step="unit"]) { --notice-bottom: calc(var(--dock-bottom) + 102px); }
+:global(body):has(.actionPanel .unitTypes) { --notice-bottom: calc(var(--dock-bottom) + 158px); }
 .actionPanel {
   position: fixed;
   z-index: 850;
@@ -96,12 +98,21 @@
 .tilePreview > :first-child { position: absolute; bottom: 0; left: 0; width: 100%; height: auto; border: 3px solid var(--ui-accent); border-radius: 10px; box-shadow: 0 0 0 5px #1c2721, 0 6px 18px #1119; overflow: hidden; }
 .detail { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; color: var(--ui-accent); font: 700 19px var(--ui-heading-font); }
 .detail i { flex: none; }
-.breakdown dd { text-align: right; margin: 0; font-weight: 600; }
+.breakdown dt { overflow-wrap: anywhere; }
+.breakdown dd { text-align: right; margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.playerDetailSection { border-top: 1px solid var(--ui-border); margin-top: 14px; padding-top: 12px; }
+.playerDetailSection h4 { margin: 0; font-size: 15px; }
+.playerDetailSection dl { margin: 8px 0 0; }
+.playerDetailHeading,.detailCategory { display: flex; align-items: center; gap: 8px; }
+.playerDetailHeading { justify-content: space-between; }
+.playerDetailHeading span { font-size: 12px; color: var(--ui-text-muted); text-align: right; }
+.detailCategory svg { flex: none; color: var(--ui-text-muted); }
+.detailTotal { padding-top: 6px; border-top: 1px solid var(--ui-border); font-weight: 600; }
 .menuActions small { color: var(--ui-text-muted); }
 @media (min-width: 901px) and (min-height: 501px) {
   .playerCardActive { padding: 12px 18px; font-size: 17px; width: 190px; }
   .playerCardActive .playerScore { font-size: 26px; }
-  .playerCardActive :is(.playerClock,.playerMeeples) { font-size: 15px; }
+  .playerCardActive :is(.playerClock,.playerUnits) { font-size: 15px; }
 }
 /* При пяти игроках счёт и имя делят верхнюю строку, оставляя часам всю ширину. */
 @media (min-width: 901px) and (max-width: 1139px) and (min-height: 501px) {
@@ -133,9 +144,9 @@
   .playerCardActive .playerScore { font-size: 24px; }
   .deckWidget { width: 53px; justify-content: center; }
   .playerCard:not(.playerCardActive) .playerScore { color: var(--ui-text); font-size: 18px; }
-  .playerCardActive :is(.playerClock,.playerMeeples) { font-size: 15px; }
+  .playerCardActive :is(.playerClock,.playerUnits) { font-size: 15px; }
   .playerCard:not(.playerCardActive) .playerStatus { font-size: 11px; }
-  .playerCard:not(.playerCardActive) .playerMeeples svg { width: 14px; height: 14px; }
+  .playerCard:not(.playerCardActive) .playerUnits svg { width: 14px; height: 14px; }
 }
 @media (max-width: 580px) {
   .playersSection:is([data-count="4"],[data-count="5"]) .playerCard:not(.playerCardActive) {
@@ -168,14 +179,22 @@
 }
 .tilePreview { grid-column: span 2; }
 .actionPanel[data-step="waiting"] { width: max-content; height: auto; }
-.actionPanel[data-step="meeple"] { width: min(360px,calc(100vw - 16px)); gap: 7px; }
+.actionPanel[data-step][data-step="unit"] { width: min(360px,calc(100vw - 16px)); gap: 7px; flex-wrap: wrap; height: auto; }
+.unitHeading { flex-basis: 100%; text-align: center; font-size: 13px; }
+.unitTypes { display: flex; gap: 6px; width: 100%; overflow-x: auto; padding: 2px; touch-action: pan-x; }
+.unitTypes > button { min-width: 44px; min-height: 44px; flex: 1 0 auto; max-width: 100%; }
+.unitTypes > button > span { overflow: hidden; text-overflow: ellipsis; }
+.unitTypes > button[aria-pressed="true"] { border-color: currentColor; }
+.unitTypes > button:focus-visible { outline-offset: -2px; }
+.unitIcon { flex: 0 0 24px; width: 24px; height: 24px; }
 .actionPanel button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 6px; white-space: nowrap; }
-.actionPanel button:last-child,.actionPanel[data-step="tile"] > span { flex: 1; text-align: center; }
+.actionPanel > button:last-child,.actionPanel[data-step="tile"] > span { flex: 1; text-align: center; }
 .actionPanel[data-step="tile"] > span { background: #ffffff06; border-color: #ffffff38; }
 .tilePreview { flex: none; }
 @media (max-width: 560px), (max-height: 559px) {
   :global(body):has(.actionPanel) { --hand-size: clamp(76px,22vw,92px); --dock-bottom: calc(10px + env(safe-area-inset-bottom)); }
   .actionPanel[data-step]:not([data-step="waiting"]) { width: min(360px,calc(100vw - 16px)); height: 66px; padding: 7px; gap: 7px; font-size: 13px; }
+  .actionPanel[data-step][data-step="unit"] { height: auto; }
   .actionPanel button,.tilePreview { height: 48px; min-height: 48px; font-size: 14px; }
   .actionPanel:is([data-step="tile"],[data-step="preview"]) { grid-template-columns: 44px 44px minmax(0,1fr); }
   .actionPanel[data-step="preview"] button { min-width: 44px; }
@@ -183,7 +202,7 @@
 }
 @media (max-width: 370px) {
   .actionPanel button { font-size: 12px; padding-inline: 3px; gap: 2px; }
-  .actionPanel button:last-child svg { display: none; }
+  .actionPanel > button:last-child svg { display: none; }
 }
 @media (max-height: 460px) {
   :global(body):has(.actionPanel) { --hand-size: 70px; --dock-bottom: max(5px,env(safe-area-inset-bottom)); }

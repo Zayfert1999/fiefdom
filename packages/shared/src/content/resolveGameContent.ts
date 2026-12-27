@@ -1,5 +1,6 @@
 /** Выбирает состав партии и проверяет версии наборов на границе сети и сохранений. */
 import type { GameConfig } from '../game/gameConfig';
+import type { GameUnitDefinition } from '../game/unitRegistry';
 import type { ContentRegistry } from './contentRegistry';
 import { contentRegistry } from './registry';
 import type { ResolvedGameContent } from './types';
@@ -22,25 +23,24 @@ export function resolveGameContent(
   if (!startTileId || meeple === undefined) throw new Error('Базовый набор не задаёт стартовый тайл или число миплов');
 
   const expansions = registry.getExpansions().filter(expansion => selected.has(expansion.id));
-  const pieces: Record<string, number> & { meeple: number } = { meeple };
+  const units: GameUnitDefinition[] = [];
   for (const expansion of expansions) {
     if (expansion.id !== 'base' && expansion.setup) {
       throw new Error(`Набор «${expansion.id}» задаёт неподдерживаемую стартовую конфигурацию`);
     }
-    for (const [piece, count] of Object.entries(expansion.pieces)) {
-      if (expansion.id === 'base' && piece === 'meeple') continue;
-      if (Object.prototype.hasOwnProperty.call(pieces, piece)) {
-        throw new Error(`Набор «${expansion.id}» повторно задаёт количество фигурок «${piece}»`);
-      }
-      // Ключ типа фигурки приходит из JSON, поэтому сохраняем его как собственное свойство.
-      Object.defineProperty(pieces, piece, { value: count, enumerable: true });
+    for (const [id, initialCount] of Object.entries(expansion.pieces)) {
+      const definition = registry.units.getUnit(id);
+      if (!definition) throw new Error(`Неизвестный тип юнита «${id}»`);
+      units.push(Object.freeze({ ...definition, initialCount }));
     }
   }
 
   return Object.freeze({
     expansions: Object.freeze(expansions.map(({ id, version }) => Object.freeze({ id, version }))),
     tiles: Object.freeze(expansions.flatMap(expansion => expansion.tiles)),
-    pieces: Object.freeze(pieces),
+    units: Object.freeze(units),
+    scoreCategories: Object.freeze(registry.scoreCategories.filter(category => selected.has(category.expansionId))),
+    gardensEnabled: selected.has('abbots'),
     startTileId,
   });
 }

@@ -1,11 +1,14 @@
 // Локальный цикл партии, восстановление снимков и передача итогов слою показа.
 // Зерно экземпляра переносится из руки на доску и сохраняется вместе с партией.
+import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
+import { MEEPLE_UNIT_ID } from '@fiefdom/shared/game/unitInventory';
+import { activeUnitDraft } from '../unitActionSelectors';
 import { logger } from '@/utils/logger';
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
 import type { GamePhase, LastPlacedTile, CompletionAnimation, MoveSnapshot } from '../types';
 import type { Player, PlayerProfile, PlacedTile, TileInstance, FeatureType } from '@fiefdom/shared/game/types';
-import { getTilePorts, rotateFeatures } from '@fiefdom/shared/game/tileUtils';
+import { getPreparedActions, prepareMovePlacement } from '@fiefdom/shared/game/moveActions';
 import {
     SAVE_KEYS,
     saveGameState,
@@ -13,6 +16,7 @@ import {
     clearGameState,
     type GameStateForSave,
     type SavedClockState,
+    type DeserializedGameState,
 } from '@/state/gameSaveManager';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { drawPlayableTile } from '@fiefdom/shared/game/deck';
@@ -54,7 +58,7 @@ export interface GameSlice {
 
     // Методы управления превью тайла 
     confirmPreview: () => void;
-    confirmMeeple: () => void;
+    confirmUnitAction: () => void;
 
     // Вспомогательные функции
     finishEndTurn: () => void;
@@ -122,6 +126,36 @@ function restoreClock(saved: SavedClockState | undefined, fallback: TimeControl 
     };
 }
 
+function restoreLocalCheckpoint(data: DeserializedGameState, fallback: TimeControl | null) {
+    const { clock, savedAt, ...game } = data;
+    const timers = restoreClock(clock, fallback);
+    // В сохранении во время показа ход уже принят. При загрузке открываем
+    // очередь следующего игрока либо сразу восстанавливаем итоговый счёт.
+    const acceptedMove = game.phase === 'endTurn';
+    const nextTurn = acceptedMove
+        ? nextActiveTurn(game.players, game.currentTurn, timers.timedOutPlayerIds)
+        : game.currentTurn;
+    const finished = acceptedMove &&
+        (game.deck.length === 0 || game.players.length - timers.timedOutPlayerIds.length < 2);
+    const finalized = finished ? finalizeRegions(game.board, game.regionManager, game.players) : null;
+    const phase: GamePhase = finished ? 'gameOver' : acceptedMove ? 'startTurn' : game.phase;
+    return {
+        ...game,
+        ...(finalized ? { board: finalized.board, players: finalized.players, regionManager: finalized.regionManager } : {}),
+        ...timers,
+        phase,
+        currentTurn: nextTurn,
+        drawnTile: acceptedMove ? null : game.drawnTile,
+        gameEndTime: phase === 'gameOver' ? savedAt : null,
+        deckCount: game.deck.length,
+        localMoveAcceptedAt: null,
+        previewTile: null,
+        previewRegionManager: null,
+        moveSnapshot: null,
+        unitActionDraft: null,
+    };
+}
+
 // Последний сыгранный тайл может определиться только при неудачном доборе.
 const unqueuedPlacements = new WeakMap<Map<string, PlacedTile>, { meeplePlaced: boolean; placementStartedAt: number }>();
 
@@ -161,6 +195,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             previewTile: null,
             previewRegionManager: null,
             moveSnapshot: null,
+            unitActionDraft: null,
             lastPlacedTiles: new Map(),
         });
     },
@@ -216,7 +251,20 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             return;
         }
 
-        const { x, y, rotation, tile } = state.previewTile;
+        const move = prepareMovePlacement(state.board, state.regionManager, state.previewTile.tile, state.previewTile);
+        const player = state.players[state.currentTurn];
+        if (!move.ok || !player || (state.roomId !== null && player.id !== state.playerId)) return;
+        const actions = getPreparedActions(move, player);
+        const actionable = new Set(actions.flatMap(action => {
+            if (action.type === 'placeUnit') return [action.unitType];
+            if (action.type === 'recallUnit') {
+                const unit = getPlacedUnits(move.board.get(action.tileKey)).find(unit => unit.id === action.unitId);
+                return unit ? [unit.unitType] : [];
+            }
+            return [];
+        }));
+        const types = Object.keys(player.inventory);
+        const availableTypes = types.filter(type => actionable.has(type));
 
         // Сохраняем snapshot ПОЛНОСТЬЮ (включая preview)
         const snapshot: MoveSnapshot = {
@@ -230,45 +278,38 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             previewTileRegionManager: state.previewRegionManager,
         };
 
-        const rotatedFeatures = rotateFeatures(tile.features, rotation);
-        const newBoard = new Map(state.board);
-        newBoard.set(`${x},${y}`, {
-            templateId: tile.id,
-            geometrySeed: tile.geometrySeed,
-            x, y, rotation,
-            features: rotatedFeatures,
-            derivedPorts: getTilePorts({ ...tile, features: rotatedFeatures }),
-        });
-
-
         set({
-            board: newBoard,
-            regionManager: state.previewRegionManager,
+            board: move.board,
+            regionManager: move.regionManager,
             previewRegionManager: null,
             previewTile: null,
             drawnTile: null,
-            phase: 'placeMeeple',
+            phase: 'unitAction',
             moveSnapshot: snapshot,
+            unitActionDraft: { actions, availableTypes,
+                unitType: actionable.has(MEEPLE_UNIT_ID) ? MEEPLE_UNIT_ID : availableTypes[0] ?? types[0] ?? null,
+                selected: null },
         });
     },
-    // Превращает временный мипл в постоянный ИЛИ пропускает ход
-    confirmMeeple: () => {
+    // Подтверждает выбранное действие или пропуск вместе с установкой тайла.
+    confirmUnitAction: () => {
         const state = get();
-        if (state.phase !== 'placeMeeple') {
-            logger.warn('game', 'game-slice-warn-5', 'confirmMeeple вызван не в фазе placeMeeple');
+        if (state.phase !== 'unitAction') {
+            logger.warn('game', 'game-slice-warn-5', 'confirmUnitAction вызван не в фазе unitAction');
             return;
         }
 
         const snapshot = state.moveSnapshot;
         const preview = snapshot?.previewTile;
-        if (!snapshot || !preview) return;
+        const draft = activeUnitDraft(state);
+        if (!snapshot || !preview || !draft) return;
         const tileData = { x: preview.x, y: preview.y, rotation: preview.rotation };
-        const selection = state.board.get(`${preview.x},${preview.y}`)?.meeple;
-        const featureId = selection?.isTemporary ? selection.featureId : null;
+        const action = draft.selected ?? { type: 'skip' } as const;
 
         if (state.roomId !== null) {
-            set({ phase: 'endTurn' });
-            state.sendCommitMove(tileData, featureId === null ? null : { featureId });
+            if (state.players[state.currentTurn]?.id !== state.playerId) return;
+            set({ phase: 'endTurn', unitActionDraft: null });
+            state.sendCommitMove(tileData, action);
             return;
         }
 
@@ -282,7 +323,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             return;
         }
 
-        const result = applyMove({ ...snapshot, currentTurn: state.currentTurn }, player.id, tileData, featureId);
+        const result = applyMove({ ...snapshot, currentTurn: state.currentTurn }, player.id, tileData, action);
         if (!result.ok) {
             toast.error(getErrorMessage(result.error));
             return;
@@ -290,7 +331,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         const lastPlacedTiles = new Map(state.lastPlacedTiles);
         lastPlacedTiles.set(player.id, { x: tileData.x, y: tileData.y, color: player.color });
         const lastMove = state.deck.length === 0;
-        const meeplePlaced = !!result.placedTile.meeple;
+        const meeplePlaced = getPlacedUnits(result.placedTile).length > 0;
         const showPlacement = lastMove || result.regions.length > 0;
         if (!showPlacement) unqueuedPlacements.set(result.board, { meeplePlaced, placementStartedAt: receivedAt });
         state.publishWithPresentation({
@@ -301,10 +342,14 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             players: result.players,
             previewRegionManager: null,
             moveSnapshot: null,
+            unitActionDraft: null,
             phase: 'endTurn',
         }, showPlacement
             ? { regions: result.regions, meeplePlaced }
             : undefined);
+        // Подписчик часов уже применил инкремент. Очки и возврат должны быть
+        // сохранены даже при закрытии вкладки до конца визуального показа.
+        if (get().board === result.board) get().autoSaveLocalGame();
         logger.info('game', 'tile-placed', 'Локальный ход принят', {
             fields: { tiles: result.board.size },
         });
@@ -327,14 +372,14 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
     expireLocalTurn: () => {
         const state = get();
         if (state.roomId !== null) return;
-        if (state.phase !== 'placeTile' && state.phase !== 'placeMeeple') return;
+        if (state.phase !== 'placeTile' && state.phase !== 'unitAction') return;
 
         const loser = state.players[state.currentTurn];
         if (!loser || state.timedOutPlayerIds.includes(loser.id)) return;
 
         // Незавершённый ход игрока без времени отменяем: если тайл уже подтверждён, но мипл ещё
         // не выбран, откатываем доску к состоянию до хода (тайл возвращается в «руку»)
-        if (state.phase === 'placeMeeple' && state.moveSnapshot) {
+        if (state.phase === 'unitAction' && state.moveSnapshot) {
             get().rollbackMove();
         }
         toast.warning(`⏰ У ${loser.name} вышло время — дальше он наблюдает за игрой`, { duration: 8000 });
@@ -344,6 +389,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             previewTile: null,
             previewRegionManager: null,
             moveSnapshot: null,
+            unitActionDraft: null,
             drawnTile: null,
         });
 
@@ -436,31 +482,9 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
     loadLocalGame: () => {
         const data = loadGameState(SAVE_KEYS.LOCAL);
         if (!data) return false;
-        const regionManager = RegionManager.deserialize(data.regionManagerData);
-
-        get().resetScoreAnimations({
-            content: data.content,
-            board: data.board,                   
-            regionManager,
-            players: data.players,
-            deck: data.deck,
-            deckCount: data.deck.length,
-            currentTurn: data.currentTurn,
-            phase: data.phase as GamePhase,
-            drawnTile: data.drawnTile,
-            totalTiles: data.totalTiles,
-            lastPlacedTiles: data.lastPlacedTiles, 
-            showRegions: data.showRegions,
-            showDeadCells: data.showDeadCells,
-            enabledDeckView: data.enabledDeckView,
-            gameStartTime: data.gameStartTime ?? null,
-            lobbyPlayers: data.lobbyPlayers || [],
-            // 🕐 Часы восстанавливаются из сохранения (банки, зрители, контроль времени)
-            ...restoreClock(data.clock, get().localTimeControl),
-            previewTile: null,
-            previewRegionManager: null,
-            moveSnapshot: null,
-        });
+        const checkpoint = restoreLocalCheckpoint(data, get().localTimeControl);
+        get().resetScoreAnimations(checkpoint);
+        if (checkpoint.phase === 'gameOver') clearGameState(SAVE_KEYS.LOCAL);
         return true;
     },
 
@@ -478,15 +502,17 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         if (state.roomId !== null || state.phase === "lobby") return;
 
         if (!state.content) return;
+        // Черновик хода остаётся в памяти. Сохраняем состояние перед примеркой.
+        const draft = state.phase === 'unitAction' ? state.moveSnapshot : null;
         const dataForSave: GameStateForSave = {
             content: state.content,
-            board: state.board,
-            regionManager: state.regionManager,
-            players: state.players,
-            deck: state.deck,
+            board: draft?.board ?? state.board,
+            regionManager: draft?.regionManager ?? state.regionManager,
+            players: draft?.players ?? state.players,
+            deck: draft?.deck ?? state.deck,
             currentTurn: state.currentTurn,
-            phase: state.phase,
-            drawnTile: state.drawnTile,
+            phase: draft ? 'placeTile' : state.phase,
+            drawnTile: draft?.drawnTile ?? state.drawnTile,
             totalTiles: state.totalTiles,
             lastPlacedTiles: state.lastPlacedTiles,
             showRegions: state.showRegions,
@@ -510,30 +536,6 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
             return;
         }
 
-        const regionManager = RegionManager.deserialize(loaded.regionManagerData);
-
-        state.resetScoreAnimations({
-            content: loaded.content,
-            board: loaded.board,
-            regionManager,
-            players: loaded.players,
-            deck: loaded.deck,
-            deckCount: loaded.deck.length,
-            currentTurn: loaded.currentTurn,
-            phase: loaded.phase,
-            drawnTile: loaded.drawnTile,
-            totalTiles: loaded.totalTiles,
-            lastPlacedTiles: loaded.lastPlacedTiles,
-            showRegions: loaded.showRegions,
-            showDeadCells: loaded.showDeadCells,
-            enabledDeckView: loaded.enabledDeckView,
-            gameStartTime: loaded.gameStartTime,
-            lobbyPlayers: loaded.lobbyPlayers,
-            ...restoreClock(loaded.clock, get().localTimeControl),
-            // Сброс клиентского состояния
-            previewTile: null,
-            previewRegionManager: null,
-            moveSnapshot: null,
-        });
+        state.resetScoreAnimations(restoreLocalCheckpoint(loaded, state.localTimeControl));
     },
 });

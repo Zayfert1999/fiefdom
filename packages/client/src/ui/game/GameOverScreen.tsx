@@ -8,6 +8,7 @@ import { GameResultsView } from './GameResultsView';
 export const GameOverScreen = () => {
   // 🎯 Селекторы
   const players = useGameStore(s => s.players);
+  const scoreCategories = useGameStore(s => s.content?.scoreCategories);
   const exitToLobby = useGameStore(s => s.exitToLobby);
   const gameStartTime = useGameStore(s => s.gameStartTime);
   const gameEndTime = useGameStore(s => s.gameEndTime);
@@ -20,7 +21,7 @@ export const GameOverScreen = () => {
 
   const sortedPlayers = [...players].sort((a, b) => b.score - a.score);
   return <GameResultsView exitToLobby={exitToLobby} matchDuration={gameStartTime === null ? null : matchDuration}
-    players={sortedPlayers.map(player => ({
+    scoreCategories={scoreCategories} players={sortedPlayers.map(player => ({
       ...player, place: sortedPlayers.findIndex(p => p.score === player.score) + 1,
     }))} />;
 };

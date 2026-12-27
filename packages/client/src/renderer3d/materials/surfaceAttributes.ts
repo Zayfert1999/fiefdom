@@ -19,6 +19,11 @@ export const structureFinishes = {
   lightWood: paint(PAINTERLY_PALETTE.lightWood, 0.95, 0),
   shieldFace: paint(PAINTERLY_PALETTE.shield.face, 0.95, 0),
   shieldRim: paint(PAINTERLY_PALETTE.shield.rim, 0.95, 0),
+  gardenViolet: paint('#a075c3', 1, 0),
+  gardenGold: paint('#e0b449', 1, 0),
+  gardenCream: paint('#ffe3b5', 1, 0),
+  gardenRed: paint('#ca6053', 1, 0),
+  gardenPath: paint('#b49a73', 1, 0),
   stone, houseWall, roof: roofs[0], recess: paint(PAINTERLY_PALETTE.recess, 1, 0),
 };
 

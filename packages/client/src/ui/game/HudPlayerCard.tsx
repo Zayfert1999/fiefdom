@@ -1,8 +1,10 @@
 /** Карточка игрока показывает подтверждённые значения с учётом этапа презентации. */
-/** Карточка игрока и рамка банка времени. Данные передаёт игра. */
+import { baseScoreCategories, getCategoryPoints, type ScoreCategoryDefinition } from '@fiefdom/shared/game/scoreCategories';
+import { scoreCategoryPresentation } from './scoreCategoryPresentation';
+import { unitTypeLabel } from './unitPresentation';
 import { Modal } from '../common/Modal';
 import { WifiOff } from 'lucide-react';
-import { memo, useState, useEffect, useRef } from 'react';
+import { Fragment, memo, useId, useState, useEffect, useRef } from 'react';
 import { formatClock } from '@fiefdom/shared/game/fischerClock';
 import type { Player } from '@fiefdom/shared/game/types';
 import Meeple from '@/assets/svg/meeples/meeple.svg?react';
@@ -12,10 +14,11 @@ import styles from './game.module.css';
 
 interface PlayerCardProps {
     reaction?: import('@fiefdom/shared/protocol/events').Reaction | undefined;
-    player: Pick<Player, 'id' | 'name' | 'color' | 'score' | 'meepleCount' | 'pointsByCategory'>;
+    player: Pick<Player, 'id' | 'name' | 'color' | 'score' | 'inventory' | 'pointsByCategory'>;
+    scoreCategories?: readonly ScoreCategoryDefinition[];
     pendingPoints?: number;
     pendingCategories?: Partial<Player['pointsByCategory']>;
-    pendingMeeples?: number;
+    pendingUnits?: ReadonlyMap<string, number>;
     inspected: boolean;
     onInspect: (id: string | null) => void;
     isActive: boolean;
@@ -36,8 +39,15 @@ interface PlayerCardProps {
 const bankAt = (bankMs: number, receivedAt: number, running: boolean, now: number): number =>
     Math.max(0, running ? bankMs - (now - receivedAt) : bankMs);
 
-export const HudPlayerCard = memo(({ player, reaction, pendingPoints = 0, pendingCategories, pendingMeeples = 0, onInspect, inspected, isActive, isSelf, isDisconnected, baseSeconds, clockBankMs, clockReceivedAt, clockRunning, isSpectator }: PlayerCardProps) => {
-    // 🌟 Очки, уже начисленные в состоянии, но ещё не «показанные» анимацией региона
+export const HudPlayerCard = memo(({ player, scoreCategories = baseScoreCategories, reaction, pendingPoints = 0, pendingCategories, pendingUnits, onInspect, inspected, isActive, isSelf, isDisconnected, baseSeconds, clockBankMs, clockReceivedAt, clockRunning, isSpectator }: PlayerCardProps) => {
+    const id = useId();
+    // Авторитетный запас уже включает возврат. В HUD и карточке он виден после исчезновения фигуры.
+    const visibleUnits = Object.entries(player.inventory).map(([type, unit]) => ({
+        type,
+        available: Math.max(0, unit.available - (pendingUnits?.get(type) ?? 0)),
+        initialCount: unit.initialCount,
+    }));
+    const totalUnits = visibleUnits.reduce((total, unit) => total + unit.available, 0);
 
     // Часы показываем у всех игроков, если в партии есть таймер
     const hasTimer = clockBankMs !== null && baseSeconds > 0;
@@ -86,7 +96,7 @@ export const HudPlayerCard = memo(({ player, reaction, pendingPoints = 0, pendin
             <button
                 type="button"
                 onClick={() => onInspect(player.id)}
-                aria-label={`Статистика · ${player.name} · Миплов в запасе: ${Math.max(0, player.meepleCount - pendingMeeples)}${isDisconnected ? ' · Нет сети' : isSpectator ? ' · Наблюдает' : ''}`}
+                aria-label={`Статистика · ${player.name} · Юнитов в запасе: ${totalUnits}${isDisconnected ? ' · Нет сети' : isSpectator ? ' · Наблюдает' : ''}`}
                 className={`${styles.playerCard} ${isActive ? styles.playerCardActive : ''
                     } ${isDisconnected ? styles.playerCardDisconnected : ''}`}
                 style={isActive && hasTimer ? {
@@ -119,8 +129,8 @@ export const HudPlayerCard = memo(({ player, reaction, pendingPoints = 0, pendin
                 {/* Статистика */}
                 <span className={styles.playerScore}>{player.score - pendingPoints}</span>
                 <span className={styles.playerStats}>
-                    <span title="Запас миплов" className={styles.playerMeeples}>
-                        <Meeple width={18} height={18} viewBox="8 8 34 34" aria-hidden="true" />{Math.max(0, player.meepleCount - pendingMeeples)}
+                    <span title="Запас юнитов" className={styles.playerUnits}>
+                        <Meeple width={18} height={18} viewBox="8 8 34 34" aria-hidden="true" />{totalUnits}
                     </span>
                     {isDisconnected || isSpectator ? (
                         <span className={styles.playerStatus}>{isDisconnected ? 'Нет сети' : 'Наблюдает'}</span>
@@ -139,19 +149,37 @@ export const HudPlayerCard = memo(({ player, reaction, pendingPoints = 0, pendin
                 <Modal title="Игрок" onClose={() => onInspect(null)}>
                     <h3 className={styles.detail}><i className={styles.playerColor} style={{ backgroundColor: player.color }} />{player.name}</h3>
                     <dl className={styles.breakdown}>
-                        <dt>Очки</dt><dd>{player.score - pendingPoints}</dd>
-                        <dt>В запасе миплов</dt><dd>{Math.max(0, player.meepleCount - pendingMeeples)}</dd>
                         <dt>Время</dt><dd>{hasTimer ? formatClock(displayMs) : 'Без ограничения'}</dd>
                     </dl>
                     <small>{isDisconnected ? 'Нет сети' : isSpectator ? 'Наблюдает' : isActive ? 'Сейчас ходит' : 'Ожидает хода'}</small>
-                    {(
+                    <section className={styles.playerDetailSection} aria-labelledby={`${id}-units`}>
+                        <div className={styles.playerDetailHeading}>
+                            <h4 id={`${id}-units`}>Юниты</h4>
+                            <span>Доступно / всего</span>
+                        </div>
                         <dl className={styles.breakdown}>
-                            <dt>Города</dt><dd>{player.pointsByCategory.city - (pendingCategories?.city ?? 0)}</dd>
-                            <dt>Дороги</dt><dd>{player.pointsByCategory.road - (pendingCategories?.road ?? 0)}</dd>
-                            <dt>Монастыри</dt><dd>{player.pointsByCategory.monastery - (pendingCategories?.monastery ?? 0)}</dd>
-                            <dt>Поля</dt><dd>{player.pointsByCategory.field - (pendingCategories?.field ?? 0)}</dd>
+                            {visibleUnits.map(({ type, available, initialCount }) => (
+                                <Fragment key={type}>
+                                    <dt>{unitTypeLabel(type)}</dt><dd>{available} / {initialCount}</dd>
+                                </Fragment>
+                            ))}
                         </dl>
-                    )}
+                    </section>
+                    <section className={styles.playerDetailSection} aria-labelledby={`${id}-score`}>
+                        <h4 id={`${id}-score`}>Очки</h4>
+                        <dl className={styles.breakdown}>
+                            {scoreCategories.map(({ id: category }) => {
+                                const { icon: Icon, label } = scoreCategoryPresentation(category);
+                                return (
+                                    <Fragment key={category}>
+                                        <dt className={styles.detailCategory}><Icon size={16} aria-hidden="true" />{label}</dt>
+                                        <dd>{getCategoryPoints(player.pointsByCategory, category) - (pendingCategories?.[category] ?? 0)}</dd>
+                                    </Fragment>
+                                );
+                            })}
+                            <dt className={styles.detailTotal}>Итого</dt><dd className={styles.detailTotal}>{player.score - pendingPoints}</dd>
+                        </dl>
+                    </section>
                 </Modal>
             )}
         </>

@@ -1,4 +1,6 @@
 /** Детерминированные доски для проверки игровых поверхностей, волн и ресурсов рендера. */
+import { createPlacedUnit, withPlacedUnits } from '@fiefdom/shared/game/placedUnits';
+import { createUnitInventory } from '@fiefdom/shared/game/unitInventory';
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { resolveGameContent } from '@fiefdom/shared/content/resolveGameContent';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
@@ -63,7 +65,7 @@ export function makeFixture(now: number) {
     { id: 'p1', name: 'Красные', color: '#ec3131' },
     { id: 'p2', name: 'Синие', color: '#376dfa' },
   ].map((player) => ({
-    ...player, score: 0, meepleCount: 6, pointsByCategory: { field: 0, road: 0, city: 0, monastery: 0 },
+    ...player, score: 0, inventory: createUnitInventory(content.units, { meeple: 6 }), pointsByCategory: { field: 0, road: 0, city: 0, monastery: 0 },
   }));
   const roadCell = [...board.keys()].sort((a, b) => distance(a) - distance(b))
     .find((key) => key !== '0,0' && key !== '1,0' && board.get(key)?.features.some((feature) => feature.type === 'road'));
@@ -73,20 +75,20 @@ export function makeFixture(now: number) {
     const feature = tile.features.find((candidate) => candidate.type === (i === 0 ? 'road' : 'field'))!;
     const player = players[i];
     regions.addOwner(`${cell}:${feature.id}`, player.id);
-    regions.addMeeple(`${cell}:${feature.id}`, player.id);
-    tile.meeple = { playerId: player.id, featureId: feature.id, color: player.color, x: 50, y: 50 };
+    regions.addUnit(`${cell}:${feature.id}`, player.id, 'meeple');
+    board.set(cell, withPlacedUnits(tile, [createPlacedUnit({ playerId: player.id, featureId: feature.id, color: player.color, x: 50, y: 50 }, 'meeple')]));
   }
 
   const center = board.get('0,0')!;
   const city = center.features.find((feature) => feature.type === 'city')!;
   const cityKey = `0,0:${city.id}`;
   const scoringBoard = new Map(board);
-  scoringBoard.set('0,0', {
-    ...center, meeple: { playerId: players[0].id, featureId: city.id, color: players[0].color, x: 50, y: 50 },
-  });
+  scoringBoard.set('0,0', withPlacedUnits(center, [
+    createPlacedUnit({ playerId: players[0].id, featureId: city.id, color: players[0].color, x: 50, y: 50 }, 'meeple'),
+  ]));
   // После возврата мипла эти данные остаются у завершённого города.
   regions.addOwner(cityKey, players[0].id);
-  regions.addMeeple(cityKey, players[0].id);
+  regions.addUnit(cityKey, players[0].id, 'meeple');
   const completedRegion = buildCompletedRegion(scoringBoard, regions, regions.find(cityKey) ?? cityKey);
   if (!completedRegion?.points || !completedRegion.meeples.length) throw new Error('Missing scoring fixture winner');
   regions.markScored(completedRegion.rootKey, completedRegion.points, true);
@@ -108,7 +110,7 @@ export function makeFixture(now: number) {
           if (!connected) continue;
           const regionManager = regions.clone();
           regionManager.addOwner(connected, players[0].id);
-          regionManager.addMeeple(connected, players[0].id);
+          regionManager.addUnit(connected, players[0].id, 'meeple');
           return { tile: instance(tile, board.size + 1), x, y, regionManager };
         }
       }
@@ -141,16 +143,16 @@ export function makeFixture(now: number) {
     const root = regions.find(`${cell}:${feature.id}`);
     if (root && !completedRoads.has(root) && checkRegionCompleteness(board, regions, root, 'road')) completedRoads.add(root);
   }
-  const roadRoot = [...completedRoads].filter(root => !regions.getMetadata(root)?.meepleCounts.size).sort((a, b) =>
+  const roadRoot = [...completedRoads].filter(root => !regions.getMetadata(root)?.unitCounts.size).sort((a, b) =>
     (regions.getMetadata(b)?.featureKeys.size ?? 0) - (regions.getMetadata(a)?.featureKeys.size ?? 0))[0];
   if (!roadRoot) throw new Error('В визуальной доске ожидалась замкнутая дорога');
   const roadManager = regions.clone();
   for (const root of completedRoads) {
-    if (root !== roadRoot && !regions.getMetadata(root)?.meepleCounts.size) roadManager.markScored(root, 0, true);
+    if (root !== roadRoot && !regions.getMetadata(root)?.unitCounts.size) roadManager.markScored(root, 0, true);
   }
   for (const player of players) {
     roadManager.addOwner(roadRoot, player.id);
-    roadManager.addMeeple(roadRoot, player.id);
+    roadManager.addUnit(roadRoot, player.id, 'meeple');
   }
   const road = buildCompletedRegion(board, roadManager, roadRoot);
   if (!road) throw new Error('В визуальной доске отсутствует событие завершения дороги');
@@ -238,7 +240,7 @@ export function makeCompletionBenchmark() {
   const cityRoot = closedRoot(0, 0, 'city'), roadRoot = closedRoot(5, 6, 'road');
   for (const root of [cityRoot, roadRoot]) {
     manager.addOwner(root, 'p1');
-    manager.addMeeple(root, 'p1');
+    manager.addUnit(root, 'p1', 'meeple');
   }
   const city = buildCompletedRegion(board, manager, cityRoot)!;
   const road = { ...buildCompletedRegion(board, manager, roadRoot)!, closingTileKey: '5,6' };

@@ -36,7 +36,7 @@ export function TileThumbnailSession({ ownsTurn, children }: { ownsTurn: boolean
     if (!ownsTurn) return null;
     if (state.phase === 'placeTile') return state.drawnTile;
     // В фазе мипла откат ещё может вернуть тот же экземпляр в руку.
-    return state.phase === 'placeMeeple' ? state.moveSnapshot?.drawnTile ?? null : null;
+    return state.phase === 'unitAction' ? state.moveSnapshot?.drawnTile ?? null : null;
   });
   const cache = useMemo(() => content ? new ThumbnailCache(loadRenderer, afterFrame) : null, [content]);
 

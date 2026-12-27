@@ -59,7 +59,7 @@ function compute(board: ReadonlyMap<string, PlacedTile>, skipTileKey: string | n
       rotation: tile.rotation,
       tileId: tile.templateId,
       fields: bundle.fieldPolygons,
-      flatten: tileTerrainFlatten(bundle.geometry, bundle.meshParams, tile.x, tile.y),
+      flatten: tileTerrainFlatten(bundle.geometry, bundle.meshParams, tile.x, tile.y, tile.rotation),
     });
   }
 

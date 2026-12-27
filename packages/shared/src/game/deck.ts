@@ -12,12 +12,14 @@ export type GeometrySeedDeriver = (instanceSeed: string) => string;
  *
  * @param seed Строка-зерно для детерминированного перемешивания (sfc32, 128 бит).
  * @param deriveGeometrySeed Преобразование зерна экземпляра перед передачей клиентам.
+ * @param gardensEnabled Делает центры садов игровыми целями в этой партии.
  * @returns Перемешанный массив тайлов (включая тайл, который станет стартовым)
  */
 export function createDeck(
   definitions: readonly TileDefinition[],
   seed: string,
   deriveGeometrySeed: GeometrySeedDeriver,
+  gardensEnabled = false,
 ): TileInstance[] {
   const deck: TileDefinition[] = [];
 
@@ -40,6 +42,7 @@ export function createDeck(
   return deck.map((tile, index) => ({
     id: tile.id,
     features: tile.features,
+    ...(gardensEnabled && tile.garden ? { gardenCenter: tile.garden.position } : {}),
     geometrySeed: deriveGeometrySeed(`${seed}:${tile.id}:${index}`),
   }));
 }

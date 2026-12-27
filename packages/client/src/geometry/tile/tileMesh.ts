@@ -118,7 +118,7 @@ interface TileModelSiteBase {
 }
 
 export type TileModelSite = TileModelSiteBase & (
-    { readonly kind: 'monastery'; readonly group: MeshGroup } | { readonly kind: JunctionKind }
+    { readonly kind: 'monastery'; readonly group: MeshGroup } | { readonly kind: JunctionKind | 'garden' }
 );
 
 export interface TileMeshData {
@@ -401,14 +401,21 @@ class MeshBuilder {
         }
 
         // 3) Высота каждой вершины (координаты полигона — мировые)
-        const fadeIndex = segments.length > 0 ? new SegmentGrid(segments, tp.featureFade) : null;
+        // Выравнивание площадок начинается за полосой затухания у дорог и городов.
+        // Один шаг сетки даёт плавный переход от исходной высоты вне этой полосы.
+        const distanceCap = tp.featureFade + (terrain.adjustHeight ? tp.gridStep : 0);
+        const fadeIndex = segments.length > 0 ? new SegmentGrid(segments, distanceCap) : null;
         const ys = new Float64Array(vertexCount);
         for (let v = 0; v < vertexCount; v++) {
             const x = surface.xz[v * 2];
             const z = surface.xz[v * 2 + 1];
-            const factor = fadeIndex ? featureFactor(fadeIndex.distance(x, z, tp.featureFade), tp.featureFade) : 1;
+            const distance = fadeIndex?.distance(x, z, distanceCap) ?? Infinity;
+            const factor = featureFactor(distance, tp.featureFade);
             const height = top + tp.amplitude * (terrain.field?.elevation(x, z) ?? 0) * factor;
-            ys[v] = terrain.adjustHeight?.(x, z, height) ?? height;
+            const placementFactor = featureFactor(distance - tp.featureFade, tp.gridStep);
+            ys[v] = terrain.adjustHeight && placementFactor > 0
+                ? height + (terrain.adjustHeight(x, z, height) - height) * placementFactor
+                : height;
         }
 
         // 4) Нормали: сумма нормалей смежных граней, взвешенных площадью
@@ -697,6 +704,11 @@ export function buildTileMesh(
             x: 0, y: terrainGroundY(p, monastery.groundLevel), z: 0,
             size, rotation: turn * 90,
         });
+    }
+    if (geometry.garden) {
+        const { x, z, size, rotation } = geometry.garden;
+        modelSites.push({ kind: 'garden', id: 'garden', x, z, size, rotation,
+            y: terrainGroundY(p, geometry.garden.groundLevel) });
     }
     return modelSites.length ? { ...mesh, modelSites } : mesh;
 }

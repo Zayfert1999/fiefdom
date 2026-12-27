@@ -271,7 +271,7 @@ export const Board3D = memo(({
         // Токен геометрии в id тайла: после смены шума и т. п. бандл новый, и кэш регионов не отдаст старый меш
         tileId: geometryTileId(placement.tileId, bundle),
         fields: bundle.fieldPolygons,
-        flatten: tileTerrainFlatten(bundle.geometry, bundle.meshParams, placement.col, placement.row),
+        flatten: tileTerrainFlatten(bundle.geometry, bundle.meshParams, placement.col, placement.row, placement.rotation),
       });
     }
     return tiles;
@@ -525,7 +525,7 @@ export const Board3D = memo(({
           ))}
 
           {replay && <BoardCompletionOverlay tileAt={tileAt} fields={regions} roads={roadPulses}
-            cities={cityPulses} monasteries={monasteryPulses} params={completionParams} />}
+            cities={cityPulses} neighborhoods={monasteryPulses} params={completionParams} />}
 
           {/* Невидимая плоскость для пикинга клеток, в том числе пустых */}
           <mesh

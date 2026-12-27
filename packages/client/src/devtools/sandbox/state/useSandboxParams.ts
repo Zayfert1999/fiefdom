@@ -148,6 +148,11 @@ export const useSandboxParams = () => {
     [setParams]
   );
 
+  const patchGarden = useCallback(
+    (patch: Partial<GeometryParams['garden']>) => setParams(prev => ({ ...prev, garden: { ...prev.garden, ...patch } })), [setParams]
+  );
+  const resetGarden = useCallback(() => patchGarden(GEOMETRY_PARAMS.garden), [patchGarden]);
+
   const resetNoise = useCallback(() => setParams((prev) => ({ ...prev, noise: { ...GEOMETRY_PARAMS.noise } })), [setParams]);
   const resetTess = useCallback(
     () => setParams((prev) => ({ ...prev, tessellation: { ...GEOMETRY_PARAMS.tessellation } })),
@@ -214,6 +219,7 @@ export const useSandboxParams = () => {
 
   const actions = useMemo(
     () => ({
+      patchGarden, resetGarden,
       patchShapes,
       patchNoise,
       patchTess,
@@ -237,6 +243,7 @@ export const useSandboxParams = () => {
       handleResetDefaults,
     }),
     [
+      patchGarden, resetGarden,
       patchShapes,
       patchNoise,
       patchTess,

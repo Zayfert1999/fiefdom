@@ -1,5 +1,6 @@
 /** Итоги и осмотр доски. Порядок и места определяет источник данных. */
 import { Clock, Crown, Handshake } from 'lucide-react';
+import type { ScoreCategoryDefinition } from '@fiefdom/shared/game/scoreCategories';
 import { useLayoutEffect, useRef, useState } from "react";
 import styles from './GameOverScreen.module.css';
 import { ResultsTable, type ResultRow } from "./ResultsTable";
@@ -8,8 +9,9 @@ import { Modal } from '../common/Modal';
 import layout from '../common/designSystem.module.css';
 import ChevronDownIcon from '@/assets/svg/icon/chevron-down-icon.svg?react';
 
-export function GameResultsView({ players, matchDuration, exitToLobby }: {
+export function GameResultsView({ players, matchDuration, exitToLobby, scoreCategories }: {
   players: readonly ResultRow[];
+  scoreCategories?: readonly ScoreCategoryDefinition[];
   matchDuration: number | null;
   exitToLobby: () => void;
 }) {
@@ -101,7 +103,7 @@ export function GameResultsView({ players, matchDuration, exitToLobby }: {
           </div>
           {matchDuration !== null && <small>Продолжительность · {formatTime(matchDuration)}</small>}
           <div data-notices />
-          <ResultsTable players={players} />
+          <ResultsTable players={players} scoreCategories={scoreCategories} />
         </div>
         <footer className={styles.resultActions}>
           <Button ref={inspectRef} title="Свернуть и осмотреть доску" onClick={() => setIsCollapsed(true)}>

@@ -7,6 +7,7 @@
 import { logger } from '@/utils/logger';
 import { memo, useMemo, useState } from 'react';
 import { generateFeatureGeometries, processTileGeometry } from '@/geometry/index.ts';
+import { gardenPlacement } from '@/geometry/tile/generateTileGeometry';
 import { getTileModel } from '@/renderer3d/tiles/tileModelRegistry';
 import { auditGeometry, auditTileKey } from '@/geometry/diagnostics/geometryAudit';
 import type { RoadDiagnostic } from '@/geometry/tile/roads/roadDeformation';
@@ -89,8 +90,8 @@ export const SandboxTileView = memo(({
       onRoadDiagnostic: layers.roadDiagnostics ? (id, info) => roadDiagnostics.set(id, info) : undefined,
       onCityDiagnostic: info => { cityDiagnostic = info; },
     });
-    return { result, roadDiagnostics, cityDiagnostic };
-  }, [generation.features, seed, noiseEnabled, params.noise, params.noiseByType, params.tessellation, params.plaza, params.junctionProps, shapes, layers.roadDiagnostics]);
+    return { result: { ...result, garden: gardenPlacement(tile.garden, params.garden) }, roadDiagnostics, cityDiagnostic };
+  }, [tile.garden, params.garden, generation.features, seed, noiseEnabled, params.noise, params.noiseByType, params.tessellation, params.plaza, params.junctionProps, shapes, layers.roadDiagnostics]);
 
   // 🧱 ПОРЯДОК ОТРИСОВКИ
   const orderedFeatures = useMemo(

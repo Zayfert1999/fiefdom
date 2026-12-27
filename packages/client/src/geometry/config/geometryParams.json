@@ -1,10 +1,16 @@
 {
+  "garden": {
+    "size": 60,
+    "groundLevel": 0.5,
+    "flattenStrength": 0.5,
+    "flattenFade": 2
+  },
   "shapes": {
     "monastery": {
       "size": 50,
       "groundLevel": 0.3,
-      "flattenStrength": 0,
-      "flattenFade": 18
+      "flattenStrength": 0.5,
+      "flattenFade": 2
     },
     "road": {
       "width": 10,

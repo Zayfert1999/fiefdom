@@ -1,9 +1,13 @@
 /** Интеграционные проверки игрового цикла, версии снимков и часов с управляемым временем. */
+import { getUnitCount } from '@fiefdom/shared/game/unitInventory';
+import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyMove } from '@fiefdom/shared/game/applyMove';
 import { resolutionDurationMs } from '@fiefdom/shared/game/animationTiming';
+import { finalizeRegions } from '@fiefdom/shared/game/applyRegions';
 import type { MoveCommand, RoomSettings, ServerToClientEvents } from '@fiefdom/shared/protocol/events';
+import { MoveCommandSchema } from '@fiefdom/shared/protocol/schemas';
 import { PlayerConnection } from '../src/state/PlayerConnection';
 import { ServerGameState } from '../src/state/ServerGameState';
 import { RoomBroadcaster } from '../src/rooms/RoomBroadcaster';
@@ -23,6 +27,12 @@ let broadcaster: RoomBroadcaster;
 let first: PlayerConnection;
 let second: PlayerConnection;
 let messages: Map<string, ReturnType<typeof vi.spyOn<PlayerConnection, 'emit'>>>;
+let roomSettings: RoomSettings;
+
+function updates(playerId: string): StateMessage[] {
+  return (messages.get(playerId)?.mock.calls ?? [])
+    .filter(([event]) => event === 'game:state-update').map(([, update]) => update as StateMessage);
+}
 
 function latest(playerId: string): StateMessage {
   const calls = messages.get(playerId)?.mock.calls ?? [];
@@ -41,8 +51,42 @@ function prepare(extraTile = true) {
 const command = (x: 1 | -1, withMeeple: boolean): MoveCommand => ({
   gameId: state.gameId, turnId: state.turnId, commandId: randomUUID(),
   tile: { x, y: 0, rotation: x === 1 ? 90 : 270 },
-  meeple: withMeeple ? { featureId: 'road_s' } : null,
+  action: withMeeple ? { type: 'placeUnit', unitType: 'meeple', featureId: 'road_s' } : { type: 'skip' },
 });
+
+function prepareAbbots(lastMove: boolean): MoveCommand {
+  roomSettings.gameConfig = { expansions: ['abbots'] };
+  loop.initializeGame();
+  const gardenTile = state.deck.find(tile => tile.id === 'tile_CFFF-G')!;
+  const monasteries = state.deck.filter(tile => tile.id === 'tile_FFFF-M');
+  state.deck = [...monasteries.slice(0, lastMove ? 2 : 3), gardenTile];
+  loop.startFirstTurn();
+  expect(latest('a').gameState).toMatchObject({
+    expansions: [{ id: 'base' }, { id: 'abbots', version: '1.0.0' }],
+    drawnTile: { id: gardenTile.id, gardenCenter: gardenTile.gardenCenter },
+    players: [{ inventory: { meeple: 8, abbot: 1 } }, { inventory: { meeple: 8, abbot: 1 } }],
+  });
+  expect(latest('b').gameState.drawnTile).toBeNull();
+  expect(loop.handleCommitMove('a', MoveCommandSchema.parse({
+    ...command(1, false), tile: { x: 0, y: 1, rotation: 90 },
+    action: { type: 'placeUnit', unitType: 'abbot', featureId: 'garden' },
+  }), Date.now()).ok).toBe(true);
+  const [unit] = getPlacedUnits(latest('b').gameState.board['0,1']);
+  expect(unit.unitType).toBe('abbot');
+  vi.advanceTimersByTime(resolutionDurationMs({ unitPlaced: true, regions: [] }));
+  const next = {
+    ...command(1, false), tile: { x: 0, y: 2, rotation: 0 },
+    action: { type: 'recallUnit', tileKey: '0,1', unitId: unit.id },
+  } as const;
+  expect(loop.handleCommitMove('b', next, Date.now())).toMatchObject({ ok: false, code: 'INVALID_ACTION' });
+  expect(loop.handleCommitMove('b', {
+    ...next, action: { type: 'placeUnit', unitType: 'abbot', featureId: 'monastery' },
+  }, Date.now()).ok).toBe(true);
+  vi.advanceTimersByTime(resolutionDurationMs({ unitPlaced: true, regions: [] }));
+  return MoveCommandSchema.parse({
+    ...command(-1, false), tile: { x: -1, y: 1, rotation: 0 }, action: next.action,
+  });
+}
 
 describe('серверная обработка хода', () => {
   beforeEach(() => {
@@ -55,7 +99,8 @@ describe('серверная обработка хода', () => {
     const players = new Map([[first.id, first], [second.id, second]]);
     messages = new Map([...players].map(([id, conn]) => [id, vi.spyOn(conn, 'emit')]));
     broadcaster = new RoomBroadcaster(players, state, 'TEST01', () => loop.getClockSnapshot());
-    loop = new RoomGameLoop(players, state, broadcaster, settings);
+    roomSettings = { ...settings };
+    loop = new RoomGameLoop(players, state, broadcaster, roomSettings);
   });
 
   afterEach(() => {
@@ -72,7 +117,7 @@ describe('серверная обработка хода', () => {
     expect(latest('b').gameState).not.toHaveProperty('deck');
 
     const move = command(1, true);
-    const direct = applyMove(state, 'a', move.tile, 'road_s');
+    const direct = applyMove(state, 'a', move.tile, move.action);
     if (!direct.ok) throw new Error(direct.error);
     expect(loop.handleCommitMove('a', move, Date.now()).ok).toBe(true);
     expect(state.board).toEqual(direct.board);
@@ -112,7 +157,7 @@ describe('серверная обработка хода', () => {
     const ack = loop.handleCommitMove('a', move, Date.now());
     expect(ack.ok).toBe(true);
     expect(loop.getClockSnapshot()).toMatchObject({ activePlayerId: null, banksMs: { a: 302750, b: 300000 } });
-    vi.advanceTimersByTime(resolutionDurationMs({ meeplePlaced: true, regionCount: 0 }));
+    vi.advanceTimersByTime(resolutionDurationMs({ unitPlaced: true, regions: [] }));
     expect(loop.getClockSnapshot()?.activePlayerId).toBe('b');
     expect(loop.handleCommitMove('a', move, Date.now())).toEqual(ack);
 
@@ -120,10 +165,10 @@ describe('серверная обработка хода', () => {
     const closeAck = loop.handleCommitMove('b', close, Date.now());
     expect(closeAck.ok).toBe(true);
     expect(latest('a')).toMatchObject({
-      gameState: { players: [{ score: 3, meepleCount: 8 }, { score: 0, meepleCount: 8 }], turnOpen: false },
+      gameState: { players: [{ score: 3, inventory: { meeple: 8 } }, { score: 0, inventory: { meeple: 8 } }], turnOpen: false },
       presentation: { kind: 'move', regions: [{ points: 3 }] },
     });
-    expect(latest('b').gameState.board['1,0'].meeple).toBeUndefined();
+    expect(getPlacedUnits(latest('b').gameState.board['1,0'])).toEqual([]);
     vi.advanceTimersByTime(500);
     second.isDisconnected = true;
     loop.onConnectionChanged();
@@ -133,7 +178,7 @@ describe('серверная обработка хода', () => {
     expect(restored).toMatchObject({ turnOpen: false, clock: { activePlayerId: null, banksMs: { a: 302750, b: 303000 } } });
     expect(loop.handleCommitMove('b', close, Date.now())).toEqual(closeAck);
     expect(state.players[0].score).toBe(3);
-    vi.advanceTimersByTime(resolutionDurationMs({ meeplePlaced: false, regionCount: 1 }) - 500);
+    vi.advanceTimersByTime(resolutionDurationMs({ unitPlaced: false, regions: [{ reason: 'completion' }] }) - 500);
     expect(loop.getClockSnapshot()?.activePlayerId).toBe('a');
   });
 
@@ -148,15 +193,108 @@ describe('серверная обработка хода', () => {
     vi.advanceTimersByTime(5);
     const before = state.serializePublic(loop.getClockSnapshot());
     const published = messages.get('a')?.mock.calls.length;
-    expect(loop.handleCommitMove('a', { ...move, tile: { ...move.tile }, meeple: { featureId: 'road_s' } }, Date.now())).toEqual(ack);
-    for (const changed of [
+    expect(loop.handleCommitMove('a', { ...move, tile: { ...move.tile }, action: { featureId: 'road_s', unitType: 'meeple', type: 'placeUnit' } }, Date.now())).toEqual(ack);
+    const changedCommands: MoveCommand[] = [
       { ...move, tile: { ...move.tile, x: -1 } },
       { ...move, tile: { ...move.tile, rotation: 270 as const } },
-      { ...move, meeple: null },
+      { ...move, action: { type: 'skip' } },
+      { ...move, action: { type: 'placeUnit', unitType: 'scout', featureId: 'road_s' } },
+      { ...move, action: { type: 'placeUnit', unitType: 'meeple', featureId: 'monastery' } },
       { ...move, turnId: move.turnId + 1 },
-    ]) expect(loop.handleCommitMove('a', changed, Date.now())).toMatchObject({ ok: false, code: 'COMMAND_CONFLICT' });
+    ];
+    for (const changed of changedCommands) expect(loop.handleCommitMove('a', changed, Date.now())).toMatchObject({ ok: false, code: 'COMMAND_CONFLICT' });
     expect(state.serializePublic(loop.getClockSnapshot())).toEqual(before);
     expect(messages.get('a')?.mock.calls.length).toBe(published);
+  });
+
+  it('проверяет схему действий и отклоняет смешанные или прежние команды', () => {
+    prepare();
+    const move = command(1, true);
+    const { action, ...legacy } = move;
+    expect(MoveCommandSchema.safeParse(move).success).toBe(true);
+    expect(MoveCommandSchema.safeParse({ ...legacy, meeple: { featureId: 'road_s' } }).success).toBe(false);
+    expect(MoveCommandSchema.safeParse({ ...move, action: { ...action, tileKey: '0,0', unitId: 'a' } }).success).toBe(false);
+    expect(MoveCommandSchema.safeParse({ ...move, action: { type: 'recallUnit', tileKey: '00,0', unitId: 'a' } }).success).toBe(false);
+    const before = state.serializePublic(loop.getClockSnapshot());
+    const forged = { ...move, action: { type: 'recallUnit', tileKey: '0,0', unitId: 'a' } } as const;
+    expect(loop.handleCommitMove('a', MoveCommandSchema.parse(forged), Date.now())).toMatchObject({ ok: false, code: 'INVALID_ACTION' });
+    const disabled = { ...move, action: { type: 'placeUnit', unitType: 'abbot', featureId: 'monastery' } } as const;
+    expect(loop.handleCommitMove('a', MoveCommandSchema.parse(disabled), Date.now())).toMatchObject({ ok: false, code: 'INVALID_ACTION' });
+    expect(state.serializePublic(loop.getClockSnapshot())).toEqual(before);
+  });
+
+  it('запоминает точную цель отзыва и возвращает фигурку и инкремент один раз', () => {
+    const recall = prepareAbbots(false);
+    const expected = applyMove(state, 'a', recall.tile, recall.action);
+    if (!expected.ok) throw new Error(expected.error);
+    const [unit] = getPlacedUnits(latest('b').gameState.board['0,1']);
+    vi.advanceTimersByTime(250);
+    const ack = loop.handleCommitMove('a', recall, Date.now());
+    expect(ack.ok).toBe(true);
+    const applied = latest('b');
+    expect(applied.presentation?.kind).toBe('move');
+    expect(applied.presentation?.regions[0]).toMatchObject({
+      category: 'garden', reason: 'recall', points: 4, meeples: [{ unitType: 'abbot', unitId: unit.id }],
+    });
+    expect(applied.gameState.players[0].inventory.abbot).toBe(1);
+    expect(state.board).toEqual(expected.board);
+    expect(state.players).toEqual(expected.players);
+    expect(state.regionManager.serialize()).toEqual(expected.regionManager.serialize());
+    const accepted = state.serializePublic(loop.getClockSnapshot());
+    expect(accepted.clock?.banksMs.a).toBe(305750);
+    first.isDisconnected = true;
+    loop.onConnectionChanged();
+    vi.advanceTimersByTime(500);
+    first.isDisconnected = false;
+    loop.onConnectionChanged();
+    const restored = state.serializeForPlayer('a', state.serializePublic(loop.getClockSnapshot()));
+    expect(restored).toMatchObject({
+      revision: applied.gameState.revision, turnOpen: false, drawnTile: null,
+      players: [{ score: 4, pointsByCategory: { garden: 4 }, inventory: { abbot: 1 } }, { score: 0, inventory: { abbot: 0 } }],
+    });
+    expect(loop.handleCommitMove('a', recall, Date.now())).toEqual(ack);
+    for (const action of [
+      { type: 'recallUnit', tileKey: '0,0', unitId: unit.id },
+      { type: 'recallUnit', tileKey: '0,1', unitId: 'stale' },
+    ] as const) {
+      expect(loop.handleCommitMove('a', { ...recall, action }, Date.now())).toMatchObject({ ok: false, code: 'COMMAND_CONFLICT' });
+    }
+    expect(state.serializePublic(loop.getClockSnapshot())).toEqual(accepted);
+    const remaining = resolutionDurationMs({ unitPlaced: false, regions: expected.regions }) - 500;
+    vi.advanceTimersByTime(remaining - 1);
+    expect(latest('b').gameState).toMatchObject({ turnOpen: false, revision: applied.gameState.revision });
+    expect(loop.getClockSnapshot()?.activePlayerId).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(latest('b').gameState.turnOpen).toBe(true);
+    expect(loop.getClockSnapshot()).toMatchObject({ activePlayerId: 'b', banksMs: { a: 305750 } });
+  });
+
+  it('публикует отзыв последним ходом и итог другого аббата в следующей ревизии', () => {
+    const recall = prepareAbbots(true);
+    const move = applyMove(state, 'a', recall.tile, recall.action);
+    if (!move.ok) throw new Error(move.error);
+    const expected = finalizeRegions(move.board, move.regionManager, move.players);
+    const ack = loop.handleCommitMove('a', recall, Date.now());
+    if (!ack.ok) throw new Error(ack.code);
+    const [played, final] = updates('b').slice(-2);
+    expect(played.gameState.revision).toBe(ack.revision);
+    expect(played.presentation?.regions[0]).toMatchObject({ reason: 'recall', category: 'garden', points: 4 });
+    expect(final.gameState.revision).toBe(ack.revision + 1);
+    expect(final.presentation).toMatchObject({ kind: 'final', regions: [{ reason: 'final', category: 'monastery', points: 3 }] });
+    expect(state.players).toEqual(expected.players);
+    expect(state.board).toEqual(expected.board);
+    expect(loop.handleCommitMove('a', recall, Date.now())).toEqual(ack);
+    expect(state.finalizeGame()).toEqual([]);
+  });
+
+  it('при исчерпании банка отвергает отзыв и не размещает последний тайл', () => {
+    const recall = prepareAbbots(true);
+    const boardSize = state.board.size;
+    vi.setSystemTime(Date.now() + loop.getClockSnapshot()!.banksMs.a);
+    expect(loop.handleCommitMove('a', recall, Date.now())).toMatchObject({ ok: false, code: 'TURN_EXPIRED' });
+    expect(state.board.size).toBe(boardSize);
+    expect(state.timedOutIds).toContain('a');
+    expect(updates('b').flatMap(update => update.presentation?.regions ?? []).every(region => region.reason !== 'recall')).toBe(true);
   });
 
   it('не запускает часы нового хода, пока вся комната отключена', () => {
@@ -166,7 +304,7 @@ describe('серверная обработка хода', () => {
     second.isDisconnected = true;
     loop.onConnectionChanged();
 
-    vi.advanceTimersByTime(resolutionDurationMs({ meeplePlaced: false, regionCount: 0 }) + 1500);
+    vi.advanceTimersByTime(resolutionDurationMs({ unitPlaced: false, regions: [] }) + 1500);
     expect(state.currentPlayer.id).toBe('b');
     expect(loop.getClockSnapshot()).toMatchObject({ activePlayerId: null, banksMs: { b: 300000 } });
     second.isDisconnected = false;
@@ -180,7 +318,7 @@ describe('серверная обработка хода', () => {
     const turnId = state.turnId;
     loop.onPlayerLeft('b');
     expect(latest('a')).toMatchObject({
-      gameState: { turnId, phase: 'gameOver', players: [{ score: 2, meepleCount: 8 }, { score: 0, meepleCount: 8 }] },
+      gameState: { turnId, phase: 'gameOver', players: [{ score: 2, inventory: { meeple: 8 } }, { score: 0, inventory: { meeple: 8 } }] },
       presentation: { kind: 'final', reason: 'forfeit', regions: [{ type: 'road', isComplete: false }] },
     });
     vi.advanceTimersByTime(10_000);
@@ -206,7 +344,7 @@ describe('серверная обработка хода', () => {
   it('фиксирует последний ход и итоговый счёт в двух ревизиях без ожидания анимации', () => {
     prepare(false);
     expect(loop.handleCommitMove('a', command(1, true), Date.now()).ok).toBe(true);
-    vi.advanceTimersByTime(resolutionDurationMs({ meeplePlaced: true, regionCount: 0 }));
+    vi.advanceTimersByTime(resolutionDurationMs({ unitPlaced: true, regions: [] }));
     expect(loop.handleCommitMove('b', command(-1, false), Date.now()).ok).toBe(true);
     expect(state.phase).toBe('gameOver');
     expect(latest('a')).toMatchObject({
@@ -219,26 +357,26 @@ describe('серверная обработка хода', () => {
     prepare(false);
     state.deck = [];
     const move = command(1, false);
-    move.meeple = { featureId: state.drawnTile!.features.find(feature => feature.type === 'field')!.id };
+    move.action = { type: 'placeUnit', unitType: 'meeple', featureId: state.drawnTile!.features.find(feature => feature.type === 'field')!.id };
     expect(loop.handleCommitMove('a', move, Date.now()).ok).toBe(true);
     expect(latest('a').presentation).toMatchObject({
       kind: 'final', regions: [{ type: 'field', isComplete: false, points: 0 }],
     });
-    expect(state.players[0].meepleCount).toBe(8);
-    expect([...state.board.values()].every(tile => !tile.meeple)).toBe(true);
+    expect(getUnitCount(state.players[0].inventory, 'meeple')).toBe(8);
+    expect([...state.board.values()].every(tile => getPlacedUnits(tile).length === 0)).toBe(true);
   });
 
   it('возвращает только что установленного мипла на последнем тайле', () => {
     prepare(false);
     expect(loop.handleCommitMove('a', command(1, false), Date.now()).ok).toBe(true);
-    vi.advanceTimersByTime(resolutionDurationMs({ meeplePlaced: false, regionCount: 0 }));
+    vi.advanceTimersByTime(resolutionDurationMs({ unitPlaced: false, regions: [] }));
     expect(loop.handleCommitMove('b', command(-1, true), Date.now()).ok).toBe(true);
     const moveUpdate = messages.get('b')?.mock.calls.filter(([event]) => event === 'game:state-update').at(-2)?.[1];
     expect(moveUpdate).toMatchObject({
-      gameState: { players: [{ score: 0, meepleCount: 8 }, { score: 3, meepleCount: 8 }] },
+      gameState: { players: [{ score: 0, inventory: { meeple: 8 } }, { score: 3, inventory: { meeple: 8 } }] },
       presentation: { kind: 'move', regions: [{ meeples: [{ playerId: 'b' }] }] },
     });
-    expect(state.board.get('-1,0')?.meeple).toBeUndefined();
+    expect(getPlacedUnits(state.board.get('-1,0'))).toHaveLength(0);
     expect(state.phase).toBe('gameOver');
   });
 

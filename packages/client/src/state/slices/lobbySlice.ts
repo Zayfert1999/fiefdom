@@ -1,21 +1,22 @@
-// 🌟 Состояние локального лобби: список игроков, старт игры, выход.
+/** Состояние локального лобби, запуск выбранного состава партии и выход. */
 // НЕ содержит игровую логику — только управление лобби.
 
 import { logger } from '@/utils/logger';
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
-import type { Player } from '@fiefdom/shared/game/types';
+import type { PlayerProfile } from '@fiefdom/shared/game/types';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
+import type { GameConfig } from '@fiefdom/shared/game/gameConfig';
 
 export interface LobbySlice {
-    lobbyPlayers: Omit<Player, 'score' | 'meepleCount' | 'pointsByCategory'>[];
+    lobbyPlayers: PlayerProfile[];
 
     initLocalLobby: (profileName: string, profileColor: string) => void;
     addPlayer: () => void;
     removePlayer: (id: string) => void;
     renamePlayer: (id: string, newName: string) => void;
-    startGame: () => void;
+    startGame: (config?: GameConfig) => void;
     exitToLobby: () => void;
 }
 
@@ -85,7 +86,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
     },
 
     // 🚀 СТАРТ ИГРЫ
-    startGame: () => {
+    startGame: (config = { expansions: [] }) => {
         const state = get();
         if (state.lobbyPlayers.length < 2) {
             logger.warn('game', 'lobby-slice-warn-4', 'Нужно минимум 2 игрока');
@@ -93,7 +94,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
         }
 
         // Инициализируем игру с игроками из лобби
-        get().initGame(state.lobbyPlayers, { expansions: [] });
+        get().initGame(state.lobbyPlayers, config);
         // 🕐 Контроль времени фиксируется на старте партии (null — играем без таймера)
         set({
             phase: 'startTurn',
@@ -130,6 +131,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
             previewTile: null,
             previewRegionManager: null,
             moveSnapshot: null,
+            unitActionDraft: null,
             lastPlacedTiles: new Map(),
             gameStartTime: null,
             gameEndTime: null,

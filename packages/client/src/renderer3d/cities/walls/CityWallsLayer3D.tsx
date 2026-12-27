@@ -40,8 +40,8 @@ const AnimatedWall = memo(({ wall, status, startTime }: AnimatedWallProps) => {
   const players = useGameStore(s => s.players);
   const colors = useMemo(() => {
     const meta = manager.getMetadata(wall.rootKey);
-    const winners = meta ? getRegionWinners(meta.scoredMeepleCounts) : [];
-    // Порядок игроков стабилен и после сериализации карты миплов.
+    const winners = meta ? getRegionWinners(manager.getMajorityWeights(meta.scoredUnitCounts)) : [];
+    // Порядок цветов сохраняется после сериализации счётчиков фигурок.
     return players.filter(player => winners.includes(player.id)).map(player => player.color);
   }, [manager, players, wall.rootKey]);
   const growth = useCallback((): number => {

@@ -21,9 +21,10 @@ const tile = (x: number, y: number, features: TileFeature[]): PlacedTile => ({
 
 /** Фейковый RegionManager: ключ фичи → счётчики миплов по игрокам */
 const fakeRegions = (regions: Record<string, Record<string, number>>): HighlightInput['regionManager'] => ({
+  getMajorityWeights: counts => counts.get('meeple') ?? new Map(),
   getFeatureOwners: (key) => Object.keys(regions[key] ?? {}),
   getMetadata: (key) =>
-    regions[key] ? ({ meepleCounts: new Map(Object.entries(regions[key])) } as never) : undefined,
+    regions[key] ? ({ unitCounts: new Map([['meeple', new Map(Object.entries(regions[key]))]]) } as never) : undefined,
 });
 
 const players = [

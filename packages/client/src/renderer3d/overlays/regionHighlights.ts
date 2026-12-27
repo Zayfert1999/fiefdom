@@ -38,7 +38,7 @@ export interface RegionHighlights {
 
 export interface HighlightInput {
   readonly board: ReadonlyMap<string, PlacedTile>;
-  readonly regionManager: Pick<RegionManager, 'getFeatureOwners' | 'getMetadata'>;
+  readonly regionManager: Pick<RegionManager, 'getFeatureOwners' | 'getMetadata' | 'getMajorityWeights'>;
   readonly players: readonly Pick<Player, 'id' | 'color'>[];
   readonly visibleFeatureTypes: readonly FeatureType[];
   readonly previewTile: PreviewTile | null;
@@ -63,8 +63,10 @@ export function regionColors(
   const meta = regionManager.getMetadata(featureKey);
   if (!meta) return null;
 
-  const countOf = (id: string): number => (meta.isScored ? meta.scoredMeepleCounts : meta.meepleCounts).get(id) ?? 0;
+  const weights = regionManager.getMajorityWeights(meta.isScored ? meta.scoredUnitCounts : meta.unitCounts);
+  const countOf = (id: string): number => weights.get(id) ?? 0;
   const maxCount = Math.max(...owners.map(countOf));
+  if (maxCount <= 0) return null;
   const dominant = owners.filter((id) => countOf(id) === maxCount);
   const colors = dominant.map((id) => players.find((p) => p.id === id)?.color ?? UNKNOWN_OWNER_COLOR);
 

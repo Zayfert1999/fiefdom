@@ -39,6 +39,14 @@ Every match creates a different low-poly landscape, with procedural geometry and
 
 Players take turns drawing and placing tiles to expand the shared landscape. Place followers to claim features, complete roads, cities and monasteries, and earn points for your territories. The player with the highest score at the end of the match wins.
 
+### Abbots expansion
+
+Enable **Abbots (Аббаты)** under **Expansions (Дополнения)** when setting up a local or online match. In an online lobby the host can change the selection until the match starts.
+
+Each player gains one abbot alongside their eight meeples. Select an abbot in the action panel to place it on a monastery or garden. To recall it early, select its highlighted figure on the board and confirm the displayed points. Gardens are shown on their base tiles in every match and score in their own category when the expansion is enabled.
+
+Current local saves use format 3, and online play requires a client and server on protocol 4. Start a new match to play after updating from an older save format.
+
 <!-- Optional gallery: add actual desktop gameplay, mobile gameplay and lobby screenshots. -->
 
 ## Technology
@@ -73,6 +81,8 @@ The development client runs at `http://localhost:5173` and the server at `http:/
 | `pnpm lint` | Run lint checks |
 | `pnpm -r test` | Run package tests |
 | `pnpm --filter @fiefdom/client test:e2e` | Run browser tests |
+| `pnpm --filter @fiefdom/client test:ui --software` | Check application screens in Chromium with software rendering |
+| `pnpm --filter @fiefdom/client test:visual` | Check the 3D board, camera, figures and Geometry Lab |
 
 ## Architecture
 
@@ -85,7 +95,7 @@ packages/
 
 The client and server share game rules and types. Online matches use server-authoritative game state, while seeded deck generation enables deterministic tile sequences.
 
-See the [architecture documentation](docs/architecture.md) for implementation details.
+See the [architecture documentation](docs/architecture.md) for the content registry and snapshot format, the [Geometry Lab guide](packages/client/src/devtools/sandbox/README.md) for garden settings, and the [Abbots plan](docs/abbots-plan.md) for the completed stages and verification results.
 
 ## Development & feedback
 

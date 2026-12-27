@@ -15,6 +15,7 @@
 //
 // Модуль чистый: без React и без three.
 import type { MultiPolygon, Point, Polygon } from '@fiefdom/shared/geometry/types';
+import { GARDEN_REGION_ID } from '@fiefdom/shared/game/types';
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import { multiPolygonContainsPoint } from '../math/pointInPolygon';
 import type { TessellatedLine } from './tessellate';
@@ -343,7 +344,11 @@ export function computeTileSpots(
     params: SpotParams
 ): Map<string, FeatureSpot> {
     const spots = new Map<string, FeatureSpot>();
-    const footprint = geometry.monastery?.footprint;
+    const garden = geometry.garden;
+    const monastery = geometry.monastery?.footprint;
+    if (garden) {
+        spots.set(GARDEN_REGION_ID, { meeple: [garden.x, garden.z], clearance: Infinity, method: 'anchor' });
+    }
 
     for (const feature of features) {
         switch (feature.type) {
@@ -368,7 +373,9 @@ export function computeTileSpots(
 
             case 'field': {
                 const multi = geometry.assignments.fieldGeometries.get(feature.id);
-                const free = multi && footprint ? subtractOne(multi, footprint) : multi;
+                let free = multi;
+                if (free && monastery) free = subtractOne(free, monastery);
+                if (free && garden) free = subtractOne(free, garden.footprint);
                 const found = free ? bestPole(free, params.precision, params.centerBias) : null;
                 if (found) {
                     spots.set(feature.id, {

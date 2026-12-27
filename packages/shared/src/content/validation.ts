@@ -3,6 +3,7 @@ import { cityDepthRange } from './cityDepth';
 import { z } from 'zod';
 import { PORTS_COUNT } from '../game/portUtils';
 import type { ExpansionDefinition } from './types';
+import { GARDEN_REGION_ID } from '../game/types';
 
 const id = z.string().min(1);
 const spotCoordinate = z.number().min(-50).max(50);
@@ -28,7 +29,9 @@ const expansionSchema = expansionRefSchema.extend({
   description: z.string(),
   setup: z.strictObject({ startTileId: id }).optional(),
   pieces: z.record(id, positiveCount),
-  tiles: z.array(z.strictObject({ id, quantity: positiveCount, features: z.array(featureSchema).min(1) })),
+  tiles: z.array(z.strictObject({ id, quantity: positiveCount, features: z.array(featureSchema).min(1),
+    garden: z.strictObject({ position: spot, rotation: z.number().min(0).lt(360) }).optional(),
+  })),
 });
 
 export function parseExpansion(input: unknown, source = 'JSON'): ExpansionDefinition {
@@ -68,6 +71,7 @@ export function parseExpansion(input: unknown, source = 'JSON'): ExpansionDefini
     const ports = new Set<number>();
     for (const feature of tile.features) {
       const path = `тайл «${tile.id}».features.${feature.id}`;
+      if (tile.garden && feature.id === GARDEN_REGION_ID) fail(`${path}.id`, 'ID зарезервирован для сада');
       if (featureIds.has(feature.id)) fail(`${path}.id`, 'повторный ID фичи');
       featureIds.add(feature.id);
       if (feature.type === 'city') {

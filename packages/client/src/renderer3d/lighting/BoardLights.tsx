@@ -1,4 +1,5 @@
 /** Общее освещение доски и миниатюр. Для доски также подгоняет тени под область камеры. */
+import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -91,14 +92,14 @@ export const BoardLights = ({ shadowSize, shadows, shadowHz, bounds }: BoardLigh
       if (boardChanged) {
         tracked.hasMeeples = false;
         for (const tile of state.board.values()) {
-          if (!tile.meeple) continue;
+          if (!getPlacedUnits(tile).length) continue;
           tracked.hasMeeples = true;
           break;
         }
       }
       tracked.previous = state;
       const movingCasters = state.previewTile || state.placementAnimation
-        || state.completionAnimations.length > 0 || state.phase === 'placeMeeple';
+        || state.completionAnimations.length > 0 || state.phase === 'unitAction';
       casterChange = boardChanged || state.regionManager !== previous?.regionManager
         || state.previewTile !== previous?.previewTile || state.phase !== previous?.phase
         || state.placementAnimation !== previous?.placementAnimation

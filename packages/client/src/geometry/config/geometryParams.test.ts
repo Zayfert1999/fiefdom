@@ -64,6 +64,11 @@ describe('geometryParams.json', () => {
 
 // 🔍 РАЗБОР
 describe('parseGeometryParams', () => {
+    it('переводит размер сада из долей тайла в абсолютные единицы', () => {
+        expect(parseGeometryParams({ ...rawParams, garden: { scale: 0.6 } }).params.garden).toEqual({ ...rawParams.shapes.monastery, size: 60 });
+        expect(() => parseGeometryParams({ ...rawParams, garden: { size: 29 } })).toThrow('geometryParams.garden.size');
+    });
+
     it('отклоняет старые поля, пропуски и неверный тип', () => {
         expect(() => parseGeometryParams({ ...rawParams, generation: {} })).toThrow('geometryParams.generation');
         expect(() => parseGeometryParams({ ...rawParams, tiles: {} })).toThrow('geometryParams.tiles');

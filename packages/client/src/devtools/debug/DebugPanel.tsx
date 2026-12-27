@@ -1,7 +1,10 @@
-/** Game Debugger показывает топологию, активных миплов и историю оценки региона. */
+/** Game Debugger показывает топологию, фигурки и историю оценки региона. */
 // packages/client/src/devtools/debug/DebugPanel.tsx
 // 🐛 Панель отладки: информация о выбранном тайле, фичах и регионах.
 // Ctrl+клик меняет объект инспекции независимо от видимости панели.
+import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
+import { unitTypeLabel } from '@/ui/game/unitPresentation';
+import { getTotalUnitCount } from '@fiefdom/shared/game/unitInventory';
 import { X } from 'lucide-react';
 import { useEffect, useState, type RefObject } from 'react';
 import type { RootState } from '@react-three/fiber';
@@ -88,7 +91,7 @@ export const DebugPanel = ({ onClose, renderer, frames, onSampling, onHighlight,
       ) : tab === 'game' ? (
         <section>
           <p>{phase} · {players[turn]?.name} · Колода {deck} · Тайлы {board.size}</p>
-          {players.map(player => <p key={player.id}>{player.name} · {player.score} очк. · ×{player.meepleCount}
+          {players.map(player => <p key={player.id}>{player.name} · {player.score} очк. · ×{getTotalUnitCount(player.inventory)}
             {clock && ` · ${Math.ceil((clock.banksMs[player.id] ?? 0) / 1000)} с по снимку`}</p>)}
           {local && <div>
             <button onClick={() => run('saveDebugGame')}>Сохранить</button>
@@ -105,10 +108,10 @@ export const DebugPanel = ({ onClose, renderer, frames, onSampling, onHighlight,
         {tile.geometrySeed && <p><strong>Seed геометрии:</strong> {tile.geometrySeed}</p>}
         <p><strong>Поворот:</strong> {tile.rotation}°</p>
         <p>
-          <strong>Мипл:</strong>{' '}
-          {tile.meeple
-            ? `${players.find(p => p.id === tile.meeple?.playerId)?.name} (${tile.meeple?.color})`
-            : 'Нет'}
+          <strong>Фигурки:</strong>{' '}
+          {getPlacedUnits(tile).map(unit =>
+            `${unitTypeLabel(unit.unitType)} · ${players.find(player => player.id === unit.playerId)?.name ?? unit.playerId}`
+          ).join(', ') || 'Нет'}
         </p>
       </div>
 
@@ -202,20 +205,20 @@ export const DebugPanel = ({ onClose, renderer, frames, onSampling, onHighlight,
                   {metadata.isScored && <p>Регион оценён · {metadata.points} очков</p>}
 
                   <div>
-                    <p>Владельцы региона и миплы:</p>
-                    {metadata.meepleCounts.size > 0 ? (
+                    <p>Фигурки региона:</p>
+                    {metadata.unitCounts.size > 0 ? (
                       <ul>
-                        {Array.from(metadata.meepleCounts.entries()).map(([playerId, count]) => {
+                        {[...metadata.unitCounts].flatMap(([unitType, counts]) => [...counts].map(([playerId, count]) => {
                           const player = players.find(p => p.id === playerId);
                           return (
-                            <li key={playerId}>
-                              {player?.name} ({player?.color}): {count} мипл(ов)
+                            <li key={`${unitType}:${playerId}`}>
+                              {player?.name ?? playerId} · {unitTypeLabel(unitType)} ×{count}
                             </li>
                           );
-                        })}
+                        }))}
                       </ul>
                     ) : (
-                      <p style={{ fontSize: '11px' }}>Нет миплов</p>
+                      <p style={{ fontSize: '11px' }}>Нет фигурок</p>
                     )}
                   </div>
 

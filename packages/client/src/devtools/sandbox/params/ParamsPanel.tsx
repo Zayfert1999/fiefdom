@@ -33,7 +33,7 @@ import {
 
 export const categories = [
   ['all', 'Все'], ['general', 'Общие'], ['road', 'Дороги'], ['city', 'Города'],
-  ['terrain', 'Рельеф'], ['monastery', 'Монастыри'], ['models', 'Модели'], ['render', 'Рендер'],
+  ['terrain', 'Рельеф'], ['monastery', 'Монастыри и сады'], ['models', 'Модели'], ['render', 'Рендер'],
 ] as const;
 export type Category = typeof categories[number][0];
 
@@ -200,6 +200,18 @@ export const ParamsPanel = ({
           {selectedTile ? <CityDepthControls key={selectedTile.id} tile={selectedTile}
             catalogTile={tiles.find(tile => tile.id === selectedTile.id)} onChange={onCityDepth} />
             : <p>Выберите тайл.</p>}
+        </ParamGroup>}
+
+        {show('monastery') && <ParamGroup id="garden" title="Сады" changed={paramsDiffer(params.garden, savedParams.garden)}>
+          <ParamNumber label="Размер сада" value={params.garden.size} hint="От 30 до 100 в единицах тайла."
+            onChange={size => actions.patchGarden({ size })} />
+          <ParamNumber label="Высота основания сада, %" value={params.garden.groundLevel * 100}
+            onChange={value => actions.patchGarden({ groundLevel: value / 100 })} />
+          <ParamNumber label="Выравнивание рельефа сада, %" value={params.garden.flattenStrength * 100}
+            onChange={value => actions.patchGarden({ flattenStrength: value / 100 })} />
+          <ParamNumber label="Затухание выравнивания сада" value={params.garden.flattenFade}
+            onChange={flattenFade => actions.patchGarden({ flattenFade })} />
+          <button type="button" onClick={actions.resetGarden}>Сбросить настройки сада</button>
         </ParamGroup>}
 
         {show('monastery') && (<ParamGroup id="monastery" title="Монастырь" changed={changed.monastery}>

@@ -1,5 +1,6 @@
-// Фасад серверной комнаты координирует лобби и игру через менеджер игроков, рассылку и игровой цикл.
+/** Фасад серверной комнаты координирует лобби и игру. */
 
+import { serializeUnitCounts } from '@fiefdom/shared/game/unitInventory';
 import type { GameSocket, ServerEventName, ServerEventArgs } from '../types';
 import type { MoveCommand, RoomSettings, RoomInfo } from '@fiefdom/shared/protocol/events';
 import type { PlayerConnection } from '../state/PlayerConnection';
@@ -278,7 +279,7 @@ export class Room {
         // Игровое состояние (если игра началась)
         ...(live ? {
           score: live.score,
-          meepleCount: live.meepleCount,
+          inventory: serializeUnitCounts(live.inventory),
           pointsByCategory: live.pointsByCategory,
         } : {}),
         // Сетевой статус

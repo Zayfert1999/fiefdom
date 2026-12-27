@@ -90,13 +90,13 @@ describe('getBoardCityWalls', () => {
     const key = cityKeys[0];
     for (const id of ['p1', 'p2', 'p3', 'p1', 'p2']) {
       rm.addOwner(key, id);
-      rm.addMeeple(key, id);
+      rm.addUnit(key, id, 'meeple');
     }
     rm.markScored(key, 20, true);
     const restored = RegionManager.deserialize(rm.serialize());
     const [wall] = getBoardCityWalls(board, restored);
     expect(wall.model.towers.length).toBeGreaterThan(1);
-    expect(getRegionWinners(restored.getMetadata(wall.rootKey)!.scoredMeepleCounts)).toEqual(['p1', 'p2']);
+    expect(getRegionWinners(restored.getMajorityWeights(restored.getMetadata(wall.rootKey)!.scoredUnitCounts))).toEqual(['p1', 'p2']);
   });
 
   it('город, не помеченный завершённым, стены не получает', () => {

@@ -1,5 +1,6 @@
 // Игровой цикл комнаты управляет очередью, часами и паузой после принятого хода.
 
+import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
 import { resolutionDurationMs } from '@fiefdom/shared/game/animationTiming';
 import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
 import type { ClockState } from '@fiefdom/shared/serialization/serialization';
@@ -470,12 +471,13 @@ export class RoomGameLoop {
         const gs = this.gameState;
         const reject = (code: string): MoveAck => ({ ok: false, code, message: getErrorMessage(code) });
         if (command.gameId !== gs.gameId) return reject('STALE_TURN');
-        const { turnId, commandId, tile } = command;
-        const featureId = command.meeple?.featureId ?? null;
-        const key = `${playerId}:${commandId}`;
+        const { turnId, commandId, tile, action } = command;
+        const key = JSON.stringify([playerId, commandId]);
         // Фиксированный порядок полей позволяет сравнивать смысл команды при повторе,
         // в том числе когда клиент прислал свойства JSON в другом порядке.
-        const payload = JSON.stringify([turnId, tile.x, tile.y, tile.rotation, featureId]);
+        const target = action.type === 'placeUnit' ? [action.unitType, action.featureId]
+            : action.type === 'recallUnit' ? [action.tileKey, action.unitId] : [];
+        const payload = JSON.stringify([turnId, tile.x, tile.y, tile.rotation, action.type, ...target]);
         const earlier = this.acceptedMoves.get(key);
         if (earlier) return earlier.payload === payload ? earlier.ack : reject('COMMAND_CONFLICT');
         if (this.disposed || this.ended || gs.phase !== 'playing') return reject('GAME_NOT_STARTED');
@@ -486,7 +488,7 @@ export class RoomGameLoop {
             return reject('TURN_EXPIRED');
         }
 
-        const result = gs.commitMove(playerId, tile, featureId);
+        const result = gs.commitMove(playerId, tile, action);
         if (!result.ok) return reject(result.error);
 
         this.stopTicker();
@@ -508,7 +510,7 @@ export class RoomGameLoop {
             this.endGame();
         } else {
             const delay = resolutionDurationMs({
-                meeplePlaced: !!result.placedTile.meeple, regionCount: result.regions.length,
+                unitPlaced: getPlacedUnits(result.placedTile).length > 0, regions: result.regions,
             });
             if (delay > 0) {
                 this.presentationTimer = this.schedule(() => {

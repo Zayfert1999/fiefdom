@@ -32,7 +32,7 @@ function ModelBatch({ site, wireframe, placements = origin, onHover, onClick }: 
     const batch = ref.current;
     if (!batch) return;
     const tile = new THREE.Object3D();
-    const scale = site.kind === 'monastery' ? site.size : junctionModelScale(site.kind, site.size);
+    const scale = (site.kind === 'monastery' || site.kind === 'garden') ? site.size : junctionModelScale(site.kind, site.size);
     const local = new THREE.Matrix4().makeScale(scale, scale, scale);
     local.premultiply(new THREE.Matrix4().makeRotationY(tileYaw(site.rotation)));
     local.setPosition(site.x, site.y, site.z);

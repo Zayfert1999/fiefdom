@@ -58,7 +58,7 @@ export const MonasteryControls = memo(({ params, onChange, onReset }: ShapeContr
       />
       <ParamNumber
         label="Высота основания, %" value={params.monastery.groundLevel * 100}
-        hint="Доля амплитуды рельефа над уровнем поля."
+        hint="Отметка основания монастыря в долях амплитуды рельефа."
         onChange={(v) => onChange('monastery', { groundLevel: v / 100 })}
       />
       <ParamNumber

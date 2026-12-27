@@ -1,4 +1,4 @@
-// 🌟 Обработчики событий лобби (create/join/leave/ready/kick/start/reconnect/session-check)
+/** Обрабатывает состав комнаты, настройки и запуск сетевой партии. */
 
 import type { GameServer, GameSocket } from '../types';
 import type { RoomManager } from '../rooms/RoomManager';
@@ -7,6 +7,7 @@ import { PlayerConnection } from '../state/PlayerConnection';
 import type { PlayerProfile } from '@fiefdom/shared/game/types';
 import {
   CreateRoomSchema,
+  GameConfigSchema,
   JoinRoomSchema,
   ReconnectSchema,
   KickPlayerSchema,
@@ -269,6 +270,30 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     conn.isReady = parsed.data;
     room.broadcast('lobby:player-ready', { playerId: conn.id, isReady: parsed.data });
     logger.info('[Lobby]', `${conn.name} ready=${parsed.data}`);
+  });
+
+  onSafe(socket, 'lobby:set-game-config', (data) => {
+    const { roomId, playerId } = socket.data;
+    const room = roomId ? roomManager.getRoom(roomId) : undefined;
+    if (!room || !playerId || room.players.get(playerId)?.socket !== socket) {
+      emitError(socket, 'NOT_IN_ROOM');
+      return;
+    }
+    if (room.hostId !== playerId) {
+      emitError(socket, 'NOT_HOST', 'Только хост может менять дополнения');
+      return;
+    }
+    if (room.isGameStarted) {
+      emitError(socket, 'GAME_ALREADY_STARTED');
+      return;
+    }
+    const parsed = GameConfigSchema.safeParse(data);
+    if (!parsed.success) {
+      emitError(socket, 'INVALID_DATA');
+      return;
+    }
+    room.settings.gameConfig = parsed.data;
+    room.broadcast('lobby:game-config-changed', { roomId: room.id, config: parsed.data });
   });
 
   // 👢 КИК ИГРОКА (только хост, только в лобби)

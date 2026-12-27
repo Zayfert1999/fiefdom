@@ -2,6 +2,8 @@
 // Подтверждённые итоги отмечают завершение партии в клиентском состоянии.
 // Один снимок с ревизией передаёт доску, часы и необязательный результат для Presentation.
 
+import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
+import { MEEPLE_UNIT_ID } from '@fiefdom/shared/game/unitInventory';
 import { logger } from '@/utils/logger';
 import type { GameSocket } from '@/network/socket';
 import { useGameStore } from '@/state/useGameStore';
@@ -29,7 +31,7 @@ let lastWarnedBankMs: number | null = null;
 
 /** Toast-ы по завершённым регионам: «🏰 Город завершён · Аня +8» */
 function toastCompletedRegions(
-  regions: Array<{ type: string; points: number; winners: string[] }>
+  regions: Array<{ type: string; points: number; winners: string[]; reason?: string }>
 ): void {
   for (const region of regions) {
     // Регион без победителей (нет миплов) очков не принёс — сообщать нечего
@@ -37,7 +39,8 @@ function toastCompletedRegions(
 
     const label = FEATURE_LABELS[region.type] ?? { icon: '🏁', title: 'Регион' };
     const winners = region.winners.map(getDisplayName).join(', ');
-    toast.success(`${label.icon} ${label.title} завершён · ${winners} +${region.points}`, {
+    const title = region.reason === 'recall' ? `${label.title} · Отзыв фигурки` : `${label.title} завершён`;
+    toast.success(`${label.icon} ${title} · ${winners} +${region.points}`, {
       duration: 4500,
     });
   }
@@ -103,7 +106,9 @@ export function registerGameHandlers(socket: GameSocket): void {
       });
       if (!isMe(presentation.playerId)) {
         const name = getDisplayName(presentation.playerId);
-        toast.info(`${name} поставил тайл${presentation.placedTile.meeple ? ' и мипла' : ''}`, { duration: 2500 });
+        const [unit] = getPlacedUnits(presentation.placedTile);
+        const placed = !unit ? '' : unit.unitType === MEEPLE_UNIT_ID ? ' и мипла' : ' и фигурку';
+        toast.info(`${name} поставил тайл${placed}`, { duration: 2500 });
       }
       toastCompletedRegions(presentation.regions);
     }

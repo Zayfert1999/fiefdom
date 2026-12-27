@@ -13,6 +13,7 @@ const client = fileURLToPath(new URL('../../', import.meta.url));
 const software = process.argv.includes('--software');
 const ui = process.argv.includes('--ui');
 const cameraOnly = process.argv.includes('--camera');
+const abbotsOnly = process.argv.includes('--abbots');
 const output = join(client, ui ? 'ui-results.turbo' : software ? 'visual-software-results.turbo' : 'visual-results.turbo');
 const reportPath = join(output, 'report.json');
 const views = ['city', 'monastery', 'signpost', 'well', 'board', 'wide'];
@@ -226,6 +227,184 @@ async function checkBrowser() {
     await waitFor(() => evaluate('window.visualCheck.inspect().thumbnails.some(tile => tile.source === "instance" && tile.ready)'), 'hand thumbnail');
   }
 
+  async function checkAbbotFigures(viewport) {
+    async function selectTarget({ x, y }) {
+      if (viewport.name === 'mobile') {
+        await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } else {
+        await call('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+        await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+      }
+    }
+
+    for (const [kind, color] of [['garden', 'ec3131'], ['monastery', '376dfa']]) {
+      const abbot = await evaluate(`window.visualCheck.startAbbotSelection("${kind}")`);
+      assert.ok(abbot.aligned && abbot.abbot && abbot.overlay, `${viewport.name} abbot on ${kind}`);
+      const shot = await call('Page.captureScreenshot', { format: 'png' });
+      await writeFile(join(output, `${viewport.name}-abbot-${kind}.png`), Buffer.from(shot.data, 'base64'));
+      await selectTarget(abbot.pointer);
+      await waitFor(() => evaluate(`window.visualCheck.hasSelectedAbbot("${abbot.key}")`), `Выбор аббата на ${kind}`);
+      const marker = await evaluate(`window.visualCheck.checkAbbotPlacement("${abbot.key}")`);
+      assert.equal(marker.unitType, 'abbot');
+      for (const phase of [marker.temporary, marker.placed, marker.returning]) {
+        assert.ok(phase.geometry);
+        assert.equal(phase.color, color);
+        assert.ok(Math.hypot(...phase.anchor.map((coordinate, i) => coordinate - abbot.anchor[i])) < 0.0001);
+      }
+      assert.ok(marker.returning.opacity > 0 && marker.returning.opacity < 1 && marker.removed);
+      assert.ok(marker.materialDisposed && marker.geometryRetained);
+    }
+    const recall = await evaluate('window.visualCheck.startAbbotRecall()');
+    assert.ok(recall.pointer);
+    const draft = () => evaluate('window.visualCheck.abbotDraft()');
+    assert.equal((await draft()).unitType, 'meeple');
+    assert.equal((await draft()).selected, null);
+    const buttonByLabel = label => `[aria-label="${label}"]`;
+    const typeButton = buttonByLabel('Аббаты ×0, доступен отзыв');
+    assert.ok(await evaluate(`!document.querySelector(${JSON.stringify(typeButton)}).disabled`));
+    for (const [width, height] of viewport.name === 'mobile' ? [[320, 640], [768, 390]] : [[1440, 900]]) {
+      await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: viewport.dpr, mobile: false });
+      await waitFor(() => evaluate(`window.innerWidth === ${width}`), 'ширина панели действий');
+      const layout = await evaluate(`(() => {
+        const group = document.querySelector('[aria-label="Тип фигурки"]');
+        const panel = group.closest('section');
+        const bounds = panel.getBoundingClientRect();
+        return {
+          panel: bounds.left >= 0 && bounds.right <= innerWidth,
+          scroll: group.scrollWidth <= group.clientWidth,
+          smallButtons: [...panel.querySelectorAll('button')].filter(button => {
+            const rect = button.getBoundingClientRect();
+            return rect.width < 44 || rect.height < 44;
+          }).map(button => button.textContent.trim()),
+          clippedLabels: [...group.querySelectorAll('button > span:not([aria-hidden])')]
+            .filter(label => label.scrollWidth > label.clientWidth).map(label => label.textContent.trim()),
+        };
+      })()`);
+      assert.deepEqual(layout, { panel: true, scroll: true, smallButtons: [], clippedLabels: [] }, `Панель действий ${width}×${height}`);
+    }
+    await call('Emulation.setDeviceMetricsOverride', {
+      width: viewport.width, height: viewport.height, deviceScaleFactor: viewport.dpr, mobile: false,
+    });
+    await waitFor(() => evaluate(`window.innerWidth === ${viewport.width}`), 'возврат исходного размера');
+    await evaluate('window.visualCheck.frame("monastery")');
+    if (viewport.name === 'mobile') {
+      for (const [type, selector] of [['abbot', typeButton], ['meeple', buttonByLabel('Миплы ×8')]]) {
+        const center = await evaluate(`(() => {
+          const rect = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+        })()`);
+        await selectTarget(center);
+        await waitFor(async () => (await draft()).unitType === type, `сенсорный выбор типа ${type}`);
+      }
+      const { x, y } = await evaluate(`window.visualCheck.abbotRecallPointer(${JSON.stringify(recall.key)}, ${JSON.stringify(recall.id)})`);
+      await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 36, y }] });
+      await call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+      await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      assert.equal((await draft()).selected, null);
+      await evaluate('window.visualCheck.frame("monastery")');
+    }
+    const pointer = () => evaluate(`window.visualCheck.abbotRecallPointer(${JSON.stringify(recall.key)}, ${JSON.stringify(recall.id)})`);
+    const clickConfirm = () => evaluate(`(() => {
+      const button = [...document.querySelectorAll('button[data-game-action]')].find(button => button.textContent.trim() === 'Вернуть · +2');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    await selectTarget(await pointer());
+    await waitFor(async () => (await draft()).selected?.type === 'recallUnit', 'выбор аббата на доске');
+    assert.equal((await draft()).unitType, 'abbot');
+    await selectTarget(await pointer());
+    await waitFor(async () => (await draft()).selected === null, 'повторное нажатие снимает выбор');
+    await selectTarget(await pointer());
+    await waitFor(() => evaluate(`[...document.querySelectorAll('button[data-game-action]')].some(button => button.textContent.trim() === 'Вернуть · +2')`), 'подтверждение отзыва');
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(output, `${viewport.name}-abbot-recall.png`), Buffer.from(screenshot.data, 'base64'));
+    assert.ok(await clickConfirm());
+    const result = await evaluate(`window.visualCheck.abbotRecallResult(${JSON.stringify(recall.key)})`);
+    assert.deepEqual(result, { garden: 2, reserve: 1, units: 0 });
+    await evaluate('window.visualCheck.endAbbotRecall()');
+    console.log(`Abbot figures passed: ${viewport.name}`);
+  }
+
+  async function checkUnitReserve(viewport) {
+    const card = index => `document.querySelectorAll('button[aria-label^="Статистика ·"]')[${index}]`;
+    const unitRows = () => evaluate(`Array.from(document.querySelectorAll('dialog[open] section:has(h4[id$="-units"]) dd'), el => el.textContent)`);
+    const hudCounts = () => evaluate(`Array.from(document.querySelectorAll('[title="Запас юнитов"]'), el => el.textContent)`);
+    const show = step => evaluate(`window.visualCheck.unitReserveFrame("${step}")`);
+    await show('start');
+    await evaluate(`${card(1)}.click()`);
+    await waitFor(() => evaluate('!!document.querySelector("dialog[open]")'), 'карточка соперника');
+    assert.deepEqual(await unitRows(), ['8 / 8', '1 / 1']);
+    assert.equal(await evaluate('document.querySelector("dialog[open] h3 i").style.backgroundColor'), 'rgb(55, 109, 250)');
+    assert.equal(await evaluate('document.querySelector("dialog[open] h3").textContent'), 'Александр-Максимилиан');
+    await evaluate('document.querySelector(\'dialog[open] button[aria-label="Закрыть"]\').click()');
+    await evaluate(`${card(0)}.click()`);
+    await waitFor(() => evaluate('!!document.querySelector("dialog[open]")'), 'карточка текущего игрока');
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('dialog[open] section:has(h4[id$="-score"]) dt'), el => el.textContent)`),
+      ['Города', 'Дороги', 'Монастыри', 'Сады', 'Поля', 'Итого']);
+    assert.deepEqual(await hudCounts(), ['9', '9']);
+    for (const [step, total, rows] of [
+      ['meeple', '8', ['7 / 8', '1 / 1']],
+      ['abbot', '7', ['7 / 8', '0 / 1']],
+      ['recall', '7', ['7 / 8', '0 / 1']],
+    ]) {
+      await show(step);
+      assert.deepEqual(await hudCounts(), [total, '9']);
+      assert.deepEqual(await unitRows(), rows);
+    }
+    await waitFor(async () => (await hudCounts())[0] === '8', 'запас после исчезновения аббата');
+    assert.deepEqual(await unitRows(), ['7 / 8', '1 / 1']);
+    assert.equal(await evaluate(`document.querySelector('dialog[open] section:has(h4[id$="-score"]) dd:nth-of-type(4)').textContent`), '3');
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(output, `${viewport.name}-abbot-inventory.png`), Buffer.from(screenshot.data, 'base64'));
+    await evaluate('document.querySelector(\'dialog[open] button[aria-label="Закрыть"]\').click()');
+    await evaluate('window.visualCheck.endAbbotRecall()');
+  }
+
+  async function checkGardenCompletion(viewport) {
+    const frame = (recall, ms, active = true) => evaluate(`window.visualCheck.gardenCompletionFrame(${recall}, ${ms}, ${active})`);
+    const center = await frame(false, 150);
+    assert.deepEqual(center.cells, ['0,0']);
+    const wave = await frame(false, 450);
+    assert.equal(wave.cells.length, 9);
+    assert.ok(wave.garden && wave.abbot === 1 && wave.neighboringMeeple);
+    const completed = await call('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(output, `${viewport.name}-garden-completion.png`), Buffer.from(completed.data, 'base64'));
+
+    const accent = await frame(true, 180);
+    assert.ok(accent.garden && accent.glow > 0 && accent.points === null);
+    assert.deepEqual(accent.cells, []);
+    assert.equal(accent.overlays, 0);
+    const returning = await frame(true, 450);
+    assert.ok(returning.garden && returning.abbot > 0 && returning.abbot < 1);
+    assert.equal(returning.points, '+9');
+    assert.deepEqual(returning.cells, []);
+    const recalled = await call('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(output, `${viewport.name}-garden-recall.png`), Buffer.from(recalled.data, 'base64'));
+    assert.deepEqual(await frame(true, 1200, false),
+      { cells: [], overlays: 0, garden: true, abbot: null, glow: null, neighboringMeeple: true, points: null });
+    await evaluate('window.visualCheck.endAbbotRecall()');
+  }
+
+  if (!cameraOnly) {
+    for (const viewport of viewports) {
+      await openScene(viewport);
+      await checkUnitReserve(viewport);
+      await checkAbbotFigures(viewport);
+      await checkGardenCompletion(viewport);
+      if (viewport.name === 'desktop') {
+        assert.deepEqual(await evaluate('window.visualCheck.checkAllGardenPreviews()'), { gardens: 8, failures: [] });
+        await evaluate('window.visualCheck.endAbbotRecall()');
+      }
+    }
+  }
+  if (abbotsOnly) {
+    assert.deepEqual(issues, [], 'Ошибки браузера');
+    return;
+  }
+
   const landscape = { name: 'landscape', width: 844, height: 390, dpr: 1.25 };
   for (const viewport of [...viewports, landscape]) {
     await openScene(viewport);
@@ -272,7 +451,7 @@ async function checkBrowser() {
     near(mapPose.fov, 15);
     const { data: tacticalImage } = await call("Page.captureScreenshot", { format: "png" });
     await writeFile(join(output, viewport.name + "-camera-tactical.png"), Buffer.from(tacticalImage, "base64"));
-    await evaluate('window.visualCheck.cameraPhase("placeMeeple")');
+    await evaluate('window.visualCheck.cameraPhase("unitAction")');
     const meeple = await cameraFrame(0.41);
     assert.ok(meeple.distance < mapPose.distance);
     // Обычный клик по полю в фазе мипла не считается перемещением камеры.
@@ -284,7 +463,7 @@ async function checkBrowser() {
     await evaluate('window.visualCheck.cameraPhase("endTurn")');
     const restored = await cameraFrame(0.41);
     near(restored.distance, mapPose.distance);
-    await evaluate('window.visualCheck.cameraPhase("placeMeeple")');
+    await evaluate('window.visualCheck.cameraPhase("unitAction")');
     await cameraFrame(0.41);
     await key('=', 'Equal');
     const manual = await cameraFrame(2);
@@ -339,7 +518,7 @@ async function checkBrowser() {
     near(zoomLimit.fov, 15);
     near(zoomLimit.distance, 2600);
     if (viewport.name === 'desktop') {
-      await evaluate('window.visualCheck.cameraPhase("placeMeeple")');
+      await evaluate('window.visualCheck.cameraPhase("unitAction")');
       await cameraFrame(0.41);
       await call('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
       await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + 2, y, buttons: 1 });
@@ -652,6 +831,9 @@ async function checkBrowser() {
   }
   await selectSandboxTile('tile_FFRF-M');
   await captureSandbox('sandbox-monastery-entrance');
+  await selectSandboxTile('tile_CFFF-G');
+  await setCheckbox('📍 Споты (авто)', true);
+  await waitFor(() => evaluate('!!document.querySelector(\'[data-auto-spot="garden"] circle\')'), 'точка установки аббата в саду');
   await selectSandboxTile('tile_RFRF');
   assert.equal(await evaluate('document.querySelectorAll("[data-road-diagnostic]").length'), 0);
   await setCheckbox('Диагностика дорог', true);

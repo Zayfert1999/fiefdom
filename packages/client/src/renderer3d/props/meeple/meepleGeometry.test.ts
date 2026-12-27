@@ -6,16 +6,16 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it, vi } from 'vitest';
 import { logger } from '@/utils/logger';
 import * as modelLoader from '../../models/modelLoader';
-import { loadMeepleGeometry, lyingMeepleOffset, prepareMeepleGeometry } from './meepleGeometry';
+import { getUnitModel, loadMeepleGeometry, lyingMeepleOffset, prepareMeepleGeometry } from './meepleGeometry';
 import { MEEPLE_HEIGHT, MEEPLE_HIT_RADIUS } from './MeepleModel';
 
-async function readMeeple() {
-  const file = await readFile(new URL('../../../../public/models/meeple.glb', import.meta.url));
+async function readFigure(name: 'meeple' | 'abbot' = 'meeple') {
+  const file = await readFile(new URL(`../../../../public/models/${name}.glb`, import.meta.url));
   return new GLTFLoader().parseAsync(Uint8Array.from(file).buffer, '');
 }
 
 it('проверяет один статический меш, 380 треугольников и опору мипла из игрового GLB', async () => {
-  const { scene, animations } = await readMeeple();
+  const { scene, animations } = await readFigure();
   const meshes: Mesh[] = [];
   scene.traverse(node => { if (node instanceof Mesh) meshes.push(node); });
   expect(meshes).toHaveLength(1);
@@ -57,8 +57,31 @@ it('проверяет один статический меш, 380 треуго�
   }
 });
 
+it('использует отдельный GLB аббата с той же высотой и опорой, что у мипла', async () => {
+  const { scene, animations } = await readFigure('abbot');
+  const model = getUnitModel('abbot');
+  const load = vi.spyOn(modelLoader, 'loadModelScene').mockResolvedValueOnce(scene);
+  try {
+    const request = model.load();
+    expect(model.load()).toBe(request);
+    const geometry = await request;
+    expect(geometry).toBeDefined();
+    expect(geometry).not.toBe(getUnitModel('meeple').getSnapshot());
+    expect(model.getSnapshot()).toBe(geometry);
+    expect(load).toHaveBeenCalledExactlyOnceWith({ url: expect.stringMatching(/\/models\/abbot\.glb$/) });
+    expect(animations).toHaveLength(0);
+    const bounds = geometry!.boundingBox!;
+    expect(bounds.min.y).toBeCloseTo(0, 3);
+    expect(bounds.max.y).toBeCloseTo(MEEPLE_HEIGHT, 3);
+    expect(bounds.min.x + bounds.max.x).toBeCloseTo(0, 3);
+    expect(bounds.min.z + bounds.max.z).toBeCloseTo(0, 3);
+  } finally {
+    load.mockRestore();
+  }
+});
+
 it('разделяет запрос и геометрию, а после сбоя разрешает новую попытку', async () => {
-  const { scene } = await readMeeple();
+  const { scene } = await readFigure();
   const load = vi.spyOn(modelLoader, 'loadModelScene')
     .mockRejectedValueOnce(new Error('404'))
     .mockResolvedValueOnce(scene);

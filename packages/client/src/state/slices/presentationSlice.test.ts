@@ -2,13 +2,14 @@
 // queuedRegionKeys нужен городским стенам: регион завершён уже в состоянии, а показ идёт по
 // очереди — пока регион ждёт своей очереди, его стены не растут.
 // Регионы одного хода перекрываются во времени.
+import { createUnitInventory } from '@fiefdom/shared/game/unitInventory';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStore } from 'zustand/vanilla';
 import type { CompletedRegion } from '@fiefdom/shared/game/scoring';
-import { ANIMATION_TIMING, FINAL_SCORING_TIMING } from '@fiefdom/shared/game/animationTiming';
+import { ANIMATION_TIMING, FINAL_SCORING_TIMING, RECALL_TIMING, resolutionDurationMs } from '@fiefdom/shared/game/animationTiming';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { applyTileToBoardAndRM } from '@fiefdom/shared/game/tileUtils';
-import { createPresentationSlice } from './presentationSlice';
+import { countPendingUnitReturns, createPresentationSlice } from './presentationSlice';
 import { useGameStore, type GameStore } from '../useGameStore';
 
 const makeStore = () =>
@@ -49,6 +50,15 @@ describe('queuedRegionKeys', () => {
     const state = store.getState();
     expect(state.completionAnimations.map((a) => a.region.rootKey)).toEqual(['a']);
     expect(state.queuedRegionKeys).toEqual(['b', 'c']);
+  });
+
+  it('удерживает очки по категории события до их раскрытия', async () => {
+    const store = makeStore();
+    const event: CompletedRegion = { ...region('0,0:monastery', 'monastery'), category: 'garden', winners: ['a'] };
+    store.getState().publishWithPresentation({}, { regions: [event] });
+    expect(store.getState().pendingCategories).toEqual({ a: { garden: 4 } });
+    await vi.advanceTimersByTimeAsync(ANIMATION_TIMING.regionMs * 2);
+    expect(store.getState().pendingCategories).toEqual({});
   });
 
   it('по ходу очереди ключ уходит из очереди ровно тогда, когда регион становится активным', async () => {
@@ -99,6 +109,33 @@ describe('queuedRegionKeys', () => {
     expect(store.getState().queuedRegionKeys).toEqual(['b', 'c']);
   });
 
+  it('показывает короткий отзыв внутри обычной группы и ждёт самый длинный эффект', async () => {
+    const store = makeStore();
+    const completed = { ...region('0,0:monastery', 'monastery'), reason: 'completion' } as const;
+    const recall = {
+      ...region('1,0:garden', 'garden'), reason: 'recall', winners: ['a'],
+      meeples: [{ unitId: 'abbot-a', unitType: 'abbot', playerId: 'a', tileKey: '1,0', featureId: 'garden',
+        featureType: 'garden', rotation: 0, color: '#000', x: 50, y: 50 }],
+    } satisfies CompletedRegion;
+    const regions = [completed, recall];
+    store.getState().publishWithPresentation({}, { regions, meeplePlaced: false });
+    const done = store.getState().whenScoreAnimationsIdle();
+    const recallStart = ANIMATION_TIMING.tileBeatMs + ANIMATION_TIMING.regionStaggerMs;
+    await vi.advanceTimersByTimeAsync(recallStart + RECALL_TIMING.regionMs * RECALL_TIMING.scoreRevealFraction);
+    expect(store.getState().pendingCategories).toEqual({ a: { garden: 0 } });
+    expect(countPendingUnitReturns(store.getState().ghostMeeples).get('a')?.get('abbot')).toBe(1);
+    await vi.advanceTimersByTimeAsync(RECALL_TIMING.regionMs * (1 - RECALL_TIMING.scoreRevealFraction) + 1);
+    expect(store.getState().ghostMeeples).toEqual([]);
+    expect(store.getState().completionAnimations.map(event => event.region)).toEqual([completed]);
+
+    const serverEnd = resolutionDurationMs({ regions, unitPlaced: false });
+    await vi.advanceTimersByTimeAsync(serverEnd - recallStart - RECALL_TIMING.regionMs - 2);
+    expect(store.getState().completionAnimations).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(done).resolves.toBe(true);
+    expectIdle(store.getState());
+  });
+
   it('пропуск и сброс очищают очередь вместе с анимациями', () => {
     const store = makeStore();
     store.getState().publishWithPresentation({}, { regions: [region('a'), region('b')] });
@@ -117,15 +154,17 @@ describe('queuedRegionKeys', () => {
     expect(store.getState().queuedRegionKeys).toEqual([]);
   });
 
-  it('публикует игровой снимок, скрытые очки и всех возвращаемых миплов вместе', async () => {
+  it('публикует игровой снимок, скрытые очки и возвраты разных типов вместе', async () => {
     const store = makeStore();
     const players = ['a', 'b'].map(id => ({
-      id, name: id, color: '#000', score: id === 'a' ? 4 : 0, meepleCount: 8,
+      id, name: id, color: '#000', score: id === 'a' ? 4 : 0,
+      inventory: createUnitInventory([{ id: 'meeple', initialCount: 8 }, { id: 'keeper', initialCount: 1 }]),
       pointsByCategory: { city: id === 'a' ? 4 : 0, road: 0, monastery: 0, field: 0 },
     }));
     const completed = {
       ...region('0,0:city'), winners: ['a'],
       meeples: ['a', 'a', 'b'].map((playerId, index) => ({
+        unitId: `unit-${index}`, unitType: index === 1 ? 'keeper' : 'meeple',
         playerId, tileKey: `${index},0`, featureId: 'city', featureType: 'city' as const,
         rotation: 0, x: 0, y: 0, color: '#000',
       })),
@@ -137,12 +176,17 @@ describe('queuedRegionKeys', () => {
       players, pendingScore: { a: 4 }, queuedRegionKeys: [completed.rootKey],
       ghostMeeples: completed.meeples.map(({ playerId }) => ({ playerId, status: 'waiting' })),
     });
+    expect(countPendingUnitReturns(seen[0].ghostMeeples)).toEqual(new Map([
+      ['a', new Map([['meeple', 1], ['keeper', 1]])],
+      ['b', new Map([['meeple', 1]])],
+    ]));
     const done = store.getState().whenScoreAnimationsIdle();
     await vi.advanceTimersByTimeAsync(ANIMATION_TIMING.meepleBeatMs + ANIMATION_TIMING.regionMs - 1);
     expect(store.getState().ghostMeeples).toHaveLength(3);
     await vi.advanceTimersByTimeAsync(1);
     await expect(done).resolves.toBe(true);
     expect(store.getState().ghostMeeples).toEqual([]);
+    expect(countPendingUnitReturns(store.getState().ghostMeeples).size).toBe(0);
     expect(store.getState().players).toBe(players);
     stop();
   });
@@ -187,8 +231,8 @@ describe('queuedRegionKeys', () => {
     try {
       store.getState().startPreview(0, 1);
       store.getState().confirmPreview();
-      if (meeplePlaced) store.getState().selectMeepleSpot('monastery', 50, 50);
-      store.getState().confirmMeeple();
+      if (meeplePlaced) store.getState().selectUnitAction({ type: 'placeUnit', unitType: 'meeple', featureId: 'monastery' }, { x: 50, y: 50 });
+      store.getState().confirmUnitAction();
       const placementMs = meeplePlaced ? 1000 : 700;
       const done = store.getState().whenScoreAnimationsIdle();
       expect(store.getState().finalScoringInProgress).toBe(true);
@@ -200,7 +244,7 @@ describe('queuedRegionKeys', () => {
       await vi.runAllTimersAsync();
       await expect(done).resolves.toBe(true);
       expect(store.getState().phase).toBe('gameOver');
-      expect(store.getState().players[0]).toMatchObject({ score: meeplePlaced ? 2 : 0, meepleCount: 8 });
+      expect(store.getState().players[0]).toMatchObject({ score: meeplePlaced ? 2 : 0, inventory: { meeple: { available: 8 } } });
       expectIdle(store.getState());
     } finally {
       store.getState().resetScoreAnimations(store.getInitialState());
@@ -239,8 +283,8 @@ describe('queuedRegionKeys', () => {
     try {
       store.getState().startPreview(0, 1);
       store.getState().confirmPreview();
-      store.getState().selectMeepleSpot('monastery', 50, 50);
-      store.getState().confirmMeeple();
+      store.getState().selectUnitAction({ type: 'placeUnit', unitType: 'meeple', featureId: 'monastery' }, { x: 50, y: 50 });
+      store.getState().confirmUnitAction();
       expect(store.getState().phase).toBe('startTurn');
       await expect(store.getState().whenScoreAnimationsIdle()).resolves.toBe(true);
       await vi.advanceTimersByTimeAsync(200);
@@ -279,7 +323,7 @@ describe('queuedRegionKeys', () => {
     [25, 8000, 250],
   ])('распределяет %i финальных регионов в одной группе на %i мс', async (count, duration, interval) => {
     const store = makeStore();
-    const categories = ['field', 'monastery', 'city', 'road'] as const;
+    const categories = ['field', 'garden', 'monastery', 'city', 'road'] as const;
     const regions = Array.from({ length: count }, (_, i) => region(String(i), categories[i % categories.length]));
     const original = [...regions];
     const ordered = [...categories].reverse().flatMap(type => original.filter(item => item.type === type));
@@ -314,12 +358,13 @@ describe('queuedRegionKeys', () => {
       ...region('final', 'field'),
       winners: ['winner', 'tied'],
       meeples: ['winner', 'winner', 'tied', 'loser'].map((playerId, i) => ({
+        unitId: String(i), unitType: 'meeple',
         playerId, tileKey: `${i},0`, featureId: 'field', featureType: 'field' as const,
         rotation: 0, x: 50, y: 50, color: '#000',
       })),
     };
     const players = ['winner', 'tied', 'loser'].map((id, i) => ({
-      id, name: id, color: '#000', score: [8, 4, 0][i], meepleCount: 8,
+      id, name: id, color: '#000', score: [8, 4, 0][i], inventory: createUnitInventory([{ id: 'meeple', initialCount: 8 }]),
       pointsByCategory: { road: 0, city: i === 0 ? 4 : 0, monastery: 0, field: i < 2 ? 4 : 0 },
     }));
     store.getState().publishWithPresentation({}, { regions: [completed], meeplePlaced: false });
@@ -340,6 +385,7 @@ describe('queuedRegionKeys', () => {
     const final = {
       ...region('final', 'road'), isComplete: false, winners: ['a', 'b'],
       meeples: ['a', 'b', 'c'].map((playerId, i) => ({
+        unitId: String(i), unitType: 'meeple',
         playerId, tileKey: `${i},0`, featureId: 'road', featureType: 'road' as const,
         rotation: 0, x: 50, y: 50, color: '#000',
       })),

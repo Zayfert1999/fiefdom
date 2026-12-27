@@ -7,6 +7,8 @@ import type { useGameStore } from '@/state/useGameStore';
 import { SessionSettings } from '@/ui/lobby/SessionSettings';
 import { RoomBrowser } from '@/ui/lobby/RoomBrowser';
 import { TimeControlSettings } from '@/ui/lobby/TimeControlSettings';
+import { ExpansionSettings } from './ExpansionSettings';
+import type { GameConfig } from '@fiefdom/shared/game/gameConfig';
 import { DEFAULT_TIME_CONTROL, formatTimeControl, normalizeTimeControl, type TimeControl } from '@fiefdom/shared/game/fischerClock';
 
 // 🌟 Единый CSS-модуль для всех лобби
@@ -18,11 +20,11 @@ import styles from '@/ui/lobby/lobby.module.css';
 
 type LobbyState = ReturnType<typeof useGameStore.getState>;
 type Props = Pick<LobbyState,
-  'playerName' | 'playerColor' | 'isConnected' | 'connectionError' | 'roomId' | 'playerId' | 'networkLobbyPlayers' | 'isHost' | 'roomSettings' | 'createRoom' | 'joinRoom' | 'leaveRoom' | 'setReady' | 'startNetworkGame' | 'kickPlayer' | 'roomList' | 'startRoomBrowsing' | 'stopRoomBrowsing' | 'refreshRoomList' | 'setLobbyScreen'
+  'playerName' | 'playerColor' | 'isConnected' | 'connectionError' | 'roomId' | 'playerId' | 'networkLobbyPlayers' | 'isHost' | 'roomSettings' | 'createRoom' | 'joinRoom' | 'leaveRoom' | 'setReady' | 'setRoomGameConfig' | 'startNetworkGame' | 'kickPlayer' | 'roomList' | 'startRoomBrowsing' | 'stopRoomBrowsing' | 'refreshRoomList' | 'setLobbyScreen'
 >;
 
 export function NetworkLobbyView({
-  playerName: profileName, playerColor: profileColor, isConnected, connectionError, roomId: currentRoomId, playerId, networkLobbyPlayers, isHost, roomSettings, createRoom, joinRoom, leaveRoom, setReady, startNetworkGame, kickPlayer, roomList, startRoomBrowsing, stopRoomBrowsing, refreshRoomList, setLobbyScreen
+  playerName: profileName, playerColor: profileColor, isConnected, connectionError, roomId: currentRoomId, playerId, networkLobbyPlayers, isHost, roomSettings, createRoom, joinRoom, leaveRoom, setReady, setRoomGameConfig, startNetworkGame, kickPlayer, roomList, startRoomBrowsing, stopRoomBrowsing, refreshRoomList, setLobbyScreen
 }: Props) {
   const [screen, setScreen] = useState<'browse' | 'create' | 'waiting'>('browse');
   const [confirmation, setConfirmation] = useState<{ kick: string } | 'leave' | null>(null);
@@ -35,6 +37,7 @@ export function NetworkLobbyView({
   const [showRegions, setShowRegions] = useState(true);
   const [showDeadCells, setShowDeadCells] = useState(true);
   const [enabledDeckView, setEnabledDeckView] = useState(true);
+  const [gameConfig, setGameConfig] = useState<GameConfig>({ expansions: [] });
 
   // 🌟 Если уже в комнате — показываем экран ожидания
   useEffect(() => {
@@ -51,7 +54,7 @@ export function NetworkLobbyView({
   const handleCreateRoom = () => {
     if (!profileName.trim()) return;
     createRoom(profileName.trim(), {
-      gameConfig: { expansions: [] },
+      gameConfig,
       isPrivate,
       // Слайдеры уже ограничивают диапазон; normalize — страховка (сервер всё равно перепроверит)
       timeControl: normalizeTimeControl(timeControl),
@@ -142,6 +145,7 @@ export function NetworkLobbyView({
             value={timeControl}
             onChange={(value) => setTimeControl(value ?? DEFAULT_TIME_CONTROL)}
           />
+          <ExpansionSettings value={gameConfig} onChange={setGameConfig} />
 
           {/*  Настройки сессии */}
           <SessionSettings
@@ -171,7 +175,10 @@ export function NetworkLobbyView({
     return (
       <RoomBrowser connectionError={connectionError} roomList={roomList} playerName={profileName} playerColor={profileColor}
         startRoomBrowsing={startRoomBrowsing} stopRoomBrowsing={stopRoomBrowsing} refreshRoomList={refreshRoomList} joinRoom={joinRoom}
-        onBack={handleBackToMainMenu} onCreate={() => setScreen('create')}>
+        onBack={handleBackToMainMenu} onCreate={() => {
+          setGameConfig({ expansions: [] });
+          setScreen('create');
+        }}>
         <form className={styles.joinCode} onSubmit={event => { event.preventDefault(); if (roomId.length === 6) handleJoinRoom(); }}>
           <input aria-label="Код комнаты" placeholder="Код комнаты" value={roomId}
             onChange={e => setRoomId(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))} maxLength={6} className={styles.input} />
@@ -261,6 +268,7 @@ export function NetworkLobbyView({
                 {roomSettings.isPrivate ? 'Приватная' : 'Публичная'}
               </p>
             )}
+            {roomSettings && <ExpansionSettings value={roomSettings.gameConfig} onChange={isHost ? setRoomGameConfig : undefined} />}
           </div>
           <div className={styles.roomActions}>
             {/* Кнопка готовности */}

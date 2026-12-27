@@ -7,6 +7,7 @@ export const FEATURE_LABELS: Record<string, { icon: string; title: string }> = {
   city: { icon: '🏰', title: 'Город' },
   road: { icon: '🛣️', title: 'Дорога' },
   monastery: { icon: '⛪', title: 'Монастырь' },
+  garden: { icon: '🌷', title: 'Сад' },
   field: { icon: '🌾', title: 'Поле' },
 };
 

@@ -4,6 +4,8 @@ import { useState } from 'react';
 import type { useGameStore } from '@/state/useGameStore';
 import { SessionSettings } from '@/ui/lobby/SessionSettings';
 import { TimeControlSettings } from '@/ui/lobby/TimeControlSettings';
+import { ExpansionSettings } from './ExpansionSettings';
+import type { GameConfig } from '@fiefdom/shared/game/gameConfig';
 import { MenuBar } from '../common/MenuBar';
 import { LobbyPlayerRow } from '@/ui/lobby/LobbyPlayerRow';
 import { ColorPicker } from '../common/ColorPicker';
@@ -24,6 +26,7 @@ export function LocalLobbyView({
   const [editingValue, setEditingValue] = useState('');
 
   const [colorId, setColorId] = useState<string | null>(null);
+  const [gameConfig, setGameConfig] = useState<GameConfig>({ expansions: [] });
   const target = lobbyPlayers.find(player => player.id === colorId);
   const canStart = lobbyPlayers.length >= 2;
   const canAdd = lobbyPlayers.length < 5;
@@ -143,6 +146,7 @@ export function LocalLobbyView({
           <div>
             <h3 className={styles.sectionTitle}><Castle size={20} aria-hidden="true" /> Базовая игра</h3>
             <TimeControlSettings value={localTimeControl} onChange={setLocalTimeControl} allowDisable />
+            <ExpansionSettings value={gameConfig} onChange={setGameConfig} />
             <SessionSettings
               showRegions={showRegions}
               showDeadCells={showDeadCells}
@@ -153,7 +157,7 @@ export function LocalLobbyView({
             />
           </div>
         </div>
-        <button onClick={startGame} disabled={!canStart} className={styles.buttonSuccess}>
+        <button onClick={() => startGame(gameConfig)} disabled={!canStart} className={styles.buttonSuccess}>
           <Play size={20} fill="currentColor" aria-hidden="true" /> {canStart ? 'Начать игру' : 'Нужно минимум 2 игрока'}
         </button>
       </div>

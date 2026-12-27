@@ -1,9 +1,10 @@
-/** Рисует мипла из общего GLB с индивидуальным материалом и опорой на поверхность. */
+/** Рисует фигурку из GLB её типа с цветом игрока и опорой на поверхность. */
 import { memo, useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { lyingMeepleOffset, useMeepleGeometry } from './meepleGeometry';
+import type { UnitTypeId } from '@fiefdom/shared/game/unitRegistry';
+import { getUnitModel, lyingMeepleOffset, useUnitGeometry } from './meepleGeometry';
 
-/** Высота GLB с фасками в игровых единицах (тайл — 100). */
+/** Общая высота GLB мипла и аббата в игровых единицах (тайл — 100). */
 export const MEEPLE_HEIGHT = 23.6;
 /** Поворот стоящего мипла вокруг вертикали: +90° — влево (против часовой сверху), лицом на восток */
 const STAND_YAW = Math.PI / 2;
@@ -51,6 +52,7 @@ export function useMeepleMaterial(color: string, options: MeepleMaterialOptions 
 
 // 🧍 ФИГУРКА
 interface MeepleFigureProps {
+  unitType: UnitTypeId;
   material: THREE.Material;
   /** Фермер: лежит на земле */
   lying?: boolean;
@@ -65,12 +67,13 @@ function restoreDepthRange(renderer: THREE.WebGLRenderer): void {
   renderer.getContext().depthRange(0, 1);
 }
 
-export const MeepleFigure = memo(({ material, lying = false, overlay = false }: MeepleFigureProps) => {
-  const geometry = useMeepleGeometry() ?? fallbackGeometry;
+export const MeepleFigure = memo(({ unitType, material, lying = false, overlay = false }: MeepleFigureProps) => {
+  const model = getUnitModel(unitType);
+  const geometry = useUnitGeometry(model) ?? fallbackGeometry;
   // Рисуем фигурку поверх здания, сохраняя проверку глубины между её гранями.
   const body = (
     <mesh
-      name="meeple-body"
+      name={model.bodyName}
       dispose={null}
       geometry={geometry}
       material={material}

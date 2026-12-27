@@ -1,5 +1,7 @@
 /** Декларативный каталог наборов и состав контента, зафиксированный для партии. */
 import type { TileDefinition } from '../game/types';
+import type { GameUnitDefinition } from '../game/unitRegistry';
+import type { ScoreCategoryDefinition } from '../game/scoreCategories';
 
 export interface ExpansionSetup {
   startTileId: string;
@@ -21,6 +23,8 @@ export interface ExpansionDefinition extends ExpansionRef {
 export interface ResolvedGameContent {
   readonly expansions: readonly Readonly<ExpansionRef>[];
   readonly tiles: readonly TileDefinition[];
-  readonly pieces: Readonly<Record<string, number> & { meeple: number }>;
+  readonly units: readonly GameUnitDefinition[];
+  readonly scoreCategories: readonly ScoreCategoryDefinition[];
+  readonly gardensEnabled: boolean;
   readonly startTileId: string;
 }

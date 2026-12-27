@@ -70,6 +70,9 @@ export interface MonasteryPlacement {
 
 /** Финальный результат процессора геометрии тайла. */
 export interface TileGeometryResult {
+    readonly garden?: { readonly x: number; readonly z: number; readonly rotation: number; readonly size: number;
+        readonly radius: number; readonly footprint: Polygon;
+        readonly groundLevel: number; readonly flattenStrength: number; readonly flattenFade: number };
     readonly junctionProps?: readonly JunctionPlacement[];
     /** Ошибка эталонного контура обнаружена до применения шума. */
     readonly invalidCityBase?: boolean;

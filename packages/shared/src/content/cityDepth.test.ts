@@ -4,7 +4,7 @@ import base from './expansions/base.json';
 import { editBaseCityDepth, parseExpansion } from './validation';
 
 describe('редактирование глубины города', () => {
-    const tile = base.tiles.find(tile => tile.id === 'tile_CCFC')!;
+    const tile = parseExpansion(base).tiles.find(tile => tile.id === 'tile_CCFC')!;
     const city = tile.features.find(feature => feature.type === 'city')!;
     const edit = { tileId: tile.id, featureId: city.id, depth: -38, previousDepth: city.depth };
 

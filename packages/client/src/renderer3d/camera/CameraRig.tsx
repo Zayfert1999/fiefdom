@@ -5,14 +5,17 @@ import { MapControls } from 'three/addons/controls/MapControls.js';
 import { useFrame, useThree } from '@react-three/fiber';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { FINAL_SCORING_TIMING } from '@fiefdom/shared/game/animationTiming';
+import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
-import { useGameStore } from '@/state/useGameStore';
+import { useGameStore, type GameStore } from '@/state/useGameStore';
+import { activeUnitDraft } from '@/state/unitActionSelectors';
 import { HOTKEY_DEFINITIONS as keys } from '@/ui/hotkeys/hotkeys';
 import { useHotkeys } from '@/ui/hotkeys/useHotkeys';
 import { BOARD_DRAG_THRESHOLD_PX } from '../board/boardMath';
+import { registerBoardTap } from '../board/boardTap';
 import { BOARD_TOP_Y } from '../board/boardRenderSettings';
 import { MEEPLE_HEIGHT, MEEPLE_HIT_RADIUS } from '../props/meeple/MeepleModel';
-import { availableMeepleSpots } from '../props/meeple/spotUtils';
+import { availableUnitSpots } from '../props/meeple/spotUtils';
 import { CAMERA_PARAMS, type CameraView } from './cameraParams';
 import {
   acceptsMotion, clampZoom, controlsLimits, equivalentDistance, interruptMotion, offsetFromAngles,
@@ -201,8 +204,9 @@ export function CameraRig({ commands, onViewChange, available }: {
       const current = readPose();
       const originalZoom = clampZoom(current.distance);
       const state = useGameStore.getState();
-      const spots = (state.players[state.currentTurn]?.meepleCount ?? 0) > 0
-        ? availableMeepleSpots(last, state.regionManager) : [];
+      const player = state.players[state.currentTurn];
+      const unitType = state.unitActionDraft?.unitType ?? (player && Object.keys(player.inventory)[0]);
+      const spots = player && unitType ? availableUnitSpots(last, state.regionManager, player, unitType) : [];
       let bounds = lastBounds(spots.length ? Math.max(focus.meepleRadiusTiles, 0.5) : 0.5);
       // Добавляем габариты доступных фигур. Верхнюю границу рельефа берём
       // из настроек доски, чтобы кадр не зависел от перестроения меша поля.
@@ -255,6 +259,33 @@ export function CameraRig({ commands, onViewChange, available }: {
         const fit = distanceToFrame(frameCamera(current), bounds, current, panBounds, distance);
         request('restore', current, { ...current, ...fit }, animation.restoreMs);
       }
+    }
+
+    function frameRecallTarget(state: GameStore, previous: GameStore) {
+      const draft = activeUnitDraft(state);
+      if (!draft?.unitType || draft.selected || state.phase !== previous.phase ||
+          draft.unitType === previous.unitActionDraft?.unitType || !acceptsMotion(motion, 'meeple', dragging)) return;
+      const pose = readPose();
+      const frame = frameCamera(pose);
+      let nearest: BoardBounds | undefined;
+      let distance = Infinity;
+      for (const action of draft.actions) {
+        if (action.type !== 'recallUnit') continue;
+        const tile = state.board.get(action.tileKey);
+        if (!tile || !getPlacedUnits(tile).some(unit => unit.id === action.unitId && unit.unitType === draft.unitType)) continue;
+        const bounds = tileBounds(tile.x, tile.y, 0.5,
+          Math.max(BOARD_TOP_Y + MEEPLE_HEIGHT, tileHeight(tile.templateId, tile.geometrySeed)));
+        if (isInFrame(frame, bounds, pose, pose.distance)) return;
+        const center = boundsCenter(bounds);
+        const gap = Math.hypot(center.x - pose.x, center.z - pose.z);
+        if (gap < distance) {
+          distance = gap;
+          nearest = bounds;
+        }
+      }
+      if (!nearest) return;
+      const fit = distanceToFrame(frame, nearest, pose, panBounds, pose.distance);
+      request('meeple', pose, { ...pose, ...fit }, animation.meepleMs);
     }
 
     function explicitFrame(kind: 'reset' | 'overview', duration = kind === 'reset' ? animation.resetMs : animation.overviewMs) {
@@ -359,6 +390,12 @@ export function CameraRig({ commands, onViewChange, available }: {
       }
     };
     const pointerEnd = (event: PointerEvent) => {
+      const start = pointers.get(event.pointerId);
+      if (event.type === 'pointerup' && event.pointerType === 'touch' && start &&
+          pointers.size === 1 && !gestureMoved &&
+          Math.hypot(event.clientX - start.x, event.clientY - start.y) <= BOARD_DRAG_THRESHOLD_PX) {
+        registerBoardTap(event);
+      }
       if (pointers.delete(event.pointerId) && !pointers.size) {
         dragging = false;
         invalidate();
@@ -394,7 +431,7 @@ export function CameraRig({ commands, onViewChange, available }: {
 
     updateBoard(useGameStore.getState().board);
     initialize();
-    if (useGameStore.getState().phase === 'placeMeeple') beginMeeple();
+    if (useGameStore.getState().phase === 'unitAction') beginMeeple();
     const unsubscribe = useGameStore.subscribe((state, previous) => {
       if (state.gameStartTime !== previous.gameStartTime || state.roomId !== previous.roomId) {
         clearDamping(readPose());
@@ -413,9 +450,10 @@ export function CameraRig({ commands, onViewChange, available }: {
       if (!initialized) return;
 
       if (state.phase !== previous.phase) {
-        if (state.phase === 'placeMeeple') beginMeeple();
-        else if (previous.phase === 'placeMeeple') restoreMeeple();
+        if (state.phase === 'unitAction') beginMeeple();
+        else if (previous.phase === 'unitAction') restoreMeeple();
       }
+      if (state.unitActionDraft !== previous.unitActionDraft) frameRecallTarget(state, previous);
       const preview = state.previewTile;
       if (preview && (preview.x !== previous.previewTile?.x || preview.y !== previous.previewTile.y)) {
         updatePanBounds();

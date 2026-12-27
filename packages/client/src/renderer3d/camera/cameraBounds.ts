@@ -1,4 +1,5 @@
 /** Пространственные границы тайлов, завершённых регионов и панорамирования камеры. */
+import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
 import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
 import type { CompletedRegion } from '@fiefdom/shared/game/scoring';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
@@ -24,10 +25,9 @@ export function tileBounds(x: number, y: number, radius = 0.5, height = BOARD_TO
 }
 
 export function tileHeight(templateId: string, seed?: string) {
-  const monastery = getBundle(templateId, seed)?.mesh.modelSites?.find(site => site.kind === 'monastery');
-  return monastery
-    ? Math.max(BOARD_TOP_Y, monastery.y + getTileModel('monastery').metadata.bounds.max[1] * monastery.size)
-    : BOARD_TOP_Y;
+  const sites = getBundle(templateId, seed)?.mesh.modelSites ?? [];
+  return sites.reduce((height, site) => site.kind === 'monastery' || site.kind === 'garden'
+    ? Math.max(height, site.y + getTileModel(site.kind).metadata.bounds.max[1] * site.size) : height, BOARD_TOP_Y);
 }
 
 function cityHeight() {
@@ -49,8 +49,10 @@ export function completionBounds(region: CompletedRegion, board: ReadonlyMap<str
     if (!cell) continue;
     const { x, y } = cell;
     const tile = board.get(x + ',' + y);
-    const height = region.type === 'monastery' && tile ? tileHeight(tile.templateId, tile.geometrySeed) : top;
-    bounds = unionBounds(bounds, tileBounds(x, y, region.type === 'monastery' ? 1.5 : 0.5, height));
+    const neighborhood = region.type === 'monastery' || region.type === 'garden';
+    const height = neighborhood && tile ? tileHeight(tile.templateId, tile.geometrySeed) : top;
+    const radius = neighborhood && region.isComplete && region.reason !== 'recall' ? 1.5 : 0.5;
+    bounds = unionBounds(bounds, tileBounds(x, y, radius, height));
   }
   return bounds;
 }
@@ -65,7 +67,7 @@ export function boardBounds(board: ReadonlyMap<string, PlacedTile>) {
       if (feature.type === 'monastery') return Math.max(top, tileHeight(tile.templateId, tile.geometrySeed));
       if (feature.type === 'city') return Math.max(top, cityTop);
       return top;
-    }, tile.meeple ? BOARD_TOP_Y + MEEPLE_HEIGHT : BOARD_TOP_Y);
+    }, getPlacedUnits(tile).length ? BOARD_TOP_Y + MEEPLE_HEIGHT : BOARD_TOP_Y);
     bounds = unionBounds(bounds, tileBounds(tile.x, tile.y, 0.5, height));
   }
   return { bounds: bounds ?? ground, last };

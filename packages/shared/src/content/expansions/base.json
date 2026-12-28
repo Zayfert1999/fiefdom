@@ -92,7 +92,7 @@
         {
           "id": "city_ne",
           "type": "city",
-          "depth": 14.14213562373095,
+          "depth": 14,
           "hasShield": true,
           "shieldSpot": { "x": 34, "y": -34 },
           "ports": [1, 4],
@@ -137,7 +137,7 @@
         {
           "id": "city_ne",
           "type": "city",
-          "depth": 14.14213562373095,
+          "depth": 14,
           "ports": [1, 4],
           "meepleSpot": { "x": 15, "y": -15 }
         },
@@ -461,7 +461,7 @@
         {
           "id": "city_nw",
           "type": "city",
-          "depth": -14.14213562373095,
+          "depth": -14,
           "hasShield": true,
           "shieldSpot": { "x": -34, "y": -34 },
           "ports": [1, 10],
@@ -496,7 +496,7 @@
           {
           "id": "city_nw",
           "type": "city",
-          "depth": -14.14213562373095,
+          "depth": -14,
           "ports": [1, 10],
           "meepleSpot": { "x": -25, "y": -25 }
           

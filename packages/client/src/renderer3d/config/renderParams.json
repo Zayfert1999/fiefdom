@@ -61,13 +61,20 @@
       "fadeRate": 8
     },
     "lastTileMarker": {
-      "inset": 5,
-      "length": 15,
-      "width": 2.6,
-      "borderWidth": 0.7,
-      "borderColor": "#302b23",
-      "opacity": 0.91,
-      "borderOpacity": 0.72
+      "inset": 4,
+      "length": 18,
+      "width": 3.8,
+      "colorLighten": 0.15,
+      "opacity": 1,
+      "innerBorder": { "width": 0.6, "color": "#F2DFB5", "opacity": 1 },
+      "outerBorder": { "width": 0.5, "color": "#302B23", "opacity": 1 },
+      "animation": {
+        "enabled": true,
+        "durationMs": 260,
+        "startInsetOffset": 6,
+        "startLengthFactor": 0.7,
+        "fadeFraction": 0.45
+      }
     },
     "completion": {
       "color": "#edc487",

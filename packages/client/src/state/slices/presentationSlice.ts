@@ -1,6 +1,7 @@
 /** Показывает применённые оценки регионов, временные счётчики HUD и визуальных миплов. */
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
+import type { LastPlacedTile } from '../types';
 import type { CompletedRegion, RegionPlacedUnit } from '@fiefdom/shared/game/scoring';
 import type { RegionType } from '@fiefdom/shared/game/types';
 import { getCategoryPoints, type ScoreBreakdown } from '@fiefdom/shared/game/scoreCategories';
@@ -27,7 +28,23 @@ export function countPendingUnitReturns(ghosts: readonly RegionPlacedUnit[]) {
 
 type PendingCategories = Record<string, ScoreBreakdown>;
 
+/** Храним время раскрытия только для актуальных маркеров игроков. */
+export function withTileMarkerStart(
+  previous: ReadonlyMap<string, number>, marks: ReadonlyMap<string, LastPlacedTile>,
+  tile: Pick<LastPlacedTile, 'x' | 'y'>, startedAt: number,
+): ReadonlyMap<string, number> {
+  const starts = new Map<string, number>();
+  for (const { x, y } of marks.values()) {
+    const key = `${x},${y}`;
+    const time = previous.get(key);
+    if (time !== undefined) starts.set(key, time);
+  }
+  starts.set(`${tile.x},${tile.y}`, startedAt);
+  return starts;
+}
+
 export interface PresentationSlice {
+  tileMarkerStarts: ReadonlyMap<string, number>;
   ghostMeeples: GhostMeeple[];
   pendingScore: Record<string, number>;
   pendingCategories: PendingCategories;
@@ -98,7 +115,7 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
     playingPlacementOnly = false;
     completionPauseUntil = 0;
     settleWaiters(completed);
-    set({ ...idlePresentation, ...update });
+    set({ ...idlePresentation, tileMarkerStarts: new Map(), ...update });
   };
 
   const changeScores = (
@@ -173,6 +190,7 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
 
   return {
     ...idlePresentation,
+    tileMarkerStarts: new Map(),
 
     publishWithPresentation: (update, presentation) => {
       const { finalScoring = false, meeplePlaced, placementStartedAt } = presentation ?? {};
@@ -182,7 +200,7 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
       const placementElapsed = placementStartedAt === undefined ? 0 : Date.now() - placementStartedAt;
       const placementDelay = Math.max(0, placementMs - placementElapsed);
       if (typeof document !== 'undefined' && document.hidden) {
-        clearAll(true, { ...update, placementAnimation: null });
+        clearAll(true, { ...update, placementAnimation: null, tileMarkerStarts: new Map() });
         return;
       }
       if (!source.length && !placementDelay) {

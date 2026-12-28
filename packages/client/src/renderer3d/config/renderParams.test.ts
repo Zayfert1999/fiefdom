@@ -52,10 +52,9 @@ describe('renderParams', () => {
   it.each([
     ['ownership', 'stripeWidth', 0],
     ['ownership', 'gapOpacity', 1.01],
-    ['lastTileMarker', 'borderColor', '#xyzxyz'],
-    ['lastTileMarker', 'length', 44.5],
-    ['lastTileMarker', 'width', 16],
-    ['lastTileMarker', 'borderWidth', 6],
+    ['lastTileMarker', 'length', 45],
+    ['lastTileMarker', 'width', 19],
+    ['lastTileMarker', 'colorLighten', 1.1],
     ['lastTileMarker', 'opacity', -0.01],
   ] as const)('проверяет effects.%s.%s', (section, key, value) => {
     const effects = RENDER_PARAMS.effects;
@@ -63,6 +62,20 @@ describe('renderParams', () => {
       ...RENDER_PARAMS,
       effects: { ...effects, [section]: { ...effects[section], [key]: value } },
     })).toThrow(`renderParams.effects.${section}.${key}`);
+  });
+
+  it.each([
+    ['innerBorder', { color: '#invalid' }, 'innerBorder.color'],
+    ['outerBorder', { width: 3.8 }, 'outerBorder.width'],
+    ['outerBorder', { opacity: -1 }, 'outerBorder.opacity'],
+    ['animation', { durationMs: 0 }, 'animation.durationMs'],
+    ['animation', { fadeFraction: 0 }, 'animation.fadeFraction'],
+    ['animation', { startLengthFactor: 0.1 }, 'animation.startLengthFactor'],
+    ['animation', { startInsetOffset: 35 }, 'animation.startInsetOffset'],
+  ] as const)('проверяет вложенные параметры маркера %s', (section, patch, path) => {
+    const source = structuredClone(RENDER_PARAMS);
+    Object.assign(source.effects.lastTileMarker[section], patch);
+    expect(() => parseRenderParams(source)).toThrow('renderParams.effects.lastTileMarker.' + path);
   });
 });
 

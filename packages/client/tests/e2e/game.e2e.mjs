@@ -12,6 +12,11 @@ const socketModule = '/src/network/socket.ts';
 const hudPlayer = (page, index) => page.getByRole('button', { name: /^Статистика ·/ }).nth(index);
 const reportsKey = 'fiefdom.diagnostics.v1';
 const logs = page => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').history ?? [], reportsKey);
+const markerState = page => page.evaluate(async path => {
+  const { useGameStore } = await import(path);
+  const { lastPlacedTiles, tileMarkerStarts } = useGameStore.getState();
+  return { marks: lastPlacedTiles.size, starts: [...tileMarkerStarts.keys()] };
+}, storeModule);
 
 async function trackWebGL(page) {
   await page.addInitScript(() => {
@@ -311,6 +316,11 @@ test('локальная партия: поворот, мипл, заверше�
     players: [{ score: 3, meepleReserve: 7 }, { score: 0, meepleReserve: 7 }], ghosts: 1, availableMeeples: 0,
   });
   await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFFF-M', ghosts: 0 });
+  expect(await markerState(page)).toEqual({ marks: 2, starts: ['1,0', '-1,0'] });
+  await page.reload();
+  await page.getByRole('button', { name: /Продолжить/ }).click();
+  await expect.poll(() => markerState(page)).toEqual({ marks: 2, starts: [] });
+  await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFFF-M' });
   const firstCard = hudPlayer(page, 0);
   await expect(firstCard.getByTitle('Запас юнитов')).toHaveText('7');
   await firstCard.click();
@@ -768,6 +778,7 @@ test('сетевая партия: отдельные контексты, при
       board: ['-1,0', '0,0', '1,0'], ghosts: 0, animations: 0, availableMeeples: 0, reconnecting: false,
       players: [{ score: 3, meepleReserve: 7 }, { score: 0, meepleReserve: 7 }],
     });
+    expect(await markerState(page)).toEqual({ marks: 2, starts: [] });
     await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFFF-M' });
     await choose(page, 2, 0, 'monastery');
     await guest.evaluate(async ({ path, socketPath }) => {

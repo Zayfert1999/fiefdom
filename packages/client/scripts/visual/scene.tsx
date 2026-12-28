@@ -11,13 +11,14 @@ import {
   Color, InstancedMesh, Matrix4, PerspectiveCamera, Quaternion, Vector3, type BufferGeometry, type Camera, type Mesh,
   type MeshBasicMaterial, type MeshStandardMaterial, type Scene, type ShaderMaterial,
 } from 'three';
-import { TILE_SIZE } from '@fiefdom/shared/game/constants';
+import { AVAILABLE_COLORS, TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { ANIMATION_TIMING, RECALL_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { GameControls } from '@/ui/game/GameControls';
 import { TileThumbnailSession } from '@/ui/tile/TileThumbnail';
 import { syncCssVariables } from '@/theme/cssVariables';
 import { GameBoard3D } from '@/renderer3d/board/GameBoard3D';
-import { DEFAULT_OFFSET, equivalentDistance } from '@/renderer3d/camera/cameraMotion';
+import { DEFAULT_OFFSET, controlsLimits, equivalentDistance, offsetFromAngles, profileDistance } from '@/renderer3d/camera/cameraMotion';
+import { CAMERA_PARAMS } from '@/renderer3d/camera/cameraParams';
 import { parseFeatureKey } from '@/renderer3d/board/boardMath';
 import { tileYaw } from '@/geometry/tile/tileMesh';
 import { fieldSurfaceY, getBoardFieldTerrain } from '@/renderer3d/terrain/fieldTerrain';
@@ -718,9 +719,63 @@ async function benchmarkCompletion(kind: 'city' | 'road') {
   };
 }
 
+async function markerFrame(ms: number, topDown: boolean, distance: number, showRegions: boolean) {
+  const { board, regionManager } = useGameStore.getState();
+  const near = [...board.entries()].sort(([, a], [, b]) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+  const selected = new Set(['0,0', '1,0']);
+  const add = (match: (tile: PlacedTile, key: string) => boolean) => {
+    const entry = near.find(([key, tile]) => !selected.has(key) && match(tile, key));
+    if (!entry) throw new Error('В визуальной доске не найден тайл для маркера');
+    selected.add(entry[0]);
+  };
+  add((tile, key) => tile.features.some(f => f.type === 'city' && !regionManager.getMetadata(`${key}:${f.id}`)?.isComplete));
+  add(tile => tile.templateId === 'tile_FRRR' || tile.templateId === 'tile_RRRR');
+  add(tile => tile.features.some(f => f.type === 'monastery'));
+  const keys = [...selected];
+  now = EPOCH + ms;
+  useGameStore.setState({
+    showRegions,
+    lastPlacedTiles: new Map(keys.map((key, index) => {
+      const { x, y } = board.get(key)!;
+      return [`marker-${index}`, { x, y, color: AVAILABLE_COLORS[index] }];
+    })),
+    tileMarkerStarts: new Map([[keys[0], EPOCH]]),
+  });
+  await settle();
+  const { camera, controls, scene, clock, advance } = root!.get();
+  if (!(camera instanceof PerspectiveCamera)) throw new Error('Требуется PerspectiveCamera');
+  const map = controls as unknown as Controls;
+  const profile = CAMERA_PARAMS.views[topDown ? 'topDown' : 'perspective'];
+  Object.assign(map, controlsLimits(profile));
+  map.enableDamping = false;
+  map.target.set(0, 0, 0);
+  const offset = offsetFromAngles(profile.pitchDeg, profile.yawDeg, profileDistance(distance, profile.fov));
+  camera.fov = profile.fov;
+  camera.updateProjectionMatrix();
+  camera.position.set(offset.x, offset.y, offset.z);
+  map.update();
+  // Отдельно завершаем переход штриховки. Время маркера остаётся на точном кадре ms.
+  advance(clock.elapsedTime + 1);
+  const markers: Array<{ key: string; material: string; geometry: string; edge: number; opacity: number }> = [];
+  let hatches = 0;
+  scene.traverse(object => {
+    if (object.name === 'ownership-overlay' && object.visible) hatches++;
+    if (object.name !== 'last-tile-marker') return;
+    const { material, geometry, position } = object as Mesh<BufferGeometry, ShaderMaterial>;
+    markers.push({
+      key: `${position.x / TILE_SIZE},${position.z / TILE_SIZE}`,
+      material: material.uuid,
+      geometry: geometry.uuid,
+      edge: material.uniforms.cornerEdge.value,
+      opacity: material.uniforms.revealOpacity.value,
+    });
+  });
+  return { markers, hatches, topDown: camera.position.y / camera.position.length() > 0.99 };
+}
+
 Object.assign(window, {
   visualCheck: {
-    frame, inspect, roadFrame, monasteryFrame, gardenCompletionFrame, resetMonasteryFrame, benchmarkCompletion, ready: () => Boolean(root?.get().controls),
+    frame, inspect, markerFrame, roadFrame, monasteryFrame, gardenCompletionFrame, resetMonasteryFrame, benchmarkCompletion, ready: () => Boolean(root?.get().controls),
     meepleMeshes: () => {
       const meshes: Mesh<BufferGeometry, MeshStandardMaterial>[] = [];
       root?.get().scene.traverse(node => {

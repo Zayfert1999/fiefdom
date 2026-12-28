@@ -29,6 +29,7 @@ import { applyMove } from '@fiefdom/shared/game/applyMove';
 import { protocolErrorKey } from '@/i18n/protocolError';
 import { toast } from '@/state/useToastStore';
 import { normalizeTimeControl, type TimeControl } from '@fiefdom/shared/game/fischerClock';
+import { withTileMarkerStart } from './presentationSlice';
 
 
 export interface GameSlice {
@@ -337,6 +338,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
         state.publishWithPresentation({
             localMoveAcceptedAt: receivedAt,
             lastPlacedTiles,
+            tileMarkerStarts: withTileMarkerStart(state.tileMarkerStarts, lastPlacedTiles, tileData, receivedAt),
             board: result.board,
             regionManager: result.regionManager,
             players: result.players,

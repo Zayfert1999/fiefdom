@@ -3,6 +3,7 @@
 
 import { logger } from '@/utils/logger';
 import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
+import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { useGameStore, type GameStore } from '@/state/useGameStore';
 import { restoreGameContent } from '@fiefdom/shared/content/resolveGameContent';
 import type { ResolvedGameContent } from '@fiefdom/shared/content/types';
@@ -12,6 +13,7 @@ import type { GamePresentation } from '@fiefdom/shared/protocol/events';
 import type { PlacedTile, Player } from '@fiefdom/shared/game/types';
 import { restoreBoardState, deserializePlayer, type SerializedGameState } from '@fiefdom/shared/serialization/serialization';
 import type { GamePhase } from '@/state/types';
+import { withTileMarkerStart } from '@/state/slices/presentationSlice';
 
 
 /** Применяет полный серверный снимок. Результат хода содержит данные только для показа. */
@@ -53,11 +55,11 @@ export function applyServerState(
   );
 
   const placed = presentation?.kind === 'move' ? presentation.placedTile : null;
-  const placementAnimation = presentation
-    ? placed && presentation.kind === 'move' && presentation.playerId !== currentState.playerId
-      ? { tile: placed, units: getPlacedUnits(placed), startTime: Date.now() }
-      : currentState.placementAnimation
-    : preservePlacement ? currentState.placementAnimation : null;
+  const now = Date.now();
+  const remotePlacement = placed && presentation?.kind === 'move' && presentation.playerId !== currentState.playerId
+    ? { tile: placed, units: getPlacedUnits(placed), startTime: now }
+    : null;
+  const placementAnimation = remotePlacement ?? (presentation || preservePlacement ? currentState.placementAnimation : null);
   const phase: GamePhase = gameState.phase === 'playing'
     ? gameState.drawnTile ? 'placeTile' : gameState.turnOpen ? 'startTurn' : 'endTurn'
     : presentation?.kind === 'final' ? 'endTurn' : gameState.phase;
@@ -83,7 +85,6 @@ export function applyServerState(
     !presentation && board.size === authoritativeBoard.size &&
     [...board].every(([key, tile]) => JSON.stringify(tile) === JSON.stringify(authoritativeBoard.get(key)));
 
-  const now = Date.now();
   const update: Partial<GameStore> = {
     content,
     deck: [],
@@ -100,6 +101,9 @@ export function applyServerState(
     deckCount: gameState.deckCount ?? 0,
     lastPlacedTiles,
     placementAnimation,
+    // Уголки чужого тайла раскрываются после штатной фазы падения.
+    ...(placed && { tileMarkerStarts: withTileMarkerStart(currentState.tileMarkerStarts, lastPlacedTiles,
+      placed, remotePlacement ? now + ANIMATION_TIMING.tileBeatMs : now) }),
     previewTile: keepDraft ? currentState.previewTile : null,
     previewRegionManager: keepDraft ? currentState.previewRegionManager : null,
     moveSnapshot: keepDraft && draft ? { ...draft, players, board, regionManager } : null,

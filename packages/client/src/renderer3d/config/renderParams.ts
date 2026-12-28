@@ -53,10 +53,13 @@ const renderShape = {
       inset: numeric,
       length: numeric,
       width: numeric,
-      borderWidth: numeric,
-      borderColor: label,
+      colorLighten: numeric,
       opacity: numeric,
-      borderOpacity: numeric,
+      innerBorder: { width: numeric, color: label, opacity: numeric },
+      outerBorder: { width: numeric, color: label, opacity: numeric },
+      animation: {
+        enabled: flag, durationMs: numeric, startInsetOffset: numeric, startLengthFactor: numeric, fadeFraction: numeric,
+      },
     },
     completion: {
       color: label,
@@ -162,18 +165,30 @@ export function parseRenderParams(input: unknown): { params: RenderParams; warni
   configRange(ownership.fadeRate, Number.EPSILON, Infinity, ownershipPath + '.fadeRate');
 
   const markerPath = 'renderParams.effects.lastTileMarker';
-  const { inset, length, width, borderWidth } = lastTileMarker;
+  const { inset, length, width, innerBorder, outerBorder, animation } = lastTileMarker;
   configRange(inset, 0, TILE_SIZE / 2, markerPath + '.inset');
   configRange(length, Number.EPSILON, TILE_SIZE / 2 - inset, markerPath + '.length');
   configRange(width, Number.EPSILON, length, markerPath + '.width');
-  configRange(borderWidth, 0, inset, markerPath + '.borderWidth');
+  for (const [name, border] of Object.entries({ innerBorder, outerBorder })) {
+    configRange(border.width, 0, inset, `${markerPath}.${name}.width`);
+    configColor(border.color, `${markerPath}.${name}.color`);
+    configRange(border.opacity, 0, 1, `${markerPath}.${name}.opacity`);
+  }
+  const borderWidth = innerBorder.width + outerBorder.width;
+  configRange(borderWidth, 0, inset, markerPath + '.outerBorder.width');
   // Контур должен помещаться на тайле и оставлять зазор между соседними углами.
   if (inset + length + borderWidth >= TILE_SIZE / 2) {
     throw new Error(markerPath + '.length: углы маркера пересекаются');
   }
-  configColor(lastTileMarker.borderColor, markerPath + '.borderColor');
+  configRange(lastTileMarker.colorLighten, 0, 1, markerPath + '.colorLighten');
   configRange(lastTileMarker.opacity, 0, 1, markerPath + '.opacity');
-  configRange(lastTileMarker.borderOpacity, 0, 1, markerPath + '.borderOpacity');
+  configRange(animation.durationMs, animation.enabled ? Number.EPSILON : 0, Infinity, markerPath + '.animation.durationMs');
+  configRange(animation.startLengthFactor, width / length, 1, markerPath + '.animation.startLengthFactor');
+  configRange(animation.startInsetOffset, 0, TILE_SIZE / 2 - inset, markerPath + '.animation.startInsetOffset');
+  configRange(animation.fadeFraction, Number.EPSILON, 1, markerPath + '.animation.fadeFraction');
+  if (inset + animation.startInsetOffset + length * animation.startLengthFactor + borderWidth >= TILE_SIZE / 2) {
+    throw new Error(markerPath + '.animation.startInsetOffset: углы маркера пересекаются в начале');
+  }
 
   const path = 'renderParams.effects.completion';
   configColor(completion.color, path + '.color');

@@ -117,7 +117,13 @@ function restoreClock(saved: SavedClockState | undefined, fallback: TimeControl 
     if (!saved) {
         return { gameTimeControl: fallback, clockSnapshot: null, timedOutPlayerIds: [] as string[] };
     }
-    const timeControl = saved.timeControl ? normalizeTimeControl(saved.timeControl) : null;
+    const previous = saved.timeControl;
+    // Ограничения новых настроек не меняют банк и инкремент уже сохранённой партии.
+    const timeControl = previous
+        ? (Number.isInteger(previous.baseSeconds) && previous.baseSeconds >= 60 && previous.baseSeconds <= 1800 &&
+            Number.isInteger(previous.incrementSeconds) && previous.incrementSeconds >= 0 && previous.incrementSeconds <= 30
+            ? previous : normalizeTimeControl(previous))
+        : null;
     return {
         gameTimeControl: timeControl,
         clockSnapshot: timeControl && saved.banksMs

@@ -80,8 +80,6 @@ export interface NetworkSlice {
   setRoomGameConfig: (config: GameConfig) => void;
   kickPlayer: (playerId: string) => void;
   startNetworkGame: () => void;
-  /** «Я на месте»: фоновый сигнал активности в свой ход (см. useActivityReporter) */
-  sendActivity: () => void;
 
   startRoomBrowsing: () => void;
   stopRoomBrowsing: () => void;
@@ -213,15 +211,6 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
     const socket = getSocket();
     if (!ensureConnected(socket)) return;
     socket.emit('lobby:start-game');
-  },
-
-  // Фоновый сигнал: без связи или без комнаты молча ничего не делаем (никаких toast-ов)
-  sendActivity: () => {
-    const socket = getSocket();
-    if (socket.connected && get().roomId !== null) {
-      socket.emit('game:activity');
-      toast.dismissKey('afk-warning');
-    }
   },
 
   // 🔎 БРАУЗЕР КОМНАТ

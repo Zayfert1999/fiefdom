@@ -30,10 +30,10 @@ interface TimeControlSettingsProps {
 }
 
 /** Готовые пресеты: быстрый выбор вместо двух слайдеров */
-const PRESETS: ReadonlyArray<{ label: string; value: TimeControl }> = [
-  { label: '5+3', value: { baseSeconds: 300, incrementSeconds: 3 } },
-  { label: '10+5', value: DEFAULT_TIME_CONTROL },
-  { label: '20+10', value: { baseSeconds: 1200, incrementSeconds: 10 } },
+const PRESETS: ReadonlyArray<{ label: string; key: string; value: TimeControl }> = [
+  { label: '3+5', key: 'time.fast', value: { baseSeconds: 180, incrementSeconds: 5 } },
+  { label: '5+5', key: 'time.standard', value: DEFAULT_TIME_CONTROL },
+  { label: '10+5', key: 'time.relaxed', value: { baseSeconds: 600, incrementSeconds: 5 } },
 ];
 
 const isSame = (a: TimeControl, b: TimeControl): boolean =>
@@ -89,7 +89,8 @@ export const TimeControlSettings = ({
                 disabled={disabled}
                 onClick={() => { setCustom(false); onChange(preset.value); }}
               >
-                {preset.label}
+                <span>{t(preset.key)}</span>
+                <small>{preset.label}</small>
               </button>
             ))}
             <button type="button" disabled={disabled} aria-pressed={showCustom}

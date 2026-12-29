@@ -98,7 +98,7 @@ export class Room {
   /** Пометить игрока как отключённого */
   markPlayerDisconnected(playerId: string): void {
     this.playerManager.markPlayerDisconnected(playerId);
-    // В игре — запускаем отсчёт до автопропуска хода (если ходит этот игрок)
+    // В игре — пересчитываем состояние часов при изменении подключения
     this.gameLoop.onConnectionChanged();
     // В лобби — даём LOBBY_DISCONNECT_GRACE_MS на возвращение, затем исключаем
     this.scheduleLobbyEviction(playerId);
@@ -106,7 +106,7 @@ export class Room {
 
   /**
    * 🚪 Игрок явно вышел из ИДУЩЕЙ игры: помечаем отключённым и выбывшим.
-   * Если сейчас его ход — он пропускается сразу, без таймера.
+   * Если сейчас его ход — завершаем его без ожидания.
    */
   handlePlayerLeftGame(playerId: string): void {
     this.notifications.remove(playerId);
@@ -114,12 +114,7 @@ export class Room {
     this.gameLoop.onPlayerLeft(playerId);
   }
 
-  /** Игрок подал признак жизни в свой ход (сбрасывает отсчёт бездействия) */
-  handleActivity(playerId: string): void {
-    this.gameLoop.noteActivity(playerId);
-  }
-
-  /** Выбыл ли игрок из партии (вышел или пропустил слишком много ходов) */
+  /** Покинул ли игрок партию добровольно */
   isPlayerAbandoned(playerId: string): boolean {
     return this.gameLoop.isPlayerAbandoned(playerId);
   }

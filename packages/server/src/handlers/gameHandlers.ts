@@ -90,13 +90,6 @@ export function registerGameHandlers(io: GameServer, socket: GameSocket, roomMan
 
   });
 
-  // Активность сбрасывает таймер AFK; сигнал не чаще раза в пару секунд.
-  onSafe(socket, 'game:activity', () => {
-    const ctx = getContext();
-    if (!ctx) return; // молча: это фоновый сигнал, ошибка тут только шум
-    ctx.room.handleActivity(ctx.playerId);
-  });
-
   // Клиент запрашивает снимок при потере ACK или рассинхронизации.
   onSafe(socket, 'game:request-sync', () => {
     const ctx = getContext();

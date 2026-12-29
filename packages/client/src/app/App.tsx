@@ -18,7 +18,6 @@ import { MainMenu } from '@/ui/menu/MainMenu';
 import { ReconnectingOverlay } from '@/ui/common/ReconnectingOverlay';
 import { ToastContainer } from '@/ui/common/ToastContainer';
 import { useLocalClock } from '@/app/useLocalClock';
-import { useActivityReporter } from '@/network/useActivityReporter';
 import { startGameAudio } from '@/audio/audioEvents';
 import { audioManager } from '@/audio/audioManager';
 import { diagnosticSource, logger } from '@/utils/logger';
@@ -108,7 +107,6 @@ function AppScreens() {
   }, [debugOpen]);
   // 🕐 Часы локальной игры и сигнал «я на месте» для онлайн-игры (каждый сам решает, нужен ли он)
   useLocalClock();
-  useActivityReporter();
 
   // 🎯 ЗНАЧЕНИЯ — рендеримся только когда меняются
   const drawnTile = useGameStore(s => s.drawnTile);

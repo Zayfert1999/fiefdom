@@ -108,6 +108,7 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
     const clocks = `(${gameSet}).nextElementSibling.nextElementSibling`;
     const toggle = 'input[aria-label="Ограничить время"]';
     const presets = `${clocks}.querySelectorAll('button')`;
+    const standardPreset = `Array.from(${presets}).find(button => button.querySelector('small')?.textContent === '5+5')`;
     assert.ok(await evaluate(`${presets}.length === 4 && Boolean(${clocks}.querySelector('legend ${toggle}')) === ${local}`));
     if (local) {
       await click(toggle);
@@ -115,13 +116,14 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
       await click(toggle);
       await wait(`${presets}.length === 4`);
     }
+    await evaluate(`${standardPreset}.click()`);
     await button('Свой');
     await wait(`${clocks}.querySelectorAll('input[type="range"]').length === 2`);
     assert.deepEqual(await evaluate(`Array.from(${clocks}.querySelectorAll('label > span > strong'), value => value.textContent)`),
-      ['10 мин', '+5 с']);
-    await button('10+5');
+      ['5 мин', '+5 с']);
+    await evaluate(`${standardPreset}.click()`);
     await wait(`!${clocks}.querySelector('input[type="range"]')`);
-    assert.equal(await evaluate(`${clocks}.querySelector('[aria-live="polite"]').textContent`), '10 мин на игрока · +5 с за ход');
+    assert.equal(await evaluate(`${clocks}.querySelector('[aria-live="polite"]').textContent`), '5 мин на игрока · +5 с за ход');
     assert.ok(await evaluate(`(() => {
       const buttons = [...${presets}];
       return buttons[0].getBoundingClientRect().top === buttons[1].getBoundingClientRect().top &&

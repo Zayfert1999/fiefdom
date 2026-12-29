@@ -152,15 +152,13 @@ export class RoomManager {
         .every(p => p.isDisconnected);
 
       if (!allDisconnected) continue;
-      if ([...room.players.values()].some(player => player.hasBackgroundGrace(now))) continue;
-
-      // Находим самое раннее время disconnect
-      const earliestDisconnect = Math.min(
+      // Находим время отключения последнего участника
+      const latestDisconnect = Math.max(
         ...Array.from(room.players.values())
           .map(p => p.disconnectedAt ?? now)
       );
 
-      const timeSinceDisconnect = now - earliestDisconnect;
+      const timeSinceDisconnect = now - latestDisconnect;
 
       if (timeSinceDisconnect >= this.DISCONNECT_TIMEOUT_MS) {
         roomsToRemove.push(roomId);

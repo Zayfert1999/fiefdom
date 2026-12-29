@@ -81,7 +81,6 @@ export function registerGameHandlers(socket: GameSocket): void {
     if (resync) return;
 
     if (version.turnId !== gameState.turnId) {
-      toast.dismissKey('afk-warning');
       if (gameState.drawnTile) {
         toast.info('notice.yourTurn', { dedupeKey: 'your-turn', duration: 2500, priority: true });
       }
@@ -112,41 +111,9 @@ export function registerGameHandlers(socket: GameSocket): void {
         useGameStore.setState({ phase: 'gameOver', gameEndTime: Date.now(), placementAnimation: null });
         if (presentation.reason === 'forfeit') {
           toast.warning('notice.forfeit', { duration: 8000 });
-        } else if (presentation.reason === 'abandoned') {
-          toast.warning('notice.abandoned', { duration: 8000 });
         }
       });
     }
-  });
-
-  // ⏰ ХОД ПРОПУЩЕН СЕРВЕРОМ
-  socket.on('game:turn-skipped', ({ gameId, playerId, reason, missedTurns, maxMissedTurns }) => {
-    if (!inGame(gameId)) return;
-
-    // Тайл из руки выброшен; missedTurns — сколько ходов подряд пропущено (maxMissedTurns → выбывает)
-    const me = isMe(playerId);
-    if (me) toast.dismissKey('afk-warning');
-    const values = { name: getPlayerName(playerId), missed: missedTurns, max: maxMissedTurns };
-
-    if (reason === 'absent') {
-      // Своё отключение игрок и так видит (связь потеряна) — сообщаем только остальным
-      if (!me) toast.warning('notice.skippedOffline', { values });
-    } else if (reason === 'afk') {
-      toast.warning(
-        me ? 'notice.skippedSelf' : 'notice.skippedPlayer',
-        { values, dedupeKey: me ? 'turn-timer' : undefined }
-      );
-    }
-  });
-
-  // Предупреждение лично мне: бездействую, ход скоро пропустят
-  socket.on('game:afk-warning', ({ gameId, turnId, secondsLeft }) => {
-    if (!inGame(gameId) || useGameStore.getState().serverVersion?.turnId !== turnId) return;
-    toast.warning('notice.afk', {
-      values: { count: secondsLeft },
-      dedupeKey: 'afk-warning',
-      duration: 5000,
-    });
   });
 
   // 🚪 ИГРОК ВЫБЫЛ ИЗ ИГРЫ
@@ -167,22 +134,8 @@ export function registerGameHandlers(socket: GameSocket): void {
       return;
     }
 
-    if (isMe(playerId)) {
-      // Выбыли, оставаясь на связи (например, 3 пропуска по бездействию): партию можно досматривать
-      if (reason === 'missed-turns') {
-        toast.error('notice.eliminatedSelf', {
-          dedupeKey: 'abandoned-self',
-          duration: 10000,
-        });
-      }
-      return;
-    }
-
-    const name = getPlayerName(playerId);
-    toast.warning(
-      reason === 'left' ? 'notice.leftGame' : 'notice.eliminatedPlayer',
-      { values: { name }, duration: 6000 }
-    );
+    if (isMe(playerId)) return;
+    toast.warning('notice.leftGame', { values: { name: getPlayerName(playerId) }, duration: 6000 });
   });
 
   // ⏱️ ОБНОВЛЕНИЕ ТАЙМЕРА

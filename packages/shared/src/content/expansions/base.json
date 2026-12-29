@@ -110,12 +110,12 @@
     {
       "id": "tile_CCFF-S-G",
       "quantity": 1,
-      "garden": { "position": { "x": -30, "y": 24 }, "rotation": 35 },
+      "garden": { "position": { "x": -25, "y": 22 }, "rotation": 35 },
       "features": [
         {
           "id": "city_ne",
           "type": "city",
-          "depth": 3,
+          "depth": -8,
           "hasShield": true,
           "shieldSpot": { "x": 34, "y": -34 },
           "ports": [1, 4],
@@ -153,12 +153,12 @@
     {
       "id": "tile_CCFF-G",
       "quantity": 1,
-      "garden": { "position": { "x": -30, "y": 24 }, "rotation": 35 },
+      "garden": { "position": { "x": -25, "y": 22 }, "rotation": 35 },
       "features": [
         {
           "id": "city_ne",
           "type": "city",
-          "depth": 3,
+          "depth": -8,
           "ports": [1, 4],
           "meepleSpot": { "x": 15, "y": -15 }
         },
@@ -274,7 +274,7 @@
         {
           "id": "city_n",
           "type": "city",
-          "depth": 18,
+          "depth": 24,
           "ports": [1],
           "meepleSpot": { "x": 0, "y": -40 }
         },
@@ -288,7 +288,7 @@
         {
           "id": "city_s",
           "type": "city",
-          "depth": 18,
+          "depth": 24,
           "ports": [7],
           "meepleSpot": { "x": 0, "y": 40 }
         }
@@ -329,7 +329,7 @@
         {
           "id": "city_n",
           "type": "city",
-          "depth": 27,
+          "depth": 30,
           "ports": [1],
           "meepleSpot": { "x": 0, "y": -40 }
         },
@@ -343,7 +343,7 @@
         {
           "id": "city_w",
           "type": "city",
-          "depth": 27,
+          "depth": 30,
           "ports": [10],
           "meepleSpot": { "x": -40, "y": 0 }
         }

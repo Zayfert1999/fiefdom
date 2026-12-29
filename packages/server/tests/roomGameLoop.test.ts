@@ -141,6 +141,32 @@ describe('серверная обработка хода', () => {
     expect(loop.getClockSnapshot()).toMatchObject({ activePlayerId: 'a', banksMs: { a: 299250 } });
   });
 
+  it('сохраняет ход при бездействии и обрыве связи, приостанавливает только пустую игру', () => {
+    prepare();
+    const tile = state.drawnTile;
+    const turnId = state.turnId;
+
+    vi.advanceTimersByTime(70_000);
+    first.markDisconnected();
+    loop.onConnectionChanged();
+    vi.advanceTimersByTime(25_000);
+    expect(state.drawnTile).toEqual(tile);
+    expect(state.turnId).toBe(turnId);
+    expect(loop.getClockSnapshot()).toMatchObject({ activePlayerId: 'a', banksMs: { a: 205_000 } });
+
+    second.markDisconnected();
+    loop.onConnectionChanged();
+    vi.advanceTimersByTime(120_000);
+    expect(loop.getClockSnapshot()).toMatchObject({ activePlayerId: null, banksMs: { a: 205_000 } });
+
+    second.isDisconnected = false;
+    loop.onConnectionChanged();
+    vi.advanceTimersByTime(205_000);
+    expect(state.timedOutIds).toEqual(['a']);
+    expect(state.phase).toBe('gameOver');
+    expect(loop.getClockSnapshot()?.banksMs.a).toBe(0);
+  });
+
   it('отклоняет ход в момент истечения банка до тика', () => {
     prepare();
     const move = command(1, true);
@@ -328,11 +354,10 @@ describe('серверная обработка хода', () => {
     expect(state.finalizeGame()).toEqual([]);
   });
 
-  it('сохраняет отсчёт часов при отключении отмеченной фоновой вкладки', () => {
+  it('сохраняет отсчёт хода отключённого игрока, пока соперник остаётся в сети', () => {
     prepare();
     first.foreground = false;
     first.markDisconnected();
-    second.markDisconnected();
     loop.onConnectionChanged();
     vi.advanceTimersByTime(10_000);
     expect(loop.getClockSnapshot()).toMatchObject({ activePlayerId: 'a', banksMs: { a: 290_000 } });

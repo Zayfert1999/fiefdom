@@ -97,7 +97,7 @@ export interface RoomSnapshot {
  * ok: true — ход принят (новое состояние придёт отдельным game:state-update);
  * ok: false — ход отклонён, состояние игры не изменилось.
  */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 export interface TurnIdentity {
   gameId: string;
@@ -110,7 +110,7 @@ export interface MoveCommand extends TurnIdentity {
   action: MoveAction;
 }
 
-export type GameEndReason = 'completed' | 'abandoned' | 'forfeit';
+export type GameEndReason = 'completed' | 'forfeit';
 
 export type GamePresentation =
   | { kind: 'move'; playerId: string; placedTile: PlacedTile; regions: CompletedRegion[] }
@@ -173,12 +173,6 @@ export interface ClientToServerEvents {
 
   /** Запросить актуальное состояние игры (если клиент подозревает рассинхрон) */
   'game:request-sync': () => void;
-
-  /**
-   * «Я на месте»: клиент шлёт при любом действии игрока (движение мыши, клавиши, касания)
-   * во время своего хода, не чаще раза в пару секунд. Без активности ход пропускается (AFK).
-   */
-  'game:activity': () => void;
 
   /** Замер задержки: сервер сразу вызывает ack */
   'net:protocol': (ack: (version: number) => void) => void;
@@ -249,30 +243,14 @@ export interface ServerToClientEvents {
   }) => void;
 
   /**
-   * Ход пропущен сервером (тайл из руки выбрасывается).
-   * absent — игрок отключён, afk — игрок на связи, но бездействует.
-   * (Закончившееся время на часах — не пропуск хода: игрок становится зрителем, см. game:player-abandoned.)
-   * missedTurns / maxMissedTurns — сколько ходов подряд пропущено игроком
-   * (по достижении максимума он считается покинувшим игру).
-   */
-  'game:turn-skipped': (data: {
-    gameId: string;
-    playerId: string;
-    reason: 'absent' | 'afk';
-    missedTurns: number;
-    maxMissedTurns: number;
-  }) => void;
-
-  /**
-   * Игрок выбыл из игры: left — вышел сам, missed-turns — пропустил слишком много ходов
-   * подряд (офлайн или по бездействию), timeout — у него закончилось время на часах:
+   * Игрок выбыл из игры: left — вышел сам, timeout — у него закончилось время на часах:
    * играть дальше он не может и остаётся зрителем (может вернуться и наблюдать).
    * Его ходы больше не ждут, он пропускается в очереди; очки и миплы на доске сохраняются.
    */
   'game:player-abandoned': (data: {
     gameId: string;
     playerId: string;
-    reason: 'left' | 'missed-turns' | 'timeout';
+    reason: 'left' | 'timeout';
   }) => void;
 
   /**
@@ -286,11 +264,6 @@ export interface ServerToClientEvents {
     banksMs: Record<string, number>;
     /** Чьи часы идут сейчас; null — часы остановлены (пауза между ходами) */
     activePlayerId: string | null;
-  }) => void;
-
-  /** Предупреждение лично игроку: бездействует, ход скоро будет пропущен */
-  'game:afk-warning': (data: TurnIdentity & {
-    secondsLeft: number;
   }) => void;
 
   // code — один из ErrorCode (см. errors.ts)

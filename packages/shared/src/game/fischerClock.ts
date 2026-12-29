@@ -18,13 +18,13 @@ export interface TimeControl {
 
 /** Допустимые значения (используются слайдерами и серверной валидацией) */
 export const TIME_CONTROL_LIMITS = {
-  baseSeconds: { min: 60, max: 1800, step: 60 },
-  incrementSeconds: { min: 0, max: 30, step: 1 },
+  baseSeconds: { min: 60, max: 900, step: 60 },
+  incrementSeconds: { min: 3, max: 10, step: 1 },
 } as const;
 
-/** Значение по умолчанию: 10 минут + 5 секунд за ход */
+/** Значение по умолчанию: 5 минут + 5 секунд за ход */
 export const DEFAULT_TIME_CONTROL: TimeControl = {
-  baseSeconds: 600,
+  baseSeconds: 300,
   incrementSeconds: 5,
 };
 
@@ -107,7 +107,7 @@ export class FischerClock {
     this.startedAt = now;
   }
 
-  /** Остановить часы без начисления инкремента (пропуск хода, пауза). Списывает прошедшее. */
+  /** Остановить часы без начисления инкремента (выбывание, пауза). Списывает прошедшее. */
   stop(now: number): void {
     if (this.activeId === null) return;
     const left = this.remainingMs(this.activeId, now);

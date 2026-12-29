@@ -191,6 +191,7 @@ export interface ClientToServerEvents {
   }) => void;
 
 }
+
 export const gamePushKinds = ['turn', 'time', 'start', 'finish', 'ready'] as const;
 export type GamePushKind = typeof gamePushKinds[number];
 export interface GamePushSubscription {
@@ -199,7 +200,6 @@ export interface GamePushSubscription {
   events: GamePushKind[];
   language: 'ru' | 'en';
 }
-
 
 // 📥 SERVER → CLIENT (входящие события)
 

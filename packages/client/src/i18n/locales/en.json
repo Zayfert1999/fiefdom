@@ -321,18 +321,6 @@
     "baseAndSeconds": "{{minutes}} {{seconds}}",
     "withIncrement": "{{base}} + {{increment}}"
   },
-  "pwa": {
-    "iosShare": "Open the game in Safari and tap Share.",
-    "iosHome": "Tap Add to Home Screen. If it is hidden, open Edit Actions.",
-    "iosAdd": "If available, enable Open as Web App and tap Add.",
-    "androidMenu": "Open the game in Chrome and tap ⋮.",
-    "androidAdd": "Tap Install app or Add to Home screen. Confirm the installation if prompted.",
-    "desktopBrowser": "Open the game in Chrome or Edge.",
-    "desktopInstall": "Click the install icon in the address bar or look for the install option in the browser menu.",
-    "dismissed": "Installation was canceled. You can try again later.",
-    "promptFailed": "Could not open the prompt. Try using the browser menu.",
-    "updateFailed": "Could not prepare the update",
-    "offlineUnavailable": "Offline mode is unavailable",
   "push": {
     "heading": "Notifications",
     "enable": "System notifications",
@@ -347,6 +335,18 @@
     "finish": "Game ended",
     "ready": "Everyone ready"
   },
+  "pwa": {
+    "iosShare": "Open the game in Safari and tap Share.",
+    "iosHome": "Tap Add to Home Screen. If it is hidden, open Edit Actions.",
+    "iosAdd": "If available, enable Open as Web App and tap Add.",
+    "androidMenu": "Open the game in Chrome and tap ⋮.",
+    "androidAdd": "Tap Install app or Add to Home screen. Confirm the installation if prompted.",
+    "desktopBrowser": "Open the game in Chrome or Edge.",
+    "desktopInstall": "Click the install icon in the address bar or look for the install option in the browser menu.",
+    "dismissed": "Installation was canceled. You can try again later.",
+    "promptFailed": "Could not open the prompt. Try using the browser menu.",
+    "updateFailed": "Could not prepare the update",
+    "offlineUnavailable": "Offline mode is unavailable",
     "installed": "App installed",
     "accepted": "Request accepted",
     "title": "Install app",
@@ -360,8 +360,7 @@
     "wait": "Wait for your browser to finish installing.",
     "offlineReady": "Local games are available offline.",
     "noInstallOption": "If the install option is missing, check whether Fiefdom is already installed or try a different browser.",
-    "desktop": "Desktop",
-    "update": "Update available"
+    "desktop": "Desktop"
   },
   "tile": {
     "label": "Tile {{id}}",
@@ -463,9 +462,9 @@
     "kickedSelf": "You were removed from the room",
     "disconnectEvict": "{{name}} disconnected and will be removed in {{seconds, number}} s unless they return",
     "disconnected": "{{name}} disconnected",
+    "rejoined": "{{name}} rejoined the game",
     "rejoinedRoom": "{{name}} is back in the room",
     "backInGame": "You are back in the game",
-    "rejoined": "{{name}} rejoined the game",
     "backInRoom": "You are back in the room"
   }
 }

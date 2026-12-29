@@ -37,7 +37,6 @@ export function NetworkLobbyView({
   const [isPrivate, setIsPrivate] = useState(false);
   // Часы Фишера: в онлайн-игре таймер обязателен (null здесь невозможен)
   const [timeControl, setTimeControl] = useState<TimeControl>(DEFAULT_TIME_CONTROL);
-  const [showRegions, setShowRegions] = useState(true);
   const [showDeadCells, setShowDeadCells] = useState(true);
   const [enabledDeckView, setEnabledDeckView] = useState(true);
   const gameConfig = usePreferredGameConfig();
@@ -63,7 +62,6 @@ export function NetworkLobbyView({
       timeControl: normalizeTimeControl(timeControl),
       maxPlayers: 5,
       // 🌟 Передаём настройки сессии по умолчанию
-      showRegions,
       showDeadCells,
       enabledDeckView,
     }, profileColor);
@@ -152,10 +150,8 @@ export function NetworkLobbyView({
 
           {/*  Настройки сессии */}
           <SessionSettings
-            showRegions={showRegions}
             showDeadCells={showDeadCells}
             enabledDeckView={enabledDeckView}
-            onToggleRegions={() => setShowRegions(!showRegions)}
             onToggleDeadCells={() => setShowDeadCells(!showDeadCells)}
             onToggleDeckView={() => setEnabledDeckView(!enabledDeckView)}
           />
@@ -268,7 +264,10 @@ export function NetworkLobbyView({
                 {roomSettings.isPrivate ? t("lobby.private") : t("lobby.public")}
               </p>
             )}
-            {roomSettings && <ExpansionSettings value={roomSettings.gameConfig} onChange={isHost ? setRoomGameConfig : undefined} />}
+            {roomSettings && <ExpansionSettings value={roomSettings.gameConfig} onChange={isHost ? config => {
+              setRoomGameConfig(config);
+              setPreferredGameConfig(config);
+            } : undefined} />}
           </div>
           <div className={styles.roomActions}>
             {/* Кнопка готовности */}

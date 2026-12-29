@@ -10,6 +10,7 @@ import { useEffect, useState, type RefObject } from 'react';
 import type { RootState } from '@react-three/fiber';
 import { useGameStore } from '@/state/useGameStore';
 import { calculateMonasteryPoints, getAdjacentCitiesForField } from '@fiefdom/shared/game/scoring';
+import { selectFieldHighlights } from '@/renderer3d/overlays/regionHighlights';
 import styles from './debug.module.css';
 
 // 🏷️ Конфигурация меток типов фич
@@ -31,6 +32,7 @@ export const DebugPanel = ({ onClose, renderer, frames, onSampling, onHighlight,
   const debugSelectedTile = useGameStore(s => s.debugSelectedTile);
   const board = useGameStore(s => s.board);
   const regionManager = useGameStore(s => s.regionManager);
+  const showFieldHighlights = useGameStore(selectFieldHighlights);
   const players = useGameStore(s => s.players);
   const [tab, setTab] = useState<'object' | 'game' | 'render'>('object');
   const phase = useGameStore(s => s.phase);
@@ -119,6 +121,7 @@ export const DebugPanel = ({ onClose, renderer, frames, onSampling, onHighlight,
       <div className={styles.debugSection}>
         <h4 className={styles.debugSectionTitle}>🎯 Фичи и регионы</h4>
         {tile.features.map((feature, idx) => {
+          if (feature.type === 'field' && !showFieldHighlights) return null;
           const featureKey = `${x},${y}:${feature.id}`;
           const owners = regionManager.getFeatureOwners(featureKey);
           const rootKey = regionManager.find(featureKey);

@@ -303,7 +303,10 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
     set(state => ({ roomId, playerId, serverVersion: state.roomId === roomId ? state.serverVersion : null }));
   },
   _setLobbyPlayers: (players) => set({ networkLobbyPlayers: players }),
-  _setRoomSettings: (settings) => set({ roomSettings: settings }),
+  _setRoomSettings: (settings) => set({
+    roomSettings: settings,
+    showRegions: settings.gameConfig.showRegions ?? true,
+  }),
   _setHost: (isHost) => set({ isHost }),
   _setRoomList: (rooms) => set({ roomList: rooms }),
   _saveConnectionInfo: (playerId, roomId, sessionToken) => {

@@ -27,7 +27,6 @@ export const baseScoreCategories = createScoreCategoryRegistry([
   { id: 'city', expansionId: 'base', order: 10 },
   { id: 'road', expansionId: 'base', order: 20 },
   { id: 'monastery', expansionId: 'base', order: 30 },
-  { id: 'field', expansionId: 'base', order: 50 },
 ]);
 
 export function createScoreBreakdown(categories: readonly ScoreCategoryDefinition[]): ScoreBreakdown {

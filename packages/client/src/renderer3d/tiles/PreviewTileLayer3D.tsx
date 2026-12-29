@@ -34,7 +34,6 @@ interface PreviewBodyProps {
 const PreviewBody = memo(({ bundle, templateId, seed, x, y, displayRotation, onRotate }: PreviewBodyProps) => {
   // При смене клетки и повороте меняется только трансформация превью.
   const mesh = getSolidMesh(bundle);
-  const showRegions = useGameStore((s) => s.showRegions);
   const { preview } = useRegionHighlights();
   const [hovered, setHovered] = useState(false);
   useCursor(hovered);
@@ -88,7 +87,7 @@ const PreviewBody = memo(({ bundle, templateId, seed, x, y, displayRotation, onR
             mesh={mesh}
             featureId={highlight.featureId}
             colors={highlight.colors}
-            show={showRegions}
+            show
           />
         ))}
 

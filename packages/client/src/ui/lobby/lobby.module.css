@@ -102,6 +102,8 @@
 .expansionToggle { min-height: 44px; display: grid; place-items: center; cursor: pointer; }
 .expansionToggle:has(:disabled) { cursor: default; }
 .expansionDescription { margin: 0 2px 12px 35px; color: var(--ui-text-muted); font: 400 14px/1.5 var(--ui-body-font); }
+.expansionOption { margin-inline-start: 34px; }
+.expansionOption p { margin: 0 4px 12px 0; color: var(--ui-text-muted); font: 400 14px/1.5 var(--ui-body-font); }
 .settingRow { cursor: pointer; }
 .settingCheckbox { width: 20px; height: 20px; accent-color: var(--ui-accent); flex: none; }
 .settingLabel { flex: 1; }

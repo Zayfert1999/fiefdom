@@ -1,5 +1,5 @@
 /** Декларативный каталог наборов и состав контента, зафиксированный для партии. */
-import type { TileDefinition } from '../game/types';
+import type { RegionType, TileDefinition } from '../game/types';
 import type { GameUnitDefinition } from '../game/unitRegistry';
 import type { ScoreCategoryDefinition } from '../game/scoreCategories';
 
@@ -18,6 +18,7 @@ export interface ExpansionDefinition extends ExpansionRef {
   setup?: Readonly<ExpansionSetup>;
   pieces: Readonly<Record<string, number>>;
   tiles: readonly TileDefinition[];
+  unitPlacementExtensions?: Readonly<Record<string, readonly RegionType[]>>;
 }
 
 export interface ResolvedGameContent {

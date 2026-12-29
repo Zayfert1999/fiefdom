@@ -5,7 +5,7 @@ import { findUnscoredRegionsWithMeeples, getRegionMeeples, getRegionWinners, typ
 import { returnUnits } from './unitInventory';
 import { getPlacedUnits, withPlacedUnits } from './placedUnits';
 import type { UnitTypeId } from './unitRegistry';
-import type { ScoreCategoryId } from './scoreCategories';
+import type { ScoreCategoryDefinition, ScoreCategoryId } from './scoreCategories';
 
 export interface PlayerRegionDelta {
   score: number;
@@ -109,10 +109,15 @@ function applyDeltasToPlayers(
 }
 
 /** Финальный расчёт использует тот же механизм оценки и возврата миплов. */
-export function finalizeRegions(board: Map<string, PlacedTile>, rm: RegionManager, players: Player[]) {
+export function finalizeRegions(
+  board: Map<string, PlacedTile>,
+  rm: RegionManager,
+  players: Player[],
+  scoreCategories: readonly ScoreCategoryDefinition[],
+) {
   const nextBoard = new Map(board);
   const nextRM = rm.clone();
-  const candidates = findUnscoredRegionsWithMeeples(nextBoard, nextRM);
+  const candidates = findUnscoredRegionsWithMeeples(nextBoard, nextRM, new Set(scoreCategories.map(({ id }) => id)));
   const settled = settleRegions(nextBoard, nextRM, players, candidates);
   return { ...settled, board: nextBoard, regionManager: nextRM };
 }

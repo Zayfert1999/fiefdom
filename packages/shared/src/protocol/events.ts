@@ -21,7 +21,6 @@ export interface RoomSettings {
   /** Часы Фишера: основное время + инкремент за ход. Отключить нельзя (онлайн-игра). */
   timeControl: TimeControl;
   maxPlayers: number;       // Максимум игроков (2-5)
-  showRegions: boolean;
   showDeadCells: boolean;
   enabledDeckView: boolean;
 }
@@ -98,7 +97,7 @@ export interface RoomSnapshot {
  * ok: true — ход принят (новое состояние придёт отдельным game:state-update);
  * ok: false — ход отклонён, состояние игры не изменилось.
  */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 export interface TurnIdentity {
   gameId: string;
@@ -132,11 +131,11 @@ export function isReaction(value: unknown): value is Reaction {
 
 // 📤 CLIENT → SERVER (исходящие события)
 
+export interface ClientToServerEvents {
   'push:config': (ack: (key: string | null) => void) => void;
   'push:presence': (foreground: boolean) => void;
   'push:subscribe': (data: GamePushSubscription, ack: (accepted: boolean) => void) => void;
   'push:unsubscribe': (endpoint: string, ack: () => void) => void;
-export interface ClientToServerEvents {
   'game:reaction': (face: Reaction) => void;
   'lobby:create-room': (data: {
     playerName: string;

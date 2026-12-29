@@ -4,7 +4,6 @@ import { protocolErrorKey } from '@/i18n/protocolError';
 import { logger } from '@/utils/logger';
 import type { GameSocket } from '@/network/socket';
 import { useGameStore } from '@/state/useGameStore';
-import { setPreferredGameConfig } from '@/state/preferredGameConfig';
 import { clearConnectionInfo } from '@/network/persistence';
 import { toast } from '@/state/useToastStore';
 import { applyServerState } from './applyServerState';
@@ -46,7 +45,6 @@ function applySnapshot(snapshot: RoomSnapshot): boolean {
 
   // 5. Применяем настройки сессии
   useGameStore.setState({
-    showRegions: snapshot.settings.showRegions,
     showDeadCells: snapshot.settings.showDeadCells,
     enabledDeckView: snapshot.settings.enabledDeckView,
   });
@@ -151,7 +149,6 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     const store = useGameStore.getState();
     if (store.roomId === roomId && store.phase === 'lobby' && store.roomSettings) {
       store._setRoomSettings({ ...store.roomSettings, gameConfig: config });
-      if (store.isHost) setPreferredGameConfig(config);
     }
   });
 

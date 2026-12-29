@@ -24,6 +24,17 @@
       "propertyNames": { "minLength": 1 },
       "additionalProperties": { "type": "integer", "minimum": 1 }
     },
+    "unitPlacementExtensions": {
+      "description": "Дополнительные цели размещения для зарегистрированных юнитов.",
+      "type": "object",
+      "propertyNames": { "minLength": 1 },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "uniqueItems": true,
+        "items": { "enum": ["road", "city", "monastery", "field", "garden"] }
+      }
+    },
     "tiles": {
       "type": "array",
       "items": { "$ref": "./tileSchema.json#/definitions/tile" }

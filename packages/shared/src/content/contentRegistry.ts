@@ -37,6 +37,14 @@ export function createContentRegistry(
     }
   }
   if (!expansions.has('base')) throw new Error('В каталоге отсутствует базовый набор «base»');
+  for (const expansion of expansions.values()) {
+    for (const unitId of Object.keys(expansion.unitPlacementExtensions ?? {})) {
+      const unit = units.getUnit(unitId);
+      if (!unit || !Object.prototype.hasOwnProperty.call(expansions.get(unit.expansionId)?.pieces ?? {}, unitId)) {
+        throw new Error(`Набор «${expansion.id}».unitPlacementExtensions.${unitId}: неизвестный тип юнита`);
+      }
+    }
+  }
 
   const expansionList = Object.freeze([...expansions.values()]);
   const tileList = Object.freeze([...tiles.values()]);

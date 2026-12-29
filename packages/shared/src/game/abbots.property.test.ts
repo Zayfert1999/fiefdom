@@ -17,7 +17,7 @@ type Decision = [number, number, number];
 
 function play(seed: string, choices: readonly Decision[], exercised: Set<string>) {
   const { content, totalTiles, ...initial } = initializeGame({
-    config: { expansions: ['abbots'] }, players: profiles, seed, deriveGeometrySeed: value => value,
+    config: { expansions: ['farmers', 'abbots'] }, players: profiles, seed, deriveGeometrySeed: value => value,
   });
   let { board, regionManager, players, deck } = initial;
   const evaluated = new Set<string>();
@@ -29,6 +29,10 @@ function play(seed: string, choices: readonly Decision[], exercised: Set<string>
 
   function check(regions: readonly CompletedRegion[]) {
     for (const region of regions) {
+      if (region.type === 'field') {
+        expect(region.reason).toBe('final');
+        exercised.add('final:field');
+      }
       expect(evaluated.has(region.rootKey), region.rootKey).toBe(false);
       evaluated.add(region.rootKey);
       for (const id of region.winners) {
@@ -108,11 +112,11 @@ function play(seed: string, choices: readonly Decision[], exercised: Set<string>
     check(result.regions);
   }
   expect(drawPlayableTile(deck, board).drawnTile).toBeNull();
-  const result = finalizeRegions(board, regionManager, players);
+  const result = finalizeRegions(board, regionManager, players, content.scoreCategories);
   ({ board, regionManager, players } = result);
   check(result.regions);
   expect([...board.values()].flatMap(getPlacedUnits)).toEqual([]);
-  expect(finalizeRegions(board, regionManager, players).regions).toEqual([]);
+  expect(finalizeRegions(board, regionManager, players, content.scoreCategories).regions).toEqual([]);
   return snapshot();
 }
 
@@ -123,6 +127,6 @@ it('проводит детерминированные партии до фин
       expect(play(seed, choices, exercised)).toEqual(play(seed, choices, exercised));
     }), { seed: 190760, numRuns: 12 });
   expect([...exercised]).toEqual(expect.arrayContaining([
-    'rotation:0', 'rotation:90', 'rotation:180', 'rotation:270', 'recall', 'abbot:garden', 'abbot:region', 'meeple:region',
+    'rotation:0', 'rotation:90', 'rotation:180', 'rotation:270', 'recall', 'abbot:garden', 'abbot:region', 'meeple:region', 'final:field',
   ]));
 }, 60_000);

@@ -79,7 +79,6 @@ export interface UISlice {
   showRegions: boolean;
   showDeadCells: boolean;
   enabledDeckView: boolean;
-  toggleRegions: () => void;
   toggleDeadCells: () => void;
   toggleDeckView: () => void;
 
@@ -150,9 +149,6 @@ export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set) => 
     set({ gameEndTime: time });
   },
 
-  toggleRegions: () => {
-    set((state) => ({ showRegions: !state.showRegions }));
-  },
   toggleDeadCells: () => {
     set((state) => ({ showDeadCells: !state.showDeadCells }));
   },

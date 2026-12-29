@@ -29,6 +29,8 @@ const expansionSchema = expansionRefSchema.extend({
   description: z.string(),
   setup: z.strictObject({ startTileId: id }).optional(),
   pieces: z.record(id, positiveCount),
+  unitPlacementExtensions: z.record(id, z.array(z.enum(['road', 'city', 'monastery', 'field', 'garden']))
+    .min(1).refine(types => new Set(types).size === types.length, 'Повторный тип региона')).optional(),
   tiles: z.array(z.strictObject({ id, quantity: positiveCount, features: z.array(featureSchema).min(1),
     garden: z.strictObject({ position: spot, rotation: z.number().min(0).lt(360) }).optional(),
   })),
@@ -93,8 +95,8 @@ export function parseExpansion(input: unknown, source = 'JSON'): ExpansionDefini
       }
     }
   }
-  const { id, name, version, description, setup, pieces, tiles } = expansion;
-  return { id, name, version, description, setup, pieces, tiles };
+  const { id, name, version, description, setup, pieces, tiles, unitPlacementExtensions } = expansion;
+  return { id, name, version, description, setup, pieces, tiles, unitPlacementExtensions };
 }
 
 /** Применяет правку одной фичи к текущему файлу, включая проверку диапазона по портам. */

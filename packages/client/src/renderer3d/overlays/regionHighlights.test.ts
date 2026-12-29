@@ -1,7 +1,8 @@
 /** Проверки подсветки игровых регионов и выбора цвета владельцев. */
 import { describe, expect, it } from 'vitest';
 import type { FeatureType, PlacedTile, PreviewTile, TileFeature } from '@fiefdom/shared/game/types';
-import { computeRegionHighlights, regionColors, type HighlightInput } from './regionHighlights';
+import { resolveGameContent } from '@fiefdom/shared/content/resolveGameContent';
+import { computeRegionHighlights, regionColors, selectFieldHighlights, type HighlightInput } from './regionHighlights';
 
 const feature = (id: string, type: FeatureType): TileFeature => ({
   id,
@@ -59,6 +60,17 @@ describe('regionColors', () => {
 });
 
 describe('computeRegionHighlights', () => {
+  it.each([
+    { expansions: [], showRegions: true, visible: false },
+    { expansions: ['farmers'], showRegions: true, visible: true },
+    { expansions: ['farmers'], showRegions: false, visible: false },
+    { expansions: ['abbots'], showRegions: true, visible: false },
+    { expansions: ['farmers', 'abbots'], showRegions: true, visible: true },
+    { expansions: ['farmers', 'abbots'], showRegions: false, visible: false },
+  ])('штриховка $expansions при настройке $showRegions', ({ expansions, showRegions, visible }) => {
+    expect(selectFieldHighlights({ content: resolveGameContent({ expansions }), showRegions })).toBe(visible);
+  });
+
   const base: HighlightInput = {
     board: new Map([
       ['0,0', tile(0, 0, [feature('city1', 'city'), feature('road1', 'road')])],
@@ -67,6 +79,7 @@ describe('computeRegionHighlights', () => {
     regionManager: fakeRegions({ '0,0:city1': { a: 1 }, '1,0:city1': { a: 1 }, '0,0:road1': { b: 1 } }),
     players,
     visibleFeatureTypes: ['city', 'road'],
+    showFieldHighlights: true,
     previewTile: null,
     skipTileKey: null,
   };
@@ -151,6 +164,22 @@ describe('computeRegionHighlights', () => {
         fieldRegions: [{ id: '0,0:field1', featureKeys: ['0,0:field1', '1,0:field1'] }],
       });
       expect(hidden.fieldRegions.size).toBe(0);
+    });
+
+    it('убирает поле с доски и из примерки, сохраняя подсветку города', () => {
+      const input = {
+        ...withFields,
+        previewTile: {
+          tile: { id: 't', geometrySeed: 'highlight-fields:t:0', features: [feature('field1', 'field'), feature('city1', 'city')] },
+          x: 1, y: 0, rotation: 0, displayRotation: 0, validRotations: [0], currentRotationIndex: 0,
+        },
+        fieldRegions: [{ id: '0,0:field1', featureKeys: ['0,0:field1', '1,0:field1'] }],
+      } satisfies HighlightInput;
+      expect(computeRegionHighlights(input).preview).toContainEqual({ featureId: 'field1', colors: ['#5555ff'] });
+      const hidden = computeRegionHighlights({ ...input, showFieldHighlights: false });
+      expect(hidden.fieldRegions.size).toBe(0);
+      expect(hidden.preview).toEqual([]);
+      expect(hidden.byTile.get('0,0')).toEqual([{ featureId: 'city1', colors: ['#ff5555'] }]);
     });
   });
 });

@@ -15,11 +15,11 @@ import styles from './lobby.module.css';
 
 type LobbyState = ReturnType<typeof useGameStore.getState>;
 type Props = Pick<LobbyState,
-  'lobbyPlayers' | 'showRegions' | 'showDeadCells' | 'enabledDeckView' | 'addPlayer' | 'removePlayer' | 'renamePlayer' | 'startGame' | 'toggleRegions' | 'toggleDeadCells' | 'toggleDeckView' | 'setLobbyScreen' | 'localTimeControl' | 'setLocalTimeControl'
+  'lobbyPlayers' | 'showDeadCells' | 'enabledDeckView' | 'addPlayer' | 'removePlayer' | 'renamePlayer' | 'startGame' | 'toggleDeadCells' | 'toggleDeckView' | 'setLobbyScreen' | 'localTimeControl' | 'setLocalTimeControl'
 > & { updatePlayers: (players: LobbyState["lobbyPlayers"]) => void; };
 
 export function LocalLobbyView({
-  lobbyPlayers, showRegions, showDeadCells, enabledDeckView, addPlayer, removePlayer, renamePlayer, startGame, toggleRegions, toggleDeadCells, toggleDeckView, setLobbyScreen, localTimeControl, setLocalTimeControl, updatePlayers
+  lobbyPlayers, showDeadCells, enabledDeckView, addPlayer, removePlayer, renamePlayer, startGame, toggleDeadCells, toggleDeckView, setLobbyScreen, localTimeControl, setLocalTimeControl, updatePlayers
 }: Props) {
   const { t } = useTranslation();
 
@@ -150,10 +150,8 @@ export function LocalLobbyView({
             <TimeControlSettings value={localTimeControl} onChange={setLocalTimeControl} allowDisable />
             <ExpansionSettings value={gameConfig} onChange={setPreferredGameConfig} />
             <SessionSettings
-              showRegions={showRegions}
               showDeadCells={showDeadCells}
               enabledDeckView={enabledDeckView}
-              onToggleRegions={toggleRegions}
               onToggleDeadCells={toggleDeadCells}
               onToggleDeckView={toggleDeckView}
             />

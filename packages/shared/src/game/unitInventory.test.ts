@@ -44,7 +44,7 @@ it('сериализует запас по типам и восстанавли�
   const { units } = resolveGameContent({ expansions: [] });
   const saved = {
     id: 'a', name: 'Аня', color: '#334455', score: 0, inventory: { meeple: 5 },
-    pointsByCategory: { city: 0, road: 0, field: 0, monastery: 0 },
+    pointsByCategory: { city: 0, road: 0, monastery: 0 },
   };
   const player = deserializePlayer(saved, units);
   expect(player).not.toHaveProperty('meepleCount');

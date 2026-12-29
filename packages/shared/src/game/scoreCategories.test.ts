@@ -23,10 +23,10 @@ const catalog = createContentRegistry(
 
 it('добавляет категорию только из выбранного набора и сохраняет порядок', () => {
   expect(resolveGameContent({ expansions: [] }, catalog).scoreCategories.map(({ id }) => id))
-    .toEqual(['city', 'road', 'monastery', 'field']);
+    .toEqual(['city', 'road', 'monastery']);
   const { scoreCategories } = resolveGameContent({ expansions: [expansion.id] }, catalog);
-  expect(scoreCategories.map(({ id }) => id)).toEqual(['city', 'road', 'monastery', 'garden', 'field']);
-  expect(createScoreBreakdown(scoreCategories)).toEqual({ city: 0, road: 0, monastery: 0, garden: 0, field: 0 });
+  expect(scoreCategories.map(({ id }) => id)).toEqual(['city', 'road', 'monastery', 'garden']);
+  expect(createScoreBreakdown(scoreCategories)).toEqual({ city: 0, road: 0, monastery: 0, garden: 0 });
   expect(restoreScoreBreakdown({ city: 2 }, scoreCategories)).toMatchObject({ city: 2, garden: 0 });
   expect(() => createScoreCategoryRegistry([garden, garden])).toThrow(/Повторная категория/);
 });

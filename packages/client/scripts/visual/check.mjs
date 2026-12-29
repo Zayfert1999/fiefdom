@@ -351,7 +351,7 @@ async function checkBrowser() {
     await evaluate(`${card(0)}.click()`);
     await waitFor(() => evaluate('!!document.querySelector("dialog[open]")'), 'карточка текущего игрока');
     assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('dialog[open] section:has(h4[id$="-score"]) dt'), el => el.textContent)`),
-      ['Города', 'Дороги', 'Монастыри', 'Сады', 'Поля', 'Итого']);
+      ['Города', 'Дороги', 'Монастыри', 'Сады', 'Итого']);
     assert.deepEqual(await hudCounts(), ['8', '8']);
     for (const [step, total, rows] of [
       ['meeple', '7', ['6 / 7', '1 / 1']],

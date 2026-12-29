@@ -31,7 +31,16 @@ export function resolveGameContent(
     for (const [id, initialCount] of Object.entries(expansion.pieces)) {
       const definition = registry.units.getUnit(id);
       if (!definition) throw new Error(`Неизвестный тип юнита «${id}»`);
-      units.push(Object.freeze({ ...definition, initialCount }));
+      // Дополнения расширяют только определения активных юнитов этой партии.
+      const extraTypes = expansions.flatMap(set => set.unitPlacementExtensions?.[id] ?? []);
+      const rules = extraTypes.length ? Object.freeze({
+        ...definition.rules,
+        placement: Object.freeze({
+          ...definition.rules.placement,
+          featureTypes: Object.freeze([...new Set([...definition.rules.placement.featureTypes, ...extraTypes])]),
+        }),
+      }) : definition.rules;
+      units.push(Object.freeze({ ...definition, rules, initialCount }));
     }
   }
 

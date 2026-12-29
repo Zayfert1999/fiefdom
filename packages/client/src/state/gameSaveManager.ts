@@ -21,7 +21,7 @@ export const SAVE_KEYS = {
 } as const;
 
 export type SaveKey = typeof SAVE_KEYS[keyof typeof SAVE_KEYS];
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 
 // 🕐 ЧАСЫ В СОХРАНЕНИИ
 /** Состояние шахматных часов локальной партии на момент сохранения. */
@@ -146,6 +146,9 @@ export function deserializeGameState(data: SavedGameInput): DeserializedGameStat
     if (data.saveVersion !== SAVE_VERSION) {
         throw new Error('Неизвестный формат сохранения');
     }
+    if (typeof data.showRegions !== 'boolean') {
+        throw new Error('Некорректная настройка подсветки полей');
+    }
 
     const content = restoreGameContent(data.expansions);
     const { board, regionManager } = restoreBoardState(data, content);
@@ -167,7 +170,7 @@ export function deserializeGameState(data: SavedGameInput): DeserializedGameStat
         lastPlacedTiles: new Map<string, LastPlacedTile>(
             Object.entries(data.lastPlacedTiles || {})
         ),
-        showRegions: data.showRegions ?? true,
+        showRegions: data.showRegions,
         showDeadCells: data.showDeadCells ?? true,
         enabledDeckView: data.enabledDeckView ?? true,
         gameStartTime: data.gameStartTime ?? null,

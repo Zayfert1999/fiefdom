@@ -43,6 +43,7 @@ export const GameHUD = () => {
     const isReconnecting = useGameStore(s => s.isReconnecting);
     const enabledDeckView = useGameStore(s => s.enabledDeckView);
     const scoreCategories = useGameStore(s => s.content?.scoreCategories);
+    const expansions = useGameStore(s => s.content?.expansions);
     // 🕐 Шахматные часы: онлайн — настройка комнаты, локально — настройка партии (null = без таймера)
     const clockSnapshot = useGameStore(s => s.clockSnapshot);
     const timedOutPlayerIds = useGameStore(s => s.timedOutPlayerIds);
@@ -98,7 +99,7 @@ export const GameHUD = () => {
                     </div>
                 </Modal>
             )}
-            {menu === 'rules' && <RulesDialog onClose={() => setMenu('game')} />}
+            {menu === 'rules' && <RulesDialog expansions={expansions ?? []} onClose={() => setMenu('game')} />}
             {menu === 'settings' && (
                 <SettingsDialog onClose={() => setMenu('game')} onOpenHotkeys={() => {
                     setMenu(null);

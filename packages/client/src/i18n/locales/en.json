@@ -155,6 +155,7 @@
     "turn": "Turn",
     "meeples": "Meeples",
     "score": "Scoring",
+    "expansions": "Expansions",
     "intro": "Score more points than your opponents. At the start of your turn, your tile appears at the bottom of the screen and valid spaces light up.",
     "preview": "<b>Preview the tile.</b> Select a highlighted space. Use the rotate button or press R to turn the tile. The game checks that roads, cities, and fields match along the edges.",
     "place": "<b>Select “Place tile”.</b> You can choose a different highlighted space before confirming.",
@@ -162,19 +163,30 @@
     "camera": "<b>Need a better view?</b> Switch to tactical view (V). Select “View entire board” (Home) to see the whole board.",
     "reserve": "In the base game, you have <b>7 meeples</b> in your color. Your reserve is shown next to your name. You can place one meeple on the new tile each turn.",
     "noMarker": "Why is there no marker?",
-    "occupied": "You cannot claim a road, city, or field that already has a meeple, even if it is far away or belongs to you.",
+    "occupied": "You cannot claim a connected region that already has a piece, even if it is far away or belongs to you.",
     "returnMeeple": "<b>When does a meeple return?</b> When a city, road, or monastery is completed, it scores and the meeple returns to your reserve, regardless of who placed the last tile.",
-    "claimField": "<b>Should you claim a field?</b> Your meeple stays there until the end of the game. Look for a field that could border several completed cities.",
     "merge": "<b>If features merge,</b> the player with the most meeples on the combined feature scores. Every tied leader gets the full points.",
-    "scoreIntro": "Check the score next to each player’s name. After the last turn, fields and incomplete features score. The game results show how many points each category earned.",
+    "scoreIntro": "Check the score next to each player’s name. After the last turn, occupied incomplete features score. The game results show how many points each category earned.",
     "cityScore": "2 per tile and 2 per shield",
     "cityText": "Close the walls with no gaps inside. At the end of the game, an incomplete city scores 1 point per tile and shield.",
     "roadScore": "1 per tile",
     "roadText": "Connect both ends to a crossroads, gate, or monastery, or close the road into a loop. An incomplete road scores the same at the end of the game.",
     "monasteryScore": "Up to 9 points",
     "monasteryText": "The monastery scores 1 point, plus 1 per adjacent tile. Complete it by filling all 8 spaces around it, including diagonals.",
-    "fieldScore": "3 per completed city",
-    "fieldText": "Fields score only at the end of the game. Each completed city bordering a field counts once, even if it touches that field on several sides.",
+    "expansionDetails": {
+      "farmers": [
+        "After placing a tile, you may place a regular meeple in an unoccupied field. It becomes a farmer and stays there until the end of the game.",
+        "Roads and cities divide fields. A new tile can join previously separate fields.",
+        "At the end of the game, each occupied field scores 3 points for every adjacent completed city. Count each city only once per field.",
+        "The player with the most farmers in the field scores. If players tie for the lead, each receives the full points.",
+        "The host can disable highlighting, leaving players to track field boundaries and ownership themselves."
+      ],
+      "abbots": [
+        "Each player receives one abbot. Place it in an unoccupied monastery or garden on the tile you just placed.",
+        "After placing a tile, you may recall your abbot instead of placing a piece. Score one point for its tile and one for each of the eight surrounding spaces that already has a tile.",
+        "A completed garden scores 9 points. At the end of the game, an incomplete garden scores one point for its tile and one for each surrounding tile."
+      ]
+    },
     "example": "A city with 3 tiles and one shield scores <b>8 points</b> if complete or <b>4 points</b> if incomplete.",
     "next": "Next · {{chapter}}"
   },
@@ -289,7 +301,6 @@
     "noRoomsHint": "Create a room to list it here, or make it private.",
     "joining": "Joining…",
     "sessionSettings": "Game options",
-    "showRegions": "Show regions",
     "showDeadCells": "Show blocked cells",
     "viewDeck": "Allow viewing the deck",
     "roomWithCode": "Room · {{code}}",
@@ -358,6 +369,12 @@
     "loading": "{{label}}. Loading thumbnail"
   },
   "expansions": {
+    "farmers": {
+      "name": "Farmers and Fields",
+      "description": "Place meeples in fields to earn points for adjacent completed cities. Farmers remain in the fields until the end of the game.",
+      "highlights": "Highlight occupied fields",
+      "highlightsDescription": "Shows the boundaries of occupied fields and the colors of the players who control them. Disable highlighting for a greater challenge."
+    },
     "abbots": {
       "name": "Abbots and Gardens",
       "description": "Each player receives one abbot. Place it in a garden or monastery, or recall it early to score for its tile and the surrounding tiles."

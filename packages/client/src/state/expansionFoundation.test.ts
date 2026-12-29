@@ -17,7 +17,8 @@ import { ServerGameState } from '../../../server/src/state/ServerGameState';
 import { applyServerState } from '@/network/stateSync/applyServerState';
 import { getBundle } from '@/assets/tileGeometry';
 import { countPendingUnitReturns } from './slices/presentationSlice';
-import { deserializeGameState, getSaveMeta, SAVE_KEYS } from './gameSaveManager';
+import { deserializeGameState, getSaveMeta, SAVE_KEYS, serializeGameState } from './gameSaveManager';
+import { applyMove } from '@fiefdom/shared/game/applyMove';
 import { getVirtualDeck } from './deckUtils';
 import { useGameStore } from './useGameStore';
 
@@ -50,7 +51,7 @@ afterEach(() => {
 describe('каталог и конфигурация партии', () => {
   it('загружает 72 физических тайла, стартовый тайл и семь миплов из базового набора', () => {
     const content = resolveGameContent(config);
-    expect(content.expansions).toEqual([{ id: 'base', version: '2.4.0' }]);
+    expect(content.expansions).toEqual([{ id: 'base', version: '3.0.0' }]);
     expect(content.tiles.reduce((sum, tile) => sum + tile.quantity, 0)).toBe(72);
     const gardens = content.tiles.filter(tile => tile.garden);
     expect(gardens).toHaveLength(8);
@@ -173,7 +174,7 @@ describe('начало партии и детерминированность', 
     expect(first.currentTurn).toBe(0);
     expect(first.drawnTile).toBeNull();
     expect(first.players).toMatchObject(profiles.map(profile => ({
-      ...profile, score: 0, inventory: createUnitInventory(first.content.units), pointsByCategory: { road: 0, city: 0, field: 0, monastery: 0 },
+      ...profile, score: 0, inventory: createUnitInventory(first.content.units), pointsByCategory: { road: 0, city: 0, monastery: 0 },
     })));
     first.board.clear();
     first.players[0].score = 1;
@@ -202,6 +203,46 @@ describe('начало партии и детерминированность', 
 });
 
 describe('границы восстановления партии', () => {
+  it('пропускает выбор фигурки автоматически, если дорога занята, а фермеры недоступны', () => {
+    vi.useFakeTimers();
+    const store = useGameStore.getState();
+    store.initGame(profiles, config);
+    const state = useGameStore.getState();
+    const cap = state.deck.find(tile => tile.id === 'tile_FFRF-M')!;
+    const road = state.deck.find(tile => tile.id === 'tile_RFRF')!;
+    const claimed = applyMove({ ...state, drawnTile: cap }, 'a', { x: 1, y: 0, rotation: 90 },
+      { type: 'placeUnit', unitType: 'meeple', featureId: 'road_s' });
+    if (!claimed.ok) throw new Error(claimed.error);
+    useGameStore.setState({ ...claimed, phase: 'placeTile', drawnTile: road, currentTurn: 1 });
+    store.startPreview(-1, 0);
+    expect(useGameStore.getState().previewTile).not.toBeNull();
+    store.confirmPreview();
+    expect(useGameStore.getState()).toMatchObject({ unitActionDraft: null, currentTurn: 0 });
+    expect(useGameStore.getState().board.has('-1,0')).toBe(true);
+    expect(getPlacedUnits(useGameStore.getState().board.get('-1,0'))).toEqual([]);
+  });
+
+  it('восстанавливает фермера и выключенную подсветку, проверяя разрешения сохранённого состава', () => {
+    const config = { expansions: ['farmers', 'abbots'], showRegions: false };
+    const store = useGameStore.getState();
+    store.initGame(profiles, config);
+    const state = useGameStore.getState();
+    const drawnTile = state.deck.find(tile => tile.id === 'tile_FFRF-M')!;
+    const field = drawnTile.features.find(({ type }) => type === 'field')!;
+    const result = applyMove({ ...state, drawnTile }, 'a', { x: 1, y: 0, rotation: 90 },
+      { type: 'placeUnit', unitType: 'meeple', featureId: field.id });
+    if (!result.ok || !state.content) throw new Error('Не удалось подготовить сохранение с фермером');
+    const saved = serializeGameState({ ...state, ...result, content: state.content, phase: 'startTurn' });
+    const restored = deserializeGameState(JSON.parse(JSON.stringify(saved)));
+    expect(restored.showRegions).toBe(false);
+    expect(restored.content.expansions.map(({ id }) => id)).toEqual(['base', 'farmers', 'abbots']);
+    expect(restored.players[0]).toMatchObject({ pointsByCategory: { field: 0, garden: 0 }, inventory: { meeple: { available: 6 } } });
+    expect(getPlacedUnits(restored.board.get('1,0'))).toEqual(getPlacedUnits(result.placedTile));
+    expect(restored.regionManager.canPlaceUnit(`1,0:${field.id}`, 'meeple')).toBe(false);
+    expect(() => deserializeGameState({ ...saved, expansions: saved.expansions.filter(({ id }) => id !== 'farmers') }))
+      .toThrow(/цель фигурки/);
+  });
+
   it('восстанавливает сетевой отзыв из полного снимка посреди показа', () => {
     vi.useFakeTimers();
     const server = new ServerGameState();
@@ -246,7 +287,7 @@ describe('границы восстановления партии', () => {
 
     const connectToServer = vi.fn();
     useGameStore.setState({ connectToServer });
-    const incompatible = { ...after, expansions: [{ id: 'base', version: '2.4.0' }, { id: 'abbots', version: 'wrong' }] };
+    const incompatible = { ...after, expansions: [{ id: 'base', version: '3.0.0' }, { id: 'abbots', version: 'wrong' }] };
     expect(applyServerState(incompatible)).toBe(false);
     expect(useGameStore.getState().phase).toBe('lobby');
     expect(connectToServer).toHaveBeenCalledOnce();
@@ -368,7 +409,7 @@ describe('границы восстановления партии', () => {
     const own = server.serializeForPlayer('a', common);
     expect(spectator.drawnTile).toBeNull();
     expect(own.drawnTile).toEqual(server.drawnTile);
-    expect(own.expansions).toEqual([{ id: 'base', version: '2.4.0' }]);
+    expect(own.expansions).toEqual([{ id: 'base', version: '3.0.0' }]);
     expect(own).not.toHaveProperty('deck');
     expect(JSON.stringify(own)).not.toContain('private-test-seed');
     expect(applyServerState(own)).toBe(true);
@@ -553,11 +594,11 @@ describe('границы восстановления партии', () => {
       expect(files.get('Fiefdom_player_name')).toBe(profile.playerName);
       expect(files.get('Fiefdom_player_color')).toBe(profile.playerColor);
       expect(useGameStore.getState().clockSnapshot?.banksMs).toEqual({ a: 290000, b: 300000 });
-      expect(useGameStore.getState().content?.expansions).toEqual([{ id: 'base', version: '2.4.0' }]);
+      expect(useGameStore.getState().content?.expansions).toEqual([{ id: 'base', version: '3.0.0' }]);
     }
 
     const saved = JSON.parse(files.get(SAVE_KEYS.LOCAL)!);
-    expect(saved.saveVersion).toBe(3);
+    expect(saved.saveVersion).toBe(4);
     expect(saved.players[0]).toMatchObject({ inventory: { meeple: 7 } });
     expect(saved.players[0]).not.toHaveProperty('meepleCount');
     expect(deserializeGameState(saved).board.get('0,0')?.geometrySeed).toBe(board.get('0,0')?.geometrySeed);
@@ -567,7 +608,7 @@ describe('границы восстановления партии', () => {
     expect(files.get(SAVE_KEYS.LOCAL)).toBe(invalid);
     expect(() => deserializeGameState({ ...saved, expansions: undefined })).toThrow(/Некорректный список/);
 
-    for (const saveVersion of [1, 2, undefined]) {
+    for (const saveVersion of [1, 2, 3, undefined]) {
       const old = JSON.stringify({ ...saved, saveVersion });
       files.set(SAVE_KEYS.LOCAL, old);
       expect(getSaveMeta(SAVE_KEYS.LOCAL)).toBeNull();

@@ -15,8 +15,8 @@ import { getRegionWinners } from './scoring';
 import { getValidPlacementCells, getValidRotations, rotateFeatures } from './tileUtils';
 
 const profiles = ['a', 'b'].map(id => ({ id, name: id, color: '#334455' }));
-const start = (seed = 'regression') => initializeGame({
-  config: { expansions: [] }, players: profiles, seed, deriveGeometrySeed: value => value,
+const start = (seed = 'regression', expansions: string[] = []) => initializeGame({
+  config: { expansions }, players: profiles, seed, deriveGeometrySeed: value => value,
 });
 const initial = start();
 const meepleAction = (featureId: string | null): MoveAction =>
@@ -112,12 +112,12 @@ describe('атомарный ход', () => {
     const monastery = initial.deck.find(tile => tile.id === 'tile_FFFF-M')!;
     const second = applyMove({ ...first, currentTurn: 1, drawnTile: monastery }, 'b', { x: 2, y: 0, rotation: 0 }, meepleAction('monastery'));
     if (!second.ok) throw new Error(second.error);
-    const final = finalizeRegions(second.board, second.regionManager, second.players);
+    const final = finalizeRegions(second.board, second.regionManager, second.players, initial.content.scoreCategories);
     expect(final.regions.map(region => [region.type, region.points])).toEqual([['road', 2], ['monastery', 2]]);
     for (const region of final.regions) {
       expect(final.regionManager.getMetadata(region.rootKey)).toMatchObject({ isScored: true, isComplete: false });
     }
-    const replay = finalizeRegions(final.board, final.regionManager, final.players);
+    const replay = finalizeRegions(final.board, final.regionManager, final.players, initial.content.scoreCategories);
     expect(replay.regions).toEqual([]);
     expect(semanticState(replay)).toEqual(semanticState(final));
   });
@@ -181,8 +181,8 @@ describe('свойства базовой игры', () => {
     }), { numRuns: 120 });
   });
 
-  function simulate(seed: string, choices: number[]) {
-    let { board, regionManager, players, deck, content } = start(seed);
+  function simulate(seed: string, choices: number[], expansions: string[] = []) {
+    let { board, regionManager, players, deck, content } = start(seed, expansions);
     const check = () => {
       const active = [...board.values()].flatMap(getPlacedUnits);
       for (const player of players) {
@@ -227,10 +227,10 @@ describe('свойства базовой игры', () => {
       deck = newDeck;
       check();
     }
-    ({ board, regionManager, players } = finalizeRegions(board, regionManager, players));
+    ({ board, regionManager, players } = finalizeRegions(board, regionManager, players, content.scoreCategories));
     check();
     const final = semanticState({ board, regionManager, players });
-    const repeated = finalizeRegions(board, regionManager, players);
+    const repeated = finalizeRegions(board, regionManager, players, content.scoreCategories);
     expect(repeated.regions).toEqual([]);
     expect(semanticState(repeated)).toEqual(final);
     return { ...final, deck };
@@ -260,21 +260,19 @@ describe('свойства базовой игры', () => {
             "id": "a",
             "meepleReserve": 7,
             "pointsByCategory": {
-              "city": 18,
-              "field": 3,
-              "monastery": 0,
-              "road": 10,
+              "city": 31,
+              "monastery": 6,
+              "road": 12,
             },
-            "score": 31,
+            "score": 49,
           },
           {
             "id": "b",
             "meepleReserve": 7,
             "pointsByCategory": {
-              "city": 9,
-              "field": 12,
-              "monastery": 0,
-              "road": 7,
+              "city": 7,
+              "monastery": 11,
+              "road": 10,
             },
             "score": 28,
           },
@@ -282,5 +280,10 @@ describe('свойства базовой игры', () => {
         "remaining": 0,
       }
     `);
+    const farmers = simulate('unit-inventory-baseline', choices, ['farmers']);
+    expect(farmers.players.map(({ score, pointsByCategory }) => ({ score, pointsByCategory }))).toEqual([
+      { score: 31, pointsByCategory: { city: 18, field: 3, monastery: 0, road: 10 } },
+      { score: 28, pointsByCategory: { city: 9, field: 12, monastery: 0, road: 7 } },
+    ]);
   });
 });

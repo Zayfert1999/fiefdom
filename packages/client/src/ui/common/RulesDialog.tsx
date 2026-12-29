@@ -1,23 +1,31 @@
-/** Справка по базовой партии, общая для главного меню и HUD. */
+/** Базовые правила и справка по дополнениям, доступным из текущего экрана. */
 import { Trans, useTranslation } from 'react-i18next';
 import { Button } from './Button';
 import { Modal } from './Modal';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Route, Church, Wheat, Castle, ChevronRight } from 'lucide-react';
+import { Route, Church, Castle, ChevronRight } from 'lucide-react';
+import { contentRegistry } from '@fiefdom/shared/content/registry';
+import type { ExpansionRef } from '@fiefdom/shared/content/types';
 import css from './Rules.module.css';
 import layout from './designSystem.module.css';
 
-const chapters = ['turn', 'meeples', 'score'] as const;
+const baseChapters = ['turn', 'meeples', 'score'] as const;
 const regions = [
   { id: 'city', Icon: Castle },
   { id: 'road', Icon: Route },
   { id: 'monastery', Icon: Church },
-  { id: 'field', Icon: Wheat },
 ];
 
-export function RulesDialog({ onClose }: { onClose: () => void }) {
+export function RulesDialog({ onClose, expansions = contentRegistry.getExpansions() }: {
+  onClose: () => void;
+  expansions?: readonly ExpansionRef[];
+}) {
   const { t } = useTranslation();
   const [step, select] = useState(0);
+  const active = expansions.filter(({ id }) => id !== 'base');
+  const chapters = active.length ? [...baseChapters, 'expansions'] : baseChapters;
+  const chapter = chapters[step] ?? 'score';
+  const next = chapters[step + 1];
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const rules = root.current;
@@ -36,7 +44,7 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
           </Button>
         ))}
       </div>
-      {step === 0 ? (
+      {chapter === 'turn' ? (
         <>
           <p>{t('rules.intro')}</p>
           <ol>
@@ -46,7 +54,7 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
           </ol>
           <div className={css.ruleCard}><Trans i18nKey="rules.camera" /></div>
         </>
-      ) : step === 1 ? (
+      ) : chapter === 'meeples' ? (
         <>
           <p><Trans i18nKey="rules.reserve" /></p>
           <div className={css.ruleCard}>
@@ -54,10 +62,9 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
             <p>{t('rules.occupied')}</p>
           </div>
           <p><Trans i18nKey="rules.returnMeeple" /></p>
-          <p><Trans i18nKey="rules.claimField" /></p>
           <p><Trans i18nKey="rules.merge" /></p>
         </>
-      ) : (
+      ) : chapter === 'score' ? (
         <>
           <p>{t('rules.scoreIntro')}</p>
           <div className={css.regions}>
@@ -71,15 +78,24 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div className={css.ruleCard}><Trans i18nKey="rules.example" /></div>
         </>
-      )}
+      ) : active.map(({ id }) => {
+        const paragraphs = t(`rules.expansionDetails.${id}`, { returnObjects: true });
+        return (
+          <section key={id} className={css.ruleCard}>
+            <strong>{t(`expansions.${id}.name`)}</strong>
+            {Array.isArray(paragraphs) && paragraphs.map(paragraph =>
+              typeof paragraph === 'string' ? <p key={paragraph}>{paragraph}</p> : null)}
+          </section>
+        );
+      })}
     </div>
   );
 
   return (
     <Modal title={t('rules.title')} onClose={onClose} actions={
-      <Button variant="primary" className={css.gold} onClick={() => (step === 2 ? onClose() : select(step + 1))}>
-        {step === 2 ? t('common.gotIt') : t('rules.next', { chapter: t('rules.' + chapters[step + 1]) })}
-        {step !== 2 && <ChevronRight aria-hidden="true" />}
+      <Button variant="primary" className={css.gold} onClick={() => (next ? select(step + 1) : onClose())}>
+        {next ? t('rules.next', { chapter: t('rules.' + next) }) : t('common.gotIt')}
+        {next && <ChevronRight aria-hidden="true" />}
       </Button>
     }>
       {content}

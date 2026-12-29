@@ -9,6 +9,7 @@ import { WORLD_BOUNDS } from '../game/constants';
 
 export const GameConfigSchema = z.strictObject({
   expansions: z.array(z.string().min(1)),
+  showRegions: z.boolean().optional(),
 }).superRefine((config, ctx) => {
   try {
     resolveGameContent(config);
@@ -33,7 +34,6 @@ export const CreateRoomSchema = z.object({
       incrementSeconds: z.number().int().min(TIME_CONTROL_LIMITS.incrementSeconds.min).max(TIME_CONTROL_LIMITS.incrementSeconds.max),
     }),
     maxPlayers: z.number().int().min(2).max(5),
-    showRegions: z.boolean().default(true),
     showDeadCells: z.boolean().default(true),
     enabledDeckView: z.boolean().default(true),
   }),

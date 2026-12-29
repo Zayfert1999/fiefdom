@@ -67,7 +67,7 @@ it('отклоняет чужую и устаревшую цель без изм
   expect(result.deltas.get('a')).toMatchObject({ score: 3, unitsReturned: new Map([[keeper.id, 1]]) });
   expect(getPlacedUnits(result.board.get('0,0'))).toEqual([]);
   expect(result.regionManager.getMetadata('0,0:monastery')).toMatchObject({ isScored: true, isComplete: false });
-  expect(finalizeRegions(result.board, result.regionManager, result.players).regions).toEqual([]);
+  expect(finalizeRegions(result.board, result.regionManager, result.players, baseScoreCategories).regions).toEqual([]);
 });
 
 it.each([0, 6])('при отзыве на соседстве %i дальнейшее окружение не приносит новых очков', recallAt => {

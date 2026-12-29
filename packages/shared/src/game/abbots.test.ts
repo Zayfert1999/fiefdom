@@ -57,7 +57,7 @@ describe('дополнение «Аббаты»', () => {
     expect(active.deck.filter(tile => tile.gardenCenter)).toHaveLength(8);
     expect(active.players.map(player => getTotalUnitCount(player.inventory))).toEqual([8, 8]);
     expect(base.players.map(player => getTotalUnitCount(player.inventory))).toEqual([7, 7]);
-    expect(active.content.scoreCategories.map(category => category.id)).toEqual(['city', 'road', 'monastery', 'garden', 'field']);
+    expect(active.content.scoreCategories.map(category => category.id)).toEqual(['city', 'road', 'monastery', 'garden']);
     expect(base.players[0].pointsByCategory).not.toHaveProperty('garden');
   });
 
@@ -75,7 +75,7 @@ describe('дополнение «Аббаты»', () => {
     for (const { id, type } of features) {
       for (const unitType of ['meeple', 'abbot']) {
         const action = { type: 'placeUnit', unitType, featureId: id } as const;
-        const legal = unitType === 'meeple' ? type !== 'garden' : type === 'monastery' || type === 'garden';
+        const legal = unitType === 'meeple' ? type !== 'garden' && type !== 'field' : type === 'monastery' || type === 'garden';
         expect(actions.some(candidate => candidate.type === 'placeUnit' &&
           candidate.unitType === unitType && candidate.featureId === id), `${unitType}/${type}`).toBe(legal);
         expect(applyMove(turn, 'a', placement, action).ok, `${unitType}/${type}`).toBe(legal);
@@ -132,7 +132,7 @@ describe('дополнение «Аббаты»', () => {
     expect(result.regionManager.getMetadata('0,0:garden')).toMatchObject({ isScored: true, isComplete: false });
     expect(result.players[0]).toMatchObject({ score: 2, pointsByCategory: { garden: 2, monastery: 0 }, inventory: { abbot: { available: 1 } } });
     expect(getPlacedUnits(result.board.get('0,0'))).toEqual([]);
-    expect(finalizeRegions(result.board, result.regionManager, result.players).regions).toEqual([]);
+    expect(finalizeRegions(result.board, result.regionManager, result.players, game.content.scoreCategories).regions).toEqual([]);
   });
 
   it.each(['early', 'surrounded', 'completeWithPlacement'] as const)('обрабатывает окружение сада при действии %s', mode => {
@@ -188,7 +188,7 @@ describe('дополнение «Аббаты»', () => {
     const result = commit(turn, placeAt(0, 2), recall);
     expect(result.regions).toMatchObject([{ reason: 'recall', category: 'garden', points: 8, isComplete: false }]);
     expect(result.players[0].inventory.abbot.available).toBe(1);
-    expect(finalizeRegions(result.board, result.regionManager, result.players).regions).toEqual([]);
+    expect(finalizeRegions(result.board, result.regionManager, result.players, game.content.scoreCategories).regions).toEqual([]);
   });
 
   it('сразу возвращает аббата с нового сада в уже окружённой клетке', () => {
@@ -210,13 +210,13 @@ describe('дополнение «Аббаты»', () => {
   });
 
   it('считает занятый сад и монастырь на финале по отдельным категориям', () => {
-    const { monastery, state } = startGarden();
+    const { game, monastery, state } = startGarden();
     expect(applyMove(state, 'a', placeAt(1, 0), monk)).toMatchObject({ ok: false, error: 'NO_MEEPLES' });
     const turn = { ...state, currentTurn: 1, drawnTile: monastery };
     const result = commit(turn, placeAt(1, 0), monk);
     expect(result.regionManager.canPlaceUnit('1,0:monastery', 'meeple')).toBe(false);
     expect(result.regionManager.canPlaceUnit('1,0:monastery', 'abbot')).toBe(false);
-    const final = finalizeRegions(result.board, result.regionManager, result.players);
+    const final = finalizeRegions(result.board, result.regionManager, result.players, game.content.scoreCategories);
     expect(final.regions.map(({ category, points, reason }) => [category, points, reason])).toEqual([
       ['garden', 3, 'final'], ['monastery', 3, 'final'],
     ]);

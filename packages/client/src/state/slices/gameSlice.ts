@@ -138,7 +138,7 @@ function restoreLocalCheckpoint(data: DeserializedGameState, fallback: TimeContr
         : game.currentTurn;
     const finished = acceptedMove &&
         (game.deck.length === 0 || game.players.length - timers.timedOutPlayerIds.length < 2);
-    const finalized = finished ? finalizeRegions(game.board, game.regionManager, game.players) : null;
+    const finalized = finished ? finalizeRegions(game.board, game.regionManager, game.players, game.content.scoreCategories) : null;
     const phase: GamePhase = finished ? 'gameOver' : acceptedMove ? 'startTurn' : game.phase;
     return {
         ...game,
@@ -190,6 +190,7 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
 
         get().resetScoreAnimations({
             ...initial,
+            showRegions: config.showRegions ?? true,
             deckCount: initial.deck.length,
             phase: 'startTurn',
             debugSelectedTile: null,
@@ -291,6 +292,9 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
                 unitType: actionable.has(MEEPLE_UNIT_ID) ? MEEPLE_UNIT_ID : availableTypes[0] ?? types[0] ?? null,
                 selected: null },
         });
+        // Пропуск отправляется тем же путём, что и обычное подтверждение.
+        // Список Shared уже учитывает отзыв аббата даже при пустом запасе.
+        if (actions.length === 1) get().confirmUnitAction();
     },
     // Подтверждает выбранное действие или пропуск вместе с установкой тайла.
     confirmUnitAction: () => {
@@ -422,7 +426,8 @@ export const createGameSlice: StateCreator<GameStore, [], [], GameSlice> = (set,
 
     processEndGameInStore: (nextTurn: number) => {
         const state = get();
-        const result = finalizeRegions(state.board, state.regionManager, state.players);
+        if (!state.content) return;
+        const result = finalizeRegions(state.board, state.regionManager, state.players, state.content.scoreCategories);
         state.publishWithPresentation(
             { board: result.board, regionManager: result.regionManager, players: result.players, phase: 'endTurn' },
             { regions: result.regions, finalScoring: true },

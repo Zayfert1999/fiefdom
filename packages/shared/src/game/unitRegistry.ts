@@ -59,7 +59,7 @@ export const unitRegistry = createUnitRegistry([
     id: 'meeple',
     expansionId: 'base',
     rules: {
-      placement: { featureTypes: ['road', 'city', 'monastery', 'field'], requiresEmptyRegion: true },
+      placement: { featureTypes: ['road', 'city', 'monastery'], requiresEmptyRegion: true },
       blocksPlacement: true,
       majorityWeight: 1,
       returnsOnScoring: true,

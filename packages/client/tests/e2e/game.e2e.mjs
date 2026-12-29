@@ -382,7 +382,7 @@ async function startNetworkPair(page, guest, { abbots = false, rememberedAbbots 
     await hostAbbots.click();
     await expect(hostAbbots).not.toBeChecked();
     await expect(guestAbbots).not.toBeChecked();
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('fiefdom.expansions.v1'))).toBe('[]');
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('fiefdom.expansions.v1')).expansions)).toEqual([]);
     expect(await changeConfig(guest, ['abbots'])).toMatchObject({ code: 'NOT_HOST' });
     expect(await changeConfig(page, ['missing'])).toMatchObject({ code: 'INVALID_DATA' });
     await expect(hostAbbots).not.toBeChecked();
@@ -453,7 +453,7 @@ test('аббаты в локальной партии: выбор дополне
       ? [...element.querySelectorAll('tbody tr')].map(row => row.children[garden.cellIndex].textContent)
       : [...garden.parentElement.querySelectorAll('td')].map(cell => cell.textContent);
     return { categories: headers.filter(name => scores.includes(name)), values };
-  })).toEqual({ categories: ['Города', 'Дороги', 'Монастыри', 'Сады', 'Поля'], values: ['0', '0'] });
+  })).toEqual({ categories: ['Города', 'Дороги', 'Монастыри', 'Сады'], values: ['0', '0'] });
   await page.getByRole('button', { name: 'Выйти в лобби' }).click();
   await page.getByRole('dialog', { name: 'Выйти в лобби?' }).getByRole('button', { name: 'Выйти', exact: true }).click();
   await page.getByRole('button', { name: 'Локальная игра', exact: true }).click();
@@ -468,6 +468,127 @@ test('аббаты в локальной партии: выбор дополне
   await expect(page.getByTitle('Запас юнитов')).toHaveText(['7', '7']);
   await hudPlayer(page, 0).click();
   await expect(stats.getByText('Сады', { exact: true })).toHaveCount(0);
+});
+
+test('фермеры локально: предпочтение подсветки, финальный показ и результаты пяти игроков', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Как играть?', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Дополнения', exact: true }).click();
+  await expect(page.getByRole('dialog').getByText('Фермеры и поля', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('Аббаты и сады', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Понятно', exact: true }).click();
+  const openLobby = () => page.getByRole('button', { name: 'Локальная игра', exact: true }).click();
+  await openLobby();
+  const farmers = page.getByRole('checkbox', { name: 'Фермеры и поля', exact: true });
+  const highlights = page.getByRole('checkbox', { name: 'Подсветка занятых полей', exact: true });
+  await expect(farmers).not.toBeChecked();
+  await expect(highlights).toHaveCount(0);
+  await farmers.check();
+  await expect(highlights).toBeChecked();
+  await highlights.uncheck();
+  await farmers.uncheck();
+  await expect(highlights).toHaveCount(0);
+  await page.reload();
+  await openLobby();
+  await expect(farmers).not.toBeChecked();
+  await farmers.check();
+  await expect(highlights).not.toBeChecked();
+  const addPlayer = page.getByRole('button', { name: 'Добавить игрока', exact: true });
+  for (let index = 0; index < 3; index++) await addPlayer.click();
+  await page.evaluate(async path => {
+    const { useGameStore } = await import(path);
+    const { initGame } = useGameStore.getState();
+    useGameStore.setState({
+      initGame: (...args) => {
+        initGame(...args);
+        const cap = useGameStore.getState().deck.find(tile => tile.id === 'tile_FFRF-M');
+        useGameStore.setState({ deck: [cap], deckCount: 1 });
+      },
+    });
+  }, storeModule);
+  await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
+  await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFRF-M' });
+  await expect(page.getByTitle('Запас юнитов')).toHaveCount(5);
+  await page.getByRole('button', { name: 'Меню партии', exact: true }).click();
+  await page.getByRole('button', { name: 'Как играть?', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Дополнения', exact: true }).click();
+  await expect(page.getByRole('dialog').getByText('Фермеры и поля', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('Аббаты и сады', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Понятно', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Закрыть', exact: true }).click();
+
+  await choose(page, 1, 0);
+  const draft = await page.evaluate(async path => {
+    const { useGameStore } = await import(path);
+    const { selectFieldHighlights } = await import('/src/renderer3d/overlays/regionHighlights.ts');
+    const state = useGameStore.getState();
+    const fields = state.moveSnapshot.drawnTile.features.filter(({ type }) => type === 'field');
+    const action = state.unitActionDraft.actions.find(candidate => fields.some(({ id }) => id === candidate.featureId));
+    if (action) state.selectUnitAction(action, { x: 50, y: 50 });
+    return { position: action?.featureId, highlights: selectFieldHighlights(state) };
+  }, storeModule);
+  expect(draft.position).toBeTruthy();
+  expect(draft.highlights).toBe(false);
+  await confirm(page, true);
+  await expect.poll(() => observe(page)).toMatchObject({ phase: 'endTurn', ghosts: 1 });
+  const table = page.getByRole('table', { name: 'Очки по категориям' });
+  await expect(table.getByText('Поля', { exact: true })).toBeVisible();
+  await expect(table.getByText('Сады', { exact: true })).toHaveCount(0);
+  await expect.poll(() => observe(page)).toMatchObject({
+    phase: 'gameOver', ghosts: 0, availableMeeples: 0,
+    players: Array.from({ length: 5 }, () => ({ score: 0, meepleReserve: 7, pointsByCategory: { field: 0 } })),
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('фермеры в комнате: настройка хоста видна гостю и восстанавливается после переподключения', async ({ page, browser, viewport, isMobile, hasTouch }) => {
+  const peer = await browser.newContext({ viewport, isMobile, hasTouch, locale: 'ru-RU' });
+  try {
+    const guest = await peer.newPage();
+    await guest.addInitScript(() => localStorage.setItem('fiefdom.expansions.v1', JSON.stringify({ expansions: [], showRegions: true })));
+    await Promise.all([page.goto('/'), guest.goto('/')]);
+    await page.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
+    await page.getByRole('button', { name: 'Создать комнату', exact: true }).click();
+    const farmers = target => target.getByRole('checkbox', { name: 'Фермеры и поля', exact: true });
+    const highlights = target => target.getByRole('checkbox', { name: 'Подсветка занятых полей', exact: true });
+    await farmers(page).check();
+    await expect(highlights(page)).toBeChecked();
+    await page.getByRole('button', { name: 'Создать', exact: true }).click();
+    await expect(page.locator('[data-screen=waiting]')).toBeVisible();
+    await guest.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
+    await guest.locator('li button:enabled').first().click();
+    await expect(farmers(guest)).toBeChecked();
+    await expect(highlights(guest)).toBeChecked();
+    await expect(highlights(guest)).toBeDisabled();
+    await highlights(page).click();
+    await expect(highlights(page)).not.toBeChecked();
+    await expect(highlights(guest)).not.toBeChecked();
+
+    await guest.getByRole('button', { name: 'Готов', exact: true }).click();
+    await page.getByRole('button', { name: 'Готов', exact: true }).click();
+    await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
+    await expect.poll(() => observe(guest)).toMatchObject({ board: ['0,0'] });
+    await guest.reload();
+    await guest.getByRole('button', { name: /Продолжить/ }).click();
+    const snapshot = target => target.evaluate(async path => {
+      const { useGameStore } = await import(path);
+      const state = useGameStore.getState();
+      return {
+        expansions: state.content?.expansions.map(({ id }) => id),
+        showRegions: state.showRegions,
+        preferences: JSON.parse(localStorage.getItem('fiefdom.expansions.v1')),
+      };
+    }, storeModule);
+    await expect.poll(() => snapshot(page)).toEqual({
+      expansions: ['base', 'farmers'], showRegions: false, preferences: { expansions: ['farmers'], showRegions: false },
+    });
+    await expect.poll(() => snapshot(guest)).toEqual({
+      expansions: ['base', 'farmers'], showRegions: false, preferences: { expansions: [], showRegions: true },
+    });
+  } finally {
+    await peer.close();
+  }
 });
 
 test('аббаты в сетевой партии: отзыв последним ходом и восстановление результата', async ({ page, browser, viewport, isMobile, hasTouch }) => {

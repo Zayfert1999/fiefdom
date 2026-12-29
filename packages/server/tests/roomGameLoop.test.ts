@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyMove } from '@fiefdom/shared/game/applyMove';
 import { resolutionDurationMs } from '@fiefdom/shared/game/animationTiming';
 import { finalizeRegions } from '@fiefdom/shared/game/applyRegions';
+import { resolveGameContent } from '@fiefdom/shared/content/resolveGameContent';
 import type { MoveCommand, RoomSettings, ServerToClientEvents } from '@fiefdom/shared/protocol/events';
 import { MoveCommandSchema } from '@fiefdom/shared/protocol/schemas';
 import { PlayerConnection } from '../src/state/PlayerConnection';
@@ -17,7 +18,7 @@ import { logger } from '../src/utils/logger';
 type StateMessage = Parameters<ServerToClientEvents['game:state-update']>[0];
 const timeControl = { baseSeconds: 300, incrementSeconds: 3 };
 const settings: RoomSettings = {
-  maxPlayers: 2, isPrivate: false, showRegions: true, showDeadCells: true, enabledDeckView: true,
+  maxPlayers: 2, isPrivate: false, showDeadCells: true, enabledDeckView: true,
   timeControl, gameConfig: { expansions: [] },
 };
 
@@ -273,7 +274,7 @@ describe('серверная обработка хода', () => {
     const recall = prepareAbbots(true);
     const move = applyMove(state, 'a', recall.tile, recall.action);
     if (!move.ok) throw new Error(move.error);
-    const expected = finalizeRegions(move.board, move.regionManager, move.players);
+    const expected = finalizeRegions(move.board, move.regionManager, move.players, resolveGameContent(roomSettings.gameConfig).scoreCategories);
     const ack = loop.handleCommitMove('a', recall, Date.now());
     if (!ack.ok) throw new Error(ack.code);
     const [played, final] = updates('b').slice(-2);
@@ -327,7 +328,6 @@ describe('серверная обработка хода', () => {
     expect(state.finalizeGame()).toEqual([]);
   });
 
-  it('останавливает часы пустой комнаты и сразу возобновляет их при возвращении', () => {
   it('сохраняет отсчёт часов при отключении отмеченной фоновой вкладки', () => {
     prepare();
     first.foreground = false;
@@ -339,6 +339,7 @@ describe('серверная обработка хода', () => {
     expect(state.currentPlayer.id).toBe('a');
   });
 
+  it('останавливает часы пустой комнаты и сразу возобновляет их при возвращении', () => {
     prepare();
     vi.advanceTimersByTime(250);
     first.isDisconnected = true;
@@ -364,7 +365,18 @@ describe('серверная обработка хода', () => {
     });
     expect(state.finalizeGame()).toEqual([]);
   });
-  it('возвращает крестьянина при финальной оценке, если последний тайл ничего не замкнул', () => {
+  it('отклоняет фермера без дополнения и сохраняет авторитетный снимок', () => {
+    roomSettings.gameConfig = { expansions: ['abbots'], showRegions: true };
+    prepare(false);
+    const move = command(1, false);
+    move.action = { type: 'placeUnit', unitType: 'meeple', featureId: state.drawnTile!.features.find(feature => feature.type === 'field')!.id };
+    const before = state.serializePublic(loop.getClockSnapshot());
+    expect(loop.handleCommitMove('a', move, Date.now()).ok).toBe(false);
+    expect(state.serializePublic(loop.getClockSnapshot())).toEqual(before);
+  });
+
+  it.each([true, false])('оценивает и возвращает фермера последним ходом при подсветке %s', showRegions => {
+    roomSettings.gameConfig = { expansions: ['farmers'], showRegions };
     prepare(false);
     state.deck = [];
     const move = command(1, false);
@@ -373,6 +385,7 @@ describe('серверная обработка хода', () => {
     expect(latest('a').presentation).toMatchObject({
       kind: 'final', regions: [{ type: 'field', isComplete: false, points: 0 }],
     });
+    expect(latest('b').gameState.expansions).toEqual(latest('a').gameState.expansions);
     expect(getUnitCount(state.players[0].inventory, 'meeple')).toBe(7);
     expect([...state.board.values()].every(tile => getPlacedUnits(tile).length === 0)).toBe(true);
   });

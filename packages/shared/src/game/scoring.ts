@@ -342,6 +342,7 @@ export function scanRegionCompletions(
 export function findUnscoredRegionsWithMeeples(
   board: Map<string, PlacedTile>,
   rm: RegionManager,
+  activeCategories: ReadonlySet<ScoreCategoryId>,
 ): CompletedRegion[] {
   const regions: CompletedRegion[] = [];
   const processedRoots = new Set<string>();
@@ -353,6 +354,8 @@ export function findUnscoredRegionsWithMeeples(
       if (!root || processedRoots.has(root)) continue;
       processedRoots.add(root);
 
+      const meta = rm.getMetadata(root);
+      if (!meta || !activeCategories.has(meta.type)) continue;
       const region = buildCompletedRegion(board, rm, root);
       if (region) regions.push(region);
     }

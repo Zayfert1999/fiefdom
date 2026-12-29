@@ -4,6 +4,7 @@ import { createUnitInventory } from '@fiefdom/shared/game/unitInventory';
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { resolveGameContent } from '@fiefdom/shared/content/resolveGameContent';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
+import { createUnitRegistry } from '@fiefdom/shared/game/unitRegistry';
 import { buildCompletedRegion, checkRegionCompleteness } from '@fiefdom/shared/game/scoring';
 import { applyTileToBoardAndRM, getValidPlacementCells, getValidRotations } from '@fiefdom/shared/game/tileUtils';
 import type { PlacedTile, Player, TileDefinition, TileInstance } from '@fiefdom/shared/game/types';
@@ -12,10 +13,10 @@ import type { GameStore } from '@/state/useGameStore';
 export const SEED = 72183;
 
 export function makeFixture(now: number) {
-  const content = resolveGameContent({ expansions: [] });
+  const content = resolveGameContent({ expansions: ['farmers'] });
   const definitions = content.tiles;
   let board = new Map<string, PlacedTile>();
-  let regions = new RegionManager();
+  let regions = new RegionManager(createUnitRegistry(content.units));
   let seed = SEED;
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   const instance = (tile: TileDefinition, index: number): TileInstance => ({ id: tile.id, features: tile.features, geometrySeed: `${SEED}:${tile.id}:${index}` });

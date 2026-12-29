@@ -162,7 +162,8 @@ export class ServerGameState {
 
   /** Применяет финальный подсчёт теми же правилами, что и локальный режим. */
   finalizeGame() {
-    const result = finalizeRegions(this.board, this.regionManager, this.players);
+    if (!this.content) throw new Error('Партия ещё не инициализирована');
+    const result = finalizeRegions(this.board, this.regionManager, this.players, this.content.scoreCategories);
     this.board = result.board;
     this.regionManager = result.regionManager;
     this.players = result.players;

@@ -159,15 +159,15 @@
     "score": "Scoring",
     "expansions": "Expansions",
     "intro": "Score more points than your opponents. At the start of your turn, your tile appears at the bottom of the screen and valid spaces light up.",
-    "preview": "<b>Preview the tile.</b> Select a highlighted space. Use the rotate button or press R to turn the tile. The game checks that roads, cities, and fields match along the edges.",
-    "place": "<b>Select “Place tile”.</b> You can choose a different highlighted space before confirming.",
-    "claim": "<b>Choose a feature to score.</b> Select a marker on the new tile and confirm with “Place”. Select “Skip” to keep your piece for later. “Back to tile” returns you to the space selection.",
-    "camera": "<b>Need a better view?</b> Switch to tactical view (V). Select “View entire board” (Home) to see the whole board.",
-    "reserve": "In the base game, you have <b>7 meeples</b> in your color. Your reserve is shown next to your name. You can place one meeple on the new tile each turn.",
+    "preview": "<strong>Preview the tile.</strong> Select a highlighted space. Use the rotate button or press R to turn the tile. The game checks that roads, cities, and fields match along the edges.",
+    "place": "<strong>Select “Place tile”.</strong> You can choose a different highlighted space before confirming.",
+    "claim": "<strong>Choose a feature to score.</strong> Select a marker on the new tile and confirm with “Place”. Select “Skip” to keep your piece for later. “Back to tile” returns you to the space selection.",
+    "camera": "<strong>Need a better view?</strong> Switch to tactical view (V). Select “View entire board” (Home) to see the whole board.",
+    "reserve": "In the base game, you have <strong>7 meeples</strong> in your color. Your reserve is shown next to your name. You can place one meeple on the new tile each turn.",
     "noMarker": "Why is there no marker?",
     "occupied": "You cannot claim a connected region that already has a piece, even if it is far away or belongs to you.",
-    "returnMeeple": "<b>When does a meeple return?</b> When a city, road, or monastery is completed, it scores and the meeple returns to your reserve, regardless of who placed the last tile.",
-    "merge": "<b>If features merge,</b> the player with the most meeples on the combined feature scores. Every tied leader gets the full points.",
+    "returnMeeple": "<strong>When does a meeple return?</strong> When a city, road, or monastery is completed, it scores and the meeple returns to your reserve, regardless of who placed the last tile.",
+    "merge": "<strong>If features merge,</strong> the player with the most meeples on the combined feature scores. Every tied leader gets the full points.",
     "scoreIntro": "Check the score next to each player’s name. After the last turn, occupied incomplete features score. The game results show how many points each category earned.",
     "cityScore": "2 per tile and 2 per shield",
     "cityText": "Close the walls with no gaps inside. At the end of the game, an incomplete city scores 1 point per tile and shield.",
@@ -189,7 +189,7 @@
         "A completed garden scores 9 points. At the end of the game, an incomplete garden scores one point for its tile and one for each surrounding tile."
       ]
     },
-    "example": "A city with 3 tiles and one shield scores <b>8 points</b> if complete or <b>4 points</b> if incomplete.",
+    "example": "A city with 3 tiles and one shield scores <strong>8 points</strong> if complete or <strong>4 points</strong> if incomplete.",
     "next": "Next · {{chapter}}"
   },
   "results": {
@@ -305,7 +305,9 @@
     "joining": "Joining…",
     "sessionSettings": "Game options",
     "showDeadCells": "Show blocked cells",
+    "showDeadCellsDescription": "Marks cells where none of the available tiles can be placed.",
     "viewDeck": "Allow viewing the deck",
+    "viewDeckDescription": "Lets players see which tiles remain in the deck during the game.",
     "roomWithCode": "Room · {{code}}",
     "playerColorNamed": "Player color · {{name}}",
     "kickNamed": "Remove · {{name}}",
@@ -313,15 +315,17 @@
     "defaultPlayer": "Player {{number, number}}"
   },
   "time": {
-    "fischer": "Fischer clock",
+    "control": "Time control",
     "limit": "Enable time limit",
     "custom": "Custom",
-    "baseValue": "Base time: <b>{{minutes, number}} min</b>",
-    "incrementValue": "Increment per turn: <b>+{{seconds, number}} s</b>",
+    "baseValue": "Base time: <strong>{{minutes, number}} min</strong>",
+    "incrementValue": "Increment per turn: <strong>+{{seconds, number}} s</strong>",
     "minutes": "{{count, number}} min",
     "seconds": "{{count, number}} s",
     "baseAndSeconds": "{{minutes}} {{seconds}}",
-    "withIncrement": "{{base}} + {{increment}}"
+    "withIncrement": "{{base}} + {{increment}}",
+    "perPlayer": "{{base}} per player",
+    "perPlayerWithIncrement": "{{base}} per player · +{{increment}} per turn"
   },
   "push": {
     "heading": "Notifications",

@@ -23,7 +23,7 @@ export function ExpansionSettings({ value, onChange, setup = false }: {
   const highlightsId = `${sectionId}-highlights`;
 
   return (
-    <fieldset className={styles.expansionSettings}>
+    <fieldset className={`${styles.settingsGroup} ${styles.expansionSettings}`}>
       <legend>{setup ? t('lobby.gameSet') : t('lobby.expansions')}</legend>
       {setup && (
         <div className={styles.expansionRow}>

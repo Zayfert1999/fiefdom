@@ -145,15 +145,15 @@ export function LocalLobbyView({
             )}
           </div>
 
-          <div>
+          <div className={styles.localSettings}>
             <ExpansionSettings setup value={gameConfig} onChange={setPreferredGameConfig} />
-            <TimeControlSettings value={localTimeControl} onChange={setLocalTimeControl} allowDisable />
             <SessionSettings
               showDeadCells={showDeadCells}
               enabledDeckView={enabledDeckView}
               onToggleDeadCells={toggleDeadCells}
               onToggleDeckView={toggleDeckView}
             />
+            <TimeControlSettings value={localTimeControl} onChange={setLocalTimeControl} allowDisable />
           </div>
         </div>
         <button onClick={() => startGame(gameConfig)} disabled={!canStart} className={styles.buttonSuccess}>

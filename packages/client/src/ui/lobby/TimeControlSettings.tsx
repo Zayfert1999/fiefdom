@@ -1,13 +1,5 @@
-// Управляемая настройка времени на партию для лобби.
-// Используется и в LocalLobby, и в NetworkLobby — как и SessionSettings.
-// Controlled-компонент: значение и колбэк приходят через пропсы.
-//
-// Онлайн-игра: таймер обязателен (`allowDisable` не передаётся — переключателя нет).
-// Локальная игра: `allowDisable` показывает переключатель «Таймер», выключенный
-// таймер = value === null.
-
+/** Настройка времени с обязательными часами в сети и переключателем в локальном лобби. */
 import { Trans, useTranslation } from 'react-i18next';
-import { Clock } from 'lucide-react';
 import { useState } from 'react';
 import {
   TIME_CONTROL_LIMITS,
@@ -56,27 +48,22 @@ export const TimeControlSettings = ({
     onChange(normalizeTimeControl({ ...current, ...patch }));
 
   return (
-    <div className={`${lobbyStyles.settingsPanel} ${styles.panel}`}>
-      <h3 className={lobbyStyles.sectionTitle}><Clock size={20} aria-hidden="true" /> {t("time.fischer")}</h3>
-
-      {/* Переключатель — только там, где таймер можно отключить */}
-      {allowDisable && (
-        <label className={`${lobbyStyles.settingRow} ${styles.toggle}`}>
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => onChange(e.target.checked ? current : null)}
-            disabled={disabled}
-            className={lobbyStyles.settingCheckbox}
-          />
-          <span className={lobbyStyles.settingLabel}>{t("time.limit")}</span>
-        </label>
-      )}
+    <fieldset className={`${lobbyStyles.settingsGroup} ${styles.panel}`}>
+      <legend>
+        {allowDisable ? (
+          <label className={styles.toggle}>
+            {t('time.control')}
+            <input type="checkbox" checked={enabled} disabled={disabled}
+              aria-label={t('time.limit')} className={lobbyStyles.settingCheckbox}
+              onChange={event => onChange(event.target.checked ? current : null)} />
+          </label>
+        ) : t('time.control')}
+      </legend>
 
       {enabled && (
-        <>
+        <div className={styles.body}>
           <div className={styles.summary} aria-live="polite">
-            {formatTimeControl(current, t)}
+            {formatTimeControl(current, t, 'perPlayer')}
           </div>
 
           <div className={styles.presets}>
@@ -133,8 +120,8 @@ export const TimeControlSettings = ({
               </label>
             </div>
           )}
-        </>
+        </div>
       )}
-    </div>
+    </fieldset>
   );
 };

@@ -32,11 +32,15 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
     const field = ${gameSet};
     const base = field.querySelector('input[aria-label="Базовая игра"]');
     const farmers = field.querySelector('input[aria-label="Фермеры и поля"]');
-    const clocks = field.nextElementSibling;
+    const options = field.nextElementSibling;
+    const clocks = options.nextElementSibling;
     const box = field.getBoundingClientRect();
     return base.checked && base.disabled && field.querySelector('input') === base && !farmers.checked &&
-      clocks.querySelector('h3')?.textContent.trim() === 'Часы Фишера' &&
-      clocks.nextElementSibling.matches('details') && box.left >= 0 && box.right <= innerWidth &&
+      clocks.querySelector('legend')?.textContent.trim() === 'Контроль времени' &&
+      options.querySelector('legend')?.textContent.trim() === 'Параметры партии' &&
+      [clocks, options].every(group => group.getBoundingClientRect().width === box.width &&
+        group.scrollWidth <= group.clientWidth) &&
+      box.left >= 0 && box.right <= innerWidth &&
       farmers.closest('label').getBoundingClientRect().height >= 44;
   })()`;
   const checkHighlightsDisclosure = async () => {
@@ -53,11 +57,30 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
       const offset = option.querySelector('span').getBoundingClientRect().left - parent.querySelector('span').getBoundingClientRect().left;
       const branch = getComputedStyle(option.parentElement, '::before');
       return offset >= 16 && branch.borderInlineStartWidth === '1px' &&
+        getComputedStyle(option).color === getComputedStyle(parent).color &&
+        getComputedStyle(option).color !== getComputedStyle(${description}).color &&
         option.closest('fieldset').scrollWidth <= option.closest('fieldset').clientWidth &&
         document.querySelector('${highlights}').getBoundingClientRect().left === document.querySelector('${farmers}').getBoundingClientRect().left;
     })()`), 'Вложенная подсветка полей связана со строкой фермеров');
     await button('Подсветка занятых полей');
     await wait(`!${description}.hidden && document.querySelector('${highlights}').checked`);
+    await button('Фермеры и поля');
+    assert.ok(await evaluate(`(() => {
+      const optionRow = ${details}.parentElement;
+      const parent = [...optionRow.closest('fieldset').querySelectorAll('button')]
+        .find(button => button.textContent.trim() === 'Фермеры и поля');
+      const description = document.getElementById(parent.getAttribute('aria-controls'));
+      const upper = getComputedStyle(description, '::before');
+      const lower = getComputedStyle(optionRow, '::before');
+      const upperRect = description.getBoundingClientRect();
+      const lowerRect = optionRow.getBoundingClientRect();
+      const upperX = upperRect.left + parseFloat(upper.left);
+      const lowerX = lowerRect.left + parseFloat(lower.left);
+      return !description.hidden && upper.borderLeftWidth === '1px' &&
+        Math.abs(upperX - lowerX) < 0.5 &&
+        upperRect.bottom - parseFloat(upper.bottom) >= lowerRect.top + parseFloat(lower.top);
+    })()`), 'Линия до вложенной настройки непрерывна при раскрытом описании');
+    await button('Фермеры и поля');
     await click(highlights);
     await wait(`!${description}.hidden && !document.querySelector('${highlights}').checked`);
     await button('Подсветка занятых полей');
@@ -65,6 +88,45 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
     await click(highlights);
     await click(farmers);
     await wait(`!document.querySelector('${highlights}')`);
+  };
+  const checkSessionSettings = async () => {
+    for (const label of ['Показывать мёртвые клетки', 'Просмотр колоды']) {
+      const option = `[...document.querySelectorAll('fieldset button')].find(button => button.textContent.trim() === '${label}')`;
+      const input = `input[aria-label="${label}"]`;
+      const description = `document.getElementById(${option}.getAttribute('aria-controls'))`;
+      assert.ok(await evaluate(`${option}.querySelectorAll('svg').length === 2 && ${description}.hidden`));
+      await button(label);
+      await wait(`!${description}.hidden && document.querySelector('${input}').checked`);
+      await click(input);
+      await wait(`!${description}.hidden && !document.querySelector('${input}').checked`);
+      await click(input);
+      await button(label);
+      await wait(`${description}.hidden && document.querySelector('${input}').checked`);
+    }
+  };
+  const checkTimeControls = async (local) => {
+    const clocks = `(${gameSet}).nextElementSibling.nextElementSibling`;
+    const toggle = 'input[aria-label="Ограничить время"]';
+    const presets = `${clocks}.querySelectorAll('button')`;
+    assert.ok(await evaluate(`${presets}.length === 4 && Boolean(${clocks}.querySelector('legend ${toggle}')) === ${local}`));
+    if (local) {
+      await click(toggle);
+      await wait(`${presets}.length === 0`);
+      await click(toggle);
+      await wait(`${presets}.length === 4`);
+    }
+    await button('Свой');
+    await wait(`${clocks}.querySelectorAll('input[type="range"]').length === 2`);
+    assert.deepEqual(await evaluate(`Array.from(${clocks}.querySelectorAll('label > span > strong'), value => value.textContent)`),
+      ['10 мин', '+5 с']);
+    await button('10+5');
+    await wait(`!${clocks}.querySelector('input[type="range"]')`);
+    assert.equal(await evaluate(`${clocks}.querySelector('[aria-live="polite"]').textContent`), '10 мин на игрока · +5 с за ход');
+    assert.ok(await evaluate(`(() => {
+      const buttons = [...${presets}];
+      return buttons[0].getBoundingClientRect().top === buttons[1].getBoundingClientRect().top &&
+        (buttons[2].getBoundingClientRect().top > buttons[0].getBoundingClientRect().top) === ${local};
+    })()`), 'Пресеты укладываются в две колонки на узком экране и в одну строку на широком');
   };
   // Запоминаем только реально запущенные HTML5-дорожки, оставляя декодирование и воспроизведение браузеру.
   await call('Page.addScriptToEvaluateOnNewDocument', { source: `{
@@ -146,10 +208,12 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Как играть?').focus()`);
   await button('Как играть?');
   await wait(dialogTitle('Как играть?'));
+  await wait('document.querySelector("dialog[open] ol strong")?.textContent === "Примерьте тайл."');
   await button('Далее · Миплы');
   await wait('document.querySelector("dialog button[aria-pressed=true]").textContent === "Миплы"');
+  await wait('Array.from(document.querySelectorAll("dialog[open] p strong")).some(text => text.textContent === "7 миплов")');
   await button('Очки');
-  await wait('document.querySelector("dialog[open]").textContent.includes("8 очков")');
+  await wait('Array.from(document.querySelectorAll("dialog[open] strong")).some(text => text.textContent === "8 очков")');
   for (const [width, height] of [[320,568], [568,320], [1440,900]]) {
     await viewport(width, height);
     assert.ok(await evaluate(`(() => {
@@ -195,6 +259,8 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
     assert.ok(await evaluate(gameSetLayout), `Игровой набор в форме создания комнаты при ${width}px`);
   }
   await checkHighlightsDisclosure();
+  await checkTimeControls(false);
+  await checkSessionSettings();
   await button('Создать');
   await wait('!!document.querySelector("[data-screen=waiting]")');
   await evaluate(`import('/src/state/useToastStore.ts').then(({toast})=>{
@@ -236,7 +302,7 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
         const area=document.querySelector('[class*=localContent]');
         const start=area.nextElementSibling.getBoundingClientRect();
         area.scrollTop=area.scrollHeight;
-        const settings=area.querySelector('summary').getBoundingClientRect();
+        const settings=[...area.querySelectorAll('fieldset')].at(-1).getBoundingClientRect();
         return area.clientHeight>0 && area.getBoundingClientRect().bottom<=start.top &&
           settings.bottom<=start.top && start.bottom<=innerHeight && ${gameSetLayout};
       })()`),`Лобби ${w}, игроков ${n}`);
@@ -244,6 +310,8 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   }
   await viewport(320, 568);
   await checkHighlightsDisclosure();
+  await checkTimeControls(true);
+  await checkSessionSettings();
   await viewport(1440, 900);
   await click('[aria-label^="Цвет игрока"]');
   await wait('document.querySelectorAll("dialog button:disabled").length===4');

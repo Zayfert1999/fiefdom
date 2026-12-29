@@ -80,9 +80,21 @@
 .ready { color: #b6de9e; }
 .notReady { color: var(--ui-warning); }
 .disconnected .playerStatus { color: #edb095; }
-.settingsPanel,.roomCodeContainer { padding: 10px; background: #151c1899; border-radius: var(--ui-radius); }
-.expansionSettings { min-inline-size: 0; margin: 8px 0 0; padding: 0 10px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); }
-.expansionSettings legend { padding-inline: 5px; font-size: 14px; font-weight: 600; }
+.roomCodeContainer { padding: 10px; background: #151c1899; border-radius: var(--ui-radius); }
+.settingsGroup {
+  --expansion-description-indent: 35px;
+  --expansion-description-gap: 12px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+}
+.settingsGroup > legend { padding-inline: 5px; font-size: 14px; font-weight: 600; }
+.expansionSettings {
+  --expansion-branch-start: 14px;
+}
+.roomContent .expansionSettings { margin-block-start: 8px; }
 .expansionRow { display: grid; grid-template-columns: minmax(0,1fr) 44px; align-items: center; gap: 4px; }
 .baseGameTitle { display: flex; align-items: center; gap: 8px; padding-inline: 3px; font-weight: 600; }
 .card .expansionTitle {
@@ -102,28 +114,39 @@
 .expansionTitle[aria-expanded="true"] .expansionChevron { transform: rotate(180deg); }
 .expansionToggle { min-height: 44px; display: grid; place-items: center; cursor: pointer; }
 .expansionToggle:has(:disabled) { cursor: default; }
-.expansionDescription { margin: 0 2px 12px 35px; color: var(--ui-text-muted); font: 400 14px/1.5 var(--ui-body-font); }
+.expansionDescription {
+  margin-block: 0 var(--expansion-description-gap);
+  margin-inline: var(--expansion-description-indent) 2px;
+  color: var(--ui-text-muted);
+  font: 400 14px/1.5 var(--ui-body-font);
+}
 .expansionOption { margin-inline-start: 34px; }
 .card .expansionOption .expansionTitle { min-height: 44px; font-weight: 400; }
 .expansionBranch {
   --branch-indent: 40px;
-  margin-inline-start: 14px;
+  margin-inline-start: var(--expansion-branch-start);
   padding-inline-start: var(--branch-indent);
 }
+.expansionDescription:has(+ .expansionBranch),
 .expansionBranch > .expansionRow { position: relative; }
+.expansionDescription:has(+ .expansionBranch)::before,
 .expansionBranch > .expansionRow::before {
   content: "";
   position: absolute;
+  border-inline-start: 1px solid var(--ui-text-muted);
+  pointer-events: none;
+}
+.expansionDescription:has(+ .expansionBranch)::before {
+  inset-block: -5px calc(-1 * var(--expansion-description-gap));
+  inset-inline-start: calc(var(--expansion-branch-start) - var(--expansion-description-indent));
+}
+.expansionBranch > .expansionRow::before {
   inset-block: -5px 50%;
   inset-inline-start: calc(-1 * var(--branch-indent));
   inline-size: 23px;
-  border-inline-start: 1px solid var(--ui-text-muted);
   border-block-end: 1px solid var(--ui-text-muted);
   border-end-start-radius: 6px;
-  pointer-events: none;
 }
-.card .expansionBranch .expansionTitle { color: var(--ui-text-muted); }
-.card .expansionBranch .expansionTitle:hover:enabled { color: var(--ui-accent); }
 .expansionOption p { margin: 0 4px 12px 0; color: var(--ui-text-muted); font: 400 14px/1.5 var(--ui-body-font); }
 .settingRow { cursor: pointer; }
 .settingCheckbox { width: 20px; height: 20px; accent-color: var(--ui-accent); flex: none; }
@@ -146,8 +169,6 @@
 .local .playerRow { grid-template-columns: 48px minmax(0,1fr) 44px; gap: 8px; box-shadow: none; padding: 0; background: transparent; min-height: 46px; }
 .local .removeButton { border-color: transparent; color: var(--ui-text-muted); }
 .card .editable { background: transparent; justify-content: space-between; }
-.settingsPanel summary { min-height: 44px; padding: 12px 0; cursor: pointer; }
-details.settingsPanel { padding-block: 0; }
 .overlay > div:first-child:not(.card) { flex-shrink: 0; }
 .roomActions { display: grid; gap: 8px; background: #1c2721; }
 
@@ -184,6 +205,7 @@ details.settingsPanel { padding-block: 0; }
 .local,.waiting { flex: 0 1 auto; min-height: 0; grid-template-rows: auto minmax(0,1fr) auto; }
 .localContent,.roomContent { display: grid; align-items: start; gap: 12px 26px; overflow: auto; padding: 4px; scroll-padding: 6px; }
 .localContent > div { min-width: 0; }
+.localSettings { display: grid; gap: 12px; }
 @media (max-height: 500px) {
   .overlay { gap: 8px; }
   .local,.waiting { gap: 6px; padding-block: 8px; }

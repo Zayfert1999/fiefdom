@@ -11,6 +11,7 @@
   margin: 0;
 }
 .rules b,
+.rules :is(p, li, div.ruleCard) > strong,
 .rules li::marker {
   color: #ebcb91;
 }

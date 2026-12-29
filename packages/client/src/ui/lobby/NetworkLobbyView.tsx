@@ -143,18 +143,17 @@ export function NetworkLobbyView({
 
           <ExpansionSettings setup value={gameConfig} onChange={setPreferredGameConfig} />
 
-          {/* Время на партию: слайдеры + пресеты (отключить таймер нельзя) */}
-          <TimeControlSettings
-            value={timeControl}
-            onChange={(value) => setTimeControl(value ?? DEFAULT_TIME_CONTROL)}
-          />
-
           {/*  Настройки сессии */}
           <SessionSettings
             showDeadCells={showDeadCells}
             enabledDeckView={enabledDeckView}
             onToggleDeadCells={() => setShowDeadCells(!showDeadCells)}
             onToggleDeckView={() => setEnabledDeckView(!enabledDeckView)}
+          />
+
+          <TimeControlSettings
+            value={timeControl}
+            onChange={(value) => setTimeControl(value ?? DEFAULT_TIME_CONTROL)}
           />
 
           <button

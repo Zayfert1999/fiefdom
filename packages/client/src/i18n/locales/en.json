@@ -262,6 +262,7 @@
     "removePlayer": "Remove player",
     "addPlayer": "Add player",
     "baseGame": "Base game",
+    "gameSet": "Game content",
     "start": "Start game",
     "minimumPlayers": "At least 2 players are required",
     "copyFailed": "Could not copy the code",

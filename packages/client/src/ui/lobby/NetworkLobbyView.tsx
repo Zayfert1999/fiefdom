@@ -141,12 +141,13 @@ export function NetworkLobbyView({
             <span className={styles.settingLabel}>{t("lobby.privateRoomHint")}</span>
           </label>
 
+          <ExpansionSettings setup value={gameConfig} onChange={setPreferredGameConfig} />
+
           {/* Время на партию: слайдеры + пресеты (отключить таймер нельзя) */}
           <TimeControlSettings
             value={timeControl}
             onChange={(value) => setTimeControl(value ?? DEFAULT_TIME_CONTROL)}
           />
-          <ExpansionSettings value={gameConfig} onChange={setPreferredGameConfig} />
 
           {/*  Настройки сессии */}
           <SessionSettings

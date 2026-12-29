@@ -84,6 +84,7 @@
 .expansionSettings { min-inline-size: 0; margin: 8px 0 0; padding: 0 10px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); }
 .expansionSettings legend { padding-inline: 5px; font-size: 14px; font-weight: 600; }
 .expansionRow { display: grid; grid-template-columns: minmax(0,1fr) 44px; align-items: center; gap: 4px; }
+.baseGameTitle { display: flex; align-items: center; gap: 8px; padding-inline: 3px; font-weight: 600; }
 .card .expansionTitle {
   display: flex;
   align-items: center;
@@ -103,6 +104,26 @@
 .expansionToggle:has(:disabled) { cursor: default; }
 .expansionDescription { margin: 0 2px 12px 35px; color: var(--ui-text-muted); font: 400 14px/1.5 var(--ui-body-font); }
 .expansionOption { margin-inline-start: 34px; }
+.card .expansionOption .expansionTitle { min-height: 44px; font-weight: 400; }
+.expansionBranch {
+  --branch-indent: 40px;
+  margin-inline-start: 14px;
+  padding-inline-start: var(--branch-indent);
+}
+.expansionBranch > .expansionRow { position: relative; }
+.expansionBranch > .expansionRow::before {
+  content: "";
+  position: absolute;
+  inset-block: -5px 50%;
+  inset-inline-start: calc(-1 * var(--branch-indent));
+  inline-size: 23px;
+  border-inline-start: 1px solid var(--ui-text-muted);
+  border-block-end: 1px solid var(--ui-text-muted);
+  border-end-start-radius: 6px;
+  pointer-events: none;
+}
+.card .expansionBranch .expansionTitle { color: var(--ui-text-muted); }
+.card .expansionBranch .expansionTitle:hover:enabled { color: var(--ui-accent); }
 .expansionOption p { margin: 0 4px 12px 0; color: var(--ui-text-muted); font: 400 14px/1.5 var(--ui-body-font); }
 .settingRow { cursor: pointer; }
 .settingCheckbox { width: 20px; height: 20px; accent-color: var(--ui-accent); flex: none; }

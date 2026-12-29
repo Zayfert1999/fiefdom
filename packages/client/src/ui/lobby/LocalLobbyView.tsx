@@ -1,6 +1,6 @@
 /** Настройки игроков и запуск локальной партии. */
 import { useTranslation } from 'react-i18next';
-import { Plus, X, Pencil, Castle, Play } from 'lucide-react';
+import { Plus, X, Pencil, Play } from 'lucide-react';
 import { useState } from 'react';
 import type { useGameStore } from '@/state/useGameStore';
 import { SessionSettings } from '@/ui/lobby/SessionSettings';
@@ -146,9 +146,8 @@ export function LocalLobbyView({
           </div>
 
           <div>
-            <h3 className={styles.sectionTitle}><Castle size={20} aria-hidden="true" /> {t("lobby.baseGame")}</h3>
+            <ExpansionSettings setup value={gameConfig} onChange={setPreferredGameConfig} />
             <TimeControlSettings value={localTimeControl} onChange={setLocalTimeControl} allowDisable />
-            <ExpansionSettings value={gameConfig} onChange={setPreferredGameConfig} />
             <SessionSettings
               showDeadCells={showDeadCells}
               enabledDeckView={enabledDeckView}

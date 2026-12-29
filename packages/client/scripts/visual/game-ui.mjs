@@ -27,6 +27,45 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   const closed = () => wait('!document.querySelector("dialog[open]")');
   const dialogTitle = title => `[...document.querySelectorAll('dialog[open] h2')].at(-1)?.textContent === ${JSON.stringify(title)}`;
   const settingsControls = `[...document.querySelectorAll('dialog[open]:last-of-type > [class*=modalLayout] :is(label, button)')].map(el => el.textContent.trim())`;
+  const gameSet = `[...document.querySelectorAll('fieldset')].find(field => field.querySelector('legend')?.textContent === 'Игровой набор')`;
+  const gameSetLayout = `(() => {
+    const field = ${gameSet};
+    const base = field.querySelector('input[aria-label="Базовая игра"]');
+    const farmers = field.querySelector('input[aria-label="Фермеры и поля"]');
+    const clocks = field.nextElementSibling;
+    const box = field.getBoundingClientRect();
+    return base.checked && base.disabled && field.querySelector('input') === base && !farmers.checked &&
+      clocks.querySelector('h3')?.textContent.trim() === 'Часы Фишера' &&
+      clocks.nextElementSibling.matches('details') && box.left >= 0 && box.right <= innerWidth &&
+      farmers.closest('label').getBoundingClientRect().height >= 44;
+  })()`;
+  const checkHighlightsDisclosure = async () => {
+    const farmers = 'input[aria-label="Фермеры и поля"]';
+    const highlights = 'input[aria-label="Подсветка занятых полей"]';
+    const details = `[...document.querySelectorAll('fieldset button')].find(button => button.textContent.trim() === 'Подсветка занятых полей')`;
+    const description = `document.getElementById(${details}.getAttribute('aria-controls'))`;
+    await click(farmers);
+    await wait(`!!(${details}) && ${description}.hidden && document.querySelector('${highlights}').checked`);
+    assert.ok(await evaluate(`(() => {
+      const option = ${details};
+      const parent = [...option.closest('fieldset').querySelectorAll('button')]
+        .find(button => button.textContent.trim() === 'Фермеры и поля');
+      const offset = option.querySelector('span').getBoundingClientRect().left - parent.querySelector('span').getBoundingClientRect().left;
+      const branch = getComputedStyle(option.parentElement, '::before');
+      return offset >= 16 && branch.borderInlineStartWidth === '1px' &&
+        option.closest('fieldset').scrollWidth <= option.closest('fieldset').clientWidth &&
+        document.querySelector('${highlights}').getBoundingClientRect().left === document.querySelector('${farmers}').getBoundingClientRect().left;
+    })()`), 'Вложенная подсветка полей связана со строкой фермеров');
+    await button('Подсветка занятых полей');
+    await wait(`!${description}.hidden && document.querySelector('${highlights}').checked`);
+    await click(highlights);
+    await wait(`!${description}.hidden && !document.querySelector('${highlights}').checked`);
+    await button('Подсветка занятых полей');
+    await wait(`${description}.hidden && !document.querySelector('${highlights}').checked`);
+    await click(highlights);
+    await click(farmers);
+    await wait(`!document.querySelector('${highlights}')`);
+  };
   // Запоминаем только реально запущенные HTML5-дорожки, оставляя декодирование и воспроизведение браузеру.
   await call('Page.addScriptToEvaluateOnNewDocument', { source: `{
     window.audioTracks = new Map();
@@ -147,13 +186,9 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   await button('Создать комнату');
   for (const width of [320, 390, 768, 1440]) {
     await viewport(width, 720);
-    assert.ok(await evaluate(`(() => {
-      const field = [...document.querySelectorAll('fieldset')].find(field => field.querySelector('legend')?.textContent === 'Дополнения');
-      const box = field.getBoundingClientRect();
-      return box.left >= 0 && box.right <= innerWidth && !field.querySelector('input').checked &&
-        field.querySelector('label').getBoundingClientRect().height >= 44;
-    })()`), `Дополнения в сетевом лобби при ${width}px`);
+    assert.ok(await evaluate(gameSetLayout), `Игровой набор в форме создания комнаты при ${width}px`);
   }
+  await checkHighlightsDisclosure();
   await button('Создать');
   await wait('!!document.querySelector("[data-screen=waiting]")');
   await evaluate(`import('/src/state/useToastStore.ts').then(({toast})=>{
@@ -196,13 +231,14 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
         const start=area.nextElementSibling.getBoundingClientRect();
         area.scrollTop=area.scrollHeight;
         const settings=area.querySelector('summary').getBoundingClientRect();
-        const expansion=area.querySelector('fieldset input');
         return area.clientHeight>0 && area.getBoundingClientRect().bottom<=start.top &&
-          settings.bottom<=start.top && start.bottom<=innerHeight && !expansion.checked &&
-          expansion.closest('label').getBoundingClientRect().height>=44;
+          settings.bottom<=start.top && start.bottom<=innerHeight && ${gameSetLayout};
       })()`),`Лобби ${w}, игроков ${n}`);
     }
   }
+  await viewport(320, 568);
+  await checkHighlightsDisclosure();
+  await viewport(1440, 900);
   await click('[aria-label^="Цвет игрока"]');
   await wait('document.querySelectorAll("dialog button:disabled").length===4');
   await escape();

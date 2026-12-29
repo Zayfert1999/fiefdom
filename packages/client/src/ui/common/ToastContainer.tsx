@@ -1,8 +1,10 @@
 /** Общая очередь уведомлений. Нативные диалоги располагаются выше любого z-index. */
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { LocateFixed, X } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { canInspectTile } from '@/state/slices/uiSlice';
+import { useGameStore } from '@/state/useGameStore';
 import { useToastStore, type Toast, type ToastType } from '@/state/useToastStore';
 import styles from '@/ui/common/toast.module.css';
 
@@ -25,12 +27,15 @@ const TYPE_CLASS: Record<ToastType, string> = {
 
 interface ToastItemProps {
   toast: Toast;
+  boardAvailable: boolean;
   onDismiss: (id: number) => void;
 }
 
-const ToastItem = ({ toast, onDismiss }: ToastItemProps) => {
+const ToastItem = ({ toast, boardAvailable, onDismiss }: ToastItemProps) => {
   const { t } = useTranslation();
   const [leaving, setLeaving] = useState(false);
+  const tile = toast.tile;
+  const canFocus = useGameStore(state => boardAvailable && !!tile && canInspectTile(state, tile));
 
   // После начала анимации выхода убираем toast из store
   useEffect(() => {
@@ -39,19 +44,32 @@ const ToastItem = ({ toast, onDismiss }: ToastItemProps) => {
     return () => window.clearTimeout(timer);
   }, [leaving, onDismiss, toast.id]);
 
+  const message = t(toast.message, { ...toast.values, defaultValue: toast.message });
+  const icon = (
+    <svg className={styles.icon} width="20" height="20" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10" />
+      <path d={ICONS[toast.type]} />
+    </svg>
+  );
   return (
     <div
-      className={`${styles.toast} ${TYPE_CLASS[toast.type]} ${leaving ? styles.leaving : ''}`}
+      className={`${styles.toast} ${TYPE_CLASS[toast.type]} ${canFocus ? styles.actionable : ''} ${leaving ? styles.leaving : ''}`}
       role={toast.type === 'error' ? 'alert' : 'status'}
-      onClick={() => setLeaving(true)}
-      title={t("toast.dismissHint")}
+      onClick={canFocus ? undefined : () => setLeaving(true)}
+      title={canFocus ? undefined : t("toast.dismissHint")}
     >
-      <svg className={styles.icon} width="20" height="20" viewBox="0 0 24 24" fill="none"
-        stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="10" />
-        <path d={ICONS[toast.type]} />
-      </svg>
-      <span className={styles.message}>{t(toast.message, { ...toast.values, defaultValue: toast.message })}</span>
+      {canFocus && tile ? (
+        <button type="button" className={styles.action} disabled={leaving} onClick={() => {
+          if (useGameStore.getState().inspectTile(tile)) setLeaving(true);
+        }}>
+          <LocateFixed className={styles.icon} size={20} aria-hidden="true" />
+          <span className={styles.message}>
+            {message}
+            <span className={styles.actionLabel}>{t('toast.showOnBoard')}</span>
+          </span>
+        </button>
+      ) : <>{icon}<span className={styles.message}>{message}</span></>}
       <button
         type="button"
         className={styles.close}
@@ -68,6 +86,7 @@ const ToastItem = ({ toast, onDismiss }: ToastItemProps) => {
       {toast.duration > 0 && (
         <div
           className={styles.progress}
+          aria-hidden="true"
           style={{ animationDuration: `${toast.duration}ms` }}
           onAnimationEnd={() => setLeaving(true)}
         />
@@ -81,11 +100,17 @@ const ToastItem = ({ toast, onDismiss }: ToastItemProps) => {
 function watchDialogs(update: () => void) {
   const observer = new MutationObserver(update);
   observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ['open'] });
-  return () => observer.disconnect();
+  document.addEventListener('focusin', update);
+  return () => {
+    observer.disconnect();
+    document.removeEventListener('focusin', update);
+  };
 }
 
 const toastHost = () => document.querySelector('dialog[data-recovery][open]')
-  ?? document.querySelector('dialog:modal') ?? document.querySelector('[data-notices]') ?? document.body;
+  ?? document.activeElement?.closest('dialog:modal')
+  ?? Array.from(document.querySelectorAll('dialog:modal')).pop()
+  ?? document.querySelector('[data-notices]') ?? document.body;
 
 export const ToastContainer = () => {
   const hasMessages = useToastStore(s => s.toasts.length > 0);
@@ -101,7 +126,7 @@ function ActiveToasts() {
   return createPortal(
     <div className={styles.container} role="region" aria-label={t("toast.title")}>
       {toasts.map((t) => (
-        <ToastItem key={t.id} toast={t} onDismiss={dismiss} />
+        <ToastItem key={t.id} toast={t} boardAvailable={host === document.body} onDismiss={dismiss} />
       ))}
     </div>, host
   );

@@ -3,6 +3,8 @@
 import { i18n } from '@/i18n';
 import { useGameStore } from '@/state/useGameStore';
 
+export const CONNECTION_TOAST = 'connection';
+
 /** Я ли это? */
 export function isMe(playerId: string): boolean {
   return useGameStore.getState().playerId === playerId;

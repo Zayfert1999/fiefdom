@@ -218,7 +218,10 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
   // Фоновый сигнал: без связи или без комнаты молча ничего не делаем (никаких toast-ов)
   sendActivity: () => {
     const socket = getSocket();
-    if (socket.connected && get().roomId !== null) socket.emit('game:activity');
+    if (socket.connected && get().roomId !== null) {
+      socket.emit('game:activity');
+      toast.dismissKey('afk-warning');
+    }
   },
 
   // 🔎 БРАУЗЕР КОМНАТ

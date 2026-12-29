@@ -36,7 +36,7 @@
   pointer-events: auto;
 }
 :global(body):has([data-step]) > .container {
-  max-height: max(52px, min(32dvh, calc(100dvh - var(--notice-bottom) - 145px)));
+  max-height: max(62px, min(32dvh, calc(100dvh - var(--notice-bottom) - 145px)));
 }
 
 .toast {
@@ -81,7 +81,50 @@
   overflow-wrap: anywhere;
 }
 
+.actionable {
+  padding-block: 4px 6px;
+  border-color: #698292;
+}
+
+.action {
+  min-width: 0;
+  min-height: 48px;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.actionLabel {
+  display: block;
+  color: var(--toast-accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.action:hover .actionLabel,
+.action:focus-visible .actionLabel {
+  text-decoration: underline;
+}
+
+.action:focus-visible,
+.close:focus-visible {
+  outline: 2px solid var(--toast-accent);
+  outline-offset: -2px;
+}
+
 .close {
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
   min-width: 44px;
   min-height: 44px;
@@ -110,11 +153,17 @@
   animation-name: toastProgress;
   animation-timing-function: linear;
   animation-fill-mode: forwards;
+  pointer-events: none;
 }
 
-/* Пауза таймера при наведении — можно спокойно дочитать */
-.toast:hover .progress {
+.toast:focus-within .progress {
   animation-play-state: paused;
+}
+
+@media (hover: hover) {
+  .toast:hover .progress {
+    animation-play-state: paused;
+  }
 }
 
 @keyframes toastIn {
@@ -140,11 +189,13 @@
   to   { transform: scaleX(0); }
 }
 
-/* Пользователям с reduced-motion — без появления с переходом (таймер-полоска остаётся: она задаёт время жизни) */
+/* Скрытая полоска продолжает отсчитывать время показа. */
 :global([data-reduce-ui]) .toast { animation: none; }
+:global([data-reduce-ui]) .progress { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .toast,
   .leaving {
     animation: none;
   }
+  .progress { visibility: hidden; }
 }

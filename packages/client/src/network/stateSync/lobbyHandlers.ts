@@ -7,7 +7,7 @@ import { useGameStore } from '@/state/useGameStore';
 import { clearConnectionInfo } from '@/network/persistence';
 import { toast } from '@/state/useToastStore';
 import { applyServerState } from './applyServerState';
-import { getPlayerName, isMe } from './helpers';
+import { CONNECTION_TOAST, getPlayerName, isMe } from './helpers';
 import type { RoomSnapshot, LobbyPlayer } from '@fiefdom/shared/protocol/events';
 
 
@@ -108,6 +108,7 @@ export function registerLobbyHandlers(socket: GameSocket): void {
 
     // Имя нужно взять ДО удаления игрока из списка
     const name = getPlayerName(playerId);
+    const hostChanged = store.networkLobbyPlayers.some(p => p.id === playerId && p.isHost);
 
     store._setLobbyPlayers(
       store.networkLobbyPlayers.filter(p => p.id !== playerId)
@@ -129,7 +130,6 @@ export function registerLobbyHandlers(socket: GameSocket): void {
       if (iAmHost) {
         toast.info('notice.hostSelf');
       } else if (!isMe(playerId)) {
-        const hostChanged = store.networkLobbyPlayers.find(p => p.id === playerId)?.isHost;
         if (hostChanged) toast.info('notice.newHost', { values: { name: getPlayerName(newHostId) } });
       }
     }
@@ -188,7 +188,7 @@ export function registerLobbyHandlers(socket: GameSocket): void {
         inLobby
           ? 'notice.disconnectEvict'
           : 'notice.disconnected',
-        { values: { name: getPlayerName(playerId), seconds: 15 } },
+        { values: { name: getPlayerName(playerId), seconds: 15 }, dedupeKey: `player-connection:${playerId}` },
       );
     }
   });
@@ -204,7 +204,8 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     );
 
     if (!isMe(playerId)) {
-      toast.success('notice.rejoined', { values: { name: getPlayerName(playerId) } });
+      const key = store.phase === 'lobby' ? 'notice.rejoinedRoom' : 'notice.rejoined';
+      toast.success(key, { values: { name: getPlayerName(playerId) }, dedupeKey: `player-connection:${playerId}` });
     }
   });
 
@@ -214,7 +215,7 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     if (!state.isReconnectingToRoom || (state.roomId && state.roomId !== snapshot.roomId)) return;
     logger.info('network', 'network-game-resumed', 'Сетевая партия восстановлена');
     if (!applySnapshot(snapshot)) return;
-    toast.success('notice.backInRoom', { dedupeKey: 'session' });
+    toast.success(snapshot.gameState ? 'notice.backInGame' : 'notice.backInRoom', { dedupeKey: CONNECTION_TOAST });
   });
 
   socket.on('lobby:reconnect-failed', (failure) => {
@@ -234,6 +235,6 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     }
     const key = 'code' in failure ? protocolErrorKey(failure.code) : 'errors.resumeRoom';
     store.setReconnectError(key);
-    toast.error(key, { duration: 8000 });
+    toast.error(key, { dedupeKey: CONNECTION_TOAST, duration: 8000 });
   });
 }

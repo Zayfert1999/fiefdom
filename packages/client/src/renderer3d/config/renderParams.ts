@@ -57,6 +57,7 @@ const renderShape = {
       opacity: numeric,
       innerBorder: { width: numeric, color: label, opacity: numeric },
       outerBorder: { width: numeric, color: label, opacity: numeric },
+      inspectionColor: label,
       animation: {
         enabled: flag, durationMs: numeric, startInsetOffset: numeric, startLengthFactor: numeric, fadeFraction: numeric,
       },
@@ -180,6 +181,7 @@ export function parseRenderParams(input: unknown): { params: RenderParams; warni
   if (inset + length + borderWidth >= TILE_SIZE / 2) {
     throw new Error(markerPath + '.length: углы маркера пересекаются');
   }
+  configColor(lastTileMarker.inspectionColor, markerPath + '.inspectionColor');
   configRange(lastTileMarker.colorLighten, 0, 1, markerPath + '.colorLighten');
   configRange(lastTileMarker.opacity, 0, 1, markerPath + '.opacity');
   configRange(animation.durationMs, animation.enabled ? Number.EPSILON : 0, Infinity, markerPath + '.animation.durationMs');

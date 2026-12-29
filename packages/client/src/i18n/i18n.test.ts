@@ -45,12 +45,13 @@ describe('Локализация клиента', () => {
     expect(useDeviceSettings.getState()).toEqual({ language: 'auto', dynamicShadows: false });
     expect([1, 2, 5].map(count => i18n.t('count.tiles', { count }))).toEqual(['1 тайл', '2 тайла', '5 тайлов']);
     expect(i18n.t(protocolErrorKey('ROOM_NOT_FOUND'))).toBe('Комната не найдена');
-    expect(i18n.t('notice.recalled', { region: 'garden', winners: 'Fox', points: 2 }))
-      .toBe('Сад · Отзыв фигурки · Fox +2');
+    expect(i18n.t('notice.placedMeeple', { name: 'Ольга' })).toBe('Ольга · Новый тайл с миплом');
+    expect(i18n.t('toast.showOnBoard')).toBe('Показать на поле');
     i18n.addResource('en', 'translation', 'testFallback', 'English fallback');
     expect(i18n.t('testFallback')).toBe('English fallback');
 
     updateDeviceSettings({ language: 'en' });
+    expect(i18n.t('toast.showOnBoard')).toBe('Show on board');
     expect(i18n.t('count.tiles', { count: 2 })).toBe('2 tiles');
     expect(i18n.t(protocolErrorKey('NOT_HOST', 'HOST_ONLY_KICK'))).toBe('Only the host can remove players');
     expect(i18n.t(protocolErrorKey('NOT_HOST', 'UNKNOWN_DETAIL'))).toBe('Only the host can do this');

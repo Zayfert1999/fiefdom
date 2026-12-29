@@ -8,6 +8,7 @@ import { FINAL_SCORING_TIMING } from '@fiefdom/shared/game/animationTiming';
 import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
 import { useGameStore, type GameStore } from '@/state/useGameStore';
+import { canInspectTile } from '@/state/slices/uiSlice';
 import { activeUnitDraft } from '@/state/unitActionSelectors';
 import { HOTKEY_DEFINITIONS as keys } from '@/ui/hotkeys/hotkeys';
 import { useHotkeys } from '@/ui/hotkeys/useHotkeys';
@@ -143,7 +144,7 @@ export function CameraRig({ commands, onViewChange, available }: {
         return;
       }
       if (!live) clearDamping(from);
-      if (reducedMotion.matches) {
+      if (reducedMotion.matches || (kind === 'inspect' && document.documentElement.hasAttribute('data-reduce-ui'))) {
         motion = null;
         applyPose(to);
         controls.enableDamping = true;
@@ -300,6 +301,17 @@ export function CameraRig({ commands, onViewChange, available }: {
       request(kind, readPose(), { ...views[view], ...fit }, duration);
     }
 
+    function inspectTile(tile: PlacedTile) {
+      if (dragging) return;
+      updatePanBounds();
+      const current = readPose();
+      const destination = motion?.kind === 'view' ? motion.to : current;
+      const bounds = tileBounds(tile.x, tile.y, 0.5, tileHeight(tile.templateId, tile.geometrySeed));
+      const fit = distanceToFrame(frameCamera(destination), bounds, boundsCenter(bounds), panBounds,
+        clampZoom(current.distance), true);
+      request('inspect', current, { ...destination, ...fit }, animation.resetMs);
+    }
+
     const cancelManual = () => {
       savedZoom = null;
       motion = interruptMotion(motion, readPose(), views[view]);
@@ -450,6 +462,12 @@ export function CameraRig({ commands, onViewChange, available }: {
         if (!initialized && state.board.size) initialize();
       }
       if (!initialized) return;
+
+      const inspection = state.tileInspection;
+      if (inspection && inspection !== previous.tileInspection && canInspectTile(state, inspection)) {
+        const tile = state.board.get(inspection.tileKey);
+        if (tile) inspectTile(tile);
+      }
 
       if (state.phase !== previous.phase) {
         if (state.phase === 'unitAction') beginMeeple();

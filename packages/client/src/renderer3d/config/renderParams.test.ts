@@ -52,6 +52,7 @@ describe('renderParams', () => {
   it.each([
     ['ownership', 'stripeWidth', 0],
     ['ownership', 'gapOpacity', 1.01],
+    ['lastTileMarker', 'inspectionColor', '#xyzxyz'],
     ['lastTileMarker', 'length', 45],
     ['lastTileMarker', 'width', 19],
     ['lastTileMarker', 'colorLighten', 1.1],

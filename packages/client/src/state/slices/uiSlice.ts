@@ -41,7 +41,21 @@ export interface ClockSnapshot {
   receivedAt: number;
 }
 
+export interface TileInspection {
+  gameId: string;
+  tileKey: string;
+}
+
+export function canInspectTile(state: GameStore, target: TileInspection): boolean {
+  return state.isConnected && !state.isReconnecting && !state.isReconnectingToRoom &&
+    state.phase !== 'lobby' && state.phase !== 'gameOver' &&
+    state.serverVersion?.gameId === target.gameId && state.board.has(target.tileKey);
+}
+
 export interface UISlice {
+  tileInspection: TileInspection | null;
+  inspectTile: (target: TileInspection) => boolean;
+
   playerName: string;
   playerColor: string;
   setPlayerName: (name: string) => void;
@@ -84,7 +98,17 @@ export interface UISlice {
 
 }
 
-export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set) => ({
+export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set, get) => ({
+  tileInspection: null,
+  inspectTile: (target) => {
+    if (!canInspectTile(get(), target)) return false;
+    const tileInspection = { ...target };
+    set({ tileInspection });
+    window.setTimeout(() => {
+      if (get().tileInspection === tileInspection) set({ tileInspection: null });
+    }, 2400);
+    return true;
+  },
   // Начальное состояние
   playerName: loadPlayerName() || i18n.t('game.player'),
   playerColor: loadPlayerColor(),

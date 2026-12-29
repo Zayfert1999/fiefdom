@@ -105,7 +105,7 @@ test('локализация сетевых сообщений при общей
     await guest.getByRole('textbox', { name: 'Room code' }).fill(code);
     await guest.getByRole('button', { name: 'Join', exact: true }).click();
     await expect(guest.locator('[data-screen=waiting]')).toBeVisible();
-    await expect(page.getByText('Player присоединился')).toBeVisible();
+    await expect(page.getByText('Player в комнате')).toBeVisible();
     await guest.getByRole('button', { name: 'Ready', exact: true }).click();
     await page.getByRole('button', { name: 'Готов', exact: true }).click();
     await page.getByRole('button', { name: 'Начать игру' }).click();

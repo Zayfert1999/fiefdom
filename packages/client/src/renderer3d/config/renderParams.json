@@ -68,6 +68,7 @@
       "opacity": 1,
       "innerBorder": { "width": 0.6, "color": "#F2DFB5", "opacity": 1 },
       "outerBorder": { "width": 0.5, "color": "#302B23", "opacity": 1 },
+      "inspectionColor": "#FFD368",
       "animation": {
         "enabled": true,
         "durationMs": 260,

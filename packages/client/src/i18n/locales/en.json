@@ -87,6 +87,7 @@
     "systemLanguage": "System"
   },
   "toast": {
+    "showOnBoard": "Show on board",
     "dismissHint": "Click to dismiss",
     "dismiss": "Dismiss notification",
     "title": "Notifications"
@@ -440,14 +441,12 @@
     "placedMeeple": "{{name}} placed a tile and a meeple",
     "placedAbbot": "{{name}} placed a tile and an abbot",
     "placedPiece": "{{name}} placed a tile and a piece",
-    "finalScoring": "Final scoring",
     "forfeit": "The other players left. The game has ended",
     "abandoned": "The game ended early because players stopped taking turns",
-    "finished": "Game over!",
     "skippedOffline": "{{name}} is offline. Turn skipped ({{missed, number}}/{{max, number}})",
     "skippedSelf": "Your turn was skipped due to inactivity ({{missed, number}}/{{max, number}})",
     "skippedPlayer": "{{name}} was inactive. Turn skipped ({{missed, number}}/{{max, number}})",
-    "afk": "Still there? Move the mouse or your turn will be skipped in {{count, number}} s",
+    "afk": "Your turn will be skipped in {{count, number}} s. Tap the screen or press a key.",
     "timedOutSelf": "Your time ran out. You can keep watching the game",
     "timedOutPlayer": "{{name}} ran out of time and is now spectating",
     "eliminatedSelf": "You missed three consecutive turns. You can keep watching the game.",
@@ -455,9 +454,6 @@
     "leftGame": "{{name}} left the game",
     "clockMinute": "{{count, number}} min left on your clock",
     "clockSeconds": "{{count, number}} s left on your clock",
-    "regionCompleted": "Completed feature · $t(regions.{{region}}) · {{winners}} +{{points, number}}",
-    "recalled": "$t(regions.{{region}}) · Piece recalled · {{winners}} +{{points, number}}",
-    "regionFinal": "$t(regions.{{region}}) · {{winners}} +{{points, number}}",
     "joined": "{{name}} joined",
     "lobbyEvicted": "{{name}} disconnected and was removed from the room",
     "leftRoom": "{{name}} left the room",
@@ -467,6 +463,8 @@
     "kickedSelf": "You were removed from the room",
     "disconnectEvict": "{{name}} disconnected and will be removed in {{seconds, number}} s unless they return",
     "disconnected": "{{name}} disconnected",
+    "rejoinedRoom": "{{name}} is back in the room",
+    "backInGame": "You are back in the game",
     "rejoined": "{{name}} rejoined the game",
     "backInRoom": "You are back in the room"
   }

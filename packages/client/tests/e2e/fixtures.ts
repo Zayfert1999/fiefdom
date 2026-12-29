@@ -1,10 +1,21 @@
-/** Детерминированная доска под одновременное завершение города и двух монастырей. */
+/** Браузерные фикстуры доски и игровой камеры. */
+import { _roots } from '@react-three/fiber';
+import { Vector3 } from 'three';
+import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { createPlacedUnit, withPlacedUnits } from '@fiefdom/shared/game/placedUnits';
 import { MEEPLE_UNIT_ID, spendUnit } from '@fiefdom/shared/game/unitInventory';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { applyTileToBoardAndRM } from '@fiefdom/shared/game/tileUtils';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
 import { useGameStore } from '../../src/state/useGameStore';
+
+export function projectBoardTile(x: number, y: number) {
+  const canvas = document.querySelector<HTMLCanvasElement>('.board-3d canvas');
+  const camera = canvas && _roots.get(canvas)?.store.getState().camera;
+  if (!camera) return null;
+  const point = new Vector3(x * TILE_SIZE, 0, y * TILE_SIZE).project(camera);
+  return { x: point.x, y: point.y, position: camera.position.toArray() };
+}
 
 export function prepareTripleCompletion(): void {
   const state = useGameStore.getState();

@@ -7,10 +7,7 @@ import type { GameSocket } from '@/network/socket';
 import { useGameStore } from '@/state/useGameStore';
 import { loadConnectionInfo } from '@/network/persistence';
 import { toast } from '@/state/useToastStore';
-
-
-/** Ключ дедупликации для toast-ов статуса соединения (один toast, а не стопка) */
-const CONNECTION_TOAST = 'connection';
+import { CONNECTION_TOAST } from './helpers';
 
 /**
  * 🌟 Регистрирует обработчики событий подключения.
@@ -77,7 +74,7 @@ export function registerConnectionHandlers(socket: GameSocket): void {
     store._setConnectionError(null);
 
     // Повторное подключение → сообщаем, что связь вернулась
-    if (hasConnectedBefore) {
+    if (hasConnectedBefore && !store.roomId && !store.isReconnectingToRoom) {
       toast.success('connection.restored', { dedupeKey: CONNECTION_TOAST });
     }
     hasConnectedBefore = true;

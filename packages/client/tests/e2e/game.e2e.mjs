@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { io } from 'socket.io-client';
 import { PROTOCOL_VERSION } from '@fiefdom/shared/protocol/events';
+import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 
 // Canvas не содержит DOM-локаторов для клеток и фигур. Эти два действия идут
 // через те же методы выбора, которые Three.js вызывает при попадании указателя.
@@ -586,6 +587,65 @@ test('фермеры в комнате: настройка хоста видна
     await expect.poll(() => snapshot(guest)).toEqual({
       expansions: ['base', 'farmers'], showRegions: false, preferences: { expansions: [], showRegions: true },
     });
+  } finally {
+    await peer.close();
+  }
+});
+
+test('тост о ходе соперника показывает нужный тайл и сохраняет примерку', async ({ page, browser, viewport, isMobile, hasTouch }, testInfo) => {
+  const peer = await browser.newContext({ viewport, isMobile, hasTouch, locale: 'ru-RU' });
+  try {
+    const guest = await peer.newPage();
+    if (isMobile) await guest.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => localStorage.setItem('Fiefdom_player_name', 'Ольга'));
+    await guest.addInitScript(() => localStorage.setItem('Fiefdom_player_name', 'Анна'));
+    await startNetworkPair(page, guest);
+    await guest.evaluate(async path => {
+      const { useGameStore } = await import(path);
+      const stop = useGameStore.subscribe(state => {
+        if (!state.placementAnimation) return;
+        const start = state.tileMarkerStarts.get('1,0');
+        if (start === undefined) return;
+        window.markerDelay = start - state.placementAnimation.startTime;
+        stop();
+      });
+    }, storeModule);
+    await choose(page, 1, 0, 'road_s');
+    await confirm(page, true);
+
+    const action = guest.getByRole('button', { name: /Ольга · Новый тайл с миплом.*Показать на поле/ });
+    await expect(action).toBeInViewport();
+    await action.focus();
+    expect(await guest.evaluate(() => window.markerDelay)).toBe(ANIMATION_TIMING.tileBeatMs);
+    await expect.poll(() => observe(guest)).toMatchObject({ phase: 'placeTile' });
+    await guest.evaluate(async path => {
+      const { useGameStore } = await import(path);
+      useGameStore.getState().startPreview(-1, 0);
+    }, storeModule);
+    await expect(guest.getByRole('button', { name: 'Разместить', exact: true })).toBeEnabled();
+    const project = () => guest.evaluate(async () => (await import('/tests/e2e/fixtures.ts')).projectBoardTile(1, 0));
+    await expect.poll(project).not.toBeNull();
+    const before = await project();
+    const screenshot = name => guest.screenshot({
+      path: testInfo.outputPath(name),
+      style: 'button[aria-label="Game Debugger"] { visibility: hidden }',
+    });
+    await screenshot('toast.png');
+    if (isMobile) await action.tap();
+    else await action.press('Enter');
+    await expect(action).toHaveCount(0);
+    await expect.poll(async () => {
+      const after = await project();
+      return after && Math.abs(after.x) < Math.abs(before.x) && Math.abs(after.x) < 0.7 &&
+        after.position.some((value, index) => Math.abs(value - before.position[index]) > 1);
+    }).toBe(true);
+    await expect(guest.getByRole('button', { name: 'Разместить', exact: true })).toBeEnabled();
+    expect(await guest.evaluate(async path => {
+      const { useGameStore } = await import(path);
+      const { previewTile, tileInspection } = useGameStore.getState();
+      return [previewTile?.x, previewTile?.y, tileInspection?.tileKey];
+    }, storeModule)).toEqual([-1, 0, '1,0']);
+    await screenshot('tile.png');
   } finally {
     await peer.close();
   }

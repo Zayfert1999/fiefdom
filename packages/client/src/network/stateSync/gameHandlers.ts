@@ -29,25 +29,6 @@ const CLOCK_WARNING_THRESHOLDS_SEC = [60, 30, 10];
 /** Мой банк при прошлом timer-update (для обнаружения пересечения порога) */
 let lastWarnedBankMs: number | null = null;
 
-/** Toast-ы по завершённым регионам: «🏰 Город завершён · Аня +8» */
-function toastCompletedRegions(
-  regions: Array<{ type: string; points: number; winners: string[]; reason?: string }>
-): void {
-  for (const region of regions) {
-    // Регион без победителей (нет миплов) очков не принёс — сообщать нечего
-    if (region.winners.length === 0) continue;
-
-    const regionType = ['city', 'road', 'monastery', 'garden', 'field'].includes(region.type) ? region.type : 'other';
-    const winners = region.winners.map(getPlayerName).join(', ');
-    const key = region.reason === 'recall' ? 'notice.recalled'
-      : region.reason === 'final' ? 'notice.regionFinal' : 'notice.regionCompleted';
-    toast.success(key, {
-      values: { region: regionType, winners, points: region.points },
-      duration: 4500,
-    });
-  }
-}
-
 /** Применяет снимки игры и запускает показ только для новой версии партии. */
 export function registerGameHandlers(socket: GameSocket): void {
   // 🎮 НАЧАЛО ИГРЫ
@@ -85,7 +66,7 @@ export function registerGameHandlers(socket: GameSocket): void {
     // 5. Игровое состояние
     if (snapshot.gameState && !applyServerState(snapshot.gameState)) return;
 
-    toast.success('notice.started');
+    toast.success('notice.started', { dedupeKey: 'game-start' });
   });
 
   // 🔄 ОБНОВЛЕНИЕ СОСТОЯНИЯ
@@ -99,10 +80,14 @@ export function registerGameHandlers(socket: GameSocket): void {
     if (!applyServerState(gameState, resync ? undefined : presentation, !resync)) return;
     if (resync) return;
 
-    if (gameState.drawnTile && version.turnId !== gameState.turnId) {
-      toast.info('notice.yourTurn', { dedupeKey: 'your-turn', duration: 2500 });
+    if (version.turnId !== gameState.turnId) {
+      toast.dismissKey('afk-warning');
+      if (gameState.drawnTile) {
+        toast.info('notice.yourTurn', { dedupeKey: 'your-turn', duration: 2500, priority: true });
+      }
     }
     if (presentation?.kind === 'move') {
+      toast.dismissKey('game-start');
       logger.info('game', 'network-board-advanced', 'Сетевой ход принят', {
         fields: { tiles: useGameStore.getState().board.size },
       });
@@ -111,12 +96,15 @@ export function registerGameHandlers(socket: GameSocket): void {
         const [unit] = getPlacedUnits(presentation.placedTile);
         const key = !unit ? 'notice.placedTile' : unit.unitType === MEEPLE_UNIT_ID ? 'notice.placedMeeple'
           : unit.unitType === 'abbot' ? 'notice.placedAbbot' : 'notice.placedPiece';
-        toast.info(key, { values: { name }, duration: 2500 });
+        const { x, y } = presentation.placedTile;
+        toast.info(key, {
+          values: { name },
+          tile: { gameId: gameState.gameId, tileKey: `${x},${y}` },
+          duration: 6000,
+        });
       }
-      toastCompletedRegions(presentation.regions);
     }
     if (presentation?.kind === 'final') {
-      if (presentation.regions.length) toast.info('notice.finalScoring');
       void state.whenScoreAnimationsIdle().then(completed => {
         const current = useGameStore.getState();
         if (!completed || current.roomId !== roomId || current.serverVersion?.gameId !== gameState.gameId ||
@@ -126,8 +114,6 @@ export function registerGameHandlers(socket: GameSocket): void {
           toast.warning('notice.forfeit', { duration: 8000 });
         } else if (presentation.reason === 'abandoned') {
           toast.warning('notice.abandoned', { duration: 8000 });
-        } else {
-          toast.success('notice.finished');
         }
       });
     }
@@ -139,6 +125,7 @@ export function registerGameHandlers(socket: GameSocket): void {
 
     // Тайл из руки выброшен; missedTurns — сколько ходов подряд пропущено (maxMissedTurns → выбывает)
     const me = isMe(playerId);
+    if (me) toast.dismissKey('afk-warning');
     const values = { name: getPlayerName(playerId), missed: missedTurns, max: maxMissedTurns };
 
     if (reason === 'absent') {

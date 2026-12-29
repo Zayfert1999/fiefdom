@@ -26,7 +26,7 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   };
   const closed = () => wait('!document.querySelector("dialog[open]")');
   const dialogTitle = title => `[...document.querySelectorAll('dialog[open] h2')].at(-1)?.textContent === ${JSON.stringify(title)}`;
-  const settingsControls = `[...document.querySelectorAll('dialog[open]:last-of-type label, dialog[open]:last-of-type button')].map(el => el.textContent.trim())`;
+  const settingsControls = `[...document.querySelectorAll('dialog[open]:last-of-type > [class*=modalLayout] :is(label, button)')].map(el => el.textContent.trim())`;
   // Запоминаем только реально запущенные HTML5-дорожки, оставляя декодирование и воспроизведение браузеру.
   await call('Page.addScriptToEvaluateOnNewDocument', { source: `{
     window.audioTracks = new Map();

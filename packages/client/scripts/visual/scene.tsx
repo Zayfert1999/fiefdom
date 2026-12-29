@@ -720,7 +720,7 @@ async function benchmarkCompletion(kind: 'city' | 'road') {
 }
 
 async function markerFrame(ms: number, topDown: boolean, distance: number, showRegions: boolean) {
-  const { board, regionManager } = useGameStore.getState();
+  const { board, regionManager, content } = useGameStore.getState();
   const near = [...board.entries()].sort(([, a], [, b]) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
   const selected = new Set(['0,0', '1,0']);
   const add = (match: (tile: PlacedTile, key: string) => boolean) => {
@@ -735,6 +735,8 @@ async function markerFrame(ms: number, topDown: boolean, distance: number, showR
   now = EPOCH + ms;
   useGameStore.setState({
     showRegions,
+    content: content?.scoreCategories.some(({ id }) => id === 'field')
+      ? content : resolveGameContent({ expansions: ['farmers'] }),
     lastPlacedTiles: new Map(keys.map((key, index) => {
       const { x, y } = board.get(key)!;
       return [`marker-${index}`, { x, y, color: AVAILABLE_COLORS[index] }];

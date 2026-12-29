@@ -1,6 +1,6 @@
 // Слой отметок доски использует геометрию отмеченного экземпляра.
 // 🎯 МАРКЕРЫ ТАЙЛОВ
-// • LastPlacedLayer3D — углы цвета игрока вокруг его последнего тайла;
+// • LastPlacedLayer3D — углы последнего тайла и выделение тайла из уведомления;
 // • DebugLayer3D — фиолетовая рамка тайла, выбранного Ctrl+кликом
 //   (аналог SVG DebugOverlay).
 //
@@ -12,6 +12,7 @@ import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
 import type { TileMeshData } from '@/geometry/tile/tileMesh';
 import { useGameStore } from '@/state/useGameStore';
+import { canInspectTile } from '@/state/slices/uiSlice';
 import { FrameOutline } from '../primitives';
 import { BOARD_TOP_Y } from '@/renderer3d/board/boardRenderSettings';
 import { getBundle } from '@/assets/tileGeometry';
@@ -78,8 +79,11 @@ export const LastPlacedLayer3D = memo(() => {
   const board = useGameStore((s) => s.board);
   const starts = useGameStore(s => s.tileMarkerStarts);
   const dropping = useGameStore((s) => s.placementAnimation?.tile);
+  const inspectionKey = useGameStore(s => s.tileInspection && canInspectTile(s, s.tileInspection)
+    ? s.tileInspection.tileKey : null);
   const terrain = useFieldTerrain();
   const marks = new Map(Array.from(lastPlacedTiles.values(), mark => [`${mark.x},${mark.y}`, mark.color]));
+  if (inspectionKey) marks.set(inspectionKey, marker.inspectionColor);
 
   return (
     <>

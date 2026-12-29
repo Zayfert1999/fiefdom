@@ -326,7 +326,6 @@ const SeamBoard = ({
   const [reroll, setReroll] = useState(0);
   const [showVertices, setShowVertices] = useState(false);
   const [showBorders, setShowBorders] = useState(true);
-  const [shadows, setShadows] = useState(true);
   const [wireframe, setWireframe] = useState(false);
   const [hover, setHover] = useState<Board3DHover | null>(null);
   const [showWalls, setShowWalls] = useState(true);
@@ -539,10 +538,6 @@ const SeamBoard = ({
             <button type="button" style={buttonStyle} disabled={!canReplay}
               onClick={playGrowth}>▶ Проиграть появление</button>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-              <input type="checkbox" checked={shadows} onChange={(e) => setShadows(e.target.checked)} />
-              Тени
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
               <input type="checkbox" checked={wireframe} onChange={(e) => setWireframe(e.target.checked)} />
               Каркас
             </label>
@@ -628,7 +623,6 @@ const SeamBoard = ({
                 bundles={bundles}
                 cols={cols}
                 rows={rows}
-                shadows={shadows}
                 wireframe={wireframe}
                 onHover={setHover}
                 walls={wallsProp}

@@ -131,6 +131,12 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   await call('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
   await wait('tilePreviews===3');
   const mainSettings = await evaluate(settingsControls);
+  const aoToggle = `[...document.querySelectorAll('dialog[open] [aria-label="Графика"] label')].find(label =>
+    label.textContent.trim() === 'Контактное затенение (AO)').querySelector('input')`;
+  assert.equal(await evaluate(`${aoToggle}.checked`), false);
+  await evaluate(`${aoToggle}.click()`);
+  assert.equal(await evaluate(`JSON.parse(localStorage.getItem('fiefdom.graphics.v1')).ambientOcclusion`), true);
+  await evaluate(`${aoToggle}.click()`);
   const motionToggle = `[...document.querySelectorAll('dialog[open] label')].find(label =>
     label.textContent.trim() === 'Уменьшить движение интерфейса').querySelector('input')`;
   await evaluate(`${motionToggle}.click()`);
@@ -256,6 +262,10 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   await button('Настройки');
   await wait(dialogTitle('Настройки'));
   assert.deepEqual(await evaluate(settingsControls), mainSettings);
+  assert.equal(await evaluate(`${aoToggle}.checked`), false);
+  await evaluate(`${aoToggle}.click()`);
+  assert.equal(await evaluate(`JSON.parse(localStorage.getItem('fiefdom.graphics.v1')).ambientOcclusion`), true);
+  await evaluate(`${aoToggle}.click()`);
   assert.equal(await evaluate(`${motionToggle}.checked`), true);
   await evaluate(`${motionToggle}.click()`);
   assert.equal(await evaluate(`document.documentElement.hasAttribute('data-reduce-ui')`), false);

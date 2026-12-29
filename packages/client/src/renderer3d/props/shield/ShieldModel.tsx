@@ -19,6 +19,7 @@ export const ShieldFigure = memo(({ thumbnail = false }: { thumbnail?: boolean }
   });
 
   // Геометрией владеет реестр, а материалом — общий контекст сцены.
-  return <mesh name="shield-marker" ref={marker} geometry={geometry} material={material} raycast={noRaycast} />;
+  return <mesh name="shield-marker" ref={marker} geometry={geometry} material={material}
+    userData={{ boardAOOverlay: true }} raycast={noRaycast} />;
 });
 ShieldFigure.displayName = 'ShieldFigure';

@@ -93,6 +93,42 @@ function countInverted(mesh: TileMeshData): number {
 
 
 describe('поле высоты (мировой шум)', () => {
+    it('сохраняет исходную высоту при выравнивании и ослабляет окраску только на крышке', () => {
+        const params = { ...GEOMETRY_PARAMS.mesh, terrain: TERRAIN, boundaryWalls: true };
+        const original = regionMesh([SQUARE], params);
+        const leveled = buildFieldRegionMesh([[SQUARE]], 'r1', params, [{
+            x: 0, z: 0, radius: 16, fade: 12, strength: 1, targetY: FIELD_TOP,
+        }]);
+        const field = createTerrainField(TERRAIN);
+        const shade = leveled.fieldShade!;
+        expect(leveled.indices).toEqual(original.indices);
+        let center = 0;
+        let edge = 0;
+        let walls = 0;
+        for (let i = 0; i < shade.length; i += 3) {
+            const x = leveled.positions[i], y = leveled.positions[i + 1], z = leveled.positions[i + 2];
+            if (leveled.normals[i + 1] === 0) {
+                expect(shade[i + 2]).toBe(0);
+                walls++;
+                continue;
+            }
+            expect(shade[i + 2]).toBe(255);
+            expect(shade[i]).toBe(Math.round(field.elevation(x, z) * 255));
+            expect(shade[i]).toBe(original.fieldShade![i]);
+            if (Math.hypot(x, z) < 10) {
+                expect(shade[i + 1]).toBe(0);
+                expect(y).toBeCloseTo(FIELD_TOP);
+                center++;
+            }
+            if (Math.abs(x) === 50 || Math.abs(z) === 50) {
+                expect(shade[i + 1]).toBe(255);
+                expect(y).toBe(original.positions[i + 1]);
+                edge++;
+            }
+        }
+        expect(Math.min(center, edge, walls)).toBeGreaterThan(0);
+        expect(regionMesh([SQUARE], { ...params, terrain: { ...TERRAIN, enabled: false } }).fieldShade).toBeUndefined();
+    });
     it('ослабляет рельеф у границы фичи', () => {
         expect(featureFactor(0, 8)).toBe(0);
         expect(featureFactor(8, 8)).toBe(1);

@@ -4,8 +4,8 @@ import type { JunctionKind } from '@/geometry/tile/roads/junctionPlacement';
 import type { ModelMetadata } from '@/geometry/tile/types';
 import { loadModelScene, prepareModel, type ModelDefinition } from '../models/modelLoader';
 
-const nature = (name: string, slots: ModelDefinition['slots']): ModelDefinition => ({
-  url: `${import.meta.env.BASE_URL}models/nature/${name}.glb`, slots,
+const nature = (name: string, gradient: ModelDefinition['gradient'], slots: ModelDefinition['slots']): ModelDefinition => ({
+  url: `${import.meta.env.BASE_URL}models/nature/${name}.glb`, slots, gradient,
 });
 const leafy = { foliage: 'foliage', wood: 'wood' } as const;
 const foliage = { foliage: 'foliage' } as const;
@@ -13,22 +13,22 @@ const stone = { stone: 'stone' } as const;
 
 export const natureModels = {
   trees: {
-    tree_oak: nature('tree_oak', leafy),
-    tree_poplar: nature('tree_poplar', leafy),
-    tree_pine: nature('tree_pine', { conifer: 'conifer', wood: 'wood' }),
-    tree_branching: nature('tree_branching', leafy),
+    tree_oak: nature('tree_oak', 'trees', leafy),
+    tree_poplar: nature('tree_poplar', 'trees', leafy),
+    tree_pine: nature('tree_pine', 'trees', { conifer: 'conifer', wood: 'wood' }),
+    tree_branching: nature('tree_branching', 'trees', leafy),
   },
   bushes: {
-    bush_01: nature('bush_01', foliage),
-    bush_02: nature('bush_02', foliage),
-    bush_03: nature('bush_03', foliage),
-    bush_04: nature('bush_04', foliage),
+    bush_01: nature('bush_01', 'bushes', foliage),
+    bush_02: nature('bush_02', 'bushes', foliage),
+    bush_03: nature('bush_03', 'bushes', foliage),
+    bush_04: nature('bush_04', 'bushes', foliage),
   },
   rocks: {
-    rock_01: nature('rock_01', stone),
-    rock_02: nature('rock_02', stone),
-    rock_03: nature('rock_03', stone),
-    rock_04: nature('rock_04', stone),
+    rock_01: nature('rock_01', 'rocks', stone),
+    rock_02: nature('rock_02', 'rocks', stone),
+    rock_03: nature('rock_03', 'rocks', stone),
+    rock_04: nature('rock_04', 'rocks', stone),
   },
 };
 
@@ -36,14 +36,16 @@ export const tileModels = {
   ...natureModels.trees,
   ...natureModels.bushes,
   ...natureModels.rocks,
-  fountain: { url: `${import.meta.env.BASE_URL}models/fountain.glb`, slots: { Stone: 'stone', Water: 'water' } },
-  well_open: { url: `${import.meta.env.BASE_URL}models/well_open.glb`, slots: { Stone: 'stone', Recess: 'recess' } },
+  fountain: { url: `${import.meta.env.BASE_URL}models/fountain.glb`, gradient: 'wells', slots: { Stone: 'stone', Water: 'water' } },
+  well_open: { url: `${import.meta.env.BASE_URL}models/well_open.glb`, gradient: 'wells', slots: { Stone: 'stone', Recess: 'recess' } },
   well_bucket: {
+    gradient: 'wells',
     url: `${import.meta.env.BASE_URL}models/well_bucket.glb`,
     slots: { Stone: 'stone', Recess: 'recess', Wood: 'wood', 'Wood Light': 'lightWood' },
   },
-  well_roof: { url: `${import.meta.env.BASE_URL}models/well_roof.glb`, slots: { Stone: 'stone', Recess: 'recess', Wood: 'wood', Roof: 'roof' } },
+  well_roof: { url: `${import.meta.env.BASE_URL}models/well_roof.glb`, gradient: 'wells', slots: { Stone: 'stone', Recess: 'recess', Wood: 'wood', Roof: 'roof' } },
   signpost: {
+    gradient: 'roadProps',
     url: `${import.meta.env.BASE_URL}models/signpost.glb`,
     slots: { Wood: 'wood', 'Wood Light': 'lightWood' },
   },
@@ -52,11 +54,13 @@ export const tileModels = {
     slots: { 'Shield Face': 'shieldFace', 'Shield Rim': 'shieldRim' },
   },
   garden: {
+    gradient: 'garden',
     url: `${import.meta.env.BASE_URL}models/garden_01.glb`,
     slots: { Violet: 'gardenViolet', Gold: 'gardenGold', Cream: 'gardenCream',
       Red: 'gardenRed', Stone: 'stone', foliage: 'foliage', Path: 'gardenPath' },
   },
   monastery: {
+    gradient: 'monastery',
     url: `${import.meta.env.BASE_URL}models/monastery.glb`,
     slots: {
       'Limewashed sandstone': 'houseWall',

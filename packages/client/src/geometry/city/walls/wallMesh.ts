@@ -40,11 +40,11 @@ class MeshBuilder {
         if (count > 0) this.groups.push({ featureId: this.groupId, surface: 'city', start: this.groupStart, count });
     }
 
-    stone(seed: string, emit: () => void): void {
+    stone(stoneKind: MeshPaintPart['stoneKind'], seed: string, emit: () => void): void {
         const firstVertex = this.pos.length / 3;
         emit();
         const vertexCount = this.pos.length / 3 - firstVertex;
-        if (vertexCount > 0) this.paintParts.push({ surface: 'stone', seed, firstVertex, vertexCount });
+        if (vertexCount > 0) this.paintParts.push({ surface: 'stone', stoneKind, seed, firstVertex, vertexCount });
     }
 
     vertex(p: V3, n: V3): number {
@@ -328,25 +328,25 @@ export function buildWallMesh(layout: WallLayout, params: WallParams): TileMeshD
 
     b.begin('wall');
     for (const run of layout.runs) {
-        b.stone(`wall:${run.points[0]}`, () => addRibbon(b, run, params.wall));
+        b.stone('walls', `wall:${run.points[0]}`, () => addRibbon(b, run, params.wall));
     }
     b.end();
 
     b.begin('tower');
     for (const tower of layout.towers) {
-        b.stone(`tower:${tower.x},${tower.z}`, () => addCylinder(b, tower, params.wall.sink, params.tower.segments));
+        b.stone('towers', `tower:${tower.x},${tower.z}`, () => addCylinder(b, tower, params.wall.sink, params.tower.segments));
     }
     b.end();
 
     b.begin('gate');
     for (const gate of layout.gates) {
-        b.stone(`gate:${gate.cx},${gate.cz}`, () => addGate(b, gate, params.gate, params.wall.sink));
+        b.stone('gates', `gate:${gate.cx},${gate.cz}`, () => addGate(b, gate, params.gate, params.wall.sink));
     }
     b.end();
 
     b.begin('merlon');
     for (const merlon of layout.merlons) {
-        b.stone(`merlon:${merlon.x},${merlon.z}`, () => addBox(b, merlon));
+        b.stone('walls', `merlon:${merlon.x},${merlon.z}`, () => addBox(b, merlon));
     }
     b.end();
 

@@ -51,6 +51,9 @@ export function parseRenderPalette(input: unknown): RenderPalette {
 
 export const PAINTERLY_PALETTE = parseRenderPalette(rawPalette);
 
+/** Низины холоднее и насыщеннее, вершины чуть теплее базовой травы. */
+export const FIELD_HEIGHT_TINT = { low: '#647f44', high: '#7c9653' } as const;
+
 export const PAINTERLY_TILE_COLORS = {
   base: PAINTERLY_PALETTE.cityEarth,
   field: PAINTERLY_PALETTE.grass,

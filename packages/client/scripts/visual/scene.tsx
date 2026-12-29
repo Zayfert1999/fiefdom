@@ -4,11 +4,12 @@ import { createRoot } from 'react-dom/client';
 import { getTileModel, loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import { loadCityFlagModel, loadRoadBollardModel } from '@/renderer3d/models/propModelRegistry';
 import { TILE_THUMBNAIL_SIZE } from '@/renderer3d/thumbnails/thumbnailCache';
+import { createTileThumbnailRenderer } from '@/renderer3d/thumbnails/TileThumbnailRenderer';
 import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import type { RootState } from '@react-three/fiber';
 import {
-  Color, InstancedMesh, Matrix4, PerspectiveCamera, Quaternion, Vector3, type BufferGeometry, type Camera, type Mesh,
+  Box3, Color, InstancedMesh, Matrix4, PerspectiveCamera, Quaternion, Vector3, type BufferGeometry, type Camera, type Mesh,
   type MeshBasicMaterial, type MeshStandardMaterial, type Scene, type ShaderMaterial,
 } from 'three';
 import { AVAILABLE_COLORS, TILE_SIZE } from '@fiefdom/shared/game/constants';
@@ -17,6 +18,9 @@ import { GameControls } from '@/ui/game/GameControls';
 import { TileThumbnailSession } from '@/ui/tile/TileThumbnail';
 import { syncCssVariables } from '@/theme/cssVariables';
 import { GameBoard3D } from '@/renderer3d/board/GameBoard3D';
+import { BoardVisualOverridesContext } from '@/renderer3d/board/BoardCanvas';
+import { rendererStats } from '@/renderer3d/rendererStats';
+import type { AOQuality } from '@/renderer3d/config/renderParams';
 import { DEFAULT_OFFSET, controlsLimits, equivalentDistance, offsetFromAngles, profileDistance } from '@/renderer3d/camera/cameraMotion';
 import { CAMERA_PARAMS } from '@/renderer3d/camera/cameraParams';
 import { parseFeatureKey } from '@/renderer3d/board/boardMath';
@@ -26,6 +30,7 @@ import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { resolveGameContent } from '@fiefdom/shared/content/resolveGameContent';
 import { applyTileToBoardAndRM } from '@fiefdom/shared/game/tileUtils';
 import { applyMove } from '@fiefdom/shared/game/applyMove';
+import { finalizeRegions } from '@fiefdom/shared/game/applyRegions';
 import { getPreparedActions } from '@fiefdom/shared/game/moveActions';
 import { createScoreBreakdown } from '@fiefdom/shared/game/scoreCategories';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
@@ -34,9 +39,10 @@ import { createUnitInventory, getUnitCount, spendUnit } from '@fiefdom/shared/ga
 import type { PlacedTile, RegionType } from '@fiefdom/shared/game/types';
 import { getUnitModel } from '@/renderer3d/props/meeple/meepleGeometry';
 import { useGameStore } from '@/state/useGameStore';
+import { useDeviceSettings } from '@/state/graphicsSettings';
 import '@/theme/base.css';
 import '@/app/App.css';
-import { makeCompletionBenchmark, makeFixture, SEED } from './fixture';
+import { makeCompletionBenchmark, makeDeckBenchmark, makeFixture, SEED } from './fixture';
 
 const VIEW_DISTANCE = { city: 300, monastery: 210, signpost: 180, well: 180, board: 760, wide: 2600 } as const;
 const EPOCH = 1_700_000_000_000;
@@ -44,6 +50,262 @@ const fixture = makeFixture(EPOCH);
 let now = EPOCH;
 let root: RootState | undefined;
 let scoring = false;
+const saveRoot = (state: RootState) => { root = state; };
+const boardReady = () => Boolean(root?.get().controls);
+const ignoreGridClick = () => {};
+
+interface VisualEffects {
+  field?: boolean;
+  flat?: number;
+  models?: boolean;
+  quality?: AOQuality;
+  halfRes?: boolean;
+  shadows?: boolean;
+  mask?: boolean;
+}
+
+function renderFixture(effects?: VisualEffects, showBoard = true) {
+  const defaults = RENDER_PARAMS;
+  const profile = effects?.quality && { quality: effects.quality, halfRes: effects.halfRes ?? true };
+  const overrides = effects ? {
+    dynamicShadows: effects.shadows ?? true,
+    aoMask: effects.mask ?? false,
+    params: {
+      fieldShading: {
+        heightGradient: { ...defaults.fieldShading.heightGradient, enabled: effects.field ?? true },
+        flatShadingStrength: effects.flat ?? defaults.fieldShading.flatShadingStrength,
+      },
+      modelGradient: { ...defaults.modelGradient, enabled: effects.models ?? true },
+      ambientOcclusion: {
+        ...defaults.ambientOcclusion, enabled: !!profile,
+        desktop: profile || defaults.ambientOcclusion.desktop, mobile: profile || defaults.ambientOcclusion.mobile,
+      },
+    },
+  } : null;
+  visualRoot.render(
+    <BoardVisualOverridesContext.Provider value={overrides}>
+      <div className="fief-ui">
+        <TileThumbnailSession ownsTurn><GameControls ownsTurn /></TileThumbnailSession>
+        {showBoard && <GameBoard3D onGridClick={ignoreGridClick} validCells={fixture.validCells}
+          onCreated={saveRoot} frameloop="never" />}
+      </div>
+    </BoardVisualOverridesContext.Provider>
+  );
+}
+
+async function setEffects(effects?: VisualEffects) {
+  const activationStart = performance.now();
+  renderFixture(effects);
+  await settle();
+  if (effects ? effects.quality : useDeviceSettings.getState().ambientOcclusion) {
+    const deadline = performance.now() + 3000;
+    while (!root!.get().internal.priority && performance.now() < deadline) await settle();
+  }
+  const { gl, advance, clock } = root!.get();
+  const firstFrameStart = performance.now();
+  advance(clock.elapsedTime + 1 / 60);
+  return {
+    ...rendererStats(gl, 'effects'), firstSubmitMs: performance.now() - firstFrameStart,
+    activationMs: performance.now() - activationStart,
+  };
+}
+
+type EffectScene = 'tile' | 'start' | 'middle' | 'deck' | 'city' | 'fields' | 'motion' | 'final';
+let deckBenchmark: ReturnType<typeof makeDeckBenchmark> | undefined;
+let completionBenchmark: ReturnType<typeof makeCompletionBenchmark> | undefined;
+
+async function prepareEffectScene(scenario: EffectScene) {
+  const begun = performance.now();
+  deckBenchmark ??= makeDeckBenchmark();
+  const count = { tile: 1, start: 8, middle: 36, deck: 72, city: 72, fields: 72, motion: 72, final: 72 }[scenario];
+  const next = deckBenchmark.get(count)!;
+  let board = next.newBoard;
+  let regionManager = next.newRM;
+  const target = new Vector3();
+  let distance = count === 1 ? 250 : count === 8 ? 600 : count === 36 ? 1150 : 1600;
+  if (scenario === 'city') {
+    completionBenchmark ??= makeCompletionBenchmark();
+    board = completionBenchmark.board;
+    regionManager = completionBenchmark.manager;
+    target.set(100, 0, 100);
+    distance = 850;
+  }
+  if (scenario === 'fields') {
+    const { regions } = getBoardFieldTerrain(board, null);
+    const largest = regions.reduce((a, b) => a.mesh.stats.triangles > b.mesh.stats.triangles ? a : b);
+    const { positions } = largest.mesh;
+    const bounds = new Box3().setFromArray(positions);
+    bounds.getCenter(target);
+    target.y = 0;
+    distance = 960;
+  }
+  const finalScoring = scenario === 'final';
+  const finalResult = finalScoring ? finalizeRegions(fixture.state.board!, fixture.state.regionManager!,
+    fixture.players, fixture.state.content!.scoreCategories) : undefined;
+  if (finalResult) {
+    board = finalResult.board;
+    regionManager = finalResult.regionManager;
+  }
+  useGameStore.setState({
+    board, regionManager, showRegions: false, placementAnimation: null, previewTile: null,
+    lastPlacedTiles: new Map(), finalScoringInProgress: finalScoring,
+    completionAnimations: finalResult?.regions.map(region => ({ region, startTime: EPOCH, finalScoring: true })) ?? [],
+    ghostMeeples: finalResult?.regions.flatMap(region => region.meeples.map(unit => ({
+      ...unit, regionKey: region.rootKey, points: region.points, status: 'active' as const,
+    }))) ?? [],
+  });
+  now = EPOCH;
+  await settle();
+  const { controls: mapControls, camera, advance, clock } = root!.get();
+  const controls = mapControls as unknown as Controls;
+  controls.enableDamping = false;
+  controls.target.copy(target);
+  camera.position.copy(DEFAULT_OFFSET).setLength(distance).add(target);
+  controls.update();
+  clock.elapsedTime = 0;
+  advance(0.01);
+  return { boardSize: board.size, setupMs: performance.now() - begun };
+}
+
+async function sampleEffects(scenario: EffectScene, frames = 16) {
+  const { gl, controls: mapControls, camera, advance, clock } = root!.get();
+  const controls = mapControls as unknown as Controls;
+  const offset = camera.position.clone().sub(controls.target);
+  const context = gl.getContext() as WebGL2RenderingContext;
+  const timer = context.getExtension('EXT_disjoint_timer_query_webgl2');
+  const queries: WebGLQuery[] = [];
+  const intervals = [];
+  const submitTimes = [];
+  const calls = [];
+  const triangles = [];
+  const up = new Vector3(0, 1, 0);
+  const gpuTimes = [];
+  const raf = () => new Promise<number>(resolve => requestAnimationFrame(resolve));
+  const originalAutoReset = gl.info.autoReset;
+  gl.info.autoReset = false;
+  let lastFrame = await raf();
+  try {
+    for (let frame = -3; frame <= frames; frame++) {
+      const timestamp = await raf();
+      if (frame > 0) intervals.push(timestamp - lastFrame);
+      if (frame === frames) break;
+      lastFrame = timestamp;
+      if (scenario === 'motion') {
+        camera.position.copy(offset).applyAxisAngle(up, frame / frames * Math.PI / 3).add(controls.target);
+        controls.update();
+      }
+      if (scenario === 'final') now = EPOCH + 150 + Math.round(600 * Math.max(0, frame) / frames);
+      const query = frame >= 0 && timer ? context.createQuery() : null;
+      if (query && timer) {
+        queries.push(query);
+        context.beginQuery(timer.TIME_ELAPSED_EXT, query);
+      }
+      const begun = performance.now();
+      gl.info.reset();
+      advance(clock.elapsedTime + 1 / 60);
+      if (query && timer) context.endQuery(timer.TIME_ELAPSED_EXT);
+      if (frame >= 0) {
+        submitTimes.push(performance.now() - begun);
+        calls.push(gl.info.render.calls);
+        triangles.push(gl.info.render.triangles);
+      }
+    }
+    if (timer && queries.length) {
+      const deadline = performance.now() + 2000;
+      while (!context.getQueryParameter(queries[queries.length - 1], context.QUERY_RESULT_AVAILABLE)
+        && performance.now() < deadline) await raf();
+      if (!context.getParameter(timer.GPU_DISJOINT_EXT)) {
+        for (const query of queries) if (context.getQueryParameter(query, context.QUERY_RESULT_AVAILABLE)) {
+          gpuTimes.push(Number(context.getQueryParameter(query, context.QUERY_RESULT)) / 1e6);
+        }
+      }
+    }
+  } finally {
+    for (const query of queries) context.deleteQuery(query);
+    gl.info.autoReset = originalAutoReset;
+    camera.position.copy(offset).add(controls.target);
+    controls.update();
+  }
+  const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const sorted = intervals.slice().sort((a, b) => a - b);
+  const mean = average(intervals);
+  return {
+    ...rendererStats(gl, scenario), frames, mean, p95: sorted[Math.ceil(sorted.length * 0.95) - 1],
+    fps: 1000 / mean, submitMs: average(submitTimes), gpuMs: gpuTimes.length ? average(gpuTimes) : null,
+    calls: average(calls), triangles: average(triangles),
+  };
+}
+
+async function measureThumbnails() {
+  visualRoot.unmount();
+  const begun = performance.now();
+  const renderer = await createTileThumbnailRenderer(() => true);
+  if (!renderer) throw new Error('Рендерер миниатюр не готов');
+  const startupMs = performance.now() - begun;
+  try {
+    const captures = [];
+    for (const id of ['tile_CCRC', 'tile_FFFF-M', 'tile_CFFF']) {
+      const start = performance.now();
+      const blob = await renderer.capture({ source: 'template', id });
+      captures.push({ id, captureMs: performance.now() - start, bytes: blob.size });
+    }
+    return { startupMs, captures };
+  } finally {
+    renderer.dispose();
+  }
+}
+
+async function recoverEffectsContext() {
+  const { gl } = root!.get();
+  const canvas = gl.domElement;
+  const extension = gl.getContext().getExtension('WEBGL_lose_context');
+  if (!extension) throw new Error('В визуальном стенде отсутствует WEBGL_lose_context');
+  const lost = new Promise(resolve => canvas.addEventListener('webglcontextlost', resolve, { once: true }));
+  extension.loseContext();
+  await lost;
+  await settle();
+  const restored = new Promise(resolve => canvas.addEventListener('webglcontextrestored', resolve, { once: true }));
+  extension.restoreContext();
+  await restored;
+  await settle();
+}
+
+async function checkEffectsFallback(quality: AOQuality) {
+  const direct = await setEffects({});
+  const context = root!.get().gl.getContext();
+  const getExtension = context.getExtension;
+  Object.defineProperty(context, 'getExtension', {
+    configurable: true,
+    value: (name: string) => name === 'EXT_color_buffer_float' ? null : Reflect.apply(getExtension, context, [name]),
+  });
+  try {
+    const enabled = await setEffects({ quality });
+    await setEffects({});
+    return { direct, enabled };
+  } finally {
+    Reflect.deleteProperty(context, 'getExtension');
+  }
+}
+
+async function checkEffectsBoardLifecycle(quality: AOQuality) {
+  useGameStore.setState({ ...fixture.state, completionAnimations: [], ghostMeeples: [], unitActionDraft: null });
+  const visits = [];
+  for (let visit = 0; visit < 3; visit++) {
+    const active = await setEffects({ quality });
+    const { gl } = root!.get();
+    const context = gl.getContext();
+    renderFixture({ quality }, false);
+    const deadline = performance.now() + 3000;
+    while (!context.isContextLost() && performance.now() < deadline) await settle();
+    visits.push({ textures: active.textures, geometries: active.geometries, released: !gl.domElement.isConnected && context.isContextLost() });
+    root = undefined;
+    renderFixture({ quality });
+    while (!boardReady() && performance.now() < deadline + 3000) await settle();
+    await frame('city');
+  }
+  await setEffects({});
+  return visits;
+}
 
 // Тестовая сцена управляет и временем анимаций доски, и временем CSS.
 Date.now = () => now;
@@ -777,7 +1039,9 @@ async function markerFrame(ms: number, topDown: boolean, distance: number, showR
 
 Object.assign(window, {
   visualCheck: {
-    frame, inspect, markerFrame, roadFrame, monasteryFrame, gardenCompletionFrame, resetMonasteryFrame, benchmarkCompletion, ready: () => Boolean(root?.get().controls),
+    frame, inspect, setEffects, prepareEffectScene, sampleEffects, measureThumbnails, recoverEffectsContext, checkEffectsFallback,
+    checkEffectsBoardLifecycle,
+    markerFrame, roadFrame, monasteryFrame, gardenCompletionFrame, resetMonasteryFrame, benchmarkCompletion, ready: boardReady,
     meepleMeshes: () => {
       const meshes: Mesh<BufferGeometry, MeshStandardMaterial>[] = [];
       root?.get().scene.traverse(node => {
@@ -1137,7 +1401,7 @@ Object.assign(window, {
         if ('material' in object) {
           const material = object.material as import('three').Material;
           const kind = material.customProgramCacheKey?.();
-          if (kind === 'surface-terrain') object.castShadow = mode !== 'no-terrain-cast';
+          if (kind === 'surface-terrain' || kind === 'surface-field') object.castShadow = mode !== 'no-terrain-cast';
           if (kind === 'surface-structure') object.receiveShadow = mode !== 'no-structure-receive';
         }
       });
@@ -1147,14 +1411,5 @@ Object.assign(window, {
 
 // Тестовая сцена также должна получить метаданные GLB до первого бандла.
 await Promise.all([loadTileModels(), RENDER_PARAMS.props.flags.enabled && loadCityFlagModel(), loadRoadBollardModel()]);
-createRoot(document.getElementById('root')!).render(
-  <div className="fief-ui">
-    <TileThumbnailSession ownsTurn><GameControls ownsTurn /></TileThumbnailSession>
-    <GameBoard3D
-      onGridClick={() => {}}
-      validCells={fixture.validCells}
-      onCreated={(state) => { root = state; }}
-      frameloop="never"
-    />
-  </div>
-);
+const visualRoot = createRoot(document.getElementById('root')!);
+renderFixture();

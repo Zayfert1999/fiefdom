@@ -15,6 +15,7 @@ export function SettingsDialog({ onClose, onOpenHotkeys }: { onClose: () => void
   const languageId = useId();
   const [reduced, setReduced] = useState(() => document.documentElement.hasAttribute('data-reduce-ui'));
   const dynamicShadows = useDeviceSettings(state => state.dynamicShadows);
+  const ambientOcclusion = useDeviceSettings(state => state.ambientOcclusion);
   const language = useDeviceSettings(state => state.language);
 
   return (
@@ -41,6 +42,10 @@ export function SettingsDialog({ onClose, onOpenHotkeys }: { onClose: () => void
         <label className={styles.settingsToggle}>
           <input type="checkbox" checked={dynamicShadows} onChange={event => updateDeviceSettings({ dynamicShadows: event.target.checked })} />
           {t("settings.shadows")}
+        </label>
+        <label className={styles.settingsToggle}>
+          <input type="checkbox" checked={ambientOcclusion} onChange={event => updateDeviceSettings({ ambientOcclusion: event.target.checked })} />
+          {t("settings.ambientOcclusion")}
         </label>
       </div>
       <label className={styles.settingsToggle}>

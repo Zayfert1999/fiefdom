@@ -1,6 +1,7 @@
 /** Детерминированные доски для проверки игровых поверхностей, волн и ресурсов рендера. */
 import { createPlacedUnit, withPlacedUnits } from '@fiefdom/shared/game/placedUnits';
 import { createUnitInventory } from '@fiefdom/shared/game/unitInventory';
+import { createDeck, drawPlayableTile, takeStartTile } from '@fiefdom/shared/game/deck';
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { resolveGameContent } from '@fiefdom/shared/content/resolveGameContent';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
@@ -11,6 +12,31 @@ import type { PlacedTile, Player, TileDefinition, TileInstance } from '@fiefdom/
 import type { GameStore } from '@/state/useGameStore';
 
 export const SEED = 72183;
+
+/** Последовательные снимки одной партии на полной базовой колоде. */
+export function makeDeckBenchmark() {
+  const content = resolveGameContent({ expansions: ['farmers'] });
+  const fullDeck = createDeck(content.tiles, String(SEED), seed => seed);
+  const { startTile, deck } = takeStartTile(fullDeck, content.startTileId);
+  const snapshots = new Map<number, ReturnType<typeof applyTileToBoardAndRM>>();
+  let state = applyTileToBoardAndRM(new Map(), new RegionManager(createUnitRegistry(content.units)), startTile, 0, 0, 0);
+  snapshots.set(1, state);
+  let remaining = deck;
+  while (remaining.length) {
+    const { drawnTile, newDeck } = drawPlayableTile(remaining, state.newBoard);
+    if (!drawnTile) throw new Error('В визуальном стенде остались тайлы без допустимых ходов');
+    const cells = [...getValidPlacementCells(drawnTile, state.newBoard)];
+    const distance = (key: string) => key.split(',').reduce((sum, axis) => sum + Number(axis) ** 2, 0);
+    cells.sort((a, b) => distance(a) - distance(b) || a.localeCompare(b));
+    const [x, y] = cells[0].split(',').map(Number);
+    state = applyTileToBoardAndRM(state.newBoard, state.newRM, drawnTile, x, y,
+      getValidRotations(drawnTile, state.newBoard, x, y)[0]);
+    if (state.newBoard.size === 8 || state.newBoard.size === 36) snapshots.set(state.newBoard.size, state);
+    remaining = newDeck;
+  }
+  snapshots.set(fullDeck.length, state);
+  return snapshots;
+}
 
 export function makeFixture(now: number) {
   const content = resolveGameContent({ expansions: ['farmers'] });

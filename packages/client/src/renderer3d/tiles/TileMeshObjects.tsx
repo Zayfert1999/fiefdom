@@ -41,6 +41,7 @@ export function useMeshGeometry(mesh: TileMeshData, roads?: { coordinates: Float
     const paint = new THREE.InterleavedBuffer(getSurfaceAttributes(mesh), 5);
     g.setAttribute('aPaintColor', new THREE.InterleavedBufferAttribute(paint, 3, 0));
     g.setAttribute('aPaintSurface', new THREE.InterleavedBufferAttribute(paint, 2, 3));
+    if (mesh.fieldShade) g.setAttribute('aFieldShade', new THREE.Uint8BufferAttribute(mesh.fieldShade, 3, true));
     g.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
     if (roads) {
       g.setAttribute('aRoadCoord', new THREE.BufferAttribute(roads.coordinates, 2));
@@ -97,7 +98,8 @@ export const TileMeshObject = memo(({
 }: TileMeshObjectProps) => {
   const roadData = useMemo(() => getRoadVertexData(mesh, roadSegments), [mesh, roadSegments]);
   const geometry = useMeshGeometry(mesh, roadData);
-  const material = useSurfaceMaterial(roadData ? 'roadTerrain' : 'terrain', wireframe);
+  const material = useSurfaceMaterial(mesh.fieldShade
+    ? (roadData ? 'roadFieldTerrain' : 'fieldTerrain') : (roadData ? 'roadTerrain' : 'terrain'), wireframe);
   const roadVertices = useMemo(() => {
     if (!roadData) return [];
     const vertices = roadData.slots.map(() => [] as number[]);
@@ -186,7 +188,8 @@ export const TileInstances = memo(({ mesh, placements, wireframe = false, onHove
   const instanceRoadData = useMemo(() => roadData && { coordinates: roadData.coordinates, instances: placements.length },
     [roadData, placements.length]);
   const geometry = useMeshGeometry(mesh, instanceRoadData);
-  const material = useSurfaceMaterial(roadData ? 'roadTerrain' : 'terrain', wireframe);
+  const material = useSurfaceMaterial(mesh.fieldShade
+    ? (roadData ? 'roadFieldTerrain' : 'fieldTerrain') : (roadData ? 'roadTerrain' : 'terrain'), wireframe);
   const ref = useRef<THREE.InstancedMesh>(null);
 
   const attributes = useMemo(() => Object.values(geometry.attributes).filter(
@@ -279,7 +282,7 @@ interface RegionMeshObjectProps {
  */
 export const RegionMeshObject = memo(({ region, wireframe = false, onHover }: RegionMeshObjectProps) => {
   const geometry = useMeshGeometry(region.mesh);
-  const material = useSurfaceMaterial('terrain', wireframe);
+  const material = useSurfaceMaterial(region.mesh.fieldShade ? 'fieldTerrain' : 'terrain', wireframe);
 
   const handleMove = (event: ThreeEvent<PointerEvent>): void => {
     if (!onHover) return;

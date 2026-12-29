@@ -11,7 +11,7 @@ import { useSurfaceMaterial } from '../materials/surfaceMaterials';
 
 const FieldRegionMesh3D = memo(({ region }: { region: FieldRegionMesh }) => {
   const geometry = useMeshGeometry(region.mesh);
-  const material = useSurfaceMaterial('terrain');
+  const material = useSurfaceMaterial(region.mesh.fieldShade ? 'fieldTerrain' : 'terrain');
 
   return <mesh geometry={geometry} material={material} castShadow receiveShadow frustumCulled={false} />;
 });

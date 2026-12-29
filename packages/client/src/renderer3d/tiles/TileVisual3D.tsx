@@ -16,7 +16,7 @@ interface TileVisualProps {
 }
 
 export const TileVisual3D = memo(({
-  bundle, templateId, seed, thumbnail, mesh = getSolidMesh(bundle), name,
+  bundle, templateId, seed, thumbnail, mesh = getSolidMesh(bundle, thumbnail), name,
 }: TileVisualProps) => (
   <>
     <TileMeshObject name={name} mesh={mesh} />

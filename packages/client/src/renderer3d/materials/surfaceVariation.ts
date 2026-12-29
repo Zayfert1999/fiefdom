@@ -4,6 +4,7 @@ import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { RECEIVER_PLANE_SHADOW_CHUNK } from '../lighting/shadowSampling';
 import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
 import { ROAD_DELAY_GLSL, ROAD_SLOTS } from './roadSurface';
+import { DEFAULT_HEIGHT_SHADING, type createHeightShading } from './heightShading';
 
 const PATCH_SIZE = 1.25 * TILE_SIZE;
 
@@ -40,9 +41,12 @@ const VALUE_NOISE = /* glsl */ `
   }
 `;
 
-export function applySurfaceVariation(material: MeshStandardMaterial, terrain: boolean, roads = false): void {
+export function applySurfaceVariation(material: MeshStandardMaterial, terrain: boolean, roads = false,
+  field = false, shading: ReturnType<typeof createHeightShading> = DEFAULT_HEIGHT_SHADING): void {
   const patchSize = { value: PATCH_SIZE };
-  material.customProgramCacheKey = () => roads ? 'surface-terrain-roads' : terrain ? 'surface-terrain' : 'surface-structure';
+  material.customProgramCacheKey = () => field
+    ? (roads ? 'surface-field-roads' : 'surface-field')
+    : (roads ? 'surface-terrain-roads' : terrain ? 'surface-terrain' : 'surface-structure');
   if (!terrain) material.shadowSide = FrontSide;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -69,6 +73,62 @@ export function applySurfaceVariation(material: MeshStandardMaterial, terrain: b
         .replace('#include <color_fragment>', `#include <color_fragment>
           float paintNoise = paintValueNoise(vPaintPosition.xy / uPaintPatchSize);
           diffuseColor.rgb *= 1.0 + (paintNoise * 2.0 - 1.0) * vPaintPosition.z;
+        `);
+    }
+    if (field) {
+      Object.assign(shader.uniforms, shading.field);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec3 aFieldShade;\nvarying vec3 vFieldShade;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFieldShade = aFieldShade;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec3 vFieldShade;
+          uniform vec2 uFieldBrightness;
+          uniform bool uFieldGradient;
+          uniform float uFieldFlat;
+          uniform vec3 uFieldLowTint, uFieldHighTint;
+        `)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          if (uFieldGradient && vFieldShade.z > 0.5) {
+            float elevation = vFieldShade.x;
+            float brightness = elevation < 0.5
+              ? mix(uFieldBrightness.x, 1.0, smoothstep(0.0, 0.5, elevation))
+              : mix(1.0, uFieldBrightness.y, smoothstep(0.5, 1.0, elevation));
+            vec3 tint = mix(vec3(1.0), uFieldLowTint, 1.0 - smoothstep(0.0, 0.5, elevation));
+            tint = mix(tint, uFieldHighTint, smoothstep(0.5, 1.0, elevation));
+            diffuseColor.rgb *= mix(vec3(1.0), tint * brightness, vFieldShade.y);
+          }
+        `)
+        .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+          // Производные и нормаль Three заданы в пространстве камеры.
+          if (uFieldFlat > 0.0) {
+            vec3 face = cross(dFdx(vViewPosition), dFdy(vViewPosition));
+            if (vFieldShade.z > 0.5 && dot(face, face) > 0.0) {
+              face = normalize(face);
+              if (dot(face, normal) < 0.0) face = -face;
+              normal = normalize(mix(normal, face, uFieldFlat));
+            }
+          }
+        `);
+    }
+    if (!terrain) {
+      Object.assign(shader.uniforms, shading.model);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vModelHeight;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvModelHeight = aPaintSurface.y;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying float vModelHeight;
+          uniform bool uModelGradient;
+          uniform vec2 uModelBrightness[${shading.model.uModelBrightness.value.length}];
+        `)
+        .replace('diffuseColor.rgb *= vPaint.rgb;', `diffuseColor.rgb *= vPaint.rgb;
+          if (uModelGradient && vModelHeight >= 2.0) {
+            int kind = int(floor(vModelHeight * 0.5));
+            float height = vModelHeight - 2.0 * float(kind) - 0.25;
+            vec2 brightness = uModelBrightness[kind];
+            diffuseColor.rgb *= mix(brightness.x, brightness.y, smoothstep(0.0, 1.0, height));
+          }
         `);
     }
     if (roads) {

@@ -2,6 +2,7 @@
 import { buildTileMesh, type TileBundle, type TileMeshData } from '@/geometry/tile/tileMesh';
 
 const solidMeshes = new WeakMap<TileBundle, TileMeshData>();
+const thumbnailMeshes = new WeakMap<TileBundle, TileMeshData>();
 
 /**
  * Меш тайла с боковыми стенами и подложкой: выглядит цельным блоком
@@ -10,15 +11,16 @@ const solidMeshes = new WeakMap<TileBundle, TileMeshData>();
  * У модели один уровень основания для всех клеток. Локальный рельеф
  * в превью тоже можно кэшировать по бандлу, без привязки к клетке.
  */
-export function getSolidMesh(bundle: TileBundle): TileMeshData {
-  const cached = solidMeshes.get(bundle);
+export function getSolidMesh(bundle: TileBundle, thumbnail = false): TileMeshData {
+  const cache = thumbnail && bundle.fieldsOmitted && !bundle.geometry.monastery ? thumbnailMeshes : solidMeshes;
+  const cached = cache.get(bundle);
   if (cached) return cached;
 
   const solid = buildTileMesh(bundle.geometry, bundle.features, {
     ...bundle.meshParams,
     boundaryWalls: true,
-  }, { fields: bundle.geometry.monastery && bundle.fieldsOmitted ? 'terrain' : 'flat' });
+  }, { fields: (thumbnail || bundle.geometry.monastery) && bundle.fieldsOmitted ? 'terrain' : 'flat' });
   const mesh = bundle.mesh.plazaCurbs ? { ...solid, plazaCurbs: bundle.mesh.plazaCurbs } : solid;
-  solidMeshes.set(bundle, mesh);
+  cache.set(bundle, mesh);
   return mesh;
 }

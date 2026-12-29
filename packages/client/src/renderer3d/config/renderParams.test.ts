@@ -18,6 +18,19 @@ describe('renderParams', () => {
       .toThrow('renderParams.renderer.toneMappingExposure');
   });
 
+  it('проверяет диапазоны и профиль новых визуальных эффектов', () => {
+    const { fieldShading, modelGradient, ambientOcclusion } = RENDER_PARAMS;
+    expect(() => parseRenderParams({ ...RENDER_PARAMS, fieldShading: { ...fieldShading, flatShadingStrength: 1.1 } }))
+      .toThrow('renderParams.fieldShading.flatShadingStrength');
+    expect(() => parseRenderParams({ ...RENDER_PARAMS, modelGradient: { ...modelGradient, towers: [-0.1, 1] } }))
+      .toThrow('renderParams.modelGradient.towers.0');
+    expect(() => parseRenderParams({ ...RENDER_PARAMS, ambientOcclusion: { ...ambientOcclusion, radiusTileRatio: 0 } }))
+      .toThrow('renderParams.ambientOcclusion.radiusTileRatio');
+    expect(() => parseRenderParams({ ...RENDER_PARAMS,
+      ambientOcclusion: { ...ambientOcclusion, mobile: { ...ambientOcclusion.mobile, quality: 'Unsupported' } },
+    })).toThrow('renderParams.ambientOcclusion.mobile.quality');
+  });
+
   it.each(['enabled', 'bollards'])('отклоняет удалённый переключатель дороги %s', key => {
     const { completion } = RENDER_PARAMS.effects;
     expect(() => parseRenderParams({

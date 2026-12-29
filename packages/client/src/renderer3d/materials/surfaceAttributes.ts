@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { MeshSurface, TileMeshData } from '@/geometry/tile/tileMesh';
 import { PAINTERLY_PALETTE, PAINTERLY_TILE_COLORS } from '../../theme/renderPalette';
+import { encodeModelHeight } from './heightShading';
 
 const paint = (hex: string, roughness: number, variation: number) => ({
   color: new THREE.Color(hex), roughness, variation,
@@ -58,7 +59,18 @@ export function getSurfaceAttributes(mesh: TileMeshData): Float32Array {
       const seed = hash(part.seed);
       const surface = part.surface === 'roof' ? roofs[seed % roofs.length] : part.surface === 'houseWall' ? houseWall : stone;
       const shade = 1 + (seed / 0xffffffff * 2 - 1) * surface.variation;
-      for (let i = part.firstVertex; i < part.firstVertex + part.vertexCount; i++) write(i, surface, shade, 0);
+      const end = part.firstVertex + part.vertexCount;
+      let min = Infinity;
+      let max = -Infinity;
+      for (let i = part.firstVertex; i < end; i++) {
+        const y = mesh.positions[i * 3 + 1];
+        min = Math.min(min, y);
+        max = Math.max(max, y);
+      }
+      const kind = part.surface === 'roof' ? 'roofs' : part.surface === 'houseWall' ? 'buildings' : part.stoneKind ?? 'roadProps';
+      for (let i = part.firstVertex; i < end; i++) {
+        write(i, surface, shade, encodeModelHeight(kind, mesh.positions[i * 3 + 1], min, max));
+      }
     }
   } else {
     for (const group of mesh.groups) {

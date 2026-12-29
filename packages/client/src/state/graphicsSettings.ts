@@ -7,6 +7,7 @@ const STORAGE_KEY = 'fiefdom.graphics.v1';
 
 interface DeviceSettings {
   dynamicShadows: boolean;
+  ambientOcclusion: boolean;
   language: LanguagePreference;
 }
 
@@ -15,10 +16,11 @@ function loadSettings(): DeviceSettings {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
     return {
       dynamicShadows: saved?.dynamicShadows !== false,
+      ambientOcclusion: saved?.ambientOcclusion === true,
       language: isLanguage(saved?.language) ? saved.language : 'auto',
     };
   } catch {
-    return { dynamicShadows: true, language: 'auto' };
+    return { dynamicShadows: true, ambientOcclusion: false, language: 'auto' };
   }
 }
 

@@ -81,6 +81,7 @@
     "title": "Settings",
     "graphics": "Graphics",
     "shadows": "Dynamic shadows",
+    "ambientOcclusion": "Ambient occlusion (AO)",
     "reduceMotion": "Reduce interface motion",
     "controls": "Controls",
     "language": "Language",

@@ -1,21 +1,34 @@
 /** Холст доски, который выбирает качество рендера и управляет общими материалами. */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect,
+  useMemo, useRef, useSyncExternalStore } from 'react';
 import { Canvas, useStore, type CanvasProps, type RootState } from '@react-three/fiber';
 import { WebGLRenderer, type WebGLRendererParameters } from 'three';
 import { BoardLights } from '../lighting/BoardLights';
 import { useDeviceSettings } from '@/state/graphicsSettings';
 import { usePageHidden } from '@/app/usePageHidden';
-import { RENDER_PARAMS } from '../config/renderParams';
+import { RENDER_PARAMS, type VisualParams } from '../config/renderParams';
 import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
 import { BoardSurfaceMaterialsContext, createBoardSurfaceMaterials } from '../materials/surfaceMaterials';
 import { ErrorFallback } from '@/ui/common/ErrorBoundary';
 import { observeBoardSafeArea } from '../camera/useCameraSafeArea';
 import { useBoardRecovery } from './useBoardRecovery';
 import { contextStatus } from '../rendererStats';
+import { logger } from '@/utils/logger';
 import styles from './BoardCanvas.module.css';
 
 const COMPACT_DISPLAY = '(max-width: 760px), (pointer: coarse) and (max-width: 1200px)';
 const isCompactDisplay = () => window.matchMedia(COMPACT_DISPLAY).matches;
+export const BoardVisualOverridesContext = createContext<{
+  params: VisualParams;
+  dynamicShadows: boolean;
+  aoMask: boolean;
+} | null>(null);
+const BoardAmbientOcclusion = lazy(() => import('../postprocessing/BoardAmbientOcclusion')
+  .then(module => ({ default: module.BoardAmbientOcclusion }))
+  .catch((error: unknown) => {
+    logger.warn('renderer', 'board-ao-load-failed', 'Не удалось загрузить N8AO. Включена прямая отрисовка доски', { error });
+    return { default: () => null };
+  }));
 function subscribeToDisplay(callback: () => void) {
   const query = window.matchMedia(COMPACT_DISPLAY);
   query.addEventListener('change', callback);
@@ -30,9 +43,17 @@ interface BoardCanvasProps extends Pick<CanvasProps, 'camera' | 'children' | 'fr
 const RENDERER = RENDER_PARAMS.renderer;
 type Attach = (state: RootState) => () => void;
 
-function RecoveryListener({ attach }: { attach: Attach }) {
+function BoardControllers({ attach, materials, visual }: {
+  attach: Attach;
+  materials: ReturnType<typeof createBoardSurfaceMaterials>;
+  visual: VisualParams;
+}) {
   const store = useStore();
   useLayoutEffect(() => attach(store.getState()), [attach, store]);
+  useLayoutEffect(() => {
+    materials.updateShading(visual);
+    store.getState().invalidate();
+  }, [materials, store, visual]);
   return null;
 }
 export function BoardCanvas({ frameloop = 'always', ...props }: BoardCanvasProps) {
@@ -67,8 +88,13 @@ function BoardSurface({ children, shadowBounds, shadows = true, attach, creation
 }) {
   const compact = useSyncExternalStore(subscribeToDisplay, isCompactDisplay);
   const dynamicShadows = useDeviceSettings(state => state.dynamicShadows);
+  const deviceAO = useDeviceSettings(state => state.ambientOcclusion);
+  const overrides = useContext(BoardVisualOverridesContext);
+  const visual = overrides?.params ?? RENDER_PARAMS;
   const quality = compact ? RENDER_PARAMS.quality.mobile : RENDER_PARAMS.quality.desktop;
-  const renderShadows = shadows && dynamicShadows;
+  const renderShadows = shadows && (overrides?.dynamicShadows ?? dynamicShadows);
+  const ao = visual.ambientOcclusion;
+  const renderAO = overrides ? ao.enabled : deviceAO;
   const materials = useMemo(() => createBoardSurfaceMaterials(), []);
   useEffect(() => () => materials.dispose(), [materials]);
   const renderer = useRef<WebGLRenderer | null>(null);
@@ -105,11 +131,15 @@ function BoardSurface({ children, shadowBounds, shadows = true, attach, creation
       style={{ background: PAINTERLY_PALETTE.background }}
     >
       <BoardSurfaceMaterialsContext.Provider value={materials}>
-        <RecoveryListener attach={attach} />
+        <BoardControllers attach={attach} materials={materials} visual={visual} />
         <color attach="background" args={[PAINTERLY_PALETTE.background]} />
         {children}
         <BoardLights shadowSize={quality.shadowSize} shadows={renderShadows} bounds={shadowBounds}
           shadowHz={compact ? RENDER_PARAMS.quality.mobile.shadowHz : undefined} />
+        {renderAO && <Suspense fallback={null}>
+          <BoardAmbientOcclusion settings={ao} profile={compact ? ao.mobile : ao.desktop}
+            mask={overrides?.aoMask ?? false} />
+        </Suspense>}
       </BoardSurfaceMaterialsContext.Provider>
     </Canvas>
   );

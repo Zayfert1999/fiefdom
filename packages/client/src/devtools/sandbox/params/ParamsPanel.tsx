@@ -1,8 +1,9 @@
 // 🎛 ЛЕВАЯ ПАНЕЛЬ ПАРАМЕТРОВ
 // Сворачиваемые блоки для геометрии, природных пропсов и слоёв доски.
 // Панель отображает параметры и зовёт `actions` из useSandboxParams.
-import type { RenderParams } from '@/renderer3d/config/renderParams';
-import { useCallback, useMemo, type ReactNode } from 'react';
+import { parseRenderParams, RENDER_PARAMS, RENDER_PARAMS_FILE, RENDER_PARAMS_ROUTE, serializeRenderParams,
+  type RenderParams } from '@/renderer3d/config/renderParams';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
 import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
 import { parseGeometryParams, serializeGeometryParams, type GeometryParams } from '@/geometry/config/geometryParams';
@@ -12,6 +13,7 @@ import type { TileDefinition } from '@fiefdom/shared/game/types';
 import type { SandboxTileInstance } from '../types';
 import { ParamCategory, ParamGroup, collapseAllParamGroups, paramsDiffer } from './ParamGroup';
 import { SandboxParamsBar } from './SandboxParamsBar';
+import styles from '../workspace.module.css';
 import { CityDepthControls } from './controls/CityDepthControls';
 import { CurbControls } from './controls/RoadControls';
 import {
@@ -40,9 +42,13 @@ export type Category = typeof categories[number][0];
 interface ParamsPanelProps {
   category: Category;
   flagControls: ReactNode;
+  visualControls: ReactNode;
   roadControls: ReactNode;
   params: GeometryParams;
   renderParams: RenderParams;
+  savedRenderParams: RenderParams;
+  onRenderSaved: (params: RenderParams) => void;
+  renderDirty: boolean;
   onRender: (update: (params: RenderParams) => RenderParams) => void;
   /** Что лежит в файле сейчас (для жёлтых точек «изменено») */
   savedParams: GeometryParams;
@@ -63,9 +69,13 @@ interface ParamsPanelProps {
 export const ParamsPanel = ({
   category,
   flagControls,
+  visualControls,
   roadControls,
   params,
   renderParams,
+  savedRenderParams,
+  onRenderSaved,
+  renderDirty,
   onRender,
   savedParams,
   dirty,
@@ -80,6 +90,8 @@ export const ParamsPanel = ({
   seedOverride,
   onSeedOverrideChange: setSeedOverride,
 }: ParamsPanelProps) => {
+  const [preset, setPreset] = useState<'geometry' | 'render'>('geometry');
+  const presetDirty = preset === 'geometry' ? dirty : renderDirty;
   const {
     patchShapes, patchNoise, patchTess, patchPlaza, patchSpots, patchMesh, patchWalls, patchTown, setNoiseByType,
     resetNoise, resetTess, resetPlaza, resetShapes, resetSpots, resetMesh, resetWalls, resetTown,
@@ -162,11 +174,21 @@ export const ParamsPanel = ({
       {/* 💾 Файл параметров */}
       <ParamGroup
         id="file"
-        title="💾 Файл параметров"
-        meta={dirty ? 'не сохранено' : 'сохранено'}
-        changed={dirty}
+        title="Файлы параметров"
+        meta={presetDirty ? 'не сохранено' : 'сохранено'}
+        changed={dirty || renderDirty}
+        defaultOpen
       >
-        <SandboxParamsBar
+        <div role="group" aria-label="Файл параметров" className={styles.presetPicker}>
+          <button type="button" aria-pressed={preset === 'geometry'} onClick={() => setPreset('geometry')}>
+            Геометрия{dirty && <span aria-label="есть изменения"> •</span>}
+          </button>
+          <button type="button" aria-pressed={preset === 'render'} onClick={() => setPreset('render')}>
+            Рендер{renderDirty && <span aria-label="есть изменения"> •</span>}
+          </button>
+        </div>
+        {preset === 'geometry' ? <SandboxParamsBar
+          key="geometry"
           filePath={GEOMETRY_PARAMS_FILE}
           route="__geometry-params"
           parse={parseGeometryParams}
@@ -178,9 +200,23 @@ export const ParamsPanel = ({
           onLoad={handleLoaded}
           onRevert={handleRevert}
           onResetDefaults={handleResetDefaults}
-        />
+        /> : <SandboxParamsBar
+          key="render"
+          filePath={RENDER_PARAMS_FILE}
+          route={RENDER_PARAMS_ROUTE}
+          parse={parseRenderParams}
+          serialize={serializeRenderParams}
+          params={renderParams}
+          dirty={renderDirty}
+          fileWarnings={[]}
+          onSaved={onRenderSaved}
+          onLoad={next => onRender(() => next)}
+          onRevert={() => onRender(() => savedRenderParams)}
+          onResetDefaults={() => onRender(() => RENDER_PARAMS)}
+        />}
       </ParamGroup>
       {show('models') && flagControls}
+      {show('render') && visualControls}
       {show('models') && <ParamCheckbox label="Природные пропсы" checked={params.nature.enabled} onChange={actions.setNatureEnabled} />}
       {show('road') && <>
       <CurbControls curbs={params.roadCurbs} bollards={params.roadBollards} saved={savedParams}

@@ -81,6 +81,7 @@
     "title": "Настройки",
     "graphics": "Графика",
     "shadows": "Динамические тени",
+    "ambientOcclusion": "Контактное затенение (AO)",
     "reduceMotion": "Уменьшить движение интерфейса",
     "controls": "Управление",
     "language": "Язык",

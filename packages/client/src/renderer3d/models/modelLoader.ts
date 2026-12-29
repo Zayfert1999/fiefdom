@@ -3,10 +3,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { structureFinishes } from '../materials/surfaceAttributes';
+import { encodeModelHeight } from '../materials/heightShading';
+import type { ModelGradientKind } from '../config/renderParams';
 
 export interface ModelDefinition {
   url: string;
   slots: Readonly<Record<string, keyof typeof structureFinishes>>;
+  gradient?: ModelGradientKind;
 }
 
 const loader = new GLTFLoader();
@@ -38,10 +41,16 @@ export function prepareModel(scene: THREE.Object3D, model: ModelDefinition) {
     part.applyMatrix4(node.matrixWorld);
     const position = part.getAttribute('position');
     const count = position.count;
+    const vertexColors = node.geometry.getAttribute('color');
     const colors = new Float32Array(count * 3);
     const surface = new Float32Array(count * 2);
     for (let i = 0; i < count; i++) {
       color.toArray(colors, i * 3);
+      if (vertexColors) {
+        colors[i * 3] *= vertexColors.getX(i);
+        colors[i * 3 + 1] *= vertexColors.getY(i);
+        colors[i * 3 + 2] *= vertexColors.getZ(i);
+      }
       surface[i * 2] = roughness;
     }
     part.setAttribute('aPaintColor', new THREE.BufferAttribute(colors, 3));
@@ -54,5 +63,12 @@ export function prepareModel(scene: THREE.Object3D, model: ModelDefinition) {
   // узлов не расширяет коробку, даже если якорь вынесен перед фасадом.
   geometry.computeBoundingBox();
   const { min, max } = geometry.boundingBox!;
+  if (model.gradient) {
+    const position = geometry.getAttribute('position');
+    const surface = geometry.getAttribute('aPaintSurface');
+    for (let i = 0; i < position.count; i++) {
+      surface.setY(i, encodeModelHeight(model.gradient, position.getY(i), min.y, max.y));
+    }
+  }
   return { geometry, metadata: { bounds: { min: min.toArray(), max: max.toArray() }, anchors } };
 }

@@ -46,15 +46,19 @@ export function tileTerrainFlatten(
 }
 
 export function flattenTerrainHeight(area: TerrainFlatten, x: number, z: number, height: number): number {
+    return height + (area.targetY - height) * terrainFlattenWeight(area, x, z);
+}
+
+/** Доля выравнивания, общая для геометрии и высотной окраски. */
+export function terrainFlattenWeight(area: TerrainFlatten, x: number, z: number): number {
     const dx = x - area.x, dz = z - area.z;
     const tile = area.tileCenter ?? area;
     const edge = TILE_SIZE / 2 - Math.max(Math.abs(x - tile.x), Math.abs(z - tile.z));
-    if (edge <= 0) return height;
+    if (edge <= 0) return 0;
     const distance = Math.hypot(dx, dz);
-    if (distance >= area.radius + area.fade) return height;
+    if (distance >= area.radius + area.fade) return 0;
     // На шве соседние тайлы должны видеть исходную высоту, даже когда
     // большой радиус выравнивания доходит до границы клетки.
-    const weight = featureFactor(edge, 10) *
+    return featureFactor(edge, 10) *
         (1 - featureFactor(distance - area.radius, area.fade)) * area.strength;
-    return height + (area.targetY - height) * weight;
 }

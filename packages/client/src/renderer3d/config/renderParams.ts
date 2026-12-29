@@ -6,8 +6,27 @@ import rawParams from './renderParams.json';
 const numeric = 0;
 const label = '';
 const flag = false;
+const brightnessPair: [number, number] = [numeric, numeric];
+export const AO_QUALITIES = ['Performance', 'Low', 'Medium', 'High', 'Ultra'] as const;
+export type AOQuality = typeof AO_QUALITIES[number];
+const aoProfile = { quality: label as AOQuality, halfRes: flag };
 
 const renderShape = {
+  fieldShading: {
+    heightGradient: { enabled: flag, lowBrightness: numeric, highBrightness: numeric },
+    flatShadingStrength: numeric,
+  },
+  modelGradient: {
+    enabled: flag,
+    walls: brightnessPair, towers: brightnessPair, gates: brightnessPair,
+    buildings: brightnessPair, roofs: brightnessPair,
+    trees: brightnessPair, bushes: brightnessPair, rocks: brightnessPair,
+    monastery: brightnessPair, garden: brightnessPair, wells: brightnessPair, roadProps: brightnessPair,
+  },
+  ambientOcclusion: {
+    enabled: flag, intensity: numeric, radiusTileRatio: numeric, screenSpaceRadius: flag, neuralDenoise: flag,
+    desktop: aoProfile, mobile: aoProfile,
+  },
   renderer: { toneMappingExposure: numeric },
   quality: {
     desktop: { dpr: numeric, shadowSize: numeric },
@@ -89,6 +108,10 @@ const renderShape = {
 };
 
 export type RenderParams = typeof renderShape;
+export type VisualParams = Pick<RenderParams, 'fieldShading' | 'modelGradient' | 'ambientOcclusion'>;
+export type ModelGradientKind = Exclude<keyof RenderParams['modelGradient'], 'enabled'>;
+export const MODEL_GRADIENT_KINDS = Object.keys(renderShape.modelGradient)
+  .filter((key): key is ModelGradientKind => key !== 'enabled');
 export type FlagParams = RenderParams['props']['flags'];
 export type FlagWindParams = FlagParams['wind'];
 export type CompletionRenderParams = RenderParams['effects']['completion'];
@@ -123,6 +146,22 @@ export const RENDER_PARAMS_ROUTE = '__render-params';
 export function parseRenderParams(input: unknown): { params: RenderParams; warnings: readonly string[] } {
   validateConfigShape(input, renderShape, 'renderParams');
   const params = input as RenderParams;
+  const { fieldShading, modelGradient, ambientOcclusion: ao } = params;
+  configRange(fieldShading.flatShadingStrength, 0, 1, 'renderParams.fieldShading.flatShadingStrength');
+  configRange(fieldShading.heightGradient.lowBrightness, 0, 1, 'renderParams.fieldShading.heightGradient.lowBrightness');
+  configRange(fieldShading.heightGradient.highBrightness, 1, 2, 'renderParams.fieldShading.heightGradient.highBrightness');
+  for (const kind of MODEL_GRADIENT_KINDS) {
+    for (const [index, value] of modelGradient[kind].entries()) {
+      configRange(value, 0, 2, `renderParams.modelGradient.${kind}.${index}`);
+    }
+  }
+  configRange(ao.intensity, 0, 5, 'renderParams.ambientOcclusion.intensity');
+  configRange(ao.radiusTileRatio, 0.001, 1, 'renderParams.ambientOcclusion.radiusTileRatio');
+  for (const name of ['desktop', 'mobile'] as const) {
+    if (!AO_QUALITIES.includes(ao[name].quality)) {
+      throw new Error(`renderParams.ambientOcclusion.${name}.quality: неизвестный профиль`);
+    }
+  }
   const { renderer, quality, lighting, shadows, materials, props, effects } = params;
   configRange(renderer.toneMappingExposure, 0, Infinity, 'renderParams.renderer.toneMappingExposure');
   for (const name of ['desktop', 'mobile'] as const) {

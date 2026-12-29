@@ -20,7 +20,10 @@
 import type { GeometryParams } from '@/geometry/config/geometryParams';
 import { useState, useMemo, useCallback, useEffect, useDeferredValue } from 'react';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
-import { RENDER_PARAMS, parseRenderParams } from '@/renderer3d/config/renderParams';
+import { RENDER_PARAMS, parseRenderParams, type VisualParams } from '@/renderer3d/config/renderParams';
+import { BoardVisualOverridesContext } from '@/renderer3d/board/BoardCanvas';
+import { VisualEffectsControls } from './params/controls/VisualEffectsControls';
+import { paramsDiffer } from './params/ParamGroup';
 import { RoadWaveControls, type RoadPreview } from './params/controls/RoadControls';
 import { useGameStore } from '@/state/useGameStore';
 import { useLiveTiles } from '@/devtools/sandbox/state/useLiveTiles';
@@ -65,6 +68,10 @@ export const GeometrySandbox = () => {
   const [viewMode, setViewMode] = useState<SandboxViewMode>('tile');
   const [layers, setLayers] = useState<TileLayers>(DEFAULT_TILE_LAYERS);
   const [renderParams, setRenderParams] = useState(RENDER_PARAMS);
+  const [savedRenderParams, setSavedRenderParams] = useState(RENDER_PARAMS);
+  const renderDirty = paramsDiffer(renderParams, savedRenderParams);
+  const [dynamicShadows, setDynamicShadows] = useState(true);
+  const [aoMask, setAOMask] = useState(false);
   const [renderError, setRenderError] = useState('');
   const changeRender = (update: (params: typeof RENDER_PARAMS) => typeof RENDER_PARAMS) => {
     try {
@@ -73,6 +80,9 @@ export const GeometrySandbox = () => {
     } catch (error) {
       setRenderError(error instanceof Error ? error.message : String(error));
     }
+  };
+  const changeVisual = ({ fieldShading, modelGradient, ambientOcclusion }: VisualParams) => {
+    changeRender(current => ({ ...current, fieldShading, modelGradient, ambientOcclusion }));
   };
   const [flagColor, setFlagColor] = useState<string>(AVAILABLE_COLORS[0]);
   const [roadCompleted, setRoadCompleted] = useState(false);
@@ -149,6 +159,7 @@ export const GeometrySandbox = () => {
   }, [setLobbyScreen]);
 
   return (
+    <BoardVisualOverridesContext.Provider value={{ params: renderParams, dynamicShadows, aoMask }}>
     <div className={`fief-ui ${styles.modalOverlay}`} onClick={handleClose}>
       <div
         className={`${styles.modalCard} ${workspace.workspace}`} data-geometry-workspace
@@ -186,6 +197,8 @@ export const GeometrySandbox = () => {
               {geometryError && <p role="alert">{geometryError}</p>}
               {renderError && <p role="alert">{renderError}</p>}
           <ParamsPanel category={category}
+            visualControls={<VisualEffectsControls params={renderParams} saved={savedRenderParams} onChange={changeVisual} shadows={dynamicShadows}
+              onShadows={setDynamicShadows} mask={aoMask} onMask={setAOMask} />}
             flagControls={<FlagControls params={renderParams} onChange={next => changeRender(() => next)}
               color={flagColor} onColorChange={setFlagColor} />}
             roadControls={<RoadWaveControls preview={roadPreview}
@@ -193,6 +206,9 @@ export const GeometrySandbox = () => {
               onCompleted={viewMode === 'tile' ? setRoadCompleted : undefined} onColors={setRoadColors} />}
             params={params}
             renderParams={renderParams}
+            savedRenderParams={savedRenderParams}
+            onRenderSaved={setSavedRenderParams}
+            renderDirty={renderDirty}
             onRender={changeRender}
             savedParams={savedParams}
             dirty={dirty}
@@ -299,9 +315,11 @@ export const GeometrySandbox = () => {
           </div>
         </div>
         <footer className={workspace.status} role="status">
-          {geometryError || renderError || (isPending ? 'Перестроение геометрии…' : dirty ? 'Параметры изменены' : 'Параметры сохранены')}
+          {geometryError || renderError || (isPending ? 'Перестроение геометрии…'
+            : dirty || renderDirty ? 'Параметры изменены' : 'Параметры сохранены')}
         </footer>
       </div>
     </div>
+    </BoardVisualOverridesContext.Provider>
   );
 };

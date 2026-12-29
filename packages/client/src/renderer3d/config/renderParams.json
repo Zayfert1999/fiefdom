@@ -1,4 +1,78 @@
 {
+  "fieldShading": {
+    "heightGradient": {
+      "enabled": true,
+      "lowBrightness": 0.9,
+      "highBrightness": 1.1
+    },
+    "flatShadingStrength": 0.5
+  },
+  "modelGradient": {
+    "enabled": true,
+    "walls": [
+      0.8,
+      1
+    ],
+    "towers": [
+      0.8,
+      1
+    ],
+    "gates": [
+      0.82,
+      1
+    ],
+    "buildings": [
+      0.82,
+      1.02
+    ],
+    "roofs": [
+      0.9,
+      1.04
+    ],
+    "trees": [
+      0.75,
+      1.06
+    ],
+    "bushes": [
+      0.78,
+      1.05
+    ],
+    "rocks": [
+      0.8,
+      1.02
+    ],
+    "monastery": [
+      0.82,
+      1.02
+    ],
+    "garden": [
+      0.85,
+      1.03
+    ],
+    "wells": [
+      0.85,
+      1.02
+    ],
+    "roadProps": [
+      0.88,
+      1
+    ]
+  },
+  "ambientOcclusion": {
+    "enabled": true,
+    "intensity": 1,
+    "radiusTileRatio": 0.07,
+    "screenSpaceRadius": false,
+    "neuralDenoise": false,
+    "desktop": {
+      "quality": "Medium",
+      "halfRes": true
+    },
+    "mobile": {
+      "quality": "Performance",
+      "halfRes": true
+    }
+  },
   "renderer": {
     "toneMappingExposure": 1.15
   },
@@ -66,8 +140,16 @@
       "width": 3.8,
       "colorLighten": 0.15,
       "opacity": 1,
-      "innerBorder": { "width": 0.6, "color": "#F2DFB5", "opacity": 1 },
-      "outerBorder": { "width": 0.5, "color": "#302B23", "opacity": 1 },
+      "innerBorder": {
+        "width": 0.6,
+        "color": "#F2DFB5",
+        "opacity": 1
+      },
+      "outerBorder": {
+        "width": 0.5,
+        "color": "#302B23",
+        "opacity": 1
+      },
       "inspectionColor": "#FFD368",
       "animation": {
         "enabled": true,

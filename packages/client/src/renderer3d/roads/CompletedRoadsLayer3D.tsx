@@ -10,7 +10,6 @@ import type { RoadBollardParams } from '@/geometry/tile/roads/curbParams';
 import { RENDER_PARAMS } from '../config/renderParams';
 import { getRoadBollardModel, loadRoadBollardModel } from '../models/propModelRegistry';
 import { useSurfaceMaterial } from '../materials/surfaceMaterials';
-import { applySurfaceVariation } from '../materials/surfaceVariation';
 import { useMeshGeometry } from '../tiles/TileMeshObjects';
 import { buildRoadRegionVisuals, getBoardRoads, type BoardRoad } from './boardRoads';
 import { getWave, roadCompletionStates, roadSurfaceStates, type Wave } from './roadPlayback';
@@ -22,7 +21,7 @@ type BollardModel = NonNullable<ReturnType<typeof getRoadBollardModel>>;
 type Visuals = ReturnType<typeof buildRoadRegionVisuals>;
 function buildWaveMaterials(base: THREE.MeshStandardMaterial, rise: number) {
   const material = base.clone();
-  applySurfaceVariation(material, false);
+  material.onBeforeCompile = base.onBeforeCompile;
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   const elapsed = { value: 0 };
   // Тот же сдвиг вершин применяется в отрисовке поверхности и карте теней.

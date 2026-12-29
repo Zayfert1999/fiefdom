@@ -37,7 +37,7 @@ import earcut from 'earcut';
 import type { JunctionKind } from './roads/junctionPlacement';
 import type { Point, Polygon, Ring } from '@fiefdom/shared/geometry/types';
 import type { FeatureType, TileFeature } from '@fiefdom/shared/game/types';
-import { flattenTerrainHeight, terrainGroundY, tileTerrainFlatten, type TerrainFlatten } from '../terrain/terrainFlatten';
+import { terrainFlattenWeight, terrainGroundY, tileTerrainFlatten, type TerrainFlatten } from '../terrain/terrainFlatten';
 import { HALF } from './generators/sides';
 import type { FeatureSpot } from './spots';
 import {
@@ -88,6 +88,7 @@ export interface MeshPaintPart {
     readonly seed: string;
     readonly firstVertex: number;
     readonly vertexCount: number;
+    readonly stoneKind?: 'walls' | 'towers' | 'gates' | 'roadProps';
 }
 
 export interface TileMeshStats {
@@ -129,6 +130,8 @@ export interface TileMeshData {
     readonly indices: Uint32Array;
     readonly groups: readonly MeshGroup[];
     readonly paintParts?: readonly MeshPaintPart[];
+    /** По три байта на вершину: естественная высота, вес окраски, маска верха поля. */
+    readonly fieldShade?: Uint8Array;
     readonly stats: TileMeshStats;
 }
 
@@ -197,7 +200,7 @@ interface TerrainContext {
     /** Шум поля в мировых координатах. За исходную высоту подъездной дороги берём её обычную плоскую отметку. */
     readonly field?: TerrainField;
     /** Применяем профиль высот основания к исходной высоте перед расчётом нормалей. */
-    readonly adjustHeight?: (x: number, z: number, height: number) => number;
+    readonly flattenAreas?: readonly TerrainFlatten[];
 }
 
 type Edge = readonly [Point, Point];
@@ -220,6 +223,7 @@ class MeshBuilder {
     skippedBoundary = 0;
     terrainTriangles = 0;
     terrainFallbacks = 0;
+    private readonly fieldCaps: { base: number; shading: Uint8Array }[] = [];
 
     constructor(private readonly params: MeshParams) {}
 
@@ -403,19 +407,31 @@ class MeshBuilder {
         // 3) Высота каждой вершины (координаты полигона — мировые)
         // Выравнивание площадок начинается за полосой затухания у дорог и городов.
         // Один шаг сетки даёт плавный переход от исходной высоты вне этой полосы.
-        const distanceCap = tp.featureFade + (terrain.adjustHeight ? tp.gridStep : 0);
+        const distanceCap = tp.featureFade + (terrain.flattenAreas?.length ? tp.gridStep : 0);
         const fadeIndex = segments.length > 0 ? new SegmentGrid(segments, distanceCap) : null;
         const ys = new Float64Array(vertexCount);
+        const shading = new Uint8Array(vertexCount * 3);
         for (let v = 0; v < vertexCount; v++) {
             const x = surface.xz[v * 2];
             const z = surface.xz[v * 2 + 1];
             const distance = fadeIndex?.distance(x, z, distanceCap) ?? Infinity;
             const factor = featureFactor(distance, tp.featureFade);
-            const height = top + tp.amplitude * (terrain.field?.elevation(x, z) ?? 0) * factor;
+            const elevation = terrain.field?.elevation(x, z) ?? 0;
+            const height = top + tp.amplitude * elevation * factor;
             const placementFactor = featureFactor(distance - tp.featureFade, tp.gridStep);
-            ys[v] = terrain.adjustHeight && placementFactor > 0
-                ? height + (terrain.adjustHeight(x, z, height) - height) * placementFactor
-                : height;
+            let adjusted = height;
+            let retained = 1;
+            if (placementFactor > 0 && terrain.flattenAreas) {
+                for (const area of terrain.flattenAreas) {
+                    const weight = terrainFlattenWeight(area, x, z);
+                    adjusted += (area.targetY - adjusted) * weight;
+                    retained *= 1 - weight;
+                }
+            }
+            ys[v] = height + (adjusted - height) * placementFactor;
+            shading[v * 3] = Math.round(elevation * 255);
+            shading[v * 3 + 1] = Math.round(factor * (1 - (1 - retained) * placementFactor) * 255);
+            shading[v * 3 + 2] = 255;
         }
 
         // 4) Нормали: сумма нормалей смежных граней, взвешенных площадью
@@ -443,6 +459,7 @@ class MeshBuilder {
 
         // 5) Вершины верха: позиция и нормаль
         const base = this.pos.length / 3;
+        this.fieldCaps.push({ base, shading });
         for (let v = 0; v < vertexCount; v++) {
             const len = Math.hypot(nx[v], ny[v], nz[v]);
             const n: [number, number, number] = len > 1e-12 ? [nx[v] / len, ny[v] / len, nz[v] / len] : [0, 1, 0];
@@ -560,11 +577,14 @@ class MeshBuilder {
 
     finish(): TileMeshData {
         const triangles = this.idx.length / 3;
+        const fieldShade = this.fieldCaps.length ? new Uint8Array(this.pos.length) : undefined;
+        if (fieldShade) for (const { base, shading } of this.fieldCaps) fieldShade.set(shading, base * 3);
         return {
             positions: new Float32Array(this.pos),
             normals: new Float32Array(this.nor),
             indices: new Uint32Array(this.idx),
             groups: this.groups,
+            ...(fieldShade && { fieldShade }),
             stats: {
                 vertices: this.pos.length / 3,
                 triangles,
@@ -645,7 +665,7 @@ export function buildTileMesh(
                 builder.addTerrainPolygon(featureId, polygon, top('field'), p.baseHeight, {
                     params: p.terrain,
                     field,
-                    adjustHeight: flatten && ((x, z, y) => flattenTerrainHeight(flatten, x, z, y)),
+                    flattenAreas: flatten && [flatten],
                 });
             } else builder.addPolygon(featureId, 'field', polygon, top('field'), p.baseHeight);
         }
@@ -737,10 +757,7 @@ export function buildFieldRegionMesh(
         const terrain: TerrainContext = {
             params: tp,
             field: terrainFieldFor(tp),
-            adjustHeight: flattenAreas.length ? (x, z, y) => {
-                for (const area of flattenAreas) y = flattenTerrainHeight(area, x, z, y);
-                return y;
-            } : undefined,
+            flattenAreas,
         };
         for (const polygon of polygons) builder.addTerrainPolygon(regionId, polygon, top, p.baseHeight, terrain);
     } else {

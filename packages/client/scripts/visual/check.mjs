@@ -14,7 +14,13 @@ const software = process.argv.includes('--software');
 const ui = process.argv.includes('--ui');
 const cameraOnly = process.argv.includes('--camera');
 const abbotsOnly = process.argv.includes('--abbots');
-const output = join(client, ui ? 'ui-results.turbo' : software ? 'visual-software-results.turbo' : 'visual-results.turbo');
+const effectsOnly = process.argv.includes('--effects');
+const effectsBench = process.argv.includes('--effects-bench');
+const compilerWarning = (issue) => /THREE\.WebGLProgram: Program Info Log:.*warning X3595:/.test(issue);
+const simulatedContextLoss = (issue) => issue.startsWith('[renderer/board-context-lost]');
+const output = join(client, effectsBench ? 'visual-effects-benchmark.turbo'
+  : effectsOnly ? (software ? 'visual-effects-software-results.turbo' : 'visual-effects-results.turbo')
+  : ui ? 'ui-results.turbo' : software ? 'visual-software-results.turbo' : 'visual-results.turbo');
 const reportPath = join(output, 'report.json');
 const views = ['city', 'monastery', 'signpost', 'well', 'board', 'wide'];
 const viewports = [
@@ -123,7 +129,7 @@ async function checkBrowser() {
   const testPort = process.env.UI_TEST_PORT ?? (ui ? '31651' : '31652');
   // Полный визуальный проход открывает Geometry Lab через меню приложения,
   // которое подключается к серверу. Изолируем его так же, как UI-проверку.
-  const needsBackend = ui || !cameraOnly;
+  const needsBackend = ui || (!cameraOnly && !effectsBench);
   if (needsBackend) process.env.VITE_SERVER_URL = 'http://127.0.0.1:' + testPort;
   await mkdir(output, { recursive: true });
   server = await createServer({ root: client, base: '/', server: { host: '127.0.0.1', port: 0 } });
@@ -229,6 +235,187 @@ async function checkBrowser() {
       return triangles.length === 2 && triangles.every(count => count === 380) && sharedGeometry && separateMaterials;
     })()`), 'shared meeple GLB and separate materials');
     await waitFor(() => evaluate('window.visualCheck.inspect().thumbnails.some(tile => tile.source === "instance" && tile.ready)'), 'hand thumbnail');
+  }
+
+  if (effectsBench) {
+    await openScene({ name: 'desktop', width: 960, height: 600, dpr: 1 });
+    const profiles = [
+      ['baseline', { field: false, flat: 0, models: false }],
+      ['shading', {}],
+      ['performance-half', { quality: 'Performance' }],
+      ['medium-half', { quality: 'Medium' }],
+      ['medium-full', { quality: 'Medium', halfRes: false }],
+      ['high-half', { quality: 'High' }],
+    ];
+    for (const scenario of ['tile', 'start', 'middle', 'deck', 'city', 'fields', 'motion', 'final']) {
+      let directTextures;
+      for (const [profile, settings] of profiles) {
+        await evaluate('window.visualCheck.setEffects({})');
+        const scene = await evaluate(`window.visualCheck.prepareEffectScene(${JSON.stringify(scenario)})`);
+        const firstFrame = await evaluate(`window.visualCheck.setEffects(${JSON.stringify(settings)})`);
+        const stats = await evaluate(`window.visualCheck.sampleEffects(${JSON.stringify(scenario)})`);
+        if (!settings.quality) directTextures = stats.textures;
+        else assert.ok(stats.textures > directTextures, `N8AO должен оставаться активным (${scenario} · ${profile})`);
+        const renderTargetMiB = settings.quality ? (
+          stats.bufferWidth * stats.bufferHeight * (20 + 12 * stats.samples) +
+          (settings.halfRes === false
+            ? stats.bufferWidth * stats.bufferHeight * 16
+            : Math.floor(stats.bufferWidth / 2) * Math.floor(stats.bufferHeight / 2) * 32)
+        ) / 2 ** 20 : 0;
+        captures.push({ ...stats, scenario, profile, ...scene, firstSubmitMs: firstFrame.firstSubmitMs,
+          activationMs: firstFrame.activationMs, renderTargetMiB });
+      }
+      console.log(`Профилирование: ${scenario} · ${captures.at(-1).renderer}`);
+      await writeFile(reportPath, JSON.stringify({ software, captures, issues }, null, 2));
+    }
+    captures.push({ name: 'thumbnails', profile: 'shading', ...await evaluate('window.visualCheck.measureThumbnails()') });
+    await openScene({ name: 'desktop', width: 960, height: 600, dpr: 1 });
+    const thumbnailsBaseline = await evaluate(`(async () => {
+      const { RENDER_PARAMS } = await import('/src/renderer3d/config/renderParams.ts');
+      RENDER_PARAMS.fieldShading.heightGradient.enabled = false;
+      RENDER_PARAMS.fieldShading.flatShadingStrength = 0;
+      RENDER_PARAMS.modelGradient.enabled = false;
+      return window.visualCheck.measureThumbnails();
+    })()`);
+    captures.push({ name: 'thumbnails', profile: 'baseline', ...thumbnailsBaseline });
+    assert.deepEqual(issues.filter(issue => !compilerWarning(issue)), [], 'Ошибки браузера');
+    return;
+  }
+
+  if (effectsOnly) {
+    for (const viewport of viewports) {
+      await openScene(viewport);
+      await evaluate('window.visualCheck.frame("city")');
+      if (viewport.name === 'desktop') {
+        const device = await evaluate(`(async () => {
+          const { updateDeviceSettings } = await import('/src/state/graphicsSettings.ts');
+          const direct = await window.visualCheck.setEffects();
+          updateDeviceSettings({ ambientOcclusion: true });
+          const enabled = await window.visualCheck.setEffects();
+          updateDeviceSettings({ ambientOcclusion: false });
+          const disabled = await window.visualCheck.setEffects();
+          return { direct, enabled, disabled };
+        })()`);
+        assert.ok(device.enabled.textures > device.direct.textures, 'Настройка устройства включает AO на игровой доске');
+        assert.equal(device.disabled.textures, device.direct.textures, 'Настройка устройства освобождает буферы AO');
+      }
+      const captureEffects = async (label, effects) => {
+        const stats = await evaluate(`window.visualCheck.setEffects(${JSON.stringify(effects)})`);
+        stats.shadowSize = await evaluate('window.visualCheck.inspect().shadowSize');
+        const name = `${viewport.name}-${label}`;
+        const { data } = await call('Page.captureScreenshot', { format: 'png' });
+        await writeFile(join(output, `${name}.png`), Buffer.from(data, 'base64'));
+        captures.push({ name, ...stats });
+        return stats;
+      };
+      await captureEffects('before', { field: false, flat: 0, models: false });
+      await captureEffects('field-height', { flat: 0, models: false });
+      await captureEffects('field-hybrid', { models: false });
+      const direct = await captureEffects('models', {});
+      const quality = viewport.name === 'desktop' ? 'Medium' : 'Performance';
+      const enabled = await captureEffects('ao-and-shadows', { quality });
+      assert.ok(enabled.textures > direct.textures, 'N8AO должен выделить собственные буферы');
+      assert.equal(enabled.shadowSize, viewport.shadowSize);
+      assert.equal((await captureEffects('ao-only', { quality, shadows: false })).shadowSize, 0);
+      await captureEffects('no-ao-no-shadows', { shadows: false });
+      await captureEffects('ao-mask', { quality, mask: true });
+      const disabled = await captureEffects('ao-disabled', {});
+      assert.equal(disabled.textures, direct.textures, 'Буферы AO должны освободиться');
+      await evaluate('document.querySelector(\'button[aria-label="Тактический вид"]\').click()');
+      const top = await evaluate('window.visualCheck.cameraFrame(0.45)');
+      assert.ok(top.pitch > 88, 'Включён тактический режим');
+      await captureEffects('top-before', { field: false, flat: 0, models: false });
+      await captureEffects('top-models', {});
+      await captureEffects('top-ao', { quality });
+      const resize = viewport.name === 'mobile' ? { width: 844, height: 390 } : { width: 1053, height: 701 };
+      await call('Emulation.setDeviceMetricsOverride', { ...resize, deviceScaleFactor: viewport.dpr, mobile: false });
+      await waitFor(() => evaluate(`window.innerWidth === ${resize.width}`), 'новый размер viewport');
+      const resized = await captureEffects('ao-resize', { quality });
+      assert.notEqual(resized.bufferWidth, enabled.bufferWidth);
+      if (viewport.name === 'desktop') {
+        await evaluate('window.visualCheck.recoverEffectsContext()');
+        const restored = await captureEffects('ao-restored', { quality });
+        assert.equal(restored.lost, false);
+        assert.equal(restored.textures, resized.textures);
+        await evaluate('document.querySelector(\'button[aria-label="Тактический вид"]\').click()');
+        await evaluate('window.visualCheck.cameraFrame(0.45)');
+        await evaluate('window.visualCheck.frame("monastery")');
+        await captureEffects('monastery-before', { field: false, flat: 0, models: false });
+        await captureEffects('monastery-fields', { models: false });
+        await captureEffects('monastery-models', {});
+        await captureEffects('monastery-ao', { quality });
+        await evaluate('window.visualCheck.startPreview()');
+        const preview = await evaluate('window.visualCheck.frame("city")');
+        assert.ok(preview.preview, 'Предпросмотр тайла расположен на доске при AO');
+        await captureEffects('ao-preview', { quality });
+        await evaluate('window.visualCheck.cancelPreview()');
+        const placement = await evaluate('window.visualCheck.checkMonasteryPreviewAndPlacement()');
+        assert.ok(placement.preview && placement.placement, 'Монастырь использует общую геометрию при примерке и установке');
+        await evaluate('window.visualCheck.frame("city", 650)');
+        await captureEffects('ao-city-completion', { quality });
+        await evaluate('window.visualCheck.frame("city")');
+        const road = await evaluate('window.visualCheck.roadFrame("active", 480)');
+        assert.ok(road.counts.waves && road.counts.paving);
+        await captureEffects('ao-road-completion', { quality });
+        const monastery = await evaluate('window.visualCheck.monasteryFrame(true, 450)');
+        assert.ok(monastery.monasteryCells.length > 0);
+        await captureEffects('ao-monastery-completion', { quality });
+        const abbot = await evaluate('window.visualCheck.startAbbotSelection("garden")');
+        assert.ok(abbot.aligned && abbot.abbot && abbot.overlay, 'Спот аббата доступен при N8AO');
+        await captureEffects('ao-abbot-spot', { quality });
+        const { x, y } = abbot.pointer;
+        await call('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+        await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+        await waitFor(() => evaluate(`window.visualCheck.hasSelectedAbbot(${JSON.stringify(abbot.key)})`), 'Выбор аббата при N8AO');
+        const placed = await evaluate(`window.visualCheck.checkAbbotPlacement(${JSON.stringify(abbot.key)})`);
+        assert.ok(placed.geometryRetained && placed.returning.opacity < 1);
+        await evaluate('window.visualCheck.gardenCompletionFrame(false, 600)');
+        await captureEffects('ao-garden-completion', { quality });
+        const fallback = await evaluate(`window.visualCheck.checkEffectsFallback(${JSON.stringify(quality)})`);
+        assert.equal(fallback.enabled.textures, fallback.direct.textures, 'Недоступный N8AO оставляет прямой рендер');
+        assert.ok(fallback.enabled.calls > 0);
+        const visits = await evaluate(`window.visualCheck.checkEffectsBoardLifecycle(${JSON.stringify(quality)})`);
+        assert.ok(visits.every(visit => visit.released), 'Три закрытых холста должны освободить WebGL-контексты');
+        assert.deepEqual(visits[1], visits[2], 'Ресурсы AO должны оставаться стабильными при повторном входе');
+        captures.push({ name: 'desktop-board-lifecycle', visits });
+      }
+    }
+    // Проверяем настоящую панель Lab, включая независимость теней от профиля AO.
+    await call('Emulation.setDeviceMetricsOverride', {
+      width: 1280, height: 800, deviceScaleFactor: 1.5, mobile: false,
+    });
+    await call('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await call('Page.navigate', { url: origin });
+    await waitFor(() => evaluate('document.querySelector("h1")?.textContent === "Fiefdom"'), 'главное меню');
+    await evaluate('window.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }))');
+    await waitFor(() => evaluate('document.querySelector("canvas")?.width > 300'), '3D-тайл песочницы');
+    await evaluate(`(() => {
+      const select = [...document.querySelectorAll('select')].find(item =>
+        [...item.options].some(option => option.value === 'tile_FFRF-M#0'));
+      if (select) {
+        select.value = 'tile_FFRF-M#0';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    })()`);
+    const controls = 'document.querySelector(\'[data-param-group="visual-effects"]\')';
+    await evaluate(`(() => {
+      const group = ${controls};
+      group.open = true;
+      const find = text => [...group.querySelectorAll('label')].find(label => label.textContent.trim() === text).querySelector('input');
+      find('Динамические тени').click();
+      const ao = find('Включить N8AO');
+      if (!ao.checked) ao.click();
+      find('Только маска AO').click();
+    })()`);
+    await delay(500);
+    const sandboxShot = await call('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(output, 'sandbox-visual-effects.png'), Buffer.from(sandboxShot.data, 'base64'));
+    await evaluate(`[...${controls}.querySelectorAll('button')].find(button => button.textContent.includes('Восстановить')).click()`);
+    assert.ok(await evaluate(`[...${controls}.querySelectorAll('label')].find(label =>
+      label.textContent.trim() === 'Динамические тени').querySelector('input').checked`));
+    assert.equal(issues.filter(simulatedContextLoss).length, 1, 'Ожидается одна тестовая потеря контекста');
+    assert.deepEqual(issues.filter(issue => !compilerWarning(issue) && !simulatedContextLoss(issue)), [], 'Ошибки браузера');
+    return;
   }
 
   async function checkAbbotFigures(viewport) {
@@ -1041,27 +1228,45 @@ async function checkBrowser() {
   await captureSandbox('sandbox-board');
   const flagPanel = `[...document.querySelectorAll('summary')].find(item =>
     item.firstElementChild?.textContent === 'Флаги').parentElement`;
+  const filePanel = 'document.querySelector(\'[data-param-group="file"]\')';
+  const selectPreset = label => evaluate(`[...(${filePanel}).querySelectorAll('[aria-pressed]')].find(button =>
+    button.textContent.trim().startsWith(${JSON.stringify(label)})).click()`);
   const cityStats = () => evaluate(`Array.from(document.querySelectorAll('span'), span => span.textContent.trim())
     .filter(label => /^(стены|застройка): городов/.test(label))`);
   const originalStats = await cityStats();
+  await selectPreset('Рендер');
+  const importedRender = {
+    ...render, fieldShading: { ...render.fieldShading, flatShadingStrength: 0.41 },
+    props: { ...render.props, flags: {
+      ...render.props.flags, scale: 1.6, wind: { ...render.props.flags.wind, enabled: false, directionDegrees: 90 },
+    } },
+  };
   await evaluate(`(() => {
     const panel = ${flagPanel};
     panel.querySelector('summary').click();
     const data = new DataTransfer();
-    data.items.add(new File([JSON.stringify(${JSON.stringify({ ...render, props: { ...render.props, flags: {
-      ...render.props.flags, scale: 1.6, wind: { ...render.props.flags.wind, enabled: false, directionDegrees: 90 },
-    } } })})], 'wind.json', { type: 'application/json' }));
-    const input = panel.querySelector('input[type=file]');
+    data.items.add(new File([JSON.stringify(${JSON.stringify(importedRender)})], 'visual.json', { type: 'application/json' }));
+    const input = (${filePanel}).querySelector('input[type=file]');
     input.files = data.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
-  await waitFor(() => evaluate('document.body.textContent.includes("Загружено: wind.json")'), 'sandbox render preset');
+  await waitFor(() => evaluate('document.body.textContent.includes("Загружено: visual.json")'), 'sandbox render preset');
   assert.deepEqual(await evaluate(`Array.from((${flagPanel}).querySelectorAll('input[type=number]'))
     .slice(0, 3).map(input => Number(input.value))`), [1.6, 0.6667, 90]);
   assert.equal(await evaluate(`(${flagPanel}).querySelector('label input[type=checkbox]:checked')?.closest('label')?.textContent`), 'Показывать флаги');
   assert.deepEqual(await cityStats(), originalStats);
   await captureSandbox('sandbox-flags-turned');
-  await evaluate(`[...(${flagPanel}).querySelectorAll('button')].find(button => button.textContent.includes('Откатить')).click()`);
+  const renderPath = join(client, 'src/renderer3d/config/renderParams.json');
+  try {
+    await evaluate(`[...(${filePanel}).querySelectorAll('button')].find(button => button.textContent.includes('Сохранить')).click()`);
+    await waitFor(() => evaluate(`(${filePanel}).textContent.includes('Сохранено:')`), 'запись пресета рендера');
+    assert.deepEqual(JSON.parse(await readFile(renderPath, 'utf8')), importedRender);
+    assert.equal(await readFile(join(client, 'src/geometry/config/geometryParams.json'), 'utf8'), geometryJson);
+  } finally {
+    await writeFile(renderPath, renderJson);
+  }
+  await evaluate(`[...(${filePanel}).querySelectorAll('button')].find(button => button.textContent.includes('По умолчанию')).click()`);
+  await selectPreset('Геометрия');
   await evaluate(`(${flagPanel}).querySelector('summary').click()`);
   if (process.argv.includes('--city-matrix')) {
     // У всех вариантов одинаковые экземпляры и зерно. После одного
@@ -1083,11 +1288,11 @@ async function checkBrowser() {
       await setNumber(section, label, base);
     }
   }
-  await setCheckbox('Тени', false);
+  await setCheckbox('Динамические тени', false);
   await setCheckbox('Каркас', true);
   await captureSandbox('sandbox-wireframe');
   await setCheckbox('Каркас', false);
-  await setCheckbox('Тени', true);
+  await setCheckbox('Динамические тени', true);
 
   await evaluate(`(() => {
     const data = new DataTransfer();

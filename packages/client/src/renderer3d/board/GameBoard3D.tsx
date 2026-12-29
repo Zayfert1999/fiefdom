@@ -153,7 +153,7 @@ const Scene = ({ onGridClick, validCells, debugFeature }: BoardProps & { debugFe
       <CompletionOverlay3D roads={roadPlayback.completions} />
       <LastPlacedLayer3D />
       {import.meta.env.DEV && <DebugLayer3D />}
-      <PreviewTileLayer3D />
+      <group userData={{ boardAOOverlay: true }}><PreviewTileLayer3D /></group>
       <PlacedTileAnimation3D />
       <MeepleSelectionLayer3D />
       <MeepleLayer3D />

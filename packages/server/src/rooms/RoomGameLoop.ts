@@ -8,6 +8,7 @@ import type { PlayerConnection } from '../state/PlayerConnection';
 import type { ServerGameState } from '../state/ServerGameState';
 import { FischerClock, normalizeTimeControl } from '@fiefdom/shared/game/fischerClock';
 import type { RoomBroadcaster } from './RoomBroadcaster';
+import type { RoomNotifications } from './RoomNotifications';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
 import { logger } from '../utils/logger';
 
@@ -94,7 +95,8 @@ export class RoomGameLoop {
         private players: Map<string, PlayerConnection>,
         private gameState: ServerGameState,
         private broadcaster: RoomBroadcaster,
-        private settings: RoomSettings
+        private settings: RoomSettings,
+        private notifications?: RoomNotifications
     ) { }
 
     /** setTimeout с учётом dispose(): после освобождения комнаты колбэк не вызывается */
@@ -120,6 +122,10 @@ export class RoomGameLoop {
             if (!conn.isDisconnected) return true;
         }
         return false;
+    }
+
+    private shouldRunClock(now: number): boolean {
+        return this.hasConnectedPlayers() || [...this.players.values()].some(player => player.hasBackgroundGrace(now));
     }
 
     private clearAbsentTimer(): void {
@@ -163,7 +169,7 @@ export class RoomGameLoop {
         this.armAbsentWatch();
         if (!this.isTurnInProgress() || !this.clock) return;
         const now = Date.now();
-        if (!this.hasConnectedPlayers()) {
+        if (!this.shouldRunClock(now)) {
             this.clock.stop(now);
         } else if (this.clock.activePlayerId === null) {
             this.clock.start(this.gameState.currentPlayer.id, now);
@@ -210,9 +216,10 @@ export class RoomGameLoop {
             return;
         }
 
-        // В комнате никого нет онлайн — часы стоят (иначе вернувшийся игрок застал бы пустой банк)
-        if (!this.hasConnectedPlayers()) {
-            this.clock.stop(Date.now());
+        // Пока действует окно восстановления фонового игрока, банк остаётся авторитетным.
+        const now = Date.now();
+        if (!this.shouldRunClock(now)) {
+            this.clock.stop(now);
             return;
         }
         // Кто-то вернулся после паузы — продолжаем с того же места
@@ -221,7 +228,6 @@ export class RoomGameLoop {
             this.lastActivityAt = Date.now();
         }
 
-        const now = Date.now();
         const playerId = this.gameState.currentPlayer.id;
         this.broadcastClocks(now);
 
@@ -229,6 +235,10 @@ export class RoomGameLoop {
         if (this.clock.isFlagged(playerId, now)) {
             this.skipCurrentTurn('timeout');
             return;
+        }
+        const remaining = this.clock.remainingMs(playerId, now);
+        if (remaining > 0 && remaining <= 30_000) {
+            this.notifications?.send(playerId, 'time', `${this.gameState.gameId}:${this.gameState.turnId}`, Math.ceil(remaining / 1000));
         }
 
         // 2) Бездействие (только для игроков на связи: отключённых обрабатывает сторож absent)
@@ -322,13 +332,14 @@ export class RoomGameLoop {
         }
 
         const now = Date.now();
-        // Пауза предыдущего хода может закончиться, пока в комнате никого нет.
-        // В этом случае новый банк начинается при первом переподключении.
-        if (this.hasConnectedPlayers()) this.clock?.start(gs.currentPlayer.id, now);
+        // Если все отключены и окно восстановления истекло, банк ждёт первого возвращения.
+        if (this.shouldRunClock(now)) this.clock?.start(gs.currentPlayer.id, now);
         this.lastActivityAt = now;
         this.afkWarned = false;
         this.broadcaster.broadcastState();
         this.startTicker();
+        const remaining = this.clock?.remainingMs(gs.currentPlayer.id, now) ?? 0;
+        this.notifications?.send(gs.currentPlayer.id, 'turn', `${gs.gameId}:${gs.turnId}`, Math.ceil(remaining / 1000));
 
         // Если ходит отключённый игрок — запускаем отсчёт до автопропуска
         this.armAbsentWatch();
@@ -359,7 +370,8 @@ export class RoomGameLoop {
 
         let missedTurns = 0;
         if (reason === 'afk' || reason === 'absent') {
-            missedTurns = (this.missedTurns.get(skipped.id) ?? 0) + 1;
+            const protectedSeat = reason === 'absent' && this.players.get(skipped.id)?.hasBackgroundGrace();
+            missedTurns = (this.missedTurns.get(skipped.id) ?? 0) + (protectedSeat ? 0 : 1);
             this.missedTurns.set(skipped.id, missedTurns);
 
             this.consecutiveSkips += 1;
@@ -537,6 +549,11 @@ export class RoomGameLoop {
         this.gameState.drawnTile = null;
         this.gameState.phase = 'gameOver';
         this.broadcaster.broadcastState({ kind: 'final', reason, regions });
+        const players = this.gameState.players;
+        for (const player of players) {
+            const place = reason === 'completed' ? 1 + players.filter(other => other.score > player.score).length : 0;
+            this.notifications?.send(player.id, 'finish', this.gameState.gameId, 0, place);
+        }
     }
 
     // 🧹 ОЧИСТКА

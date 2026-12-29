@@ -4,6 +4,7 @@ import { Canvas, useStore, type CanvasProps, type RootState } from '@react-three
 import { WebGLRenderer, type WebGLRendererParameters } from 'three';
 import { BoardLights } from '../lighting/BoardLights';
 import { useDeviceSettings } from '@/state/graphicsSettings';
+import { usePageHidden } from '@/app/usePageHidden';
 import { RENDER_PARAMS } from '../config/renderParams';
 import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
 import { BoardSurfaceMaterialsContext, createBoardSurfaceMaterials } from '../materials/surfaceMaterials';
@@ -35,10 +36,11 @@ function RecoveryListener({ attach }: { attach: Attach }) {
   return null;
 }
 export function BoardCanvas({ frameloop = 'always', ...props }: BoardCanvasProps) {
+  const hidden = usePageHidden();
   const { attach, key, creationFailed, failed, suspended, retry } = useBoardRecovery();
   if (failed) return <BoardError retry={retry} />;
   return <BoardSurface key={key} {...props}
-    frameloop={suspended ? 'never' : frameloop} attach={attach} creationFailed={creationFailed} />;
+    frameloop={suspended || hidden ? 'never' : frameloop} attach={attach} creationFailed={creationFailed} />;
 }
 
 function BoardError({ retry }: { retry: () => void }) {

@@ -4,6 +4,7 @@ import { createContext, memo, useCallback, useContext, useEffect, useMemo, useSy
 import { ImageOff } from 'lucide-react';
 import { getTileDefinition } from '@fiefdom/shared/content/tileData';
 import { useGameStore } from '@/state/useGameStore';
+import { usePageHidden } from '@/app/usePageHidden';
 import { ThumbnailCache, thumbnailKey, TILE_THUMBNAIL_SIZE, type ThumbnailInput } from '@/renderer3d/thumbnails/thumbnailCache';
 import styles from './TileThumbnail.module.css';
 
@@ -31,6 +32,7 @@ function afterFrame(callback: () => void, background: boolean): () => void {
 }
 
 export function TileThumbnailSession({ ownsTurn, children }: { ownsTurn: boolean; children: ReactNode }) {
+  const hidden = usePageHidden();
   const content = useGameStore(state => state.content);
   const deckEnabled = useGameStore(state => state.enabledDeckView);
   const hand = useGameStore(state => {
@@ -40,6 +42,8 @@ export function TileThumbnailSession({ ownsTurn, children }: { ownsTurn: boolean
     return state.phase === 'unitAction' ? state.moveSnapshot?.drawnTile ?? null : null;
   });
   const cache = useMemo(() => content ? new ThumbnailCache(loadRenderer, afterFrame) : null, [content]);
+
+  useEffect(() => cache?.setPaused(hidden), [cache, hidden]);
 
   useEffect(() => {
     if (!cache) return;

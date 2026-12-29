@@ -6,6 +6,7 @@ import { isReaction, REACTION_MS, type MoveAck } from '@fiefdom/shared/protocol/
 import { MoveCommandSchema } from '@fiefdom/shared/protocol/schemas';
 import { logger } from '../utils/logger';
 import { emitError, onSafe } from '../utils/socketUtils';
+import { pushPublicKey } from '../rooms/RoomNotifications';
 
 export function registerGameHandlers(io: GameServer, socket: GameSocket, roomManager: RoomManager): void {
 
@@ -17,6 +18,22 @@ export function registerGameHandlers(io: GameServer, socket: GameSocket, roomMan
     if (!room || room.players.get(playerId)?.socket !== socket) return null;
     return { room, playerId };
   };
+
+  onSafe(socket, 'push:config', ack => { if (typeof ack === 'function') ack(pushPublicKey); });
+  onSafe(socket, 'push:presence', foreground => {
+    const ctx = getContext();
+    const connection = ctx?.room.players.get(ctx.playerId);
+    if (connection && typeof foreground === 'boolean') connection.foreground = foreground;
+  });
+  onSafe(socket, 'push:subscribe', (subscription, ack) => {
+    const ctx = getContext();
+    if (typeof ack === 'function') ack(ctx?.room.notifications.subscribe(ctx.playerId, subscription) ?? false);
+  });
+  onSafe(socket, 'push:unsubscribe', (endpoint, ack) => {
+    const ctx = getContext();
+    if (typeof endpoint === 'string') ctx?.room.notifications.unsubscribe(ctx.playerId, endpoint);
+    if (typeof ack === 'function') ack();
+  });
 
   onSafe(socket, 'game:reaction', face => {
     const ctx = getContext();

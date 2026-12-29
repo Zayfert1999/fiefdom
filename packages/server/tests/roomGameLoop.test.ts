@@ -328,6 +328,17 @@ describe('серверная обработка хода', () => {
   });
 
   it('останавливает часы пустой комнаты и сразу возобновляет их при возвращении', () => {
+  it('сохраняет отсчёт часов при отключении отмеченной фоновой вкладки', () => {
+    prepare();
+    first.foreground = false;
+    first.markDisconnected();
+    second.markDisconnected();
+    loop.onConnectionChanged();
+    vi.advanceTimersByTime(10_000);
+    expect(loop.getClockSnapshot()).toMatchObject({ activePlayerId: 'a', banksMs: { a: 290_000 } });
+    expect(state.currentPlayer.id).toBe('a');
+  });
+
     prepare();
     vi.advanceTimersByTime(250);
     first.isDisconnected = true;

@@ -132,6 +132,10 @@ export function isReaction(value: unknown): value is Reaction {
 
 // 📤 CLIENT → SERVER (исходящие события)
 
+  'push:config': (ack: (key: string | null) => void) => void;
+  'push:presence': (foreground: boolean) => void;
+  'push:subscribe': (data: GamePushSubscription, ack: (accepted: boolean) => void) => void;
+  'push:unsubscribe': (endpoint: string, ack: () => void) => void;
 export interface ClientToServerEvents {
   'game:reaction': (face: Reaction) => void;
   'lobby:create-room': (data: {
@@ -188,6 +192,15 @@ export interface ClientToServerEvents {
   }) => void;
 
 }
+export const gamePushKinds = ['turn', 'time', 'start', 'finish', 'ready'] as const;
+export type GamePushKind = typeof gamePushKinds[number];
+export interface GamePushSubscription {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  events: GamePushKind[];
+  language: 'ru' | 'en';
+}
+
 
 // 📥 SERVER → CLIENT (входящие события)
 

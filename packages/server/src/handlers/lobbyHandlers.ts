@@ -267,8 +267,10 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
       return;
     }
 
+    const wasReady = room.canStart;
     conn.isReady = parsed.data;
     room.broadcast('lobby:player-ready', { playerId: conn.id, isReady: parsed.data });
+    if (!wasReady && room.canStart) room.notifications.send(room.hostId, 'ready', String(Date.now()));
     logger.info('[Lobby]', `${conn.name} ready=${parsed.data}`);
   });
 
@@ -371,6 +373,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
 
     // Снимок начала партии должен прийти до публикации открытого хода.
     for (const conn of room.players.values()) {
+      room.notifications.send(conn.id, 'start', room.gameState.gameId);
       if (conn.isDisconnected) continue;
       conn.emit('game:started', { snapshot: room.getSnapshot(conn.id) });
     }

@@ -7,6 +7,7 @@ import type { LobbyPlayer } from '@fiefdom/shared/protocol/events';
 
 /** Сколько после ротации ещё принимается прежний токен */
 export const SESSION_TOKEN_GRACE_MS = 60_000;
+export const BACKGROUND_RECONNECT_MS = 5 * 60_000;
 
 const generateToken = (): string => randomBytes(32).toString('base64url');
 
@@ -50,8 +51,13 @@ export class PlayerConnection {
   public isReady: boolean = false;
   /** Флаг отключения (для ожидания reconnect) */
   public isDisconnected: boolean = false;
+  public foreground = true;
   /** Отметка о последнем disconnect (для cleanup) */
   public disconnectedAt: number | null = null;
+
+  hasBackgroundGrace(now = Date.now()): boolean {
+    return !this.foreground && this.disconnectedAt !== null && now - this.disconnectedAt < BACKGROUND_RECONNECT_MS;
+  }
 
   constructor(player: PlayerProfile, socket: GameSocket | null) {
     this.player = player;
@@ -118,6 +124,7 @@ export class PlayerConnection {
 
   markReconnected(socket: GameSocket): void {
     this.isDisconnected = false;
+    this.foreground = true;
     this.disconnectedAt = null;
     this.socket = socket;
   }

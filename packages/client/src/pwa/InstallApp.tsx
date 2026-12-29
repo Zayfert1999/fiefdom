@@ -34,7 +34,7 @@ function device(): Device {
 export function InstallApp() {
   const { t } = useTranslation();
   const status = useSyncExternalStore(subscribe, getStatus);
-  const [dialog, open] = useState<'install' | 'update' | 'failure' | null>(null);
+  const [dialog, open] = useState<'install' | 'failure' | null>(null);
   const [platform, select] = useState(device);
   const [message, setMessage] = useState('');
   function close() {
@@ -53,9 +53,7 @@ export function InstallApp() {
   }
   const failureTitle = status.offlineReady ? t("pwa.updateFailed") : t("pwa.offlineUnavailable");
   const title =
-    dialog === 'update'
-      ? t("pwa.update")
-      : dialog === 'failure'
+    dialog === 'failure'
         ? failureTitle
         : status.installed
           ? t("pwa.installed")
@@ -71,9 +69,10 @@ export function InstallApp() {
         </Button>
       )}
       {status.update ? (
-        <Button onClick={() => open('update')}>
-          <RefreshCw size={18} aria-hidden="true" /> {t("pwa.update")}
-        </Button>
+        <p className={styles.update} role="status">
+          <RefreshCw size={18} aria-hidden="true" />
+          <span>{t("pwa.applyUpdate")}</span>
+        </p>
       ) : (
         status.failed && (
           <Button onClick={() => open('failure')}>
@@ -95,9 +94,7 @@ export function InstallApp() {
             )
           }
         >
-          {dialog === 'update' ? (
-            <p>{t("pwa.applyUpdate")}</p>
-          ) : dialog === 'failure' ? (
+          {dialog === 'failure' ? (
             <p>
               {status.offlineReady ? t('pwa.currentVersion') + ' ' : ''}
               {t("pwa.checkStorage")}

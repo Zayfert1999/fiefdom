@@ -5,6 +5,7 @@ import { useId, useState } from 'react';
 import { updateDeviceSettings, useDeviceSettings } from '@/state/graphicsSettings';
 import { isLanguage, languages } from '@/i18n/languages';
 import { AudioSettingsControls } from './AudioSettingsControls';
+import { PushSettingsControls } from './PushSettingsControls';
 import { Button } from './Button';
 import { Modal } from './Modal';
 import styles from './designSystem.module.css';
@@ -34,6 +35,7 @@ export function SettingsDialog({ onClose, onOpenHotkeys }: { onClose: () => void
         </span>
       </div>
       <AudioSettingsControls />
+      <PushSettingsControls />
       <div className={styles.settingsSection} role="group" aria-label={t("settings.graphics")}>
         <h3>{t("settings.graphics")}</h3>
         <label className={styles.settingsToggle}>

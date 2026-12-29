@@ -152,6 +152,7 @@ export class RoomManager {
         .every(p => p.isDisconnected);
 
       if (!allDisconnected) continue;
+      if ([...room.players.values()].some(player => player.hasBackgroundGrace(now))) continue;
 
       // Находим самое раннее время disconnect
       const earliestDisconnect = Math.min(

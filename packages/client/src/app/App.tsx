@@ -22,6 +22,8 @@ import { useActivityReporter } from '@/network/useActivityReporter';
 import { startGameAudio } from '@/audio/audioEvents';
 import { audioManager } from '@/audio/audioManager';
 import { diagnosticSource, logger } from '@/utils/logger';
+import { guardUpdates } from '@/pwa/runtime';
+import { useGameLifecycle } from '@/pwa/useGameLifecycle';
 
 // Ленивый импорт
 const LocalLobby = lazy(() => import('@/ui/lobby/LocalLobby').then(m => ({ default: m.Lobby })));
@@ -49,6 +51,12 @@ function LazyFallback() {
  */
 export default function App() {
   useEffect(startGameAudio, []);
+  useGameLifecycle();
+  useEffect(() => guardUpdates(() => {
+    const state = useGameStore.getState();
+    return state.phase === 'lobby' && state.lobbyScreen === 'modeSelect' && state.roomId === null &&
+      !state.isReconnectingToRoom;
+  }), []);
   useEffect(() => {
     const unregister = diagnosticSource('game', () => {
       const state = useGameStore.getState();
@@ -74,14 +82,6 @@ export default function App() {
       }
     });
     return () => { unsubscribe(); unregister(); };
-  }, []);
-  useEffect(() => {
-    const onVisibilityChange = () => {
-      if (document.hidden) useGameStore.getState().skipScoreAnimations();
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    onVisibilityChange();
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, []);
   return (
     <>

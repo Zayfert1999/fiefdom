@@ -373,7 +373,7 @@ export function tessellateLine(
  * Границы закрепления тоже входят в разбиение. Деформация дополнительно
  * сохраняет первую и последнюю хорды для точной касательной на стыках.
  */
-export function sampleRoad(geo: LineGeometry, lockLength: number, spacing: number): {
+export function sampleRoad(geo: LineGeometry, lockLength: number, spacing: number, junctionDepth?: number): {
     center: Ring;
     arc: readonly number[];
     lock: number;
@@ -393,9 +393,12 @@ export function sampleRoad(geo: LineGeometry, lockLength: number, spacing: numbe
     const lock = Math.min(total / 2, Math.max(0, lockLength));
     const center: Point[] = [geo.start];
     const arc = [0];
+    const anchors = junctionDepth === undefined ? [lock, total - lock] : [lock, total - lock, total - junctionDepth];
+    anchors.sort((a, b) => a - b);
     for (const { atDistance, length, offset } of segments) {
         const splits = [0];
-        for (const cut of [lock - offset, total - lock - offset]) {
+        for (const anchor of anchors) {
+            const cut = anchor - offset;
             // Стык исходных сегментов важнее дополнительной точки
             // в нескольких сотых юнита от него.
             if (cut - splits[splits.length - 1] > 0.1 && length - cut > 0.1) splits.push(cut);
@@ -467,7 +470,7 @@ export function sampleCity(geo: AreaGeometry, spacing: number): Ring {
 }
 
 /** Собирает поперечные сечения ленты по нормалям фактической оси. */
-export function buildLineRibbon(center: Ring, halfWidth: number, widths?: readonly number[]): TessellatedLine {
+export function buildLineRibbon(center: Ring, halfWidth: number): TessellatedLine {
     const normals = computeLineNormals(center);
     const left: Point[] = new Array(center.length);
     const right: Point[] = new Array(center.length);
@@ -475,9 +478,8 @@ export function buildLineRibbon(center: Ring, halfWidth: number, widths?: readon
     for (let i = 0; i < center.length; i++) {
         const [cx, cy] = center[i];
         const [nx, ny] = normals[i];
-        const width = widths?.[i] ?? halfWidth;
-        left[i] = [cx + nx * width, cy + ny * width];
-        right[i] = [cx - nx * width, cy - ny * width];
+        left[i] = [cx + nx * halfWidth, cy + ny * halfWidth];
+        right[i] = [cx - nx * halfWidth, cy - ny * halfWidth];
     }
 
     return { center, left, right, halfWidth };

@@ -19,11 +19,14 @@ export function tileBundleCacheKey(tile: TileGeometryInput, params: GeometryPara
 }
 
 /** Бандл тайла из кэша или построенный заново */
-export function getTileBundle(tile: TileGeometryInput, params: GeometryParams, monasteryModel?: ModelMetadata): TileBundle {
-    // У тайла с моделью контур дороги зависит от GLB. Обычным тайлам
-    // оставляем прежний ключ, даже если вызывающий передал реестр моделей.
+export function getTileBundle(
+    tile: TileGeometryInput, params: GeometryParams, monasteryModel?: ModelMetadata,
+    gardenBounds?: ModelMetadata['bounds'],
+): TileBundle {
+    // Добавляем габариты GLB к ключу только у тайлов с соответствующей моделью.
     const model = tile.features.some(feature => feature.type === 'monastery') ? monasteryModel : undefined;
-    const key = tileBundleCacheKey(tile, params) + (model ? `|${JSON.stringify(model)}` : '');
+    const bounds = tile.garden ? gardenBounds : undefined;
+    const key = tileBundleCacheKey(tile, params) + (model || bounds ? `|${JSON.stringify([model, bounds])}` : '');
 
     const cached = cache.get(key);
     if (cached) {
@@ -34,6 +37,7 @@ export function getTileBundle(tile: TileGeometryInput, params: GeometryParams, m
     misses++;
     const { seed, features, result } = generateTileGeometry(tile, params, {
         monasteryModel: model,
+        gardenBounds: bounds,
     });
     const bundle = buildTileBundle(
         {

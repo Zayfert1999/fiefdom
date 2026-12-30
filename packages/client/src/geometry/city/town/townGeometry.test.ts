@@ -747,10 +747,14 @@ describe('buildTownMeshes', () => {
 });
 
 describe('Центры городских площадей', () => {
+    // Проверяем правила на фиксированных порогах, чтобы редактура пресета
+    // Geometry Lab не меняла ожидаемые типы объектов в этих сценариях.
+    const thresholds = { wellMinRadius: 9, fountainMinRadius: 15 };
+
     it.each([
         [0, null], [6, null], [8.99, null], [9, 'well'], [12, 'well'], [14.99, 'well'], [15, 'fountain'], [20, 'fountain'],
     ] as const)('радиус %s → %s', (radius, expected) => {
-        expect(resolveSquareProp(radius, params.centerProps)).toBe(expected);
+        expect(resolveSquareProp(radius, thresholds)).toBe(expected);
     });
 
     it.each([[0, 15], [9, 9], [10, 8], [NaN, 15], [9, Infinity]])('отклоняет пороги %s и %s', (wellMinRadius, fountainMinRadius) => {
@@ -761,10 +765,10 @@ describe('Центры городских площадей', () => {
     it('сохраняет мировые центры и выбирает варианты воспроизводимо', () => {
         const squares = [{ x: 1, z: 2, radius: 6, kind: 'main' }, { x: -73, z: 235, radius: 18, kind: 'secondary' },
             { x: 51, z: -64, radius: 18, kind: 'main' }] as const;
-        const sites = townCenterProps(squares, 'city', params.centerProps);
+        const sites = townCenterProps(squares, 'city', thresholds);
         expect(sites).toEqual([{ x: -73, z: 235, kind: expect.stringMatching(/^well_(open|bucket|roof)$/) },
             { x: 51, z: -64, kind: 'fountain' }]);
-        expect(townCenterProps(squares, 'city', params.centerProps)).toEqual(sites);
+        expect(townCenterProps(squares, 'city', thresholds)).toEqual(sites);
     });
 
     it('смена порогов не меняет улицы, дома и ключ тайла', () => {

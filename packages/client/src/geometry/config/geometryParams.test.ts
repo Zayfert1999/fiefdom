@@ -13,7 +13,7 @@ import {
 import { auditTile } from '../diagnostics/geometryAudit';
 import { clearTileBundleCache, getTileBundle, tileBundleCacheStats } from '../cache/geometryBundleCache';
 import { buildTileMesh, collectFieldPolygons, sampleMeshHeight } from '../tile/tileMesh';
-import { createRoadSampler } from '../tile/geometryPostProcessor';
+import { createTileNoise } from '../tile/geometryPostProcessor';
 import { createNoise2D } from '../math/perlin';
 import { buildFieldRegionMeshes } from '../terrain/fieldRegions';
 import { flattenTerrainHeight, tileTerrainFlatten } from '../terrain/terrainFlatten';
@@ -30,8 +30,9 @@ const tileById = (id: string) => ({ ...tiles.find((t) => t.id === id)!, geometry
 
 it('включает размеры декораций в ключ кеша тайла', () => {
     const old = parseGeometryParams(rawParams);
-    expect(old.params.junctionProps).toEqual({ enabled: true, wellSizeRatio: 1, signpostSizeRatio: 0.9 });
-    const changed = { ...old.params, junctionProps: { ...old.params.junctionProps, enabled: false, wellSizeRatio: 1.2 } };
+    const { junctionProps } = old.params;
+    expect(junctionProps).toEqual(rawParams.junctionProps);
+    const changed = { ...old.params, junctionProps: { ...junctionProps, wellSizeRatio: junctionProps.wellSizeRatio / 2 } };
     expect(hashGeometryParams(changed, 'tile')).not.toBe(hashGeometryParams(old.params, 'tile'));
     const restored = parseGeometryParams(JSON.parse(serializeGeometryParams(changed)));
     expect(restored.warnings).toEqual([]);
@@ -119,8 +120,8 @@ describe('parseGeometryParams', () => {
 // #️⃣ ХЭШ
 describe('hashGeometryParams', () => {
     it('не зависит от порядка ключей во входном JSON', () => {
-        const a = parseGeometryParams({ ...rawParams, plaza: { ...rawParams.plaza, depth: 30, cornerRadius: 9 } }).params;
-        const b = parseGeometryParams({ ...rawParams, plaza: { cornerRadius: 9, depth: 30, cornerRoundness: rawParams.plaza.cornerRoundness, clusterTolerance: rawParams.plaza.clusterTolerance } }).params;
+        const a = parseGeometryParams({ ...rawParams, junction: { ...rawParams.junction, depth: 30, cornerRadius: 9 } }).params;
+        const b = parseGeometryParams({ ...rawParams, junction: { cornerRadius: 9, depth: 30 } }).params;
         expect(hashGeometryParams(a)).toBe(hashGeometryParams(b));
     });
 
@@ -133,7 +134,7 @@ describe('hashGeometryParams', () => {
                 city: { ...GEOMETRY_PARAMS.noiseByType.city, areaAmplitude: 3.1 },
             },
         })).not.toBe(base);
-        expect(hashGeometryParams({ ...GEOMETRY_PARAMS, plaza: { ...GEOMETRY_PARAMS.plaza, depth: 31 } })).not.toBe(base);
+        expect(hashGeometryParams({ ...GEOMETRY_PARAMS, junction: { ...GEOMETRY_PARAMS.junction, depth: 31 } })).not.toBe(base);
         expect(hashGeometryParams({ ...GEOMETRY_PARAMS, mesh: { ...GEOMETRY_PARAMS.mesh, baseHeight: 5 } })).not.toBe(base);
         expect(hashGeometryParams({ ...GEOMETRY_PARAMS, spots: { ...GEOMETRY_PARAMS.spots, meepleRadius: 9 } })).not.toBe(base);
     });
@@ -143,43 +144,71 @@ describe('hashGeometryParams', () => {
             .not.toBe(hashGeometryParams(GEOMETRY_PARAMS, 'tile'));
     });
 
-    it('стены меняют общий хэш и сохраняют хэш бандла', () => {
+    it('высота стены меняет общий хэш и сохраняет хэш бандла', () => {
         const base = GEOMETRY_PARAMS;
         const taller = { ...GEOMETRY_PARAMS, walls: { ...GEOMETRY_PARAMS.walls, wall: { ...GEOMETRY_PARAMS.walls.wall, height: 30 } } };
         expect(hashGeometryParams(taller)).not.toBe(hashGeometryParams(base));
         expect(hashGeometryParams(taller, 'tile')).toBe(hashGeometryParams(base, 'tile'));
         // правка чего-то другого по-прежнему меняет хэш и без стен
-        expect(hashGeometryParams({ ...GEOMETRY_PARAMS, plaza: { ...GEOMETRY_PARAMS.plaza, depth: 31 } }, 'tile')).not.toBe(
+        expect(hashGeometryParams({ ...GEOMETRY_PARAMS, junction: { ...GEOMETRY_PARAMS.junction, depth: 31 } }, 'tile')).not.toBe(
             hashGeometryParams(base, 'tile')
         );
+    });
+
+    it('толщина включённой стены меняет хэш бандла для резерва у сада', () => {
+        const base = GEOMETRY_PARAMS;
+        const wider = { ...base, walls: { ...base.walls, enabled: true,
+            wall: { ...base.walls.wall, width: base.walls.wall.width + 1 } } };
+        expect(hashGeometryParams(wider, 'tile')).not.toBe(hashGeometryParams(base, 'tile'));
+        const off = { ...base, walls: { ...base.walls, enabled: false } };
+        expect(hashGeometryParams({ ...wider, walls: { ...wider.walls, enabled: false } }, 'tile'))
+            .toBe(hashGeometryParams(off, 'tile'));
     });
 
 });
 
 describe('профиль шума дороги', () => {
-    it('сохраняет параметры дороги, проверяет их диапазоны и учитывает затухание в кеше', () => {
+    it('переносит прежний пресет дорог и перекрёстков', () => {
+        const { junction, mesh, noiseByType, ...rest } = rawParams;
+        const legacy = {
+            ...rest,
+            plaza: { ...junction, clusterTolerance: 3, cornerRoundness: 1 },
+            mesh: { ...mesh, heights: { ...mesh.heights, plaza: 3 } },
+            noiseByType: {
+                ...noiseByType,
+                road: { lineAmplitude: 20, lineFrequency: 0.02, widthVariation: 0.7, endpointLockLength: 6, fadeDistance: 25 },
+            },
+        };
+        const { params } = parseGeometryParams(legacy);
+        expect(params.junction).toEqual(junction);
+        expect(params.mesh.heights).toEqual(mesh.heights);
+        expect(params.noiseByType.road).toEqual({
+            deformationAmplitude: 10, noiseAmplitude: 1.5, noiseFrequency: 0.02, endpointLockLength: 6,
+        });
+    });
+
+    it('сохраняет параметры дороги, проверяет их диапазоны и учитывает амплитуду в кеше', () => {
         const tuned = {
             ...GEOMETRY_PARAMS,
             noiseByType: {
                 ...GEOMETRY_PARAMS.noiseByType,
                 road: {
                     ...GEOMETRY_PARAMS.noiseByType.road,
-                    lineAmplitude: 22,
-                    lineFrequency: 0.015,
-                    widthVariation: 0.4,
+                    noiseAmplitude: 22,
+                    noiseFrequency: 0.015,
+                    deformationAmplitude: 8,
                     endpointLockLength: 7,
-                    fadeDistance: 19,
                 },
             },
         };
         const saved = parseGeometryParams(JSON.parse(serializeGeometryParams(tuned)));
         expect(saved.warnings).toEqual([]);
         expect(saved.params).toEqual(tuned);
-        const onlyFade = { ...GEOMETRY_PARAMS, noiseByType: { ...GEOMETRY_PARAMS.noiseByType, road: { ...GEOMETRY_PARAMS.noiseByType.road, fadeDistance: 19 } } };
-        expect(hashGeometryParams(onlyFade, 'tile')).not.toBe(hashGeometryParams(GEOMETRY_PARAMS, 'tile'));
+        const onlyBend = { ...GEOMETRY_PARAMS, noiseByType: { ...GEOMETRY_PARAMS.noiseByType, road: { ...GEOMETRY_PARAMS.noiseByType.road, deformationAmplitude: 19 } } };
+        expect(hashGeometryParams(onlyBend, 'tile')).not.toBe(hashGeometryParams(GEOMETRY_PARAMS, 'tile'));
         expect(() => parseGeometryParams({ ...rawParams,
-            noiseByType: { ...rawParams.noiseByType, road: { ...rawParams.noiseByType.road, lineAmplitude: -1 } },
-        })).toThrow('geometryParams.noiseByType.road.lineAmplitude');
+            noiseByType: { ...rawParams.noiseByType, road: { ...rawParams.noiseByType.road, noiseAmplitude: -1 } },
+        })).toThrow('geometryParams.noiseByType.road.noiseAmplitude');
     });
 
 });
@@ -187,16 +216,15 @@ describe('профиль шума дороги', () => {
 describe('параметры доходят до геометрии', () => {
     it('дорожный семплер учитывает частоту, ручное смещение и сдвиг по зерну', () => {
         const seed = 'road-offset';
-        const settings = { ...GEOMETRY_PARAMS.noise, ...GEOMETRY_PARAMS.noiseByType.road, useSeedOffset: false, offsetX: 2.3, offsetY: -1.7, lineFrequency: 0.04 };
-        const sampler = createRoadSampler(seed, settings);
+        const settings = { ...GEOMETRY_PARAMS.noise, ...GEOMETRY_PARAMS.noiseByType.road, useSeedOffset: false, offsetX: 2.3, offsetY: -1.7, noiseFrequency: 0.04 };
+        const sampler = createTileNoise(seed, settings)(settings.noiseFrequency);
         const noise = createNoise2D(seed);
-        const x = 12 * settings.lineFrequency + settings.offsetX;
-        const y = -8 * settings.lineFrequency + settings.offsetY;
-        expect(sampler.line(12, -8)).toBe(noise(x, y));
-        expect(sampler.width(12, -8)).toBe(noise(x + 41.3, y + 17.9));
-        const shifted = createRoadSampler(seed, { ...settings, useSeedOffset: true });
-        expect(shifted.line(12, -8)).not.toBe(sampler.line(12, -8));
-        expect(shifted.line(12, -8)).toBe(createRoadSampler(seed, { ...settings, useSeedOffset: true }).line(12, -8));
+        const x = 12 * settings.noiseFrequency + settings.offsetX;
+        const y = -8 * settings.noiseFrequency + settings.offsetY;
+        expect(sampler(12, -8)).toBe(noise(x, y));
+        const shifted = createTileNoise(seed, { ...settings, useSeedOffset: true })(settings.noiseFrequency);
+        expect(shifted(12, -8)).not.toBe(sampler(12, -8));
+        expect(shifted(12, -8)).toBe(createTileNoise(seed, { ...settings, useSeedOffset: true })(settings.noiseFrequency)(12, -8));
     });
 
     // CCFC — город с дугой (шум виден), FFFF-M — монастырь
@@ -210,7 +238,7 @@ describe('параметры доходят до геометрии', () => {
     });
 
     it('настройки дороги меняют дороги, но не города', () => {
-        const params = { ...GEOMETRY_PARAMS, noiseByType: { ...GEOMETRY_PARAMS.noiseByType, road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 9 } } };
+        const params = { ...GEOMETRY_PARAMS, noiseByType: { ...GEOMETRY_PARAMS.noiseByType, road: { ...GEOMETRY_PARAMS.noiseByType.road, noiseAmplitude: 9 } } };
         expect(signature('tile_CRRC', params)).not.toBe(signature('tile_CRRC', GEOMETRY_PARAMS));
         expect(signature(CITY, params)).toBe(signature(CITY, GEOMETRY_PARAMS));
     });

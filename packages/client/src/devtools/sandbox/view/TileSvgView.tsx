@@ -126,8 +126,8 @@ export const TileSvgView = memo(({
         )}
 
         {/* Площади */}
-        {showGeometry && decorations.plazas.map((plaza, index) => (
-          <path key={`plaza-${index}`} d={ringToPathD(plaza)} fill={COLORS.plaza} fillOpacity={0.8} pointerEvents="none" />
+        {showGeometry && decorations.junctionRings.map((junction, index) => (
+          <path key={`junction-${index}`} d={ringToPathD(junction)} fill={COLORS.junction} fillOpacity={0.8} pointerEvents="none" />
         ))}
 
         {/* Вершины тесселяции: жёлтые — контуры, голубые — ось дороги, розовые — края дороги */}

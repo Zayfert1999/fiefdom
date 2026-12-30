@@ -12,7 +12,7 @@ it('пишет грунтовый цвет только дорогам, а пл�
   const data = getRoadVertexData(mesh, roadCurbs)!;
   const colors = getSurfaceAttributes(mesh);
   for (const { surface, start } of mesh.groups) {
-    if (surface !== 'road' && surface !== 'plaza') continue;
+    if (surface !== 'road' && surface !== 'junction') continue;
     const vertex = mesh.indices[start];
     const hex = surface === 'road' ? PAINTERLY_PALETTE.roadUnfinished : PAINTERLY_PALETTE.roadCompleted;
     expect(new Color().fromArray(colors, vertex * 5).getHexString()).toBe(hex.slice(1));

@@ -3,7 +3,7 @@
 // и параметры размещения монастыря и дорожных декораций аудиту и рендереру.
 import type { Ring, Polygon, MultiPolygon } from '@fiefdom/shared/geometry/types';
 import type { JunctionPlacement } from './roads/junctionPlacement';
-import type { Junction } from './roads/plaza';
+import type { Junction } from './roads/junction';
 import type { Side } from './generators/sides';
 import type { TessellatedLine } from './tessellate';
 
@@ -21,21 +21,20 @@ export interface TessellationResult {
     readonly lines: ReadonlyMap<string, TessellatedLine>;
 }
 
-/** Срез дороги площадью: дорога дальше идёт от вершины `index` (см. PlazaCut) */
-export interface PlazaRoadCut {
-    /** Индекс площади в `plazas` */
-    readonly plazaIndex: number;
+/** Общий поперечник дороги и перекрёстка: дорога дальше идёт от вершины `index` (см. JunctionCut) */
+export interface JunctionRoadCut {
+    /** Индекс перекрёстка в `junctionRings` */
+    readonly junctionIndex: number;
     readonly atStart: boolean;
     readonly index: number;
 }
 
-/** Результат генерации декораций (площади) */
+/** Результат генерации перекрёстков */
 export interface DecorationResult {
     readonly junctions: readonly Junction[];
-    readonly plazaGeometries: readonly import('@fiefdom/shared/geometry/types').AreaGeometry[];
-    readonly plazas: readonly Ring[];
-    /** id дороги → срезы площадями (дороги без перекрёстков здесь нет) */
-    readonly plazaCuts: ReadonlyMap<string, readonly PlazaRoadCut[]>;
+    readonly junctionRings: readonly Ring[];
+    /** id дороги → поперечники перекрёстков (дороги без перекрёстков здесь нет) */
+    readonly junctionCuts: ReadonlyMap<string, readonly JunctionRoadCut[]>;
 }
 
 /** Результат обрезки дорог */

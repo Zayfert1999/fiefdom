@@ -33,7 +33,7 @@ describe('слой завершённых дорог', () => {
     const junction = getTileDefinition('tile_FRRR')!;
     const { newBoard, newRM } = applyTileToBoardAndRM(new Map(), new RegionManager(), junction, 0, 0, 0);
     expect(preview(newBoard, newRM)).toEqual([]);
-    expect(getTemplateBundle(junction.id)?.mesh.plazaCurbs?.stats.triangles).toBeGreaterThan(0);
+    expect(getTemplateBundle(junction.id)?.mesh.junctionCurbs?.stats.triangles).toBeGreaterThan(0);
   });
 
   it('в песочнице показывает замкнутый подход без подсчёта очков отдельно от открытых дорог тайла', () => {

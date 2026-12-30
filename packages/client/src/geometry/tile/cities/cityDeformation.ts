@@ -16,7 +16,7 @@ export type CityAreas = ReadonlyMap<string, MultiPolygon>;
 export type CityScale = 1 | 0.5 | 0;
 export type CityRejection = 'базовая геометрия' | 'граница тайла' | 'вырожденное кольцо' |
     'самопересечение' | 'вложенность колец' | 'пересечение городов' |
-    'вход дороги' | 'пересечение с монастырём' | 'перекрёсток' | 'обрезка' | 'поля';
+    'вход дороги' | 'пересечение с монастырём' | 'зазор у сада' | 'перекрёсток' | 'обрезка' | 'поля';
 
 export interface CityDiagnostic {
     readonly scale: CityScale;

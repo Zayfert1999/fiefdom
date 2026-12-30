@@ -1,9 +1,9 @@
 /** Контракт, проверка и сериализация порогов площадей и общей конфигурации геометрии игры и песочницы. */
 import type { ShapeParams } from '../tile/generators/shapeParams';
 import type { JunctionProps } from '../tile/roads/junctionPlacement';
-import type { PlazaParams } from '../tile/roads/plaza';
+import type { JunctionParams } from '../tile/roads/junction';
 import type { SpotParams } from '../tile/spots';
-import type { CommonNoiseSettings, CityNoiseSettings, RoadNoiseSettings } from '../tile/geometryPostProcessor';
+import type { CommonNoiseSettings, CityNoiseSettings, RoadDeformationSettings } from '../tile/geometryPostProcessor';
 import type { TessellationParams } from '../tile/tessellate';
 import type { MeshParams } from '../tile/tileMesh';
 import type { WallParams } from '../city/walls/wallParams';
@@ -19,8 +19,8 @@ export interface GeometryParams {
     shapes: ShapeParams;
     tessellation: TessellationParams;
     noise: CommonNoiseSettings;
-    noiseByType: { city: CityNoiseSettings; road: RoadNoiseSettings };
-    plaza: PlazaParams;
+    noiseByType: { city: CityNoiseSettings; road: RoadDeformationSettings };
+    junction: JunctionParams;
     junctionProps: JunctionProps;
     roadCurbs: RoadCurbParams;
     roadBollards: RoadBollardParams;
@@ -78,14 +78,13 @@ const geometryShape = {
   noiseByType: {
     city: { areaAmplitude: numeric, areaFrequency: numeric, fadeDistance: numeric },
     road: {
-      lineAmplitude: numeric,
-      lineFrequency: numeric,
-      widthVariation: numeric,
+      noiseAmplitude: numeric,
+      noiseFrequency: numeric,
+      deformationAmplitude: numeric,
       endpointLockLength: numeric,
-      fadeDistance: numeric,
     }
   },
-  plaza: { depth: numeric, cornerRadius: numeric, cornerRoundness: numeric, clusterTolerance: numeric },
+  junction: { depth: numeric, cornerRadius: numeric },
   junctionProps: { enabled: flag, wellSizeRatio: numeric, signpostSizeRatio: numeric },
   roadCurbs: {
     enabled: flag,
@@ -113,7 +112,7 @@ const geometryShape = {
   },
   mesh: {
     baseHeight: numeric,
-    heights: { field: numeric, road: numeric, plaza: numeric, city: numeric },
+    heights: { field: numeric, road: numeric, city: numeric },
     wallCreaseAngle: numeric,
     boundaryWalls: flag,
     terrain: {
@@ -228,8 +227,8 @@ function validateNumbers<T extends object>(
 function validateNoiseByType(profile: GeometryParams['noiseByType'], path: string): void {
     validateNumbers(profile.city, path + '.city', { areaFrequency: [Number.MIN_VALUE, Infinity] });
     validateNumbers(profile.road, path + '.road', {
-        lineFrequency: [Number.MIN_VALUE, Infinity], widthVariation: [0, HALF],
-        endpointLockLength: [0, HALF], fadeDistance: [Number.MIN_VALUE, Infinity],
+        noiseFrequency: [Number.MIN_VALUE, Infinity],
+        endpointLockLength: [0, HALF],
     });
 }
 
@@ -248,9 +247,33 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
         const shapes = Object.fromEntries(Object.entries(normalized.shapes).filter(([key]) => key !== 'city'));
         normalized = { ...normalized, shapes };
     }
+    if (configRecord(normalized) && configRecord(normalized.plaza) && !('junction' in normalized)) {
+        // Пресеты до перехода на общие поперечники сохраняют глубину и радиус.
+        const { plaza, ...rest } = normalized;
+        const { depth, cornerRadius } = plaza;
+        normalized = { ...rest, junction: { depth, cornerRadius } };
+        if (configRecord(rest.mesh) && configRecord(rest.mesh.heights)) {
+            const { plaza: oldHeight, ...heights } = rest.mesh.heights;
+            if (oldHeight !== undefined) normalized = { ...rest, junction: { depth, cornerRadius }, mesh: { ...rest.mesh, heights } };
+        }
+    }
+    if (configRecord(normalized) && configRecord(normalized.noiseByType) && configRecord(normalized.noiseByType.road)) {
+        const { noiseByType } = normalized;
+        const road = noiseByType.road;
+        if (configRecord(road) && typeof road.lineAmplitude === 'number' && !('deformationAmplitude' in road)) {
+            const { lineAmplitude, lineFrequency, endpointLockLength } = road;
+            const deformationAmplitude = lineAmplitude / 2;
+            normalized = { ...normalized, noiseByType: { ...noiseByType, road: {
+                deformationAmplitude,
+                noiseAmplitude: 0.15 * deformationAmplitude,
+                noiseFrequency: lineFrequency,
+                endpointLockLength,
+            } } };
+        }
+    }
     validateConfigShape(normalized, geometryShape, path);
     const params = normalized as GeometryParams;
-    const { shapes, tessellation, noiseByType, plaza, junctionProps, roadCurbs, roadBollards, nature, spots, mesh, walls, town } = params;
+    const { shapes, tessellation, noiseByType, junction, junctionProps, roadCurbs, roadBollards, nature, spots, mesh, walls, town } = params;
     const positive = [Number.MIN_VALUE, Infinity] as const;
     const fraction = [0, 1] as const;
     validateNumbers(shapes.monastery, path + '.shapes.monastery', {
@@ -273,7 +296,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     configInteger(tessellation.minLinePoints, 2, 16384, tessPath + '.minLinePoints');
 
     validateNoiseByType(noiseByType, path + '.noiseByType');
-    validateNumbers(plaza, path + '.plaza', { depth: positive, cornerRoundness: fraction });
+    validateNumbers(junction, path + '.junction', { depth: positive });
     validateNumbers(junctionProps, path + '.junctionProps', { wellSizeRatio: positive, signpostSizeRatio: positive });
     validateNumbers(roadCurbs, path + '.roadCurbs', {
         // Массив камней выделяется пропорционально длине контура / длине блока.
@@ -364,11 +387,12 @@ export function serializeGeometryParams(params: GeometryParams): string {
     return JSON.stringify(params, null, 2) + '\n';
 }
 
-/** Стены, застройка, природа и столбики строятся поверх бандла и имеют собственные зависимости. */
+/** Толщина включённых стен влияет на резерв у садов. Остальной декор строится поверх бандла. */
 export function hashGeometryParams(params: GeometryParams, mode: 'all' | 'tile' = 'all'): string {
-    const { shapes, tessellation, noise, noiseByType, plaza, junctionProps, roadCurbs, spots, mesh, garden } = params;
+    const { shapes, tessellation, noise, noiseByType, junction, junctionProps, roadCurbs, spots, mesh, garden, walls } = params;
     const source = mode === 'tile'
-        ? { shapes, tessellation, noise, noiseByType, plaza, junctionProps, roadCurbs, spots, mesh, garden }
+        ? { shapes, tessellation, noise, noiseByType, junction, junctionProps, roadCurbs, spots, mesh, garden,
+            gardenWallWidth: walls.enabled ? walls.wall.width : 0 }
         : params;
     return fnv1a(JSON.stringify(source, (_, value: unknown) =>
         configRecord(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value

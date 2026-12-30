@@ -793,7 +793,7 @@ async function checkBrowser() {
       }
     }
     const openRoads = await evaluate('window.visualCheck.roadFrame("open", 0)');
-    assert.ok(openRoads.counts.plazas > 0);
+    assert.ok(openRoads.counts.junctions > 0);
     assert.equal(openRoads.counts.roads, 0);
     assert.equal(openRoads.counts.paved, 0);
     assert.equal(openRoads.counts.paving, 0);
@@ -1116,7 +1116,7 @@ async function checkBrowser() {
     await editNumber(`(${field(section, label)}).querySelector('input[type=number]')`, value);
     await waitFor(async () => Math.abs(await readNumber(section, label) - value) < 1e-8, section + ' / ' + label);
   };
-  assert.equal(await readNumber('Дороги', 'Дистанция затухания'), noiseByType.road.fadeDistance);
+  assert.equal(await readNumber('Дороги', 'Основной изгиб'), noiseByType.road.deformationAmplitude);
   assert.equal(await readNumber('Города', 'Дистанция затухания'), noiseByType.city.fadeDistance);
   await setSeed('visual-roads');
   await waitFor(async () => await roadAxis() !== firstAxis, 'geometry changes with the sandbox seed');

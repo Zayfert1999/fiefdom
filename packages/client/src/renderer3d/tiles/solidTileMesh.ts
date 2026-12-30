@@ -18,7 +18,7 @@ export function getSolidMesh(bundle: TileBundle): TileMeshData {
     ...bundle.meshParams,
     boundaryWalls: true,
   }, { fields: bundle.fieldsOmitted ? 'terrain' : 'flat' });
-  const mesh = bundle.mesh.plazaCurbs ? { ...solid, plazaCurbs: bundle.mesh.plazaCurbs } : solid;
+  const mesh = bundle.mesh.junctionCurbs ? { ...solid, junctionCurbs: bundle.mesh.junctionCurbs } : solid;
   solidMeshes.set(bundle, mesh);
   return mesh;
 }

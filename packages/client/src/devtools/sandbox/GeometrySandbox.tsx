@@ -124,7 +124,12 @@ export const GeometrySandbox = () => {
 
   // Галерея и 2D доска считаются теми же настройками, что и одиночный тайл
   const pipeline = useMemo<AuditPipelineOptions & { geometryParams: GeometryParams }>(
-    () => ({ geometryParams: tileParams, noiseEnabled, monasteryModel: getTileModel('monastery').metadata }),
+    () => ({
+      geometryParams: tileParams,
+      noiseEnabled,
+      monasteryModel: getTileModel('monastery').metadata,
+      gardenBounds: getTileModel('garden').metadata.bounds,
+    }),
     [tileParams, noiseEnabled]
   );
 

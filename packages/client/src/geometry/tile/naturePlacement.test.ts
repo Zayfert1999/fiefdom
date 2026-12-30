@@ -66,7 +66,7 @@ describe('природные пропсы', () => {
             const cities = bundle.features.filter(feature => feature.type === 'city')
                 .flatMap(feature => geometry.tessellation.areas.get(feature.id) ?? []);
             const roads = [...geometry.clipping.clippedLines.values()].flat()
-                .concat(geometry.decorations.plazas.map(ring => [ring]));
+                .concat(geometry.decorations.junctionRings.map(ring => [ring]));
             for (const [index, site] of sites.entries()) {
                 const { x, z, radius } = site;
                 expect(Math.max(Math.abs(x), Math.abs(z)) + radius).toBeLessThanOrEqual(TILE_SIZE * (0.5 - clearance.tileEdge));

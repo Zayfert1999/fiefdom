@@ -32,7 +32,7 @@ const tilePaint = {
   base: paint(PAINTERLY_TILE_COLORS.base, 1, 0.05),
   field: paint(PAINTERLY_TILE_COLORS.field, 1, 0.08),
   road: paint(PAINTERLY_TILE_COLORS.road, 1, 0.03),
-  plaza: paint(PAINTERLY_TILE_COLORS.plaza, 1, 0.03),
+  junction: paint(PAINTERLY_TILE_COLORS.junction, 1, 0.03),
   city: paint(PAINTERLY_TILE_COLORS.city, 1, 0.05),
   monastery: paint(PAINTERLY_TILE_COLORS.field, 1, 0.08),
 } satisfies Record<MeshSurface, ReturnType<typeof paint>>;

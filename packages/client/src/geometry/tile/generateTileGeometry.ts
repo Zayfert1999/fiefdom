@@ -7,7 +7,7 @@ import { generateFeatureGeometries } from './generators';
 import type { CityDiagnostic } from './cities/cityDeformation';
 import { processTileGeometry } from './geometryProcessor';
 import type { RoadDiagnostic } from './roads/roadDeformation';
-import type { ModelMetadata } from './types';
+import type { ModelMetadata, TileGeometryResult } from './types';
 
 /** Минимальные входные данные экземпляра, достаточные для геометрии. */
 export interface TileGeometryInput {
@@ -19,29 +19,36 @@ export interface TileGeometryInput {
 
 export interface TileGenerationOptions {
     readonly monasteryModel?: ModelMetadata;
+    readonly gardenBounds?: ModelMetadata['bounds'];
     /** Включить шум (по умолчанию true) */
     readonly noiseEnabled?: boolean;
     readonly onRoadDiagnostic?: (id: string, diagnostic: RoadDiagnostic) => void;
     readonly onCityDiagnostic?: (diagnostic: CityDiagnostic) => void;
 }
 
-/** Одна площадка для игровой доски и лаборатории. Сад не меняет контуры фич. */
-export function gardenPlacement(garden: TileGarden | undefined, placement: GeometryParams['garden']) {
+/** Проецирует габариты GLB с теми же масштабом и поворотом, что у модели сада. */
+export function gardenPlacement(
+    garden: TileGarden | undefined,
+    placement: GeometryParams['garden'],
+    bounds?: ModelMetadata['bounds'],
+): TileGeometryResult['garden'] {
     if (!garden) return undefined;
     const { size, groundLevel, flattenStrength, flattenFade } = placement;
     const x = garden.position.x * TILE_SIZE / 100;
     const z = garden.position.y * TILE_SIZE / 100;
-    // Основание GLB имеет сторону 0,35 и поворачивается вокруг центра сада.
-    const half = 0.175 * size;
+    // Для автономных расчётов без загрузчика используем штатные габариты основания.
+    const minX = (bounds?.min[0] ?? -0.175) * size;
+    const maxX = (bounds?.max[0] ?? 0.175) * size;
+    const minZ = (bounds?.min[2] ?? -0.175) * size;
+    const maxZ = (bounds?.max[2] ?? 0.175) * size;
     const angle = garden.rotation * Math.PI / 180;
     const cos = Math.cos(angle), sin = Math.sin(angle);
-    const corners: Point[] = [[-half, -half], [half, -half], [half, half], [-half, half]];
+    const corners: Point[] = [[minX, minZ], [maxX, minZ], [maxX, maxZ], [minX, maxZ]];
     const footprint = corners.map(([u, v]): Point => [x + u * cos - v * sin, z + u * sin + v * cos]);
     return {
-        // Радиус покрывает основание GLB шириной 0,35 даже при повороте.
         groundLevel,
         flattenStrength,
-        radius: Math.SQRT2 * half,
+        radius: Math.hypot(Math.max(-minX, maxX), Math.max(-minZ, maxZ)),
         footprint: [footprint],
         flattenFade,
         x,
@@ -54,7 +61,7 @@ export function gardenPlacement(garden: TileGarden | undefined, placement: Geome
 export function generateTileGeometry(tile: TileGeometryInput, params: GeometryParams, options: TileGenerationOptions = {}) {
     const run = () => {
         const { geometrySeed: seed } = tile;
-        const { shapes, tessellation, noise, noiseByType, plaza, spots } = params;
+        const { shapes, tessellation, noise, noiseByType, junction, spots } = params;
         // Геометрия всегда генерируется из портов; нарисованная вручную остаётся
         // запасной, только если генератор не смог построить форму
         const generated = generateFeatureGeometries(tile.features, { shapes, monasteryModel: options.monasteryModel });
@@ -69,12 +76,15 @@ export function generateTileGeometry(tile: TileGeometryInput, params: GeometryPa
             noiseSeed: (options.noiseEnabled ?? true) ? seed : undefined,
             noise,
             cityNoise: noiseByType.city,
-            roadNoise: noiseByType.road,
+            roadDeformation: noiseByType.road,
+            roadCurbWidthRatio: params.roadCurbs.enabled ? params.roadCurbs.widthRatio : 0,
             tessellation,
-            plaza,
+            junction,
             roadShape: shapes.road,
             monasteryShape: shapes.monastery,
             monasteryModel: options.monasteryModel,
+            garden: gardenPlacement(tile.garden, params.garden, options.gardenBounds),
+            gardenWallWidth: params.walls.enabled ? params.walls.wall.width : 0,
             onRoadDiagnostic: options.onRoadDiagnostic,
             onCityDiagnostic: options.onCityDiagnostic,
         });
@@ -82,7 +92,7 @@ export function generateTileGeometry(tile: TileGeometryInput, params: GeometryPa
         return {
             seed,
             features,
-            result: { ...result, garden: gardenPlacement(tile.garden, params.garden) },
+            result,
             tessellation,
             spots,
             warnings: generated.warnings,

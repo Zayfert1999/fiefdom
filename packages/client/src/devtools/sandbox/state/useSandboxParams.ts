@@ -1,12 +1,12 @@
 // 🎛 СОСТОЯНИЕ ПАРАМЕТРОВ ПЕСОЧНИЦЫ
 // Хранит GeometryParams, включая природные пропсы и дорожную кладку, копию «как в файле»
 // для индикации несохранённых изменений, общие профили шума.
-// Раздел площадей управляет и размерами дорожных декораций.
+// Раздел перекрёстков управляет и размерами дорожных декораций.
 // Вьюхи и панели получают значения и `actions`, сами состояние не держат.
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import type {
   CommonNoiseSettings,
-  PlazaParams,
+  JunctionParams,
   ShapeParams,
   SpotParams,
   TessellationParams,
@@ -108,8 +108,8 @@ export const useSandboxParams = () => {
       setParams((prev) => ({ ...prev, tessellation: { ...prev.tessellation, ...patch } })),
     [setParams]
   );
-  const patchPlaza = useCallback(
-    (patch: Partial<PlazaParams>) => setParams((prev) => ({ ...prev, plaza: { ...prev.plaza, ...patch } })),
+  const patchJunction = useCallback(
+    (patch: Partial<JunctionParams>) => setParams((prev) => ({ ...prev, junction: { ...prev.junction, ...patch } })),
     [setParams]
   );
   const patchJunctionProps = useCallback(
@@ -158,8 +158,8 @@ export const useSandboxParams = () => {
     () => setParams((prev) => ({ ...prev, tessellation: { ...GEOMETRY_PARAMS.tessellation } })),
     [setParams]
   );
-  const resetPlaza = useCallback(
-    () => setParams((prev) => ({ ...prev, plaza: { ...GEOMETRY_PARAMS.plaza }, junctionProps: { ...GEOMETRY_PARAMS.junctionProps } })),
+  const resetJunction = useCallback(
+    () => setParams((prev) => ({ ...prev, junction: { ...GEOMETRY_PARAMS.junction }, junctionProps: { ...GEOMETRY_PARAMS.junctionProps } })),
     [setParams]
   );
   const resetShapes = useCallback((group: 'general' | 'monastery') => {
@@ -208,8 +208,8 @@ export const useSandboxParams = () => {
   const handleRevert = useCallback(() => setParams(cloneGeometryParams(savedParams)), [savedParams, setParams]);
   const handleResetDefaults = useCallback(() => setParams(cloneGeometryParams(GEOMETRY_PARAMS)), [setParams]);
 
-  // Геометрию тайлов пересчитываем только когда правится то, что на неё влияет: городские стены
-  // строятся поверх готовых бандлов, и ползунок стены не должен гонять аудит всех тайлов
+  // Пересчитываем контуры при изменении толщины включённых стен, которая задаёт
+  // резерв у садов. Остальные настройки укреплений относятся к готовым бандлам.
   const tileParamsKey = useMemo(
     () => hashGeometryParams(deferredParams, 'tile'),
     [deferredParams]
@@ -223,13 +223,13 @@ export const useSandboxParams = () => {
       patchShapes,
       patchNoise,
       patchTess,
-      patchJunctionProps, patchPlaza, patchRoadCurbs, patchRoadBollards, setNatureEnabled,
+      patchJunctionProps, patchJunction, patchRoadCurbs, patchRoadBollards, setNatureEnabled,
       patchSpots,
       patchMesh,
       setNoiseByType,
       resetNoise,
       resetTess,
-      resetPlaza,
+      resetJunction,
       resetShapes,
       resetSpots,
       resetMesh,
@@ -247,13 +247,13 @@ export const useSandboxParams = () => {
       patchShapes,
       patchNoise,
       patchTess,
-      patchJunctionProps, patchPlaza, patchRoadCurbs, patchRoadBollards, setNatureEnabled,
+      patchJunctionProps, patchJunction, patchRoadCurbs, patchRoadBollards, setNatureEnabled,
       patchSpots,
       patchMesh,
       setNoiseByType,
       resetNoise,
       resetTess,
-      resetPlaza,
+      resetJunction,
       resetShapes,
       resetSpots,
       resetMesh,

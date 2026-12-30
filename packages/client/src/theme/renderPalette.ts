@@ -57,7 +57,7 @@ export const PAINTERLY_TILE_COLORS = {
   base: PAINTERLY_PALETTE.cityEarth,
   field: PAINTERLY_PALETTE.grass,
   road: PAINTERLY_PALETTE.roadUnfinished,
-  plaza: PAINTERLY_PALETTE.roadCompleted,
+  junction: PAINTERLY_PALETTE.roadCompleted,
   city: PAINTERLY_PALETTE.cityEarth,
   monastery: PAINTERLY_PALETTE.stone,
 } satisfies Record<MeshSurface, string>;

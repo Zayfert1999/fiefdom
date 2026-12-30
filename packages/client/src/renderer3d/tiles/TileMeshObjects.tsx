@@ -77,7 +77,7 @@ interface TileMeshObjectProps {
 
 const noRaycast: THREE.Object3D['raycast'] = () => undefined;
 
-function PlazaCurbs({ mesh, wireframe, placements }: {
+function JunctionCurbs({ mesh, wireframe, placements }: {
   mesh: TileMeshData; wireframe: boolean; placements?: readonly TilePlacement[];
 }) {
   const geometry = useMeshGeometry(mesh);
@@ -90,9 +90,9 @@ function PlazaCurbs({ mesh, wireframe, placements }: {
     updateTileMatrices(object, placements);
   }, [placements, geometry]);
   return placements
-    ? <instancedMesh name="plaza-curbs" ref={ref} args={[geometry, undefined, placements.length]} material={material}
+    ? <instancedMesh name="junction-curbs" ref={ref} args={[geometry, undefined, placements.length]} material={material}
         castShadow receiveShadow raycast={noRaycast} />
-    : <mesh name="plaza-curbs" geometry={geometry} material={material} castShadow receiveShadow raycast={noRaycast} />;
+    : <mesh name="junction-curbs" geometry={geometry} material={material} castShadow receiveShadow raycast={noRaycast} />;
 }
 
 export const TileMeshObject = memo(({
@@ -135,7 +135,7 @@ export const TileMeshObject = memo(({
       }, event) : undefined} />
     <TileModels mesh={mesh} wireframe={wireframe}
       onClick={placement && onClick ? (hit, event) => onClick({ ...hit, placement }, event) : undefined} />
-    {mesh.plazaCurbs && <PlazaCurbs mesh={mesh.plazaCurbs} wireframe={wireframe} />}
+    {mesh.junctionCurbs && <JunctionCurbs mesh={mesh.junctionCurbs} wireframe={wireframe} />}
     {active.length > 0 && <RoadSurfaceFrame active={active} />}
   </>;
   return placement
@@ -260,7 +260,7 @@ export const TileInstances = memo(({ mesh, placements, wireframe = false, onHove
       />
       <TileModels mesh={mesh} placements={placements} wireframe={wireframe} onHover={onHover} onClick={onClick} />
       {active.length > 0 && <RoadSurfaceFrame active={active} />}
-      {mesh.plazaCurbs && <PlazaCurbs mesh={mesh.plazaCurbs} placements={placements} wireframe={wireframe} />}
+      {mesh.junctionCurbs && <JunctionCurbs mesh={mesh.junctionCurbs} placements={placements} wireframe={wireframe} />}
     </>
   );
 });

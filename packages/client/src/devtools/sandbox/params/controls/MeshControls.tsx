@@ -10,8 +10,7 @@ import type { MeshParams } from '@/geometry/tile/tileMesh';
 // перечисляются поверхности, высоту которых можно менять напрямую.
 const SURFACE_LABELS: ReadonlyArray<{ key: keyof MeshParams['heights']; label: string }> = [
   { key: 'field', label: 'Поля' },
-  { key: 'road', label: 'Дороги' },
-  { key: 'plaza', label: 'Площади' },
+  { key: 'road', label: 'Дороги и перекрёстки' },
   { key: 'city', label: 'Города' },
 ];
 

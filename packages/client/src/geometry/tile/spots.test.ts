@@ -168,7 +168,7 @@ describe('споты на тайлах', () => {
                     noiseByType: {
                         ...GEOMETRY_PARAMS.noiseByType,
                         city: { ...GEOMETRY_PARAMS.noiseByType.city, areaAmplitude: 8 },
-                        road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 8 },
+                        road: { ...GEOMETRY_PARAMS.noiseByType.road, noiseAmplitude: 8 },
                     },
                 },
             });

@@ -42,7 +42,7 @@ const meshOf = (id: string, params: MeshParams = MESH): TileMeshData => {
     return buildTileMesh(audit.geometry, audit.features, params);
 };
 
-describe('Модели на принятых площадях базовой колоды', () => {
+describe('Модели на перекрёстках базовой колоды', () => {
     it('ставит одну модель только в узлах отдельных дорог', () => {
         for (const tile of tiles) {
             const props = meshOf(tile.id).modelSites?.filter(site => site.kind !== 'monastery' && site.kind !== 'garden') ?? [];
@@ -62,12 +62,12 @@ describe('Модели на принятых площадях базовой к�
             expect(getSolidMesh(bundle).modelSites).toEqual(bundle.mesh.modelSites);
         }
     });
-    it('сохраняет выбор при отключении шума и ставит основание на высоту площади', () => {
+    it('сохраняет выбор при отключении шума и ставит основание на общую высоту дороги и перекрёстка', () => {
         const tile = tiles.find(t => t.id === 'tile_RRRR')!;
         const withNoise = auditTile(tile, GENERATED);
         const flat = auditTile(tile, { ...GENERATED, noiseEnabled: false });
         expect(flat.geometry.junctionProps).toEqual(withNoise.geometry.junctionProps);
-        const raised = buildTileMesh(flat.geometry, flat.features, { ...MESH, baseHeight: 6, heights: { ...MESH.heights, plaza: 3 } });
+        const raised = buildTileMesh(flat.geometry, flat.features, { ...MESH, baseHeight: 6, heights: { ...MESH.heights, road: 3 } });
         expect(raised.modelSites?.[0].y).toBe(9);
         const off = auditTile(tile, { geometryParams: { ...GEOMETRY_PARAMS,
             junctionProps: { ...GEOMETRY_PARAMS.junctionProps, enabled: false } } });
@@ -222,10 +222,10 @@ describe('Т-перекрёсток с городом', () => {
             }
             return faces;
         };
-        const plaza = triangles('__plaza_0');
+        const junction = triangles('__junction_0');
         const top = (a: number) => normals[a + 1] === 1;
         let seamCount = 0;
-        for (const [id, cuts] of geometry.decorations.plazaCuts) {
+        for (const [id, cuts] of geometry.decorations.junctionCuts) {
             expect(cuts).toHaveLength(1);
             const [{ index, atStart }] = cuts;
             const line = geometry.tessellation.lines.get(id)!;
@@ -234,16 +234,16 @@ describe('Т-перекрёсток с городом', () => {
             const caps = road.filter(([a]) => top(a));
             expect(caps).toHaveLength(2 * (sections - 1));
             const polygons = geometry.clipping.clippedLines.get(id)!;
-            expect(intersectPolygons(polygons, [[geometry.decorations.plazas[0]]], 4)).toEqual([]);
+            expect(intersectPolygons(polygons, [[geometry.decorations.junctionRings[0]]], 4)).toEqual([]);
             for (const city of geometry.tessellation.areas.values()) {
                 expect(intersectPolygons(polygons, city, 4)).toEqual([]);
-                expect(intersectPolygons([[geometry.decorations.plazas[0]]], city, 4)).toEqual([]);
+                expect(intersectPolygons([[geometry.decorations.junctionRings[0]]], city, 4)).toEqual([]);
             }
 
             const isSeam = (face: number[]) => [line.left[index], line.right[index]].every(([x, z]) =>
                 face.some(v => positions[v] === Math.fround(x) && positions[v + 2] === Math.fround(z)));
             expect(road.filter(isSeam).map(([v]) => top(v))).toEqual([true]);
-            expect(plaza.filter(isSeam).map(([v]) => top(v))).toEqual([true]);
+            expect(junction.filter(isSeam).map(([v]) => top(v))).toEqual([true]);
             seamCount++;
 
             let area = 0;
@@ -360,12 +360,14 @@ describe('ориентация и стены', () => {
     });
 });
 
-it('масштаб сада меняет площадку, сохраняя центр и контуры тайла', () => {
+it('масштаб сада меняет площадку, сохраняя центр и базовые контуры тайла', () => {
     const definition = getTileDefinitions().find(tile => tile.id === 'tile_CCFC-G')!;
     const tile = { ...definition, geometrySeed: 'garden-scale' };
-    const bundle = getTileBundle(tile, GEOMETRY_PARAMS);
-    const smaller = getTileBundle(tile, { ...GEOMETRY_PARAMS, garden: { ...GEOMETRY_PARAMS.garden, size: 40 } });
-    const original = getTileBundle({ ...tile, id: 'tile_CCFC', garden: undefined }, GEOMETRY_PARAMS);
+    const { noiseByType } = GEOMETRY_PARAMS;
+    const params = { ...GEOMETRY_PARAMS, noiseByType: { ...noiseByType, city: { ...noiseByType.city, areaAmplitude: 0 } } };
+    const bundle = getTileBundle(tile, params);
+    const smaller = getTileBundle(tile, { ...params, garden: { ...params.garden, size: 40 } });
+    const original = getTileBundle({ ...tile, id: 'tile_CCFC', garden: undefined }, params);
     expect(bundle.mesh.positions).toEqual(original.mesh.positions);
     const first = bundle.mesh.modelSites?.find(site => site.kind === 'garden');
     const second = smaller.mesh.modelSites?.find(site => site.kind === 'garden');

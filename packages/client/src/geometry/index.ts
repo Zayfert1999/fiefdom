@@ -34,7 +34,7 @@ export {
     measureOutOfTile,
 } from './tile/geometryPostProcessor';
 export type {
-    CommonNoiseSettings, CityNoiseSettings, RoadNoiseSettings,
+    CommonNoiseSettings, CityNoiseSettings, RoadDeformationSettings,
 } from './tile/geometryPostProcessor';
 export type { CityDiagnostic } from './tile/cities/cityDeformation';
 
@@ -65,12 +65,11 @@ export {
     generateFeatureGeometries,
     SHAPE_PARAM_LIMITS,
     roadCornerRadiusFloor,
-    generatePlazas,
     computeFieldPolygons,
     assignFieldFeatures,
 } from './tile/generators/index.ts';
 export type {
-    GenerateOptions, GeneratedGeometries, PlazaParams,
+    GenerateOptions, GeneratedGeometries, JunctionParams,
     MonasteryShapeParams, RoadShapeParams, ShapeParams,
 } from './tile/generators/index.ts';
 

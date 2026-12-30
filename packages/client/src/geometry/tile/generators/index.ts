@@ -27,9 +27,8 @@ export type {
     RoadShapeParams,
     ShapeParams,
 } from './shapeParams';
-export { generatePlazas, generateJunctions } from '../roads/plaza';
-export type { PlazaCut, Junction } from '../roads/plaza';
-export type { PlazaParams } from '../roads/plaza';
+export type { JunctionCut, Junction } from '../roads/junction';
+export type { JunctionParams } from '../roads/junction';
 export { computeFieldPolygons, assignFieldFeatures } from './field';
 
 // ⚙️ ОПЦИИ (БЕЗ seed и jitter)

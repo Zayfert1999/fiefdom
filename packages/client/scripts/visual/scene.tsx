@@ -798,7 +798,7 @@ async function roadFrame(status: 'open' | 'queued' | 'active' | 'done', ms: numb
   clock.elapsedTime = 0;
   advance(Math.min(ms, ANIMATION_TIMING.regionMs) / 1000);
   await settle();
-  const counts = { plazas: 0, roads: 0, waves: 0, shades: 0, paving: 0, paved: 0 };
+  const counts = { junctions: 0, roads: 0, waves: 0, shades: 0, paving: 0, paved: 0 };
   const materials = new Set<number>();
   const terrainPrograms = new Set<string>();
   const stripes = new Set<string>();
@@ -826,7 +826,7 @@ async function roadFrame(status: 'open' | 'queued' | 'active' | 'done', ms: numb
         }
       }
     }
-    if (object.name === 'plaza-curbs') counts.plazas++;
+    if (object.name === 'junction-curbs') counts.junctions++;
     if (object.name === 'road-curbs') {
       counts.roads++;
       const { customDepthMaterial, geometry } = object as Mesh<BufferGeometry>;
@@ -843,7 +843,7 @@ async function roadFrame(status: 'open' | 'queued' | 'active' | 'done', ms: numb
         heights.push(matrix.elements[13]);
       }
     }
-    if (['plaza-curbs', 'road-curbs', 'road-bollard-stone', 'road-bollard-band'].includes(object.name)) details.push(object);
+    if (['junction-curbs', 'road-curbs', 'road-bollard-stone', 'road-bollard-band'].includes(object.name)) details.push(object);
   });
   counts.shades = stripes.size;
   const metrics = () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles });

@@ -55,7 +55,6 @@ export const SHAPE_PARAM_LIMITS: Readonly<{
     road: Record<keyof RoadShapeParams, readonly [number, number]>;
 }> = {
     monastery: { size: [10, 80], groundLevel: [0, 1], flattenStrength: [0, 1], flattenFade: [1, 50] },
-    // Ширина ограничена шумом оси: при lineAmplitude ~30 полоса шире ~28 на части сидов складывается сама
     // в себя (внутренний край самопересекается), до 24 — не наблюдалось ни разу.
     road: { width: [2, 24], cornerRadius: [5, 45], cornerTension: [0.45, 0.65], endOverlap: [0, 30], entranceWidthRatio: [0.2, 1], entranceTaperLength: [5, 40] },
 };

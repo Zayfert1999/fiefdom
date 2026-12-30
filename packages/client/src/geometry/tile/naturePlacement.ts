@@ -41,7 +41,7 @@ export function placeNature<Model extends ModelFootprint>(
     const cities = bundle.features.filter(feature => feature.type === 'city')
         .flatMap(feature => geometry.tessellation.areas.get(feature.id) ?? []);
     const roads = [...geometry.clipping.clippedLines.values()].flat()
-        .concat(geometry.decorations.plazas.map(ring => [ring]));
+        .concat(geometry.decorations.junctionRings.map(ring => [ring]));
     const monastery = geometry.monastery;
     const gap = nature.clearance;
     // Учитываем максимально выступающие детали ещё до завершения региона.

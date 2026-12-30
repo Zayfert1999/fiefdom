@@ -15,6 +15,7 @@ import { signedDistanceToPolygon } from './spots';
 import { buildCityRegions, collectCityRefs, type CityRegionTile } from '../city/cityRegions';
 import { buildCityWallModels } from '../city/walls/cityWalls';
 import { boundsOverlap, ringBounds, ringsTouch } from '../math/ringOverlap';
+import { intersectPolygons } from '../math/booleanOps';
 import { getPortSide, NEIGHBOR_OFFSETS } from '@fiefdom/shared/game/portUtils';
 import { getTileBundle } from '../cache/geometryBundleCache';
 import { resolveMeeplePlacement } from '@/renderer3d/props/meeple/spotUtils';
@@ -29,7 +30,9 @@ const rotations = [0, 90, 180, 270] as const;
 const minimumGap = 4;
 
 function cityPolygons(tile: (typeof gardenTiles)[number], seed: string | null): Polygon[] {
-    const { features, result } = generateTileGeometry({ ...tile, geometrySeed: seed ?? tile.id }, params, { noiseEnabled: seed !== null });
+    const { features, result } = generateTileGeometry({ ...tile, geometrySeed: seed ?? tile.id }, params, {
+        noiseEnabled: seed !== null, gardenBounds: bounds,
+    });
     return features.filter(feature => feature.type === 'city')
         .flatMap(feature => result.tessellation.areas.get(feature.id) ?? []);
 }
@@ -51,7 +54,7 @@ function completedWalls(tile: (typeof gardenTiles)[number], seed: string | null,
         const geometrySeed = seed !== null && definition !== tile ? `${seed}/${col},${row}` : seed ?? definition.id;
         const { features, result } = generateTileGeometry({
             ...definition, geometrySeed,
-        }, params, { noiseEnabled: seed !== null });
+        }, params, { noiseEnabled: seed !== null, gardenBounds: bounds });
         return { key: `${col},${row}`, col, row, rotation: angle, tileId: definition.id, ...collectCityRefs({ features, geometry: result }) };
     };
     const sides = tile.features.filter(feature => feature.type === 'city')
@@ -125,7 +128,7 @@ it.each(gardenTiles)('$id сохраняет опору аббата при из
     for (const size of [30, 60]) {
         const bundle = getTileBundle({ ...tile, geometrySeed: 'abbot-anchor' }, {
             ...params, garden: { ...params.garden, size },
-        });
+        }, undefined, bounds);
         const site = bundle.mesh.modelSites?.find(site => site.kind === 'garden');
         expect(site?.size).toBe(size);
         const garden = bundle.geometry.garden!;
@@ -146,6 +149,39 @@ it.each(gardenTiles)('$id сохраняет опору аббата при из
     }
 });
 
+it.each(gardenTiles.filter(tile => tile.features.some(feature => feature.type === 'road')))(
+    '$id сохраняет ленту дороги вне футпринта GLB',
+    tile => {
+        for (const seed of namedSeeds) {
+            const { result } = generateTileGeometry({ ...tile, geometrySeed: seed ?? tile.id }, params, {
+                gardenBounds: bounds, noiseEnabled: seed !== null,
+            });
+            expect(result.invalidRoads).toBeUndefined();
+            const [expected] = gardenFootprint(tile, params.garden.size, 0);
+            const [actual] = result.garden!.footprint;
+            for (const [i, point] of actual.entries()) {
+                expect(point[0]).toBeCloseTo(expected[i][0]);
+                expect(point[1]).toBeCloseTo(expected[i][1]);
+            }
+            for (const road of result.clipping.clippedLines.values()) {
+                expect(intersectPolygons(road, [result.garden!.footprint])).toEqual([]);
+            }
+        }
+    },
+);
+
+it('изгибает дорогу от близкого повёрнутого сада при генерации бандла', () => {
+    const straight = gardenTiles.find(tile => tile.id === 'tile_RFRF-G')!;
+    const tile = { ...straight, geometrySeed: 'garden-close-5', garden: { position: { x: -21, y: 0 }, rotation: 30 } };
+    const control = getTileBundle({ ...tile, garden: undefined }, params);
+    const controlAxis = control.geometry.tessellation.lines.get('road_ns')!.center;
+    expect(controlAxis[Math.floor(controlAxis.length / 2)][0]).toBeLessThan(0);
+    const bundle = getTileBundle(tile, params, undefined, bounds);
+    const axis = bundle.geometry.tessellation.lines.get('road_ns')!.center;
+    expect(axis[Math.floor(axis.length / 2)][0]).toBeGreaterThan(0);
+    expect(intersectPolygons(bundle.geometry.clipping.clippedLines.get('road_ns')!, [bundle.geometry.garden!.footprint])).toEqual([]);
+});
+
 it.each(gardenTiles)('$id сохраняет зазор до края и города', tile => {
     // Проверяем рабочий пресет 60 и уменьшенный сад. В Geometry Lab размер
     // можно поднять выше рабочего значения для проверки отдельных моделей.
@@ -163,7 +199,7 @@ it.each(gardenTiles)('$id сохраняет зазор до края и гор�
 it.each(gardenTiles.filter(tile => tile.features.some(feature => feature.type === 'city')))('$id сохраняет зазор до стен и башен', tile => {
     for (const rotation of rotations) {
         const footprint = gardenFootprint(tile, 60, rotation);
-        for (const seed of [...namedSeeds, ...seeds.slice(namedSeeds.length, namedSeeds.length + 64)]) {
+        for (const seed of seeds) {
             const walls = completedWalls(tile, seed, rotation);
             expect(wallClearance(footprint, walls), `${seed}/${rotation}`).toBeGreaterThanOrEqual(minimumGap);
         }

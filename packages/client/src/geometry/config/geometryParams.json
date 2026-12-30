@@ -2,7 +2,7 @@
   "garden": {
     "size": 60,
     "groundLevel": 0.5,
-    "flattenStrength": 0.5,
+    "flattenStrength": 1,
     "flattenFade": 2
   },
   "shapes": {
@@ -41,27 +41,24 @@
   },
   "noiseByType": {
     "city": {
-      "areaAmplitude": 15,
+      "areaAmplitude": 10,
       "areaFrequency": 0.01,
       "fadeDistance": 25
     },
     "road": {
-      "lineAmplitude": 18,
-      "lineFrequency": 0.025,
-      "widthVariation": 0.7,
-      "endpointLockLength": 4,
-      "fadeDistance": 25
+      "deformationAmplitude": 10,
+      "noiseAmplitude": 5,
+      "noiseFrequency": 0.025,
+      "endpointLockLength": 4
     }
   },
-  "plaza": {
+  "junction": {
     "depth": 14,
-    "cornerRadius": 6,
-    "cornerRoundness": 1,
-    "clusterTolerance": 3
+    "cornerRadius": 6
   },
   "junctionProps": {
     "enabled": true,
-    "wellSizeRatio": 1,
+    "wellSizeRatio": 0.9,
     "signpostSizeRatio": 0.9
   },
   "roadCurbs": {
@@ -129,7 +126,6 @@
     "heights": {
       "field": 2,
       "road": 2,
-      "plaza": 2,
       "city": 2
     },
     "wallCreaseAngle": 35,
@@ -185,14 +181,14 @@
     "seed": "1",
     "edgeInset": 8,
     "centerProps": {
-      "wellMinRadius": 9,
-      "fountainMinRadius": 15
+      "wellMinRadius": 6,
+      "fountainMinRadius": 12
     },
     "square": {
-      "minCityArea": 2,
-      "fullSizeArea": 4,
-      "minRadius": 6,
-      "maxRadius": 20,
+      "minCityArea": 1,
+      "fullSizeArea": 3,
+      "minRadius": 8,
+      "maxRadius": 16,
       "gap": 2,
       "approachRatio": 0.6,
       "approachMin": 5,

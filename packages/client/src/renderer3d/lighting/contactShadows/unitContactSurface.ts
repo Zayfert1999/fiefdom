@@ -28,6 +28,6 @@ export function unitContactSurface(
   return {
     mesh, x: col * TILE_SIZE, z: row * TILE_SIZE, yaw: tileYaw(rotation),
     accepts: group => (group.surface === type && group.featureId === feature) ||
-      (type === 'road' && group.surface === 'plaza'),
+      (type === 'road' && group.surface === 'junction'),
   };
 }

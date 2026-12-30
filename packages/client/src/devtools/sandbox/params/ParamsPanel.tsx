@@ -23,7 +23,7 @@ import {
   NoiseControls,
   ParamCheckbox,
   ParamNumber,
-  PlazaControls,
+  JunctionControls,
   ShapeControls,
   SpotControls,
   TerrainControls,
@@ -93,15 +93,15 @@ export const ParamsPanel = ({
   const [preset, setPreset] = useState<'geometry' | 'render'>('geometry');
   const presetDirty = preset === 'geometry' ? dirty : renderDirty;
   const {
-    patchShapes, patchNoise, patchTess, patchPlaza, patchSpots, patchMesh, patchWalls, patchTown, setNoiseByType,
-    resetNoise, resetTess, resetPlaza, resetShapes, resetSpots, resetMesh, resetWalls, resetTown,
+    patchShapes, patchNoise, patchTess, patchJunction, patchSpots, patchMesh, patchWalls, patchTown, setNoiseByType,
+    resetNoise, resetTess, resetJunction, resetShapes, resetSpots, resetMesh, resetWalls, resetTown,
     handleSaved, handleLoaded, handleRevert, handleResetDefaults,
   } = actions;
 
   // Короткие псевдонимы для панелей
   const noiseParams = params.noise;
   const tessParams = params.tessellation;
-  const plazaParams = params.plaza;
+  const junctionParams = params.junction;
   const meshParams = params.mesh;
 
   // Какие блоки отличаются от файла (жёлтая точка в заголовке свёрнутого блока)
@@ -116,7 +116,7 @@ export const ParamsPanel = ({
       shapes: paramsDiffer(generalShapes(params.shapes), generalShapes(savedParams.shapes)),
       monastery: paramsDiffer(monasterySettings(params), monasterySettings(savedParams)),
       tessellation: paramsDiffer(params.tessellation, savedParams.tessellation),
-      plaza: paramsDiffer(params.plaza, savedParams.plaza) || paramsDiffer(params.junctionProps, savedParams.junctionProps),
+      junction: paramsDiffer(params.junction, savedParams.junction) || paramsDiffer(params.junctionProps, savedParams.junctionProps),
       spots: paramsDiffer(params.spots, savedParams.spots),
       noise: paramsDiffer(
         [params.noise, params.noiseByType.city, params.noiseByType.road],
@@ -258,12 +258,12 @@ export const ParamsPanel = ({
           <TessellationControls category={profile ?? (category === "all" ? "all" : "general")} params={tessParams} onChange={patchTess} onReset={resetTess} />
         </ParamGroup>)}
 
-        {show('road') && (<ParamGroup id="plaza" title="🏛 Площади" changed={changed.plaza}>
+        {show('road') && (<ParamGroup id="junction" title="Перекрёстки" changed={changed.junction}>
           <ParamCheckbox label="Модели перекрёстков" checked={params.junctionProps.enabled}
             onChange={enabled => actions.patchJunctionProps({ enabled })} />
           <ParamNumber label="Диаметр колодца / ширина дороги" value={params.junctionProps.wellSizeRatio} onChange={wellSizeRatio => actions.patchJunctionProps({ wellSizeRatio })} />
           <ParamNumber label="Размах указателя / ширина дороги" value={params.junctionProps.signpostSizeRatio} onChange={signpostSizeRatio => actions.patchJunctionProps({ signpostSizeRatio })} />
-          <PlazaControls params={plazaParams} onChange={patchPlaza} onReset={resetPlaza} />
+          <JunctionControls params={junctionParams} onChange={patchJunction} onReset={resetJunction} />
         </ParamGroup>)}
 
         {show('general') && (<ParamGroup id="spots" title="📍 Споты миплов" changed={changed.spots}>

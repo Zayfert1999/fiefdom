@@ -74,7 +74,7 @@ describe('координаты стора', () => {
 });
 
 describe('высоты', () => {
-  const params = { baseHeight: 4, heights: { field: 4, road: 2, plaza: 2, city: 2, monastery: 4 } };
+  const params = { baseHeight: 4, heights: { field: 4, road: 2, city: 2, monastery: 4 } };
 
   it('верх поверхности = подложка + её толщина', () => {
     expect(surfaceTopY(params, 'city')).toBe(6);

@@ -79,8 +79,8 @@ export const TileGeometryLayers = memo(({
       })}
 
       {/* Площади на перекрёстках */}
-      {decorations.plazas.map((plaza, i) => (
-        <path key={`plaza-${i}`} d={ringToPathD(plaza)} fill={PAINTERLY_TILE_COLORS.plaza} />
+      {decorations.junctionRings.map((junction, i) => (
+        <path key={`junction-${i}`} d={ringToPathD(junction)} fill={PAINTERLY_TILE_COLORS.junction} />
       ))}
 
       {/* Щиты из описания тайла и споты миплов из геометрии */}

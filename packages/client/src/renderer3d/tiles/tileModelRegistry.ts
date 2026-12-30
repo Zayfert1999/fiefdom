@@ -1,5 +1,5 @@
 /** Загружает GLB-модели тайлов, включая щиты городов, и публикует геометрию, палитру и габариты. */
-import { setMonasteryModelMetadata } from '@/assets/tileGeometry';
+import { setGardenModelBounds, setMonasteryModelMetadata } from '@/assets/tileGeometry';
 import type { JunctionKind } from '@/geometry/tile/roads/junctionPlacement';
 import type { ModelMetadata } from '@/geometry/tile/types';
 import { loadModelScene, prepareModel, type ModelDefinition } from '../models/modelLoader';
@@ -88,6 +88,7 @@ export function loadTileModels(): Promise<void> {
       }
       setMonasteryModelMetadata(result.metadata);
     }
+    if (kind === 'garden') setGardenModelBounds(result.metadata.bounds);
     prepared.set(kind, result);
   })).then(() => undefined);
 }

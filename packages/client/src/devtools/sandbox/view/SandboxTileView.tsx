@@ -48,6 +48,7 @@ export const SandboxTileView = memo(({
   // 🔑 SEED (для шума, не для генераторов)
   const seed = seedOverride?.trim() || tile.geometrySeed;
   const { shapes } = params;
+  const gardenWallWidth = params.walls.enabled ? params.walls.wall.width : 0;
 
   // 🧬 ГЕНЕРАЦИЯ ГЕОМЕТРИИ (БЕЗ seed и jitter)
   const generation = useMemo(() => {
@@ -69,7 +70,7 @@ export const SandboxTileView = memo(({
     return { features, warnings: gen.warnings, generatedIds };
   }, [tile, shapes]);
 
-  // 🏭 ПРОЦЕССОР С ШУМОМ ПЕРЛИНА
+  // 🏭 ОБРАБОТКА КОНТУРОВ ТАЙЛА
   const { result, roadDiagnostics, cityDiagnostic } = useMemo(() => {
 
     // 🌟 Все параметры приходят из панелей песочницы
@@ -81,17 +82,20 @@ export const SandboxTileView = memo(({
       noiseSeed: noiseEnabled ? seed : undefined,
       noise: params.noise,
       cityNoise: params.noiseByType.city,
-      roadNoise: params.noiseByType.road,
+      roadDeformation: params.noiseByType.road,
+      roadCurbWidthRatio: params.roadCurbs.enabled ? params.roadCurbs.widthRatio : 0,
       tessellation: params.tessellation,
-      plaza: params.plaza,
+      junction: params.junction,
       roadShape: shapes.road,
       monasteryShape: shapes.monastery,
       monasteryModel: getTileModel('monastery').metadata,
+      garden: gardenPlacement(tile.garden, params.garden, getTileModel('garden').metadata.bounds),
+      gardenWallWidth,
       onRoadDiagnostic: layers.roadDiagnostics ? (id, info) => roadDiagnostics.set(id, info) : undefined,
       onCityDiagnostic: info => { cityDiagnostic = info; },
     });
-    return { result: { ...result, garden: gardenPlacement(tile.garden, params.garden) }, roadDiagnostics, cityDiagnostic };
-  }, [tile.garden, params.garden, generation.features, seed, noiseEnabled, params.noise, params.noiseByType, params.tessellation, params.plaza, params.junctionProps, shapes, layers.roadDiagnostics]);
+    return { result, roadDiagnostics, cityDiagnostic };
+  }, [tile.garden, params.garden, gardenWallWidth, generation.features, seed, noiseEnabled, params.noise, params.noiseByType, params.tessellation, params.junction, params.junctionProps, params.roadCurbs, shapes, layers.roadDiagnostics]);
 
   // 🧱 ПОРЯДОК ОТРИСОВКИ
   const orderedFeatures = useMemo(

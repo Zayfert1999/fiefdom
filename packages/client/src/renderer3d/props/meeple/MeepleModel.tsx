@@ -59,6 +59,29 @@ interface MeepleFigureProps {
   overlay?: boolean;
 }
 
+export function useUnitVisual(unitType: UnitTypeId, lying: boolean, scale = 1, heading?: number) {
+  const model = getUnitModel(unitType);
+  const loaded = useUnitGeometry(model);
+  const geometry = loaded ?? fallbackGeometry;
+  return useMemo(() => {
+    const localOffset = lying
+      ? new THREE.Vector3(...lyingMeepleOffset(geometry.boundingBox!)).multiplyScalar(scale)
+      : new THREE.Vector3();
+    const pitch = lying ? -Math.PI / 2 : 0;
+    const yaw = heading ?? (lying ? 0 : STAND_YAW);
+    // Опора измеряется до поворота вокруг вертикали. Фигура и проекция
+    // затем используют один поворот для центра основания и самого отпечатка.
+    const transform = new THREE.Matrix4().makeRotationX(pitch)
+      .scale(new THREE.Vector3(scale, scale, scale)).setPosition(localOffset);
+    const offset = localOffset.applyMatrix4(new THREE.Matrix4().makeRotationY(yaw));
+    return {
+      geometry, loaded: !!loaded, offset, pitch, yaw, scale, name: model.bodyName, transform,
+    };
+  }, [geometry, loaded, lying, model.bodyName, scale, heading]);
+}
+
+export type UnitVisual = ReturnType<typeof useUnitVisual>;
+
 function renderInForeground(renderer: THREE.WebGLRenderer): void {
   renderer.getContext().depthRange(0, 0.001);
 }
@@ -67,37 +90,29 @@ function restoreDepthRange(renderer: THREE.WebGLRenderer): void {
   renderer.getContext().depthRange(0, 1);
 }
 
-export const MeepleFigure = memo(({ unitType, material, lying = false, overlay = false }: MeepleFigureProps) => {
-  const model = getUnitModel(unitType);
-  const geometry = useUnitGeometry(model) ?? fallbackGeometry;
+export const UnitBody = memo(({ visual, material, overlay = false }: {
+  visual: UnitVisual; material: THREE.Material; overlay?: boolean;
+}) => {
   // Рисуем фигурку поверх здания, сохраняя проверку глубины между её гранями.
-  const body = (
+  return <group position={visual.offset} rotation={[visual.pitch, visual.yaw, 0, 'YXZ']} scale={visual.scale}>
     <mesh
-      name={model.bodyName}
+      name={visual.name}
       dispose={null}
-      geometry={geometry}
+      geometry={visual.geometry}
       material={material}
-      castShadow={!overlay}
+      castShadow={false}
       receiveShadow={!overlay}
       userData={{ meepleOverlayHit: overlay }}
       renderOrder={overlay ? 101 : 0}
       onBeforeRender={overlay ? renderInForeground : undefined}
       onAfterRender={overlay ? restoreDepthRange : undefined}
     />
-  );
+  </group>;
+});
+UnitBody.displayName = 'UnitBody';
 
-  if (lying) {
-    return (
-      <group position={lyingMeepleOffset(geometry.boundingBox!)} rotation={[-Math.PI / 2, 0, 0]}>
-        {body}
-      </group>
-    );
-  }
-
-  return (
-    <group rotation={[0, STAND_YAW, 0]}>
-      {body}
-    </group>
-  );
+export const MeepleFigure = memo(({ unitType, material, lying = false, overlay }: MeepleFigureProps) => {
+  const visual = useUnitVisual(unitType, lying);
+  return <UnitBody visual={visual} material={material} overlay={overlay} />;
 });
 MeepleFigure.displayName = 'MeepleFigure';

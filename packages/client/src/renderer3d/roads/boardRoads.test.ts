@@ -74,7 +74,7 @@ describe('слой завершённых дорог', () => {
     const [closed, ...extra] = getBoardRoads(board, afterScore);
     expect(extra).toEqual([]);
     expect(closed.segments.map(segment => segment.tileKey).sort()).toEqual(['0,-1', '0,0', '0,1']);
-    const neutral = buildRoadRegionVisuals(closed.segments, closed.winners, GEOMETRY_PARAMS.roadBollards);
+    const neutral = buildRoadRegionVisuals(closed.segments, closed.winners.length, GEOMETRY_PARAMS.roadBollards);
     expect(neutral.stones.length).toBeGreaterThan(0);
     expect(neutral.bollards).toHaveLength(0);
     expect(getBoardRoads(new Map(board), afterScore.clone())[0]).toBe(closed);
@@ -94,8 +94,8 @@ describe('слой завершённых дорог', () => {
     const [closed] = getBoardRoads(board, RegionManager.deserialize(manager.serialize()));
     expect(closed.winners).toEqual(['p1', 'p2']);
     const colors = ['#ec3131', '#376dfa'];
-    const owned = buildRoadRegionVisuals(closed.segments, colors, GEOMETRY_PARAMS.roadBollards);
-    expect(new Set(owned.bollards.map(site => site.color))).toEqual(new Set(colors));
+    const owned = buildRoadRegionVisuals(closed.segments, colors.length, GEOMETRY_PARAMS.roadBollards);
+    expect(new Set(owned.bollards.map(site => colors[site.ownerIndex]))).toEqual(new Set(colors));
     const count = closed.segments.reduce((sum, segment) => sum + segment.segment.blocks.length, 0);
     expect(owned.stones).toHaveLength(count);
     for (const bollard of owned.bollards) {

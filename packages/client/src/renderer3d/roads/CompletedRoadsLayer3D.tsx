@@ -2,6 +2,7 @@
 import { logger } from '@/utils/logger';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { useShadowCaster, useShadowInvalidation } from '../lighting/shadowInvalidation';
 import * as THREE from 'three';
 import { useGameStore } from '@/state/useGameStore';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
@@ -58,6 +59,8 @@ function RoadStones({ visuals, wave, wireframe }: { visuals: Visuals; wave?: Wav
   const rise = wave?.rise;
   const materials = useMemo(() => rise !== undefined ? buildWaveMaterials(base, rise) : undefined, [base, rise]);
   const finished = useRef(false);
+  const invalidate = useShadowInvalidation();
+  useShadowCaster(geometry, wave, wireframe);
   useEffect(() => () => {
     materials?.material.dispose();
     materials?.depth.dispose();
@@ -90,8 +93,16 @@ function RoadStones({ visuals, wave, wireframe }: { visuals: Visuals; wave?: Wav
   }, [geometry, materials, visuals, wave]);
   const update = (frame: number, delta: number) => {
     if (!materials || !wave || finished.current) return;
-    materials.elapsed.value = wave.elapsedAt(frame, delta);
-    finished.current = materials.elapsed.value === wave.end;
+    const previous = materials.elapsed.value;
+    const elapsed = wave.elapsedAt(frame, delta);
+    if (elapsed === previous) return;
+    materials.elapsed.value = elapsed;
+    finished.current = elapsed === wave.end;
+    if (wave.stoneTimes.some(start => start < elapsed && previous < start + wave.rise)) {
+      invalidate?.(finished.current ? 'animation end' : 'animation', finished.current);
+    } else if (finished.current) {
+      invalidate?.('animation end');
+    }
   };
   return <>
     <mesh name="road-curbs" geometry={geometry} material={materials?.material ?? base} customDepthMaterial={materials?.depth}
@@ -100,15 +111,18 @@ function RoadStones({ visuals, wave, wireframe }: { visuals: Visuals; wave?: Wav
   </>;
 }
 
-function RoadBollards({ model, sites, wave, wireframe }: {
-  model: BollardModel; sites: Visuals['bollards']; wave?: Wave; wireframe: boolean;
+function RoadBollards({ model, sites, colors, wave, wireframe }: {
+  model: BollardModel; sites: Visuals['bollards']; colors: readonly string[]; wave?: Wave; wireframe: boolean;
 }) {
   const stone = useRef<THREE.InstancedMesh>(null);
   const band = useRef<THREE.InstancedMesh>(null);
   const material = useSurfaceMaterial('structure', wireframe);
   const dummy = useMemo(() => new THREE.Object3D(), []);
-  const colorMatrices = useMemo(() => sites.map(site => new THREE.Color(site.color)), [sites]);
+  const palette = useMemo(() => colors.map(color => new THREE.Color(color)), [colors]);
   const finished = useRef(false);
+  const previousElapsed = useRef(0);
+  const invalidate = useShadowInvalidation();
+  useShadowCaster(model.stone, model.band, sites.length, wave, wireframe);
   const apply = useCallback((body: THREE.InstancedMesh, stripe: THREE.InstancedMesh, elapsed: number) => {
     sites.forEach((site, index) => {
       const { x, y, z, yaw, height, block, depth, stoneIndex } = site;
@@ -125,24 +139,38 @@ function RoadBollards({ model, sites, wave, wireframe }: {
     });
     body.instanceMatrix.needsUpdate = stripe.instanceMatrix.needsUpdate = true;
   }, [dummy, model.size, sites, wave]);
-  // Цвета меняются только при перестройке группы. Во время волны обе
-  // части получают одну матрицу, в том числе при отрисовке теней.
+  // Во время волны камень и полоса получают одну матрицу. Окраска
+  // полосы обновляется отдельно и не меняет солнечную карту.
   useLayoutEffect(() => {
     const body = stone.current, stripe = band.current;
     if (!body || !stripe) return;
-    colorMatrices.forEach((color, index) => stripe.setColorAt(index, color));
-    if (stripe.instanceColor) stripe.instanceColor.needsUpdate = true;
     const elapsed = wave?.initialElapsed() ?? 0;
     apply(body, stripe, elapsed);
+    previousElapsed.current = elapsed;
     finished.current = !wave || elapsed === wave.end;
     body.computeBoundingSphere();
     stripe.computeBoundingSphere();
-  }, [apply, colorMatrices, wave]);
+    invalidate?.('geometry');
+  }, [apply, wave, invalidate]);
+  useLayoutEffect(() => {
+    const stripe = band.current;
+    if (!stripe) return;
+    sites.forEach(({ ownerIndex }, index) => stripe.setColorAt(index, palette[ownerIndex]));
+    if (stripe.instanceColor) stripe.instanceColor.needsUpdate = true;
+  }, [palette, sites, model.band]);
   const update = (frame: number, delta: number) => {
     if (!wave || finished.current || !stone.current || !band.current) return;
     const elapsed = wave.elapsedAt(frame, delta);
-    apply(stone.current, band.current, elapsed);
+    const previous = previousElapsed.current;
+    if (elapsed === previous) return;
+    previousElapsed.current = elapsed;
     finished.current = elapsed === wave.end;
+    const moved = sites.some(({ stoneIndex }) => {
+      const start = wave.stoneTimes[stoneIndex];
+      return start < elapsed && previous < start + wave.rise;
+    });
+    if (moved) apply(stone.current, band.current, elapsed);
+    if (moved || finished.current) invalidate?.(finished.current ? 'animation end' : 'animation', finished.current);
   };
   return <>
     <instancedMesh name="road-bollard-stone" ref={stone} args={[model.stone, undefined, sites.length]} material={material}
@@ -170,11 +198,12 @@ export const RoadRegion3D = memo(({ segments, colors, bollards, model, wave, wir
   segments: readonly RoadWaveSegment[]; colors: readonly string[]; bollards: RoadBollardParams;
   model?: BollardModel; wave?: Wave; wireframe?: boolean;
 }) => {
-  const effective = model ? colors : NO_COLORS;
-  const visuals = useMemo(() => buildRoadRegionVisuals(segments, effective, bollards), [segments, effective, bollards]);
+  const ownerCount = model ? colors.length : 0;
+  const visuals = useMemo(() => buildRoadRegionVisuals(segments, ownerCount, bollards), [segments, ownerCount, bollards]);
   return <>
     {visuals.stones.length > 0 && <RoadStones visuals={visuals} wave={wave} wireframe={wireframe} />}
-    {model && visuals.bollards.length > 0 && <RoadBollards model={model} sites={visuals.bollards} wave={wave} wireframe={wireframe} />}
+    {model && visuals.bollards.length > 0 && <RoadBollards model={model} sites={visuals.bollards} colors={colors}
+      wave={wave} wireframe={wireframe} />}
   </>;
 });
 RoadRegion3D.displayName = 'RoadRegion3D';

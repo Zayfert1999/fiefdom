@@ -996,7 +996,8 @@ async function checkBrowser() {
   }
 
   assert.ok(await evaluate('document.body.textContent.includes("Палитра Painterly")'));
-  assert.equal(await evaluate('document.querySelectorAll("input[type=color]").length'), 0);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll("input[type=color]"),
+    input => input.closest("label")?.textContent.trim()).sort()`), ['Цвет виньетки', 'Цвет тени']);
   const geometryJson = await readFile(join(client, 'src/geometry/config/geometryParams.json'), 'utf8');
   const geometry = JSON.parse(geometryJson);
   const { shapes, tessellation, noiseByType, town } = geometry;
@@ -1030,6 +1031,27 @@ async function checkBrowser() {
   await setCheckbox('📍 Споты (авто)', true);
   await waitFor(() => evaluate('!!document.querySelector(\'[data-auto-spot="garden"] circle\')'), 'точка установки аббата в саду');
   await selectSandboxTile('tile_RFRF');
+  const shadowPasses = () => evaluate('Number(document.querySelector("[data-shadow-updates]")?.dataset.shadowUpdates)');
+  await waitFor(async () => await shadowPasses() > 0, 'карта солнечных теней в Geometry Lab');
+  const cachedPasses = await shadowPasses();
+  await clickButton('Обновить солнечную карту');
+  await waitFor(async () => await shadowPasses() > cachedPasses, 'обновление карты по запросу');
+  const manualPasses = await shadowPasses();
+  await setCheckbox('Кешировать солнечную карту', false);
+  await waitFor(async () => await shadowPasses() > manualPasses + 1, 'проходы при отключённом кеше');
+  await setCheckbox('Кешировать солнечную карту', true);
+  await setCheckbox('Показать фигуры для сравнения', true);
+  await captureSandbox('sandbox-contact-shadows');
+  const withContact = await sandboxCanvasFrame();
+  await setCheckbox('Включить контактные тени', false);
+  await waitFor(async () => await sandboxCanvasFrame() !== withContact, 'контактные тени меняют кадр');
+  await setCheckbox('Включить контактные тени', true);
+  await setCheckbox('Показать фигуры для сравнения', false);
+  const withVignette = await sandboxCanvasFrame();
+  await setCheckbox('Включить виньетку', false);
+  await waitFor(async () => await sandboxCanvasFrame() !== withVignette, 'виньетка меняет кадр');
+  await setCheckbox('Включить виньетку', true);
+
   assert.equal(await evaluate('document.querySelectorAll("[data-road-diagnostic]").length'), 0);
   await setCheckbox('Диагностика дорог', true);
   await waitFor(() => evaluate('document.querySelector("[data-road-diagnostic]")?.querySelectorAll("polyline").length === 6'), 'road diagnostics');

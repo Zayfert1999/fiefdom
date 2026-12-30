@@ -1,12 +1,15 @@
 /** Холст доски, который выбирает качество рендера и управляет общими материалами. */
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect,
-  useMemo, useRef, useSyncExternalStore } from 'react';
+  useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { Canvas, useStore, type CanvasProps, type RootState } from '@react-three/fiber';
 import { WebGLRenderer, type WebGLRendererParameters } from 'three';
 import { BoardLights } from '../lighting/BoardLights';
+import { createShadowInvalidation, ShadowInvalidationContext, type ShadowDiagnostics } from '../lighting/shadowInvalidation';
+import { UnitContactShadowMaterial } from '../lighting/contactShadows/UnitContactShadow';
+import { boardVignette } from './boardVignette';
 import { useDeviceSettings } from '@/state/graphicsSettings';
 import { usePageHidden } from '@/app/usePageHidden';
-import { RENDER_PARAMS, type VisualParams } from '../config/renderParams';
+import { RENDER_PARAMS, type RenderParams, type VisualParams } from '../config/renderParams';
 import { PAINTERLY_PALETTE } from '../../theme/renderPalette';
 import { BoardSurfaceMaterialsContext, createBoardSurfaceMaterials } from '../materials/surfaceMaterials';
 import { ErrorFallback } from '@/ui/common/ErrorBoundary';
@@ -19,9 +22,12 @@ import styles from './BoardCanvas.module.css';
 const COMPACT_DISPLAY = '(max-width: 760px), (pointer: coarse) and (max-width: 1200px)';
 const isCompactDisplay = () => window.matchMedia(COMPACT_DISPLAY).matches;
 export const BoardVisualOverridesContext = createContext<{
-  params: VisualParams;
+  params: VisualParams & Partial<Pick<RenderParams, 'lighting' | 'shadows'>>;
   dynamicShadows: boolean;
   aoMask: boolean;
+  cacheShadows?: boolean;
+  shadowDiagnostics?: ShadowDiagnostics;
+  showContactSamples?: boolean;
 } | null>(null);
 const BoardAmbientOcclusion = lazy(() => import('../postprocessing/BoardAmbientOcclusion')
   .then(module => ({ default: module.BoardAmbientOcclusion }))
@@ -43,13 +49,15 @@ interface BoardCanvasProps extends Pick<CanvasProps, 'camera' | 'children' | 'fr
 const RENDERER = RENDER_PARAMS.renderer;
 type Attach = (state: RootState) => () => void;
 
-function BoardControllers({ attach, materials, visual }: {
+function BoardControllers({ attach, materials, visual, diagnostics }: {
   attach: Attach;
   materials: ReturnType<typeof createBoardSurfaceMaterials>;
   visual: VisualParams;
+  diagnostics: ShadowDiagnostics;
 }) {
   const store = useStore();
   useLayoutEffect(() => attach(store.getState()), [attach, store]);
+  useLayoutEffect(() => diagnostics.connect(store.getState().invalidate), [diagnostics, store]);
   useLayoutEffect(() => {
     materials.updateShading(visual);
     store.getState().invalidate();
@@ -95,6 +103,9 @@ function BoardSurface({ children, shadowBounds, shadows = true, attach, creation
   const renderShadows = shadows && (overrides?.dynamicShadows ?? dynamicShadows);
   const ao = visual.ambientOcclusion;
   const renderAO = overrides ? ao.enabled : deviceAO;
+  const [invalidation] = useState(createShadowInvalidation);
+  const diagnostics = overrides?.shadowDiagnostics ?? invalidation;
+  const vignette = visual.vignette.enabled ? boardVignette(visual.vignette) : undefined;
   const materials = useMemo(() => createBoardSurfaceMaterials(), []);
   useEffect(() => () => materials.dispose(), [materials]);
   const renderer = useRef<WebGLRenderer | null>(null);
@@ -128,18 +139,25 @@ function BoardSurface({ children, shadowBounds, shadows = true, attach, creation
       shadows={renderShadows ? 'soft' : false}
       dpr={[1, quality.dpr]}
       gl={createRenderer}
-      style={{ background: PAINTERLY_PALETTE.background }}
+      className={vignette ? styles.vignette : undefined}
+      style={{ background: PAINTERLY_PALETTE.background, '--board-vignette': vignette } as CSSProperties}
     >
       <BoardSurfaceMaterialsContext.Provider value={materials}>
-        <BoardControllers attach={attach} materials={materials} visual={visual} />
-        <color attach="background" args={[PAINTERLY_PALETTE.background]} />
-        {children}
-        <BoardLights shadowSize={quality.shadowSize} shadows={renderShadows} bounds={shadowBounds}
-          shadowHz={compact ? RENDER_PARAMS.quality.mobile.shadowHz : undefined} />
-        {renderAO && <Suspense fallback={null}>
-          <BoardAmbientOcclusion settings={ao} profile={compact ? ao.mobile : ao.desktop}
-            mask={overrides?.aoMask ?? false} />
-        </Suspense>}
+        <ShadowInvalidationContext.Provider value={diagnostics}>
+          <UnitContactShadowMaterial config={visual.unitContactShadows}>
+            <BoardControllers attach={attach} materials={materials} visual={visual} diagnostics={diagnostics} />
+            <color attach="background" args={[PAINTERLY_PALETTE.background]} />
+            {children}
+            <BoardLights shadowSize={quality.shadowSize} shadows={renderShadows} bounds={shadowBounds}
+              sunParams={visual.lighting?.sun} hemisphereIntensity={visual.lighting?.hemisphere.intensity}
+              shadowParams={visual.shadows}
+              cacheShadows={overrides?.cacheShadows} shadowHz={compact ? RENDER_PARAMS.quality.mobile.shadowHz : undefined} />
+            {renderAO && <Suspense fallback={null}>
+              <BoardAmbientOcclusion settings={ao} profile={compact ? ao.mobile : ao.desktop}
+                mask={overrides?.aoMask ?? false} />
+            </Suspense>}
+          </UnitContactShadowMaterial>
+        </ShadowInvalidationContext.Provider>
       </BoardSurfaceMaterialsContext.Provider>
     </Canvas>
   );

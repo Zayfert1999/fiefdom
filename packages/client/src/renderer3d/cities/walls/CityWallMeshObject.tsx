@@ -1,4 +1,4 @@
-// 🏰 THREE-ОБЪЕКТ ДЛЯ СТЕН ОДНОГО ГОРОДА
+/** Рисует стены города и обновляет их тени при изменении высоты. */
 // Обвязка над объединённым мешем стен из geometry/city/walls/cityWalls.ts.
 //
 // «Рост из земли» — масштаб по y вокруг основания: меш построен от нуля вверх,
@@ -14,6 +14,7 @@ import type { CityWallModel } from '@/geometry/city/walls/cityWalls';
 import { useSurfaceMaterial } from '@/renderer3d/materials/surfaceMaterials';
 import { useMeshGeometry } from '../../tiles/TileMeshObjects';
 import { reportFirstDraw } from '../../rendererStats';
+import { useShadowCaster, useShadowInvalidation } from '../../lighting/shadowInvalidation';
 
 /** Стена ниже этого масштаба не рисуется (иначе остаётся «волосок» под землёй) */
 const MIN_VISIBLE_GROWTH = 0.002;
@@ -35,13 +36,20 @@ export const CityWallMeshObject = memo(({ model, baseY, growth = 1, wireframe = 
   const geometry = useMeshGeometry(model.mesh);
   const material = useSurfaceMaterial('structure', wireframe);
   const ref = useRef<THREE.Mesh>(null);
+  const invalidate = useShadowInvalidation();
+  useShadowCaster(geometry, baseY, wireframe);
 
   const apply = (): void => {
     const mesh = ref.current;
     if (!mesh) return;
     const value = typeof growth === 'function' ? growth() : growth;
-    mesh.visible = value > MIN_VISIBLE_GROWTH;
-    mesh.scale.y = Math.max(value, MIN_VISIBLE_GROWTH);
+    const visible = value > MIN_VISIBLE_GROWTH;
+    const scale = Math.max(value, MIN_VISIBLE_GROWTH);
+    if (mesh.visible !== visible || (visible && mesh.scale.y !== scale)) {
+      invalidate?.(value >= 1 ? 'animation end' : 'animation', value >= 1);
+    }
+    mesh.visible = visible;
+    mesh.scale.y = scale;
   };
 
   // Первый кадр уже с правильным масштабом (без вспышки полной стены)

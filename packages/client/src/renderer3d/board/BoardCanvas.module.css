@@ -12,3 +12,16 @@
   flex: none;
   margin: auto;
 }
+
+/* Псевдоэлемент лежит над canvas. HTML-оверлеи Drei с положительным z-index выше. */
+.vignette {
+  isolation: isolate;
+}
+
+.vignette::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--board-vignette);
+}

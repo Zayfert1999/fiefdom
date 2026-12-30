@@ -155,7 +155,7 @@ function createPipeline(gl: WebGLRenderer, scene: Scene, camera: Camera) {
       try {
         collect(scene, false);
         // Слой AO не влияет на кастеры карты теней: при её построении
-        // движок видит исходные маски объектов, включая игровые фигуры.
+        // движок видит исходные маски, в том числе у кастеров тайла примерки.
         shadowMap.render = (...args) => {
           for (const object of overlays) object.layers.mask = masks.get(object)!;
           try {

@@ -33,8 +33,10 @@ async function trackWebGL(page) {
           const bind = gl.bindFramebuffer.bind(gl);
           const storage = gl.renderbufferStorage.bind(gl);
           const remove = gl.deleteFramebuffer.bind(gl);
+          const clear = gl.clear.bind(gl);
           let drawBuffer = null;
           gl.allocatedShadowMaps = 0;
+          gl.shadowPasses = 0;
           gl.shadowMaps = new Set();
           gl.bindFramebuffer = (target, buffer) => {
             if (target !== gl.READ_FRAMEBUFFER) drawBuffer = buffer;
@@ -51,6 +53,10 @@ async function trackWebGL(page) {
           gl.deleteFramebuffer = buffer => {
             gl.shadowMaps.delete(buffer);
             remove(buffer);
+          };
+          gl.clear = mask => {
+            if ((mask & gl.DEPTH_BUFFER_BIT) && gl.shadowMaps.has(drawBuffer)) gl.shadowPasses++;
+            clear(mask);
           };
         }
         window.testGL[key] = gl;
@@ -287,6 +293,46 @@ test('динамические тени переключаются на живо
   expect((await observe(page)).board).toEqual(before.board);
   await openSettings();
   await expect(shadows).not.toBeChecked();
+});
+
+test('солнечная тень следует за примеркой, а при ожидании выбора фигуры карта остаётся в кеше', async ({ page }) => {
+  await trackWebGL(page);
+  await startLocal(page);
+  const passes = () => page.evaluate(() => window.testGL.board?.shadowPasses ?? 0);
+  const idlePasses = () => page.evaluate(async () => {
+    const gl = window.testGL.board;
+    const previous = gl.shadowPasses;
+    for (let frame = 0; frame < 8; frame++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+    return gl.shadowPasses - previous;
+  });
+  await expect.poll(passes).toBeGreaterThan(0);
+  await expect.poll(idlePasses).toBe(0);
+  const initial = await passes();
+  await page.evaluate(async path => (await import(path)).useGameStore.getState().startPreview(0, 1), storeModule);
+  await expect.poll(passes).toBeGreaterThan(initial);
+  await expect.poll(() => page.evaluate(async () => {
+    const { previewTileHeight } = await import('/tests/e2e/fixtures.ts');
+    const gl = window.testGL.board;
+    // Сначала даём закончиться подъёму, чтобы считать проходы от покачивания.
+    const settle = performance.now() + 800;
+    while (performance.now() < settle) await new Promise(resolve => requestAnimationFrame(resolve));
+    const previous = gl.shadowPasses;
+    const end = performance.now() + 1700;
+    let min = Infinity;
+    let max = -Infinity;
+    while (performance.now() < end) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const height = previewTileHeight();
+      min = Math.min(min, height);
+      max = Math.max(max, height);
+    }
+    return { rocking: max - min > 1, updating: gl.shadowPasses - previous > 2 };
+  })).toEqual({ rocking: true, updating: true });
+  await page.getByRole('button', { name: 'Разместить', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Пропустить', exact: true })).toBeVisible();
+  await expect.poll(idlePasses).toBe(0);
 });
 
 test('локальная партия: поворот, мипл, завершение дороги и финальная оценка монастыря', async ({ page }) => {
@@ -1051,8 +1097,8 @@ test('один тайл завершает город и два монастыр
       unsubscribe();
     });
   }, storeModule);
+  // Город занят, а фермеры выключены. Размещение сразу принимает ход.
   await choose(page, 1, 1);
-  await confirm(page, false);
   await expect.poll(() => page.evaluate(() => window.regionsPlayedTogether)).toEqual({
     phase: 'endTurn', animations: ['city', 'monastery', 'monastery'], ghosts: 3,
     players: [{ score: 13, meepleReserve: 7 }, { score: 9, meepleReserve: 7 }],

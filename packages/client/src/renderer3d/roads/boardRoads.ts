@@ -1,4 +1,3 @@
-/** Визуализация региона по активным миплам и истории оценки. */
 /** Собирает физически замкнутые дорожные регионы для покрытия и кладки. */
 import { getBundle } from '@/assets/tileGeometry';
 import { tileToWorld } from '@/geometry/regions/regionStitch';
@@ -93,10 +92,10 @@ interface StoneSite {
 }
 
 export function buildRoadRegionVisuals(
-  segments: readonly RoadWaveSegment[], colors: readonly string[], params: RoadBollardParams,
+  segments: readonly RoadWaveSegment[], ownerCount: number, params: RoadBollardParams,
 ) {
-  const ownersByBlock = new Map<CurbBlock, string>();
-  if (params.enabled && colors.length) {
+  const ownersByBlock = new Map<CurbBlock, number>();
+  if (params.enabled && ownerCount) {
     const candidates = segments.map(({ segment: { length, width, blocks } }) => {
       const clearance = width * params.endClearanceRatio;
       const preferredSide = blocks.length && createSeededRandom(`${blocks[0].seed}:bollard`)() >= 0.5 ? 1 : 0;
@@ -113,23 +112,23 @@ export function buildRoadRegionVisuals(
     const selected = candidates.flatMap(blocks => blocks.slice(0, 1));
     // При ничьей короткая дорога может показать остальных игроков на
     // противоположной стороне или в следующем подходящем свободном слоте.
-    if (selected.length < colors.length) selected.push(...candidates.flatMap(blocks => blocks.slice(1))
-      .slice(0, colors.length - selected.length));
-    selected.forEach((block, index) => ownersByBlock.set(block, colors[index % colors.length]));
+    if (selected.length < ownerCount) selected.push(...candidates.flatMap(blocks => blocks.slice(1))
+      .slice(0, ownerCount - selected.length));
+    selected.forEach((block, index) => ownersByBlock.set(block, index % ownerCount));
   }
   const stones: StoneSite[] = [];
   const bollards = segments.flatMap(({ col, row, rotation, segment }, segmentIndex) => segment.blocks.flatMap(block => {
-    const color = ownersByBlock.get(block);
+    const ownerIndex = ownersByBlock.get(block);
     const height = segment.width * params.heightRatio;
     const y = block.top - Math.min(block.height, height * 0.4);
     // Камень и установленный в него столбик поднимаются одним сдвигом.
     // В начале волны их общая верхняя точка скрыта под покрытием.
-    const depth = (color ? y + height : block.top) - block.floor + block.height * 0.1;
+    const depth = (ownerIndex === undefined ? block.top : y + height) - block.floor + block.height * 0.1;
     const site: StoneSite = { col, row, rotation, block, segmentIndex, depth };
     const stoneIndex = stones.push(site) - 1;
-    if (!color) return [];
+    if (ownerIndex === undefined) return [];
     const [x, z] = tileToWorld(col, row, rotation, ...block.center);
-    return [{ ...site, stoneIndex, x, z, y, height, color, yaw: tileYaw(rotation) + block.yaw }];
+    return [{ ...site, stoneIndex, x, z, y, height, ownerIndex, yaw: tileYaw(rotation) + block.yaw }];
   }));
   const { mesh, vertexEnds } = buildCurbMesh(stones, ({ col, row, rotation }, point) => tileToWorld(col, row, rotation, ...point));
   return { mesh, vertexEnds, stones, bollards };

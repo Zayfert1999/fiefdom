@@ -17,6 +17,7 @@ import { getBundle } from '@/assets/tileGeometry';
 import { getSolidMesh } from '../tiles/solidTileMesh';
 import { TileShields } from '../props/shield/ShieldsLayer3D';
 import { TileNatureProps } from '../tiles/NatureProps';
+import { useShadowCaster, useShadowInvalidation } from '../lighting/shadowInvalidation';
 
 const DURATION = 0.5;
 const DROP_HEIGHT = 30;
@@ -42,6 +43,8 @@ const DroppingTile = memo(({ bundle, templateId, seed, x, y, rotation }: Droppin
   }, [clock]);
 
   const baseYaw = tileYaw(rotation);
+  const invalidate = useShadowInvalidation();
+  useShadowCaster(x, y, baseYaw);
 
   // Billboard щита компенсирует доворот после обновления родительской группы.
   useFrame((state) => {
@@ -64,10 +67,14 @@ const DroppingTile = memo(({ bundle, templateId, seed, x, y, rotation }: Droppin
       wobbleDeg = lerp(3, 0, k);
     }
 
-    node.scale.setScalar(scale);
-    node.position.y = DROP_HEIGHT * (1 - easeOutCubic(p));
+    const lift = DROP_HEIGHT * (1 - easeOutCubic(p));
     // Положительный CSS-поворот — по часовой, в three это отрицательный yaw
-    node.rotation.y = baseYaw - (wobbleDeg * Math.PI) / 180;
+    const yaw = baseYaw - (wobbleDeg * Math.PI) / 180;
+    if (node.scale.x === scale && node.position.y === lift && node.rotation.y === yaw) return;
+    node.scale.setScalar(scale);
+    node.position.y = lift;
+    node.rotation.y = yaw;
+    invalidate?.(p === 1 ? 'animation end' : 'animation', p === 1);
   }, -1);
 
   return (

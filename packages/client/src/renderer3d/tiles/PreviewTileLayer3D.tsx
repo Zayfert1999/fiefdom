@@ -13,6 +13,7 @@ import { useRegionHighlights } from '../overlays/useRegionHighlights';
 import { getBundle } from '@/assets/tileGeometry';
 import { getSolidMesh } from './solidTileMesh';
 import { TileVisual3D } from './TileVisual3D';
+import { useShadowCaster, useShadowInvalidation } from '../lighting/shadowInvalidation';
 
 const CLICK_DRAG_PX = 5;
 /** На сколько тайл приподнят над доской, юниты */
@@ -44,18 +45,25 @@ const PreviewBody = memo(({ bundle, templateId, seed, x, y, displayRotation, onR
   const yaw = useRef(tileYaw(displayRotation));
   const lift = useRef(0);
   const targetYaw = tileYaw(displayRotation);
+  const invalidate = useShadowInvalidation();
+  useShadowCaster(x, y);
 
   // Щит читает мировой поворот родителя в этом же кадре после анимации.
-  useFrame((state, delta) => {
+  useFrame(({ clock }, delta) => {
     const group = lifted.current;
     if (!group) return;
-    const t = state.clock.elapsedTime;
-
+    const wasSettled = yaw.current === targetYaw && lift.current === LIFT;
     yaw.current = THREE.MathUtils.damp(yaw.current, targetYaw, ROTATION_RATE, delta);
     lift.current = THREE.MathUtils.damp(lift.current, LIFT, 10, delta);
-
+    if (Math.abs(yaw.current - targetYaw) < 0.001) yaw.current = targetYaw;
+    if (LIFT - lift.current < 0.02) lift.current = LIFT;
+    // Амплитуда нарастает с подъёмом. Теневой проход использует ту же позу.
+    const height = lift.current + Math.sin(clock.elapsedTime * 2) * BOB * (lift.current / LIFT);
+    if (group.rotation.y === yaw.current && group.position.y === height) return;
     group.rotation.y = yaw.current;
-    group.position.y = lift.current + Math.sin(t * 2) * BOB;
+    group.position.y = height;
+    const justSettled = !wasSettled && yaw.current === targetYaw && lift.current === LIFT;
+    invalidate?.(justSettled ? 'animation end' : 'animation', justSettled);
   }, -1);
 
   return (

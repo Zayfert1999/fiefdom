@@ -22,6 +22,7 @@ import { useState, useMemo, useCallback, useEffect, useDeferredValue } from 'rea
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import { RENDER_PARAMS, parseRenderParams, type VisualParams } from '@/renderer3d/config/renderParams';
 import { BoardVisualOverridesContext } from '@/renderer3d/board/BoardCanvas';
+import { createShadowInvalidation } from '@/renderer3d/lighting/shadowInvalidation';
 import { VisualEffectsControls } from './params/controls/VisualEffectsControls';
 import { paramsDiffer } from './params/ParamGroup';
 import { RoadWaveControls, type RoadPreview } from './params/controls/RoadControls';
@@ -71,6 +72,9 @@ export const GeometrySandbox = () => {
   const [savedRenderParams, setSavedRenderParams] = useState(RENDER_PARAMS);
   const renderDirty = paramsDiffer(renderParams, savedRenderParams);
   const [dynamicShadows, setDynamicShadows] = useState(true);
+  const [cacheShadows, setCacheShadows] = useState(true);
+  const [showContactSamples, setShowContactSamples] = useState(false);
+  const [shadowDiagnostics] = useState(createShadowInvalidation);
   const [aoMask, setAOMask] = useState(false);
   const [renderError, setRenderError] = useState('');
   const changeRender = (update: (params: typeof RENDER_PARAMS) => typeof RENDER_PARAMS) => {
@@ -81,8 +85,9 @@ export const GeometrySandbox = () => {
       setRenderError(error instanceof Error ? error.message : String(error));
     }
   };
-  const changeVisual = ({ fieldShading, modelGradient, ambientOcclusion }: VisualParams) => {
-    changeRender(current => ({ ...current, fieldShading, modelGradient, ambientOcclusion }));
+  const changeVisual = (visual: VisualParams) => {
+    const { fieldShading, modelGradient, ambientOcclusion, unitContactShadows, vignette } = visual;
+    changeRender(current => ({ ...current, fieldShading, modelGradient, ambientOcclusion, unitContactShadows, vignette }));
   };
   const [flagColor, setFlagColor] = useState<string>(AVAILABLE_COLORS[0]);
   const [roadCompleted, setRoadCompleted] = useState(false);
@@ -159,7 +164,9 @@ export const GeometrySandbox = () => {
   }, [setLobbyScreen]);
 
   return (
-    <BoardVisualOverridesContext.Provider value={{ params: renderParams, dynamicShadows, aoMask }}>
+    <BoardVisualOverridesContext.Provider value={{
+      params: renderParams, dynamicShadows, aoMask, cacheShadows, shadowDiagnostics, showContactSamples,
+    }}>
     <div className={`fief-ui ${styles.modalOverlay}`} onClick={handleClose}>
       <div
         className={`${styles.modalCard} ${workspace.workspace}`} data-geometry-workspace
@@ -198,7 +205,9 @@ export const GeometrySandbox = () => {
               {renderError && <p role="alert">{renderError}</p>}
           <ParamsPanel category={category}
             visualControls={<VisualEffectsControls params={renderParams} saved={savedRenderParams} onChange={changeVisual} shadows={dynamicShadows}
-              onShadows={setDynamicShadows} mask={aoMask} onMask={setAOMask} />}
+              onShadows={setDynamicShadows} mask={aoMask} onMask={setAOMask}
+              cacheShadows={cacheShadows} onCacheShadows={setCacheShadows} diagnostics={shadowDiagnostics}
+              samples={showContactSamples} onSamples={setShowContactSamples} />}
             flagControls={<FlagControls params={renderParams} onChange={next => changeRender(() => next)}
               color={flagColor} onColorChange={setFlagColor} />}
             roadControls={<RoadWaveControls preview={roadPreview}

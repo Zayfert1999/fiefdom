@@ -3,6 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useFrame } from '@react-three/fiber';
+import { useShadowCaster } from '../lighting/shadowInvalidation';
 import { findMeshGroup, tileYaw, type MeshGroup, type TileMeshData } from '@/geometry/tile/tileMesh';
 import type { FieldRegionMesh } from '@/geometry/terrain/fieldRegions';
 import { getSurfaceAttributes } from '@/renderer3d/materials/surfaceAttributes';
@@ -82,6 +83,7 @@ function PlazaCurbs({ mesh, wireframe, placements }: {
   const geometry = useMeshGeometry(mesh);
   const material = useSurfaceMaterial('structure', wireframe);
   const ref = useRef<THREE.InstancedMesh>(null);
+  useShadowCaster(geometry, placements, wireframe);
   useLayoutEffect(() => {
     const object = ref.current;
     if (!object || !placements) return;
@@ -98,6 +100,7 @@ export const TileMeshObject = memo(({
 }: TileMeshObjectProps) => {
   const roadData = useMemo(() => getRoadVertexData(mesh, roadSegments), [mesh, roadSegments]);
   const geometry = useMeshGeometry(mesh, roadData);
+  useShadowCaster(geometry, placement?.col, placement?.row, placement?.rotation, wireframe);
   const material = useSurfaceMaterial(mesh.fieldShade
     ? (roadData ? 'roadFieldTerrain' : 'fieldTerrain') : (roadData ? 'roadTerrain' : 'terrain'), wireframe);
   const roadVertices = useMemo(() => {
@@ -188,6 +191,7 @@ export const TileInstances = memo(({ mesh, placements, wireframe = false, onHove
   const instanceRoadData = useMemo(() => roadData && { coordinates: roadData.coordinates, instances: placements.length },
     [roadData, placements.length]);
   const geometry = useMeshGeometry(mesh, instanceRoadData);
+  useShadowCaster(geometry, placements, wireframe);
   const material = useSurfaceMaterial(mesh.fieldShade
     ? (roadData ? 'roadFieldTerrain' : 'fieldTerrain') : (roadData ? 'roadTerrain' : 'terrain'), wireframe);
   const ref = useRef<THREE.InstancedMesh>(null);
@@ -282,6 +286,7 @@ interface RegionMeshObjectProps {
  */
 export const RegionMeshObject = memo(({ region, wireframe = false, onHover }: RegionMeshObjectProps) => {
   const geometry = useMeshGeometry(region.mesh);
+  useShadowCaster(geometry, wireframe);
   const material = useSurfaceMaterial(region.mesh.fieldShade ? 'fieldTerrain' : 'terrain', wireframe);
 
   const handleMove = (event: ThreeEvent<PointerEvent>): void => {

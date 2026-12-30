@@ -1,4 +1,4 @@
-// 🧱 МЕШ ТАЙЛА: ДОРОЖНЫЕ ЛЕНТЫ И ПОЛИГОНАЛЬНЫЕ ПОВЕРХНОСТИ
+/** Строит меш тайла и предоставляет пространственные запросы к его поверхности. */
 // Превращает результат процессора (полигоны фич) в готовые буферы
 // для three: буферы поверхностей, позиции моделей и выборка высоты для установки пропсов.
 //
@@ -855,6 +855,23 @@ function meshHeightTriangles(mesh: TileMeshData, x: number, z: number): readonly
         heightCells.set(mesh, cells);
     }
     return cells.get(`${heightCell(x)},${heightCell(z)}`) ?? EMPTY_TRIANGLES;
+}
+
+/** Верхние грани ячеек, пересекающих прямоугольник в координатах меша. */
+export function meshSurfaceTriangles(mesh: TileMeshData, minX: number, minZ: number, maxX: number, maxZ: number) {
+    const firstX = heightCell(minX), lastX = heightCell(maxX);
+    const firstZ = heightCell(minZ), lastZ = heightCell(maxZ);
+    const triangles = mesh.indices.length / 3;
+    if ((lastX - firstX + 1) * (lastZ - firstZ + 1) >= triangles) {
+        return Array.from({ length: triangles }, (_, i) => i * 3);
+    }
+    const offsets = new Set<number>();
+    for (let x = firstX; x <= lastX; x++) {
+        for (let z = firstZ; z <= lastZ; z++) {
+            for (const offset of meshHeightTriangles(mesh, x * HEIGHT_CELL, z * HEIGHT_CELL)) offsets.add(offset);
+        }
+    }
+    return offsets;
 }
 
 // 📦 БАНДЛ ТАЙЛА

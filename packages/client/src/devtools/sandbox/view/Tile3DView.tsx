@@ -24,6 +24,7 @@ import { getWave, roadSurfaceStates } from '@/renderer3d/roads/roadPlayback';
 import { TileNatureProps } from '@/renderer3d/tiles/NatureProps';
 import type { GeometryParams } from '@/geometry/config/geometryParams';
 import type { FeatureSpot } from '@/geometry/tile/spots';
+import { ContactShadowSamples } from './ContactShadowSamples';
 
 const ROAD_PREVIEW_ANIMATION = { source: '0,0', replay: 0 };
 const SINGLE_TILE = [{ key: '0,0', col: 0, row: 0, rotation: 0 }];
@@ -97,6 +98,7 @@ export const Tile3DView = memo(({
           roadSegments={roadSegments} roadStates={roadStates} />
         <TileShields features={features} meshParams={bundle.meshParams} />
         <TileNatureProps bundle={bundle} seed={natureSeed} params={natureParams} terrain={terrain} wireframe={wireframe} />
+        <ContactShadowSamples bundle={bundle} terrain={terrain} tile={SINGLE_TILE[0]} features={features} />
         {playbacks.map(({ id, segments, wave }) =>
           <RoadRegion3D key={id} segments={segments} colors={roadPreview.colors} bollards={roadPreview.bollards}
             model={model} wireframe={wireframe}

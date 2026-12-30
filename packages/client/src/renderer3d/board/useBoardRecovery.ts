@@ -1,6 +1,5 @@
 /** Останавливает доску при потере контекста и даёт браузеру время восстановить его. */
 import { useCallback, useState } from 'react';
-import { DirectionalLight } from 'three';
 import type { RootState } from '@react-three/fiber';
 import { diagnosticSource, logger } from '@/utils/logger';
 import { contextStatus, rendererStats } from '../rendererStats';
@@ -12,7 +11,7 @@ export function useBoardRecovery() {
   const [failed, setFailed] = useState(false);
   const [suspended, setSuspended] = useState(false);
 
-  const attach = useCallback(({ gl, scene, invalidate }: RootState) => {
+  const attach = useCallback(({ gl, invalidate }: RootState) => {
     const canvas = gl.domElement;
     const unregister = diagnosticSource('board', () => rendererStats(gl, 'board'));
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -38,9 +37,6 @@ export function useBoardRecovery() {
       clearTimeout(timer);
       logger.info('renderer', 'board-recovered', 'WebGL-контекст доски восстановлен', { incident });
       incident = undefined;
-      scene.traverse(object => {
-        if (object instanceof DirectionalLight && object.castShadow) object.shadow.needsUpdate = true;
-      });
       setSuspended(false);
       invalidate();
     };

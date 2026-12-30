@@ -34,11 +34,14 @@ import { activeUnitDraft } from '@/state/unitActionSelectors';
 import { fieldSurfaceY, type BoardFieldTerrain } from '../../terrain/fieldTerrain';
 import { clamp01, fromStorePoint, lerp, localToWorld } from '../../board/boardMath';
 import { unitTargetEvents } from '../../board/boardTap';
-import { MEEPLE_HEIGHT, MeepleFigure, useMeepleMaterial } from './MeepleModel';
+import { MEEPLE_HEIGHT, UnitBody, useMeepleMaterial, useUnitVisual } from './MeepleModel';
 import { UnitHitTarget } from './UnitHitTarget';
 import { resolveMeeplePlacement } from './spotUtils';
 import { getBundle } from '@/assets/tileGeometry';
 import { useFieldTerrain } from '../../terrain/useFieldTerrain';
+import { UnitContactShadow } from '../../lighting/contactShadows/UnitContactShadow';
+import { fieldContactMesh, unitContactSurface } from '../../lighting/contactShadows/unitContactSurface';
+import { getSolidMesh } from '../../tiles/solidTileMesh';
 
 const IDLE_PERIOD = 3;
 const DROP_DURATION = 0.4;
@@ -95,23 +98,31 @@ const MeepleActor3D = memo(({ item, terrain, onSelect }: MeepleActor3DProps) => 
   const interactive = isTemporary || !!recall;
   useCursor(interactive && hovered);
 
+  const { tileX, tileY, rotation, featureId, stored } = item;
+  const type = item.featureType ?? 'field';
+  const bundle = getBundle(item.templateId, item.geometrySeed);
+  const fieldMesh = type === 'field' ? fieldContactMesh(terrain.regions, `${tileX},${tileY}:${featureId}`) : undefined;
+  // Пока тайл падает, его собственный меш заменяет соответствующий участок поля.
+  const tileMesh = isDropping && bundle ? getSolidMesh(bundle) : bundle?.mesh;
+  const surface = useMemo(() => unitContactSurface(tileMesh, fieldMesh, featureId, type, tileX, tileY, rotation),
+    [tileMesh, fieldMesh, featureId, type, tileX, tileY, rotation]);
   // Позиция: спот из геометрии → поворот тайла → мир; высота — поверхность фичи
   const placement = useMemo(() => {
-    const bundle = getBundle(item.templateId, item.geometrySeed);
-    const type = item.featureType ?? 'field';
-    const anchor = resolveMeeplePlacement(bundle, item.featureId, type, fromStorePoint(item.stored));
+    const anchor = resolveMeeplePlacement(bundle, featureId, type, fromStorePoint({ x: stored.x, y: stored.y }));
     if (!anchor) return null;
 
-    const world = localToWorld(item.tileX, item.tileY, item.rotation, anchor.local);
+    const world = localToWorld(tileX, tileY, rotation, anchor.local);
     // Поле с рельефом — не плоскость: ставим на холм под мипл
     const hill = type === 'field' && terrain.tiles ? fieldSurfaceY(terrain, world.x, world.z) : null;
     return { x: world.x, y: hill ?? anchor.surfaceY, z: world.z };
-  }, [item.templateId, item.geometrySeed, item.featureId, item.featureType, item.stored, item.tileX, item.tileY, item.rotation, terrain]);
+  }, [bundle, featureId, type, stored.x, stored.y, tileX, tileY, rotation, terrain]);
 
   const overlay = item.featureType === 'monastery' || item.featureType === 'garden';
   const material = useMeepleMaterial(item.color, { transparent: true });
+  const visual = useUnitVisual(item.unitType, lying);
 
   const animated = useRef<THREE.Group>(null);
+  const shadowAnimation = useRef({ lift: isDropping ? 1 : 0, opacity: isDropping ? 0 : 1 });
   const dropStart = useRef<number | null>(null);
   const hoverScale = useRef(1);
 
@@ -175,6 +186,9 @@ const MeepleActor3D = memo(({ item, terrain, onSelect }: MeepleActor3DProps) => 
     group.scale.setScalar(scale);
     group.position.y = lift;
     group.rotation.z = rotZ;
+    const shadowLift = completion ? clamp01(lift / 6) : isDropping ? Math.max(clamp01(lift / 20), 1 - opacity) : 0;
+    shadowAnimation.current.lift = shadowLift;
+    shadowAnimation.current.opacity = Math.min(opacity, 1 - shadowLift);
     material.opacity = opacity;
     material.emissive.copy(isRecall ? RECALL_GLOW : WHITE);
     material.emissiveIntensity = recall ? (recall.selected || hovered ? 0.52 : recall.emphasized ? 0.26 : 0.12) : glow;
@@ -184,6 +198,8 @@ const MeepleActor3D = memo(({ item, terrain, onSelect }: MeepleActor3DProps) => 
 
   return (
     <group position={[placement.x, placement.y, placement.z]}>
+      {!overlay && <UnitContactShadow visual={visual} surface={surface} placement={placement}
+        animation={shadowAnimation} temporary={isTemporary} />}
       <group
         ref={animated}
         {...(interactive ? unitTargetEvents(onSelect) : {})}
@@ -197,7 +213,7 @@ const MeepleActor3D = memo(({ item, terrain, onSelect }: MeepleActor3DProps) => 
         }
         onPointerOut={interactive ? () => setHovered(false) : undefined}
       >
-        <MeepleFigure unitType={item.unitType} material={material} lying={lying} overlay={overlay} />
+        <UnitBody visual={visual} material={material} overlay={overlay} />
         {interactive && <UnitHitTarget name={recall ? `recall-${item.key}` : `selected-${item.key}`} overlay={overlay} />}
       </group>
 

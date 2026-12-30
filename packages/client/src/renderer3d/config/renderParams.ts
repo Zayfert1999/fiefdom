@@ -36,7 +36,15 @@ const renderShape = {
     sun: { intensity: numeric, azimuthDeg: numeric, altitudeDeg: numeric },
     hemisphere: { intensity: numeric }
   },
-  shadows: { depthOffset: numeric, normalBias: numeric, intensity: numeric, idleFigureIntervalMs: numeric },
+  shadows: {
+    depthOffset: numeric, normalBias: numeric, intensity: numeric,
+    cache: { paddingTiles: numeric, safeMarginTiles: numeric, shrinkThreshold: numeric },
+  },
+  unitContactShadows: {
+    enabled: flag, color: label, opacity: numeric, widthScale: numeric, depthScale: numeric, baseHeightRatio: numeric,
+    temporaryOpacityFactor: numeric, liftScale: numeric, polygonOffset: { factor: numeric, units: numeric },
+  },
+  vignette: { enabled: flag, color: label, strength: numeric, start: numeric, end: numeric },
   props: {
     flags: {
       enabled: flag,
@@ -108,7 +116,8 @@ const renderShape = {
 };
 
 export type RenderParams = typeof renderShape;
-export type VisualParams = Pick<RenderParams, 'fieldShading' | 'modelGradient' | 'ambientOcclusion'>;
+export type VisualParams = Pick<RenderParams,
+  'fieldShading' | 'modelGradient' | 'ambientOcclusion' | 'unitContactShadows' | 'vignette'>;
 export type ModelGradientKind = Exclude<keyof RenderParams['modelGradient'], 'enabled'>;
 export const MODEL_GRADIENT_KINDS = Object.keys(renderShape.modelGradient)
   .filter((key): key is ModelGradientKind => key !== 'enabled');
@@ -179,7 +188,26 @@ export function parseRenderParams(input: unknown): { params: RenderParams; warni
   configRange(shadows.depthOffset, 0, Infinity, 'renderParams.shadows.depthOffset');
   configRange(shadows.normalBias, 0, Infinity, 'renderParams.shadows.normalBias');
   configRange(shadows.intensity, 0, 1, 'renderParams.shadows.intensity');
-  configRange(shadows.idleFigureIntervalMs, 0, Infinity, 'renderParams.shadows.idleFigureIntervalMs');
+  const { paddingTiles, safeMarginTiles, shrinkThreshold } = shadows.cache;
+  configRange(paddingTiles, 0, Infinity, 'renderParams.shadows.cache.paddingTiles');
+  configRange(safeMarginTiles, 0, Infinity, 'renderParams.shadows.cache.safeMarginTiles');
+  if (paddingTiles > 0 && safeMarginTiles >= paddingTiles) {
+    throw new Error('renderParams.shadows.cache.safeMarginTiles: запас должен превышать безопасный отступ');
+  }
+  configRange(shrinkThreshold, 0, 1, 'renderParams.shadows.cache.shrinkThreshold');
+  if (shrinkThreshold === 1) throw new Error('renderParams.shadows.cache.shrinkThreshold: ожидается значение меньше 1');
+  const { unitContactShadows: contact, vignette } = params;
+  configColor(contact.color, 'renderParams.unitContactShadows.color');
+  for (const key of ['opacity', 'baseHeightRatio', 'temporaryOpacityFactor'] as const) {
+    configRange(contact[key], 0, 1, 'renderParams.unitContactShadows.' + key);
+  }
+  for (const key of ['widthScale', 'depthScale', 'baseHeightRatio'] as const) {
+    if (contact[key] <= 0) throw new Error('renderParams.unitContactShadows.' + key + ': ожидается положительное число');
+  }
+  configRange(contact.liftScale, 1, Infinity, 'renderParams.unitContactShadows.liftScale');
+  configColor(vignette.color, 'renderParams.vignette.color');
+  for (const key of ['strength', 'start', 'end'] as const) configRange(vignette[key], 0, 1, 'renderParams.vignette.' + key);
+  if (vignette.end <= vignette.start) throw new Error('renderParams.vignette.end: ожидается значение больше начала затухания');
   configRange(props.shields.lift, 0, Infinity, 'renderParams.props.shields.lift');
   configRange(props.shields.minScreenWidth, 0, Infinity, 'renderParams.props.shields.minScreenWidth');
   configRange(props.shields.maxScale, 1, Infinity, 'renderParams.props.shields.maxScale');

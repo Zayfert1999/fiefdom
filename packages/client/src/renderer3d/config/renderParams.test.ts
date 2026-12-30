@@ -41,15 +41,43 @@ describe('renderParams', () => {
 
   it('отклоняет исходный JSON без обязательного поля при загрузке модуля', async () => {
     const source = structuredClone(RENDER_PARAMS);
-    Reflect.deleteProperty(source.shadows, 'idleFigureIntervalMs');
+    Reflect.deleteProperty(source.shadows, 'cache');
     vi.resetModules();
     vi.doMock('./renderParams.json', () => ({ default: source }));
     try {
-      await expect(import('./renderParams')).rejects.toThrow('renderParams.shadows.idleFigureIntervalMs');
+      await expect(import('./renderParams')).rejects.toThrow('renderParams.shadows.cache');
     } finally {
       vi.doUnmock('./renderParams.json');
       vi.resetModules();
     }
+  });
+
+  it('проверяет пространственный запас и допускает его отключение', () => {
+    const source = structuredClone(RENDER_PARAMS);
+    source.shadows.cache.paddingTiles = 0;
+    expect(() => parseRenderParams(source)).not.toThrow();
+    source.shadows.cache.paddingTiles = source.shadows.cache.safeMarginTiles;
+    expect(() => parseRenderParams(source)).toThrow('renderParams.shadows.cache.safeMarginTiles');
+    source.shadows.cache.paddingTiles = 1;
+    source.shadows.cache.shrinkThreshold = 1;
+    expect(() => parseRenderParams(source)).toThrow('renderParams.shadows.cache.shrinkThreshold');
+  });
+
+  it.each([
+    ['opacity', 1.01], ['widthScale', 0], ['depthScale', -1], ['baseHeightRatio', 0],
+    ['temporaryOpacityFactor', -0.01], ['liftScale', 0.9], ['polygonOffset', { factor: -1, units: Infinity }],
+  ])('отклоняет неверный параметр контактной тени %s', (key, value) => {
+    const source = { ...RENDER_PARAMS, unitContactShadows: { ...RENDER_PARAMS.unitContactShadows, [key]: value } };
+    expect(() => parseRenderParams(source)).toThrow('renderParams.unitContactShadows.' + key);
+  });
+
+  it('проверяет порядок остановок градиента и цвет виньетки', () => {
+    const source = structuredClone(RENDER_PARAMS);
+    source.vignette.end = source.vignette.start;
+    expect(() => parseRenderParams(source)).toThrow('renderParams.vignette.end');
+    source.vignette.end = 1;
+    source.vignette.color = 'black';
+    expect(() => parseRenderParams(source)).toThrow('renderParams.vignette.color');
   });
 
   it('проверяет формат цвета и порядок границ длительности дорожной волны', () => {

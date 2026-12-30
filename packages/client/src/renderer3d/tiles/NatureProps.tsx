@@ -1,5 +1,7 @@
 /** Ставит природные пропсы на рельеф и собирает один инстансированный меш на модель сцены. */
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
+import { useShadowCaster, useShadowInvalidation } from '../lighting/shadowInvalidation';
+import { writeShadowInstanceMatrix } from '../lighting/shadowInstanceMatrix';
 import { Matrix4, InstancedMesh, Object3D } from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
@@ -74,14 +76,21 @@ function Batch({ name, matrices, material }: {
 }) {
   const ref = useRef<InstancedMesh>(null);
   const { geometry } = getTileModel(name);
+  const invalidate = useShadowInvalidation();
+  useShadowCaster(geometry, matrices.length, material.wireframe);
   useLayoutEffect(() => {
     const batch = ref.current;
     if (!batch) return;
-    matrices.forEach((matrix, index) => batch.setMatrixAt(index, matrix));
+    let changed = false;
+    matrices.forEach((matrix, index) => {
+      changed = writeShadowInstanceMatrix(batch, index, matrix) || changed;
+    });
+    if (!changed && batch.boundingSphere) return;
     batch.instanceMatrix.needsUpdate = true;
     batch.computeBoundingSphere();
-  }, [matrices]);
-  return <instancedMesh ref={ref} name={`nature:${name}`} args={[geometry, material, matrices.length]}
+    if (changed) invalidate?.('geometry');
+  }, [matrices, geometry, invalidate]);
+  return <instancedMesh ref={ref} name={`nature:${name}`} args={[geometry, undefined, matrices.length]} material={material}
     raycast={noRaycast} castShadow receiveShadow />;
 }
 

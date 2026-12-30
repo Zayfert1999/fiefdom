@@ -101,7 +101,32 @@
     "depthOffset": 0.025,
     "normalBias": 0.035,
     "intensity": 0.87,
-    "idleFigureIntervalMs": 66.67
+    "cache": {
+      "paddingTiles": 0.75,
+      "safeMarginTiles": 0.2,
+      "shrinkThreshold": 0.2
+    }
+  },
+  "unitContactShadows": {
+    "enabled": true,
+    "color": "#293126",
+    "opacity": 1,
+    "widthScale": 1.5,
+    "depthScale": 1.5,
+    "baseHeightRatio": 0.15,
+    "temporaryOpacityFactor": 0.55,
+    "liftScale": 1.4,
+    "polygonOffset": {
+      "factor": -1,
+      "units": -1
+    }
+  },
+  "vignette": {
+    "enabled": true,
+    "color": "#49382D",
+    "strength": 0.08,
+    "start": 0.75,
+    "end": 1
   },
   "props": {
     "flags": {

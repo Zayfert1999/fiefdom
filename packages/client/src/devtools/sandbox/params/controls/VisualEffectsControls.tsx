@@ -1,8 +1,10 @@
 /** Локальное сравнение материалов, контактных и динамических теней в Geometry Lab. */
+import { useEffect, useState } from 'react';
 import { AO_QUALITIES, MODEL_GRADIENT_KINDS, type ModelGradientKind,
   type VisualParams } from '@/renderer3d/config/renderParams';
 import { ParamGroup, ParamSection } from '../ParamGroup';
 import { ParamCheckbox, ParamNumber, ParamSelect, ResetButton } from './base';
+import type { ShadowDiagnostics } from '@/renderer3d/lighting/shadowInvalidation';
 
 const CATEGORY_LABELS: Record<ModelGradientKind, string> = {
   walls: 'Стены', towers: 'Башни', gates: 'Ворота', buildings: 'Здания', roofs: 'Крыши',
@@ -19,15 +21,37 @@ interface Props {
   onShadows: (enabled: boolean) => void;
   mask: boolean;
   onMask: (enabled: boolean) => void;
+  cacheShadows: boolean;
+  onCacheShadows: (enabled: boolean) => void;
+  diagnostics: ShadowDiagnostics;
+  samples: boolean;
+  onSamples: (visible: boolean) => void;
 }
 
-export function VisualEffectsControls({ params, saved, onChange, shadows, onShadows, mask, onMask }: Props) {
-  const { fieldShading: field, modelGradient: model, ambientOcclusion: ao } = params;
+function ShadowPasses({ diagnostics }: { diagnostics: ShadowDiagnostics }) {
+  const [stats, setStats] = useState(diagnostics.read);
+  useEffect(() => {
+    const timer = setInterval(() => setStats(diagnostics.read()), 500);
+    return () => clearInterval(timer);
+  }, [diagnostics]);
+  return <output data-shadow-updates={stats.updates} data-shadow-requests={stats.requests}>
+    {stats.size ? `${stats.size} × ${stats.size} · ` : ''}
+    проходов {stats.updates} ({stats.updatesPerSecond}/с), запросов {stats.requests}.
+    {' '}Последний проход: {stats.lastReason ?? '—'}. Запрос: {stats.lastRequest ?? '—'}.
+  </output>;
+}
+
+export function VisualEffectsControls({
+  params, saved, onChange, shadows, onShadows, mask, onMask, cacheShadows, onCacheShadows, diagnostics, samples, onSamples,
+}: Props) {
+  const { fieldShading: field, modelGradient: model, ambientOcclusion: ao, unitContactShadows: contact, vignette } = params;
   const height = field.heightGradient;
   const changeField = (patch: Partial<typeof field>) => onChange({ ...params, fieldShading: { ...field, ...patch } });
   const changeHeight = (patch: Partial<typeof height>) => changeField({ heightGradient: { ...height, ...patch } });
   const changeModel = (patch: Partial<typeof model>) => onChange({ ...params, modelGradient: { ...model, ...patch } });
   const changeAO = (patch: Partial<typeof ao>) => onChange({ ...params, ambientOcclusion: { ...ao, ...patch } });
+  const changeContact = (patch: Partial<typeof contact>) => onChange({ ...params, unitContactShadows: { ...contact, ...patch } });
+  const changeVignette = (patch: Partial<typeof vignette>) => onChange({ ...params, vignette: { ...vignette, ...patch } });
 
   return <ParamGroup id="visual-effects" title="Визуальные эффекты">
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -35,16 +59,42 @@ export function VisualEffectsControls({ params, saved, onChange, shadows, onShad
         onChange({
           fieldShading: { heightGradient: { ...height, enabled: false }, flatShadingStrength: 0 },
           modelGradient: { ...model, enabled: false }, ambientOcclusion: { ...ao, enabled: false },
+          unitContactShadows: { ...contact, enabled: false }, vignette: { ...vignette, enabled: false },
         });
         onMask(false);
       }} />
       <ResetButton label="Восстановить из конфигурации" onClick={() => {
         onChange(saved);
         onShadows(true);
+        onCacheShadows(true);
         onMask(false);
       }} />
     </div>
     <ParamCheckbox label="Динамические тени" checked={shadows} onChange={onShadows} />
+    <ParamCheckbox label="Кешировать солнечную карту" checked={cacheShadows} onChange={onCacheShadows} />
+    {shadows && <ResetButton label="Обновить солнечную карту" onClick={() => diagnostics.invalidate('manual')} />}
+    <ShadowPasses diagnostics={diagnostics} />
+    <ParamSection title="Контактные тени">
+      <ParamCheckbox label="Показать фигуры для сравнения" checked={samples} onChange={onSamples} />
+      <ParamCheckbox label="Включить контактные тени" checked={contact.enabled} onChange={enabled => changeContact({ enabled })} />
+      <label>Цвет тени <input type="color" value={contact.color} onChange={event => changeContact({ color: event.target.value })} /></label>
+      <ParamNumber label="Интенсивность тени" value={contact.opacity} onChange={opacity => changeContact({ opacity })} />
+      <ParamNumber label="Коэффициент ширины" value={contact.widthScale} onChange={widthScale => changeContact({ widthScale })} />
+      <ParamNumber label="Коэффициент глубины" value={contact.depthScale} onChange={depthScale => changeContact({ depthScale })} />
+      <ParamNumber label="Доля высоты основания" value={contact.baseHeightRatio} onChange={baseHeightRatio => changeContact({ baseHeightRatio })} />
+      <ParamNumber label="Масштаб при подъёме" value={contact.liftScale} onChange={liftScale => changeContact({ liftScale })} />
+      <ParamNumber label="Коэффициент смещения глубины" value={contact.polygonOffset.factor}
+        onChange={factor => changeContact({ polygonOffset: { ...contact.polygonOffset, factor } })} />
+      <ParamNumber label="Единицы смещения глубины" value={contact.polygonOffset.units}
+        onChange={units => changeContact({ polygonOffset: { ...contact.polygonOffset, units } })} />
+    </ParamSection>
+    <ParamSection title="Виньетка">
+      <ParamCheckbox label="Включить виньетку" checked={vignette.enabled} onChange={enabled => changeVignette({ enabled })} />
+      <label>Цвет виньетки <input type="color" value={vignette.color} onChange={event => changeVignette({ color: event.target.value })} /></label>
+      <ParamNumber label="Интенсивность виньетки" value={vignette.strength} onChange={strength => changeVignette({ strength })} />
+      <ParamNumber label="Начало затухания" value={vignette.start} onChange={start => changeVignette({ start })} />
+      <ParamNumber label="Окончание затухания" value={vignette.end} onChange={end => changeVignette({ end })} />
+    </ParamSection>
     <ParamSection title="Ambient Occlusion" defaultOpen>
       <ParamCheckbox label="Включить N8AO" checked={ao.enabled} onChange={enabled => changeAO({ enabled })} />
       <ParamCheckbox label="Только маска AO" checked={mask} onChange={onMask} disabled={!ao.enabled} />

@@ -71,6 +71,7 @@ function renderFixture(effects?: VisualEffects, showBoard = true) {
     dynamicShadows: effects.shadows ?? true,
     aoMask: effects.mask ?? false,
     params: {
+      ...defaults,
       fieldShading: {
         heightGradient: { ...defaults.fieldShading.heightGradient, enabled: effects.field ?? true },
         flatShadingStrength: effects.flat ?? defaults.fieldShading.flatShadingStrength,

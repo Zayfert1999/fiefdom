@@ -11,14 +11,14 @@ import type { FlagParams } from '@/renderer3d/config/renderParams';
 import type { WallGrowth } from './CityWallMeshObject';
 import { attachFlagWind } from './flagWind';
 import { reportFirstDraw } from '../../rendererStats';
+import { useShadowCaster, useShadowInvalidation } from '../../lighting/shadowInvalidation';
 
 const noRaycast = () => undefined;
 
 function createSceneMaterials(bounds: THREE.Vector4, windy: boolean) {
   const fabric = createClothMaterial();
   if (!windy) return { fabric };
-  const depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, depthPacking: THREE.RGBADepthPacking });
-  return { fabric, depth, wind: attachFlagWind(fabric, depth, bounds) };
+  return { fabric, wind: attachFlagWind(fabric, bounds) };
 }
 
 const FlagSceneContext = createContext<{
@@ -48,7 +48,6 @@ export function CityFlagScene({ params, children }: { params: FlagParams; childr
   const materials = useMemo(() => model && createSceneMaterials(model.clothBounds, windy), [model, windy]);
   useEffect(() => () => {
     materials?.fabric.dispose();
-    materials?.depth?.dispose();
   }, [materials]);
   useLayoutEffect(() => { materials?.wind?.setParams(wind); }, [materials, wind]);
   useFrame(({ clock }) => {
@@ -86,6 +85,8 @@ function FlagInstances({ towers, colors, baseY, growth, scene }: CityFlagsProps 
   const matrix = useMemo(() => new THREE.Matrix4(), []);
   const rotation = useMemo(() => new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(directionDegrees)), [directionDegrees]);
   const scaleVector = useMemo(() => new THREE.Vector3(), []);
+  const invalidate = useShadowInvalidation();
+  useShadowCaster(pole, towers, baseY, rotation, scale, appearFrom);
 
   const place = useMemo(() => () => {
     const p = poles.current;
@@ -95,7 +96,9 @@ function FlagInstances({ towers, colors, baseY, growth, scene }: CityFlagsProps 
     lastGrowth.current = value;
     // Масштаб растёт от порога появления, а основание следует за крышей.
     const size = THREE.MathUtils.smoothstep(value, appearFrom, 1) * TILE_SIZE * scale;
+    const wasVisible = p.visible;
     p.visible = c.visible = size > 0;
+    if (wasVisible || size > 0) invalidate?.(value >= 1 ? 'animation end' : 'animation', value >= 1);
     if (!size) return;
     matrix.copy(rotation).scale(scaleVector.setScalar(size));
     for (const [i, tower] of towers.entries()) {
@@ -104,7 +107,7 @@ function FlagInstances({ towers, colors, baseY, growth, scene }: CityFlagsProps 
       c.setMatrixAt(i, matrix);
     }
     p.instanceMatrix.needsUpdate = c.instanceMatrix.needsUpdate = true;
-  }, [growth, appearFrom, scale, baseY, matrix, rotation, scaleVector, towers]);
+  }, [growth, appearFrom, scale, baseY, matrix, rotation, scaleVector, towers, invalidate]);
 
   useLayoutEffect(() => {
     const c = cloths.current;
@@ -126,8 +129,8 @@ function FlagInstances({ towers, colors, baseY, growth, scene }: CityFlagsProps 
   return <>
     <instancedMesh ref={poles} name="city-flag-poles" args={[pole, wood, towers.length]}
       raycast={noRaycast} frustumCulled={false} castShadow receiveShadow />
-    <instancedMesh ref={cloths} name="city-flag-cloths" args={[cloth, materials.fabric, towers.length]} customDepthMaterial={materials.depth}
-      {...flagsDrawn} raycast={noRaycast} frustumCulled={false} castShadow receiveShadow />
+    <instancedMesh ref={cloths} name="city-flag-cloths" args={[cloth, materials.fabric, towers.length]}
+      {...flagsDrawn} raycast={noRaycast} frustumCulled={false} castShadow={false} receiveShadow />
   </>;
 }
 

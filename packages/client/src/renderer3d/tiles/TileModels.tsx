@@ -10,6 +10,7 @@ import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { tileYaw, type TileMeshData, type TileModelSite } from '@/geometry/tile/tileMesh';
 import type { TilePlacement, InstanceHit } from '@/renderer3d/tiles/TileMeshObjects';
 import { useSurfaceMaterial } from '../materials/surfaceMaterials';
+import { useShadowCaster } from '../lighting/shadowInvalidation';
 import { getTileModel, junctionModelScale } from './tileModelRegistry';
 
 const skipRaycast = () => {};
@@ -28,6 +29,7 @@ function ModelBatch({ site, wireframe, placements = origin, onHover, onClick }: 
   const { geometry } = getTileModel(site.kind);
   const material = useSurfaceMaterial('structure', wireframe);
   const ref = useRef<THREE.InstancedMesh>(null);
+  useShadowCaster(geometry, placements, site, wireframe);
   useLayoutEffect(() => {
     const batch = ref.current;
     if (!batch) return;

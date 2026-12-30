@@ -17,6 +17,12 @@ export function projectBoardTile(x: number, y: number) {
   return { x: point.x, y: point.y, position: camera.position.toArray() };
 }
 
+export function previewTileHeight() {
+  const canvas = document.querySelector<HTMLCanvasElement>('.board-3d canvas');
+  const scene = canvas && _roots.get(canvas)?.store.getState().scene;
+  return scene?.getObjectByName('preview-tile')?.parent?.position.y ?? 0;
+}
+
 export function prepareTripleCompletion(): void {
   const state = useGameStore.getState();
   const field = state.deck.find(tile => tile.id === 'tile_FFFF-M');

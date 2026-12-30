@@ -58,6 +58,8 @@ import { RoadRegion3D, useRoadBollard } from '@/renderer3d/roads/CompletedRoadsL
 import type { BoardRoad } from '@/renderer3d/roads/boardRoads';
 import { getWave, roadCompletionStates, roadSurfaceStates } from '@/renderer3d/roads/roadPlayback';
 import type { RoadPreview } from '../params/controls/RoadControls';
+import { ContactShadowSamples } from '../view/ContactShadowSamples';
+import { useShadowCaster } from '@/renderer3d/lighting/shadowInvalidation';
 
 /** Тайл на доске: ссылка на бандл + позиция */
 export interface BoardPlacement extends TilePlacement {
@@ -142,6 +144,11 @@ function CompletionReplayFrame({ replay, end, report, onFinished }: {
     if (elapsed !== previous || elapsed === 0) report();
     if (previous < end && elapsed === end) onFinished?.();
   }, -1);
+  return null;
+}
+
+function ShadowBoardOffset({ x, z }: { x: number; z: number }) {
+  useShadowCaster(x, z);
   return null;
 }
 
@@ -446,6 +453,8 @@ export const Board3D = memo(({
 
   const width = cols * TILE_SIZE;
   const depth = rows * TILE_SIZE;
+  const sample = placements.find(placement => placement.features.some(feature => feature.type === 'road')) ?? placements[0];
+  const sampleBundle = sample && bundles.get(sample.tileId);
 
   return (
     <div style={{ width: '100%', height, borderRadius: 8, overflow: 'hidden' }}>
@@ -461,6 +470,9 @@ export const Board3D = memo(({
         </mesh>
 
         <group position={[-centerX, 0, -centerZ]}>
+          <ShadowBoardOffset x={centerX} z={centerZ} />
+          {sampleBundle && <ContactShadowSamples bundle={sampleBundle} terrain={natureTerrain}
+            tile={sample} features={sample.features} />}
           {placements.map(({ key, tileId, col, row, rotation, features }) => {
             const bundle = bundles.get(tileId);
             if (!bundle || !features.some(feature => feature.type === 'city' && feature.shieldSpot)) return null;

@@ -1,4 +1,4 @@
-/** Общая деформация полотна и uniforms для основного прохода и карты теней. */
+/** Деформирует полотнища флагов в основном проходе. */
 import * as THREE from 'three';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import type { FlagWindParams } from '@/renderer3d/config/renderParams';
@@ -35,7 +35,7 @@ const WIND_VERTEX = /* glsl */ `
   }
 `;
 
-export function attachFlagWind(fabric: THREE.MeshStandardMaterial, depth: THREE.MeshDepthMaterial, bounds: THREE.Vector4) {
+export function attachFlagWind(fabric: THREE.MeshStandardMaterial, bounds: THREE.Vector4) {
   const uniforms = {
     uWindTime: { value: 0 },
     uWindEnabled: { value: 0 },
@@ -48,17 +48,15 @@ export function attachFlagWind(fabric: THREE.MeshStandardMaterial, depth: THREE.
     uWindDirection: { value: new THREE.Vector2(1, 0) },
     uClothBounds: { value: bounds },
   };
-  for (const material of [fabric, depth]) {
-    const prepareSurface = material.onBeforeCompile.bind(material);
-    material.customProgramCacheKey = () => material === fabric ? 'flag-wind-surface' : 'flag-wind-depth';
-    material.onBeforeCompile = (shader, renderer) => {
-      prepareSurface(shader, renderer);
-      Object.assign(shader.uniforms, uniforms);
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${WIND_VERTEX}`)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.z += clothOffset(position);');
-    };
-  }
+  const prepareSurface = fabric.onBeforeCompile.bind(fabric);
+  fabric.customProgramCacheKey = () => 'flag-wind-surface';
+  fabric.onBeforeCompile = (shader, renderer) => {
+    prepareSurface(shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${WIND_VERTEX}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.z += clothOffset(position);');
+  };
   return {
     time: uniforms.uWindTime,
     setParams(params: FlagWindParams) {

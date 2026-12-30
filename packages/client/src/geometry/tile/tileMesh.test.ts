@@ -81,6 +81,28 @@ describe('Модели на принятых площадях базовой к�
 const ids = tiles.map((t) => t.id);
 const MAX_Y = MESH.baseHeight + Math.max(...Object.values(MESH.heights));
 
+describe('Локальный рельеф одиночных тайлов', () => {
+    it.each(['tile_CRFR', 'tile_CFFF-G', 'tile_FFFF-M'])('строит рельеф и кэширует сплошной меш %s', id => {
+        const definition = tiles.find(tile => tile.id === id)!;
+        const bundle = getTileBundle({ ...definition, geometrySeed: 'solid-terrain' }, GEOMETRY_PARAMS);
+        const solid = getSolidMesh(bundle);
+        expect(solid.fieldShade).toBeDefined();
+        expect(solid.groups.some(({ surface }) => surface === 'field')).toBe(true);
+        expect(getSolidMesh(bundle)).toBe(solid);
+    });
+
+    it('строит плоские поля при отключённом рельефе', () => {
+        const definition = tiles.find(tile => tile.id === 'tile_CRFR')!;
+        const bundle = getTileBundle({ ...definition, geometrySeed: 'solid-terrain' }, {
+            ...GEOMETRY_PARAMS,
+            mesh: { ...MESH, terrain: { ...MESH.terrain, enabled: false } },
+        });
+        const solid = getSolidMesh(bundle);
+        expect(solid.fieldShade).toBeUndefined();
+        expect(solid.groups.some(({ surface }) => surface === 'field')).toBe(true);
+    });
+});
+
 /**
  * Треугольники с |нормаль| меньше этого порога считаются вырожденными (площадь < 5e-4 юнит²).
  * Буферы хранятся в float32 (шаг ~4e-6 на координатах ~50), поэтому у почти нулевых

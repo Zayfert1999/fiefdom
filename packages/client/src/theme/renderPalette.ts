@@ -23,7 +23,6 @@ const paletteShape = {
   background: label,
   boardFloor: label,
   grid: label,
-  axis: label,
   boardEdge: label,
   previewBorder: label,
   previewBorderHover: label,

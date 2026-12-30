@@ -80,16 +80,6 @@ const BoardFloor = memo(() => {
         material-toneMapped={false}
       />
 
-      {/* Осевые линии */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, -WORLD_CENTER_Z]}>
-        <planeGeometry args={[WORLD_WIDTH, 2]} />
-        <meshBasicMaterial color={PAINTERLY_PALETTE.axis} toneMapped={false} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, Math.PI / 2]} position={[-WORLD_CENTER_X, 0.04, 0]}>
-        <planeGeometry args={[WORLD_DEPTH, 2]} />
-        <meshBasicMaterial color={PAINTERLY_PALETTE.axis} toneMapped={false} />
-      </mesh>
-
       {/* Граница мира */}
       <FrameOutline size={WORLD_WIDTH} thickness={8} color={PAINTERLY_PALETTE.boardEdge} opacity={0.3} y={0.05} />
     </group>

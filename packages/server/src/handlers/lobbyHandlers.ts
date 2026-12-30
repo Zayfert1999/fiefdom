@@ -413,15 +413,9 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
 
   // 🔄 ВОССТАНОВЛЕНИЕ СОЕДИНЕНИЯ (playerId + секретный sessionToken)
   onSafe(socket, 'lobby:reconnect', (data, reply) => {
-    const respond = (result: ResumeAck) => {
-      if (typeof reply === 'function') {
-        (reply as (ack: ResumeAck) => void)(result);
-      } else if (result.ok) {
-        socket.emit('lobby:reconnect-success', { snapshot: result.snapshot });
-      } else {
-        socket.emit('lobby:reconnect-failed', { code: result.code });
-      }
-    };
+    // Без ACK невозможно передать новый токен и снимок; не меняем сессию.
+    if (typeof reply !== 'function') return;
+    const respond = reply as (result: ResumeAck) => void;
     const parsed = ReconnectSchema.safeParse(data);
     if (!parsed.success) {
       logger.warn('[Lobby]', 'Невалидные данные reconnect', parsed.error.format());

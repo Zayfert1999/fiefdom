@@ -37,7 +37,6 @@ const LIMITS: Record<string, Limit> = {
   'lobby:list-rooms': { max: 10, windowMs: 10_000 },
   'game:commit-move': { max: 10, windowMs: 5_000 },
   'game:request-sync': { max: 6, windowMs: 10_000 },
-  'net:ping': { max: 20, windowMs: 10_000 },
 };
 
 /** Не чаще одного уведомления «слишком много запросов» в этот интервал */

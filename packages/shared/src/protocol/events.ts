@@ -97,7 +97,7 @@ export interface RoomSnapshot {
  * ok: true — ход принят (новое состояние придёт отдельным game:state-update);
  * ok: false — ход отклонён, состояние игры не изменилось.
  */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 export interface TurnIdentity {
   gameId: string;
@@ -158,7 +158,7 @@ export interface ClientToServerEvents {
     playerId: string;
     roomId: string;
     sessionToken: string;
-  }, ack?: (result: ResumeAck) => void) => void;
+  }, ack: (result: ResumeAck) => void) => void;
 
   'lobby:leave-room': () => void;
 
@@ -181,9 +181,6 @@ export interface ClientToServerEvents {
 
   /** Проверка версии протокола при подключении */
   'net:protocol': (ack: (version: number) => void) => void;
-  /** @deprecated Совместимость со старыми клиентами, новые не отправляют запрос. */
-  'net:ping': (ack: () => void) => void;
-
 
   'session:check-active': (data: {
     playerId: string;
@@ -214,13 +211,6 @@ export interface ServerToClientEvents {
     // 🌟 Единый снапшот вместо фрагментарных полей
     snapshot: RoomSnapshot;
   }) => void;
-
-  'lobby:reconnect-success': (data: {
-    // единый snapshot вместо фрагментарных полей
-    snapshot: RoomSnapshot;
-  }) => void;
-
-  'lobby:reconnect-failed': (data: { code: string } | { reason: string }) => void;
 
   'lobby:player-joined': (player: LobbyPlayer) => void;
   /**

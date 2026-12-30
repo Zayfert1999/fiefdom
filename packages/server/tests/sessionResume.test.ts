@@ -21,7 +21,7 @@ function mockSocket(id: string) {
   return { socket, typed: socket as unknown as GameSocket, handlers };
 }
 
-it('повтор после потери ACK возвращает уже выпущенный токен, старый клиент получает событие', () => {
+it('повтор после потери ACK возвращает уже выпущенный токен, запрос без ACK не меняет сессию', () => {
   const rooms = new RoomManager();
   const first = mockSocket('first');
   const second = mockSocket('second');
@@ -39,21 +39,21 @@ it('повтор после потери ACK возвращает уже вып�
       expect(ack).toHaveBeenCalledTimes(1);
       return ack.mock.calls[0][0];
     };
+    // Без подтверждения не переносим сессию на другой сокет и не выдаём токен.
+    second.handlers.get('lobby:reconnect')!(request);
+    expect(host.socket).toBe(first.typed);
+    expect(host.sessionToken).toBe(request.sessionToken);
+    expect(second.socket.emit).not.toHaveBeenCalled();
     const result = send(second);
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error('Восстановление отклонено');
     expect(result.snapshot.yourSessionToken).not.toBe(request.sessionToken);
-    expect(second.socket.emit).not.toHaveBeenCalledWith('lobby:reconnect-success', expect.anything());
     expect(send(second)).toMatchObject({ ok: true, snapshot: { yourSessionToken: result.snapshot.yourSessionToken } });
     // Ответ не дошёл и клиент открыл новый транспорт с прежним сохранённым токеном.
     room.markPlayerDisconnected(host.id);
     expect(send(third)).toMatchObject({ ok: true, snapshot: { yourSessionToken: result.snapshot.yourSessionToken } });
     expect(host.socket).toBe(third.typed);
     expect(send(third, { ...request, sessionToken: 'invalid' })).toEqual({ ok: false, code: 'PLAYER_NOT_FOUND' });
-    third.handlers.get('lobby:reconnect')!(request);
-    expect(third.socket.emit).toHaveBeenCalledWith('lobby:reconnect-success', {
-      snapshot: expect.objectContaining({ yourSessionToken: result.snapshot.yourSessionToken }),
-    });
   } finally {
     rooms.dispose();
   }

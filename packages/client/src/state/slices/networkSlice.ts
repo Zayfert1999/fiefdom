@@ -8,8 +8,6 @@ import type {
   RoomInfo,
   MoveCommand,
   TurnIdentity,
-  ResumeAck,
-  RoomSnapshot,
 } from '@fiefdom/shared/protocol/events';
 import { getSocket, destroySocket, type GameSocket } from '@/network/socket';
 import { toast } from '@/state/useToastStore';
@@ -39,36 +37,6 @@ const COMMIT_ACK_TIMEOUT_MS = 8000;
 const RESUME_ACK_TIMEOUT_MS = 8000;
 const INVALID_SESSION_CODES = new Set(['ROOM_NOT_FOUND', 'PLAYER_NOT_FOUND', 'PLAYER_ABANDONED', 'INVALID_DATA']);
 let resumeGeneration = 0;
-
-/**
- * Запрос с ACK. Пока сервер и клиент обновляются независимо, принимаем также
- * старый ответ-событие на этом сокете. Подписки живут только в рамках запроса.
- */
-async function requestRoomResume(
-  socket: GameSocket,
-  session: NonNullable<ReturnType<typeof loadConnectionInfo>>,
-): Promise<ResumeAck> {
-  let resolveLegacy!: (result: ResumeAck) => void;
-  const legacy = new Promise<ResumeAck>(resolve => { resolveLegacy = resolve; });
-  const onSuccess = ({ snapshot }: { snapshot: RoomSnapshot }) => {
-    if (snapshot.roomId === session.roomId && snapshot.yourPlayerId === session.playerId) {
-      resolveLegacy({ ok: true, snapshot });
-    }
-  };
-  const onFailure = (failure: { code: string } | { reason: string }) =>
-    resolveLegacy({ ok: false, code: 'code' in failure ? failure.code : 'INTERNAL_ERROR' });
-  socket.on('lobby:reconnect-success', onSuccess);
-  socket.on('lobby:reconnect-failed', onFailure);
-  try {
-    return await Promise.race([
-      socket.timeout(RESUME_ACK_TIMEOUT_MS).emitWithAck('lobby:reconnect', session),
-      legacy,
-    ]);
-  } finally {
-    socket.off('lobby:reconnect-success', onSuccess);
-    socket.off('lobby:reconnect-failed', onFailure);
-  }
-}
 
 /**
  * 🌟 Проверка связи перед отправкой.
@@ -250,7 +218,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
     }
 
     try {
-      const result = await requestRoomResume(socket, saved);
+      const result = await socket.timeout(RESUME_ACK_TIMEOUT_MS).emitWithAck('lobby:reconnect', saved);
       if (!isCurrent()) return;
       if (!result.ok) {
         fail(protocolErrorKey(result.code), INVALID_SESSION_CODES.has(result.code));

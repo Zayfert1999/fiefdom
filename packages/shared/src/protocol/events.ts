@@ -120,6 +120,11 @@ export type MoveAck =
   | { ok: true; revision: number }
   | { ok: false; code: string };
 
+/** Ответ на попытку восстановления комнаты; снимок содержит актуальный токен. */
+export type ResumeAck =
+  | { ok: true; snapshot: RoomSnapshot }
+  | { ok: false; code: string };
+
 export const REACTION_MS = 3000;
 export const REACTIONS = ['👍', '👏', '😂', '😮', '😢', '😡', '🤔', '❤️'] as const;
 export type Reaction = typeof REACTIONS[number];
@@ -153,7 +158,7 @@ export interface ClientToServerEvents {
     playerId: string;
     roomId: string;
     sessionToken: string;
-  }) => void;
+  }, ack?: (result: ResumeAck) => void) => void;
 
   'lobby:leave-room': () => void;
 

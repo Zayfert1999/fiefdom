@@ -1,13 +1,10 @@
 /** Применяет снимки лобби и обновления участников и настроек комнаты. */
 
-import { protocolErrorKey } from '@/i18n/protocolError';
-import { logger } from '@/utils/logger';
 import type { GameSocket } from '@/network/socket';
 import { useGameStore } from '@/state/useGameStore';
-import { clearConnectionInfo } from '@/network/persistence';
 import { toast } from '@/state/useToastStore';
 import { applyServerState } from './applyServerState';
-import { CONNECTION_TOAST, getPlayerName, isMe } from './helpers';
+import { getPlayerName, isMe } from './helpers';
 import type { RoomSnapshot, LobbyPlayer } from '@fiefdom/shared/protocol/events';
 
 
@@ -18,7 +15,7 @@ import type { RoomSnapshot, LobbyPlayer } from '@fiefdom/shared/protocol/events'
  * - join-room
  * - game:started
  */
-function applySnapshot(snapshot: RoomSnapshot): boolean {
+export function applySnapshot(snapshot: RoomSnapshot): boolean {
   const store = useGameStore.getState();
 
   // 1. Мета-данные комнаты
@@ -72,7 +69,7 @@ function applySnapshot(snapshot: RoomSnapshot): boolean {
  * - player-ready — готовность
  * - player-kicked / kicked — кик игроков
  * - player-disconnected / player-reconnected — статус подключения
- * - reconnect-success / reconnect-failed — восстановление после перезагрузки/обрыва
+ * - снимок восстановления применяется действием resumeSession в сетевом слайсе
  *
  * @param socket Типизированный socket
  */
@@ -209,32 +206,4 @@ export function registerLobbyHandlers(socket: GameSocket): void {
     }
   });
 
-  // 🔄 ВОССТАНОВЛЕНИЕ ПОСЛЕ ПЕРЕЗАГРУЗКИ / ОБРЫВА СВЯЗИ
-  socket.on('lobby:reconnect-success', ({ snapshot }) => {
-    const state = useGameStore.getState();
-    if (!state.isReconnectingToRoom || (state.roomId && state.roomId !== snapshot.roomId)) return;
-    logger.info('network', 'network-game-resumed', 'Сетевая партия восстановлена');
-    if (!applySnapshot(snapshot)) return;
-    toast.success(snapshot.gameState ? 'notice.backInGame' : 'notice.backInRoom', { dedupeKey: CONNECTION_TOAST });
-  });
-
-  socket.on('lobby:reconnect-failed', (failure) => {
-    logger.warn('network', 'room-resume-failed', 'Не удалось восстановиться');
-    const store = useGameStore.getState();
-    if (!store.isReconnectingToRoom) return;
-    const wasInRoom = store.roomId !== null;
-
-    // Сессия недействительна — забываем её, иначе будем пытаться вечно
-    clearConnectionInfo();
-    store.setActiveGame(null);
-    useGameStore.setState({ isReconnectingToRoom: false });
-
-    if (wasInRoom) {
-      // Обрыв связи посреди игры/лобби, а вернуться некуда → в главное меню
-      store.exitToLobby();
-    }
-    const key = 'code' in failure ? protocolErrorKey(failure.code) : 'errors.resumeRoom';
-    store.setReconnectError(key);
-    toast.error(key, { dedupeKey: CONNECTION_TOAST, duration: 8000 });
-  });
 }

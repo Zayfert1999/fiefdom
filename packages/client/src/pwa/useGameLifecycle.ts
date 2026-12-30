@@ -13,7 +13,6 @@ export function useGameLifecycle() {
     const socket = getSocket();
     const url = new URL(location.href);
     resumeRoom = url.searchParams.get('resumeRoom') ?? resumeRoom;
-    let resumeTimeout: ReturnType<typeof setTimeout> | undefined;
     if (resumeRoom) {
       url.searchParams.delete('resumeRoom');
       history.replaceState(history.state, '', url);
@@ -27,13 +26,7 @@ export function useGameLifecycle() {
       resumeRoom = null;
       const saved = loadConnectionInfo();
       if (!saved || saved.roomId !== roomId) return;
-      useGameStore.setState({ isReconnectingToRoom: true });
-      socket.emit('lobby:reconnect', { playerId: saved.playerId, roomId, sessionToken: saved.sessionToken });
-      resumeTimeout = setTimeout(() => {
-        if (useGameStore.getState().isReconnectingToRoom) {
-          useGameStore.setState({ isReconnectingToRoom: false, reconnectError: 'errors.resumeTimeout' });
-        }
-      }, 8000);
+      void state.resumeSession(roomId);
     };
 
     let lastForeground: boolean | undefined;
@@ -114,7 +107,6 @@ export function useGameLifecycle() {
       stopSettings();
       stopAvailability();
       i18n.off('languageChanged', syncPush);
-      clearTimeout(resumeTimeout);
       document.removeEventListener('visibilitychange', resumePage);
       for (const event of returnEvents) window.removeEventListener(event, resumePage);
       window.removeEventListener('blur', publish);

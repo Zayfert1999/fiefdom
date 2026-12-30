@@ -8,6 +8,8 @@ import type {
   RoomInfo,
   MoveCommand,
   TurnIdentity,
+  ResumeAck,
+  RoomSnapshot,
 } from '@fiefdom/shared/protocol/events';
 import { getSocket, destroySocket, type GameSocket } from '@/network/socket';
 import { toast } from '@/state/useToastStore';
@@ -15,9 +17,11 @@ import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
 import { protocolErrorKey } from '@/i18n/protocolError';
 import type { GameConfig } from '@fiefdom/shared/game/gameConfig';
 import type { GameStore } from '../useGameStore';
-import { registerStateSync, unregisterStateSync } from '@/network/stateSync';
+import { applySnapshot, registerStateSync, unregisterStateSync } from '@/network/stateSync';
+import { CONNECTION_TOAST } from '@/network/stateSync/helpers';
 import {
   saveConnectionInfo,
+  loadConnectionInfo,
   clearConnectionInfo,
 } from '@/network/persistence';
 
@@ -32,6 +36,39 @@ const MOVE_REJECTION_CODES = new Set([
 
 /** Сколько ждём подтверждения хода от сервера */
 const COMMIT_ACK_TIMEOUT_MS = 8000;
+const RESUME_ACK_TIMEOUT_MS = 8000;
+const INVALID_SESSION_CODES = new Set(['ROOM_NOT_FOUND', 'PLAYER_NOT_FOUND', 'PLAYER_ABANDONED', 'INVALID_DATA']);
+let resumeGeneration = 0;
+
+/**
+ * Запрос с ACK. Пока сервер и клиент обновляются независимо, принимаем также
+ * старый ответ-событие на этом сокете. Подписки живут только в рамках запроса.
+ */
+async function requestRoomResume(
+  socket: GameSocket,
+  session: NonNullable<ReturnType<typeof loadConnectionInfo>>,
+): Promise<ResumeAck> {
+  let resolveLegacy!: (result: ResumeAck) => void;
+  const legacy = new Promise<ResumeAck>(resolve => { resolveLegacy = resolve; });
+  const onSuccess = ({ snapshot }: { snapshot: RoomSnapshot }) => {
+    if (snapshot.roomId === session.roomId && snapshot.yourPlayerId === session.playerId) {
+      resolveLegacy({ ok: true, snapshot });
+    }
+  };
+  const onFailure = (failure: { code: string } | { reason: string }) =>
+    resolveLegacy({ ok: false, code: 'code' in failure ? failure.code : 'INTERNAL_ERROR' });
+  socket.on('lobby:reconnect-success', onSuccess);
+  socket.on('lobby:reconnect-failed', onFailure);
+  try {
+    return await Promise.race([
+      socket.timeout(RESUME_ACK_TIMEOUT_MS).emitWithAck('lobby:reconnect', session),
+      legacy,
+    ]);
+  } finally {
+    socket.off('lobby:reconnect-success', onSuccess);
+    socket.off('lobby:reconnect-failed', onFailure);
+  }
+}
 
 /**
  * 🌟 Проверка связи перед отправкой.
@@ -72,6 +109,7 @@ export interface NetworkSlice {
 
   connectToServer: () => void;
   disconnectFromServer: () => void;
+  resumeSession: (roomId: string) => Promise<void>;
 
   createRoom: (playerName: string, settings: RoomSettings, preferredColor?: string) => void;
   joinRoom: (roomId: string, playerName: string, preferredColor?: string) => void;
@@ -136,11 +174,14 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
   },
 
   disconnectFromServer: () => {
+    resumeGeneration++;
     destroySocket();
     unregisterStateSync();
     set({
       isConnected: false,
       isReconnecting: false,
+      isReconnectingToRoom: false,
+      activeGame: null,
       roomId: null,
       serverVersion: null,
       playerId: null,
@@ -152,6 +193,81 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
       isBrowsingRooms: false,
       lobbyScreen: 'modeSelect',
     });
+  },
+
+  /**
+   * Единый вход из меню, автопереподключения и push-уведомления.
+   * При неопределённом результате отсоединяем сокет, но не покидаем партию:
+   * сервер мог уже принять запрос. Сохранённый токен позволяет повторить возврат.
+   */
+  resumeSession: async (roomId) => {
+    const state = get();
+    if (state.isReconnectingToRoom) return;
+    if (state.roomId ? state.roomId !== roomId : state.phase !== 'lobby' || state.lobbyScreen !== 'modeSelect') return;
+    const socket = getSocket();
+    if (!state.isConnected || !socket.connected) {
+      set({ reconnectError: 'connection.noServer' });
+      return;
+    }
+
+    const saved = state.roomId && state.playerId && state.sessionToken
+      ? { roomId: state.roomId, playerId: state.playerId, sessionToken: state.sessionToken }
+      : loadConnectionInfo();
+    const generation = ++resumeGeneration;
+    const connectionId = socket.id;
+    set({ isReconnectingToRoom: true, reconnectError: null });
+    const isCurrent = () => resumeGeneration === generation && get().isReconnectingToRoom &&
+      socket.connected && socket.id === connectionId;
+
+    const fail = (message: string, invalidSession = false) => {
+      if (!isCurrent()) return;
+      const wasInRoom = get().roomId !== null;
+      // Другая вкладка могла уже получить новый токен. Не удаляем чужую
+      // или обновлённую запись из-за отказа на прежние данные.
+      const persisted = loadConnectionInfo();
+      if (invalidSession && saved && persisted?.roomId === saved.roomId &&
+          persisted.playerId === saved.playerId && persisted.sessionToken === saved.sessionToken) {
+        clearConnectionInfo();
+      }
+
+      // Не отправляем lobby:leave-room: это необратимый выход из партии.
+      // Новый connect проверит доступность сохранённой сессии заново.
+      socket.disconnect();
+      set({
+        roomId: null, playerId: null, sessionToken: null, serverVersion: null,
+        roomSettings: null, networkLobbyPlayers: [], isHost: false,
+        isReconnectingToRoom: false, activeGame: null, reconnectError: message,
+      });
+      if (wasInRoom) get().exitToLobby();
+      toast.error(message, { dedupeKey: CONNECTION_TOAST, duration: 8000 });
+      socket.connect();
+    };
+
+    if (!saved || saved.roomId !== roomId) {
+      fail('errors.sessionMissing');
+      return;
+    }
+
+    try {
+      const result = await requestRoomResume(socket, saved);
+      if (!isCurrent()) return;
+      if (!result.ok) {
+        fail(protocolErrorKey(result.code), INVALID_SESSION_CODES.has(result.code));
+        return;
+      }
+      const { snapshot } = result;
+      if (snapshot.roomId !== roomId || snapshot.yourPlayerId !== saved.playerId) {
+        fail('errors.resumeRoom');
+        return;
+      }
+      if (!applySnapshot(snapshot)) return;
+      logger.info('network', 'network-game-resumed', 'Сетевая партия восстановлена');
+      toast.success(snapshot.gameState ? 'notice.backInGame' : 'notice.backInRoom', { dedupeKey: CONNECTION_TOAST });
+    } catch (error) {
+      if (!isCurrent()) return;
+      logger.warn('network', 'room-resume-failed', 'Не удалось восстановиться', { error });
+      fail('errors.resumeTimeout');
+    }
   },
 
   // 🏠 ЛОББИ
@@ -169,6 +285,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
   },
 
   leaveRoom: () => {
+    resumeGeneration++;
     const socket = getSocket();
     // Без связи выход всё равно выполняем локально (сервер сам пометит отключение)
     if (socket.connected) socket.emit('lobby:leave-room');
@@ -183,7 +300,9 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
       roomSettings: null,
       networkLobbyPlayers: [],
       isHost: false,
-      isReconnectingToRoom: false,  // 🌟 Сбрасываем флаг
+      isReconnectingToRoom: false,
+      activeGame: null,
+      reconnectError: null,
       lobbyScreen: 'modeSelect',
     });
   },
@@ -287,12 +406,24 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
 
   // 🔧 ВНУТРЕННИЕ МЕТОДЫ (для stateSync)
 
-  _setConnected: (connected) => set({ isConnected: connected }),
+  _setConnected: (connected) => {
+    if (connected) {
+      set({ isConnected: true });
+      return;
+    }
+    // Ответ с прежнего подключения уже не может изменить состояние нового.
+    resumeGeneration++;
+    const interruptedMenuRestore = get().isReconnectingToRoom && !get().roomId;
+    set({
+      isConnected: false, isReconnectingToRoom: false, activeGame: null,
+      ...(interruptedMenuRestore ? { reconnectError: 'connection.noServer' } : {}),
+    });
+  },
   _setReconnecting: (reconnecting) => set({ isReconnecting: reconnecting }),
   _setConnectionError: (error) => set({ connectionError: error }),
   _setRoomInfo: (roomId, playerId) => {
     // В localStorage пишет _saveConnectionInfo — после получения снапшота с токеном
-    set(state => ({ roomId, playerId, serverVersion: state.roomId === roomId ? state.serverVersion : null }));
+    set(state => ({ roomId, playerId, activeGame: null, serverVersion: state.roomId === roomId ? state.serverVersion : null }));
   },
   _setLobbyPlayers: (players) => set({ networkLobbyPlayers: players }),
   _setRoomSettings: (settings) => set({

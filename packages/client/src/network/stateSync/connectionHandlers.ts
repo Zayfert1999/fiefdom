@@ -5,7 +5,7 @@ import { PROTOCOL_VERSION } from '@fiefdom/shared/protocol/events';
 import { protocolErrorKey } from '@/i18n/protocolError';
 import type { GameSocket } from '@/network/socket';
 import { useGameStore } from '@/state/useGameStore';
-import { loadConnectionInfo } from '@/network/persistence';
+import { clearConnectionInfo, loadConnectionInfo } from '@/network/persistence';
 import { toast } from '@/state/useToastStore';
 import { CONNECTION_TOAST } from './helpers';
 
@@ -27,6 +27,7 @@ import { CONNECTION_TOAST } from './helpers';
 export function registerConnectionHandlers(socket: GameSocket): void {
   // Было ли хотя бы одно успешное подключение (чтобы отличить первое connect от повторного)
   let hasConnectedBefore = false;
+  let checkedSession: ReturnType<typeof loadConnectionInfo> = null;
 
   // 📶 ПИНГ (индикатор задержки в главном меню)
   let pingTimer: ReturnType<typeof setInterval> | null = null;
@@ -69,9 +70,10 @@ export function registerConnectionHandlers(socket: GameSocket): void {
       incompatible();
       return;
     }
+    useGameStore.getState()._setConnectionError(null);
+    useGameStore.getState()._setConnected(true);
+    // Подписчик push может начать восстановление синхронно при _setConnected.
     const store = useGameStore.getState();
-    store._setConnected(true);
-    store._setConnectionError(null);
 
     // Повторное подключение → сообщаем, что связь вернулась
     if (hasConnectedBefore && !store.roomId && !store.isReconnectingToRoom) {
@@ -79,16 +81,12 @@ export function registerConnectionHandlers(socket: GameSocket): void {
     }
     hasConnectedBefore = true;
 
-    if (store.roomId && store.playerId && store.sessionToken) {
-      useGameStore.setState({ isReconnectingToRoom: true });
-      socket.emit('lobby:reconnect', {
-        playerId: store.playerId,
-        roomId: store.roomId,
-        sessionToken: store.sessionToken,
-      });
-    } else {
+    if (store.roomId) {
+      void store.resumeSession(store.roomId);
+    } else if (!store.isReconnectingToRoom) {
       // Не в комнате — проверяем, нет ли незавершённой игры (кнопка «Продолжить»)
       const saved = loadConnectionInfo();
+      checkedSession = saved;
       if (saved) {
         socket.emit('session:check-active', {
           playerId: saved.playerId,
@@ -106,6 +104,7 @@ export function registerConnectionHandlers(socket: GameSocket): void {
   });
 
   socket.on('disconnect', (reason) => {
+    checkedSession = null;
     useGameStore.getState()._setConnected(false);
     stopPing();
 
@@ -164,6 +163,15 @@ export function registerConnectionHandlers(socket: GameSocket): void {
 
   // 🔍 ПРОВЕРКА АКТИВНЫХ ИГР (кнопка "Продолжить")
   socket.on('session:active-games', ({ game }) => {
-    useGameStore.getState().setActiveGame(game);
+    const state = useGameStore.getState();
+    const saved = loadConnectionInfo();
+    // Запоздалый результат проверки не должен вернуть кнопку после входа/выхода.
+    if (!state.isConnected || state.roomId || state.isReconnectingToRoom || !saved || !checkedSession) return;
+    if (saved.roomId !== checkedSession.roomId || saved.playerId !== checkedSession.playerId ||
+        saved.sessionToken !== checkedSession.sessionToken) return;
+    if (game && game.roomId !== saved.roomId) return;
+    checkedSession = null;
+    if (!game) clearConnectionInfo();
+    state.setActiveGame(game);
   });
 }

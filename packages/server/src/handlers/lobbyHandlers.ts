@@ -4,6 +4,7 @@ import type { GameServer, GameSocket } from '../types';
 import type { RoomManager } from '../rooms/RoomManager';
 import { Room } from '../rooms/Room';
 import { PlayerConnection } from '../state/PlayerConnection';
+import type { ResumeAck } from '@fiefdom/shared/protocol/events';
 import type { PlayerProfile } from '@fiefdom/shared/game/types';
 import {
   CreateRoomSchema,
@@ -411,11 +412,20 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
   });
 
   // 🔄 ВОССТАНОВЛЕНИЕ СОЕДИНЕНИЯ (playerId + секретный sessionToken)
-  onSafe(socket, 'lobby:reconnect', (data) => {
+  onSafe(socket, 'lobby:reconnect', (data, reply) => {
+    const respond = (result: ResumeAck) => {
+      if (typeof reply === 'function') {
+        (reply as (ack: ResumeAck) => void)(result);
+      } else if (result.ok) {
+        socket.emit('lobby:reconnect-success', { snapshot: result.snapshot });
+      } else {
+        socket.emit('lobby:reconnect-failed', { code: result.code });
+      }
+    };
     const parsed = ReconnectSchema.safeParse(data);
     if (!parsed.success) {
       logger.warn('[Lobby]', 'Невалидные данные reconnect', parsed.error.format());
-      socket.emit('lobby:reconnect-failed', { code: 'INVALID_DATA' });
+      respond({ ok: false, code: 'INVALID_DATA' });
       return;
     }
 
@@ -424,9 +434,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
 
     const room = roomManager.getRoom(roomId);
     if (!room) {
-      socket.emit('lobby:reconnect-failed', {
-        code: 'ROOM_NOT_FOUND',
-      });
+      respond({ ok: false, code: 'ROOM_NOT_FOUND' });
       return;
     }
 
@@ -438,12 +446,10 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     const result = room.reconnectPlayer(playerId, socket, sessionToken);
 
     if (result.success && result.snapshot) {
-      socket.emit('lobby:reconnect-success', { snapshot: result.snapshot });
+      respond({ ok: true, snapshot: result.snapshot });
       roomManager.notifyRoomsChanged();
     } else {
-      socket.emit('lobby:reconnect-failed', {
-        code: result.code ?? 'INTERNAL_ERROR',
-      });
+      respond({ ok: false, code: result.code ?? 'INTERNAL_ERROR' });
     }
   });
 }

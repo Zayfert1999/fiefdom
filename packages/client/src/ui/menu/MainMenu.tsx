@@ -1,15 +1,12 @@
 /** Главное меню, вход в игровые режимы. */
 
 import { useTranslation } from 'react-i18next';
-import { logger } from '@/utils/logger';
 import { Hexagon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useGameStore } from '@/state/useGameStore';
 import { useHotkeys } from '@/ui/hotkeys/useHotkeys';
 import { HOTKEY_DEFINITIONS } from '../hotkeys/hotkeys';
 import { getSaveMeta, SAVE_KEYS } from '@/state/gameSaveManager';
-import { getSocket } from '@/network/socket';
-import { loadConnectionInfo } from '@/network/persistence';  // 🌟 Используем persistence
 
 import { Button } from '../common/Button';
 import { MainMenuView } from './MainMenuView';
@@ -21,6 +18,7 @@ export const MainMenu = () => {
     const setPlayerName = useGameStore(s => s.setPlayerName);
     const setPlayerColor = useGameStore(s => s.setPlayerColor);
     const loadLocalGame = useGameStore(s => s.loadLocalGame);
+    const resumeSession = useGameStore(s => s.resumeSession);
     const localSaveMeta = useMemo(() => {
         return getSaveMeta(SAVE_KEYS.LOCAL);
     }, []);
@@ -32,8 +30,7 @@ export const MainMenu = () => {
     const resumableRoom = isConnected ? activeGame : null;
     const setLobbyScreen = useGameStore(s => s.setLobbyScreen);
 
-    // 🌟 Флаг «идёт восстановление» живёт в store: его сбрасывают и успех,
-    // и отказ сервера (lobby:reconnect-success / lobby:reconnect-failed)
+    // Флаг восстановления живёт в store и общий для всех точек входа.
     const isReconnecting = useGameStore(s => s.isReconnectingToRoom);
     const clearError = () => {
         if (reconnectError) setReconnectError(null);
@@ -43,35 +40,9 @@ export const MainMenu = () => {
         if (isReconnecting) return;
         clearError();
 
-        // 🌟 ПРИОРИТЕТ 1: Сетевая игра
+        // Сетевой режим восстанавливается общим действием store.
         if (resumableRoom) {
-            const saved = loadConnectionInfo();
-            if (!saved) {
-                logger.warn('app', 'main-menu-warn', 'Нет сохранённой сессии для сетевой игры');
-                setReconnectError('errors.sessionMissing');
-                return;
-            }
-            const socket = getSocket();
-            if (!socket.connected) {
-                setReconnectError('connection.noServer');
-                return;
-            }
-            useGameStore.setState({ isReconnectingToRoom: true });
-
-            socket.emit('lobby:reconnect', {
-                playerId: saved.playerId,
-                roomId: resumableRoom.roomId,
-                sessionToken: saved.sessionToken,
-            });
-
-            // Страховка на случай, если сервер так и не ответил: снимаем «крутилку»
-            // и показываем ошибку.
-            setTimeout(() => {
-                if (useGameStore.getState().isReconnectingToRoom) {
-                    useGameStore.setState({ isReconnectingToRoom: false });
-                    setReconnectError('errors.resumeTimeout');
-                }
-            }, 8000);
+            void resumeSession(resumableRoom.roomId);
             return;
         }
 

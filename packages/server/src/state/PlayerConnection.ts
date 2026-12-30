@@ -35,9 +35,10 @@ export class PlayerConnection {
    * (его видят все в комнате), поэтому сам по себе для reconnect не годится.
    * НИКОГДА не логировать и не включать в рассылки.
    *
-   * Токен меняется при каждом успешном reconnect (rotateSessionToken): украденный
+   * Токен меняется при новом reconnect с текущим токеном (rotateSessionToken): украденный
    * или устаревший токен перестаёт работать. Прежний токен ещё SESSION_TOKEN_GRACE_MS
    * принимается — на случай, если ответ с новым токеном потерялся по дороге.
+   * Повтор с прежним токеном не ротирует его снова.
    */
   private currentToken: string = generateToken();
   private previousToken: { value: string; expiresAt: number } | null = null;

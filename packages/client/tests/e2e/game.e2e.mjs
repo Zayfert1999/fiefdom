@@ -966,9 +966,15 @@ test('сетевая партия: отдельные контексты, при
       const { useGameStore } = await import(path);
       const { getSocket } = await import(socketPath);
       const socket = getSocket();
-      socket.once('lobby:reconnect-success', ({ snapshot }) => {
-        window.finalReconnect = snapshot.gameState.phase;
-      });
+      const emit = socket.emitWithAck;
+      socket.emitWithAck = async function (...args) {
+        const result = await emit.apply(this, args);
+        if (args[0] === 'lobby:reconnect' && result.ok) {
+          window.finalReconnect = result.snapshot.gameState.phase;
+          socket.emitWithAck = emit;
+        }
+        return result;
+      };
       const stop = useGameStore.subscribe(state => {
         if (state.phase !== 'endTurn' || state.players[0]?.score !== 5 || !state.ghostMeeples.length) return;
         stop();

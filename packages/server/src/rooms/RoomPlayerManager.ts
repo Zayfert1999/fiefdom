@@ -136,6 +136,12 @@ export class RoomPlayerManager {
       return { success: false, code: 'PLAYER_NOT_FOUND' };
     }
 
+    // Повтор на уже привязанном сокете возвращает свежий снимок без повторной
+    // ротации токена и уведомлений остальным игрокам.
+    if (conn.socket === newSocket && !conn.isDisconnected) {
+      return { success: true, snapshot: getSnapshot(oldPlayerId) };
+    }
+
     // 🌟 Если у игрока ещё жив старый сокет (сервер не успел заметить обрыв) —
     // отвязываем его: «последнее подключение побеждает», а запоздалый disconnect
     // старого сокета не должен помечать игрока отключённым.
@@ -146,9 +152,9 @@ export class RoomPlayerManager {
       delete oldSocket.data.playerId;
     }
 
-    // 🔐 Токен меняется при каждом успешном возврате: снапшот ниже уже несёт новый.
-    // Если ответ потеряется, прежний токен ещё минуту будет принят.
-    conn.rotateSessionToken();
+    // При повторе с прежним токеном (потерянный ACK) не сдвигаем окно его
+    // действия ещё одной ротацией. Снимок вернёт уже выпущенный текущий токен.
+    if (sessionToken === conn.sessionToken) conn.rotateSessionToken();
 
     // Восстанавливаем подключение
     newSocket.join(this.roomId);

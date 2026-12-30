@@ -91,3 +91,54 @@ test('фоновая партия восстанавливает руку и с�
     await peer.close();
   }
 });
+
+test('потерянный ACK восстановления не удаляет сессию и позволяет повторить возврат', async ({ page }) => {
+  await page.goto('/');
+  const button = name => page.getByRole('button', { name, exact: true });
+  await button('Сетевая игра').click();
+  await button('Создать комнату').click();
+  await button('Создать').click();
+  await expect(page.locator('[data-screen=waiting]')).toBeVisible();
+  await page.reload();
+  const resume = page.getByRole('button', { name: /^Продолжить/ });
+  await expect(resume).toBeVisible();
+
+  await page.evaluate(async () => {
+    const { getSocket } = await import('/src/network/socket.ts');
+    const socket = getSocket();
+    const emit = socket.emitWithAck;
+    window.initialToken = localStorage.getItem('Fiefdom_session_token');
+    socket.emitWithAck = async function (...args) {
+      const result = await emit.apply(this, args);
+      if (args[0] === 'lobby:reconnect' && result.ok) {
+        socket.emitWithAck = emit;
+        window.issuedToken = result.snapshot.yourSessionToken;
+        throw new Error('В тесте потерян ACK восстановления');
+      }
+      return result;
+    };
+  });
+
+  await resume.click();
+  const error = page.getByRole('dialog', { name: 'Ошибка восстановления' });
+  await expect(error).toBeVisible();
+  await expect(error.getByRole('button', { name: 'Повторить' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('Fiefdom_session_token') === window.initialToken)).toBe(true);
+  await error.getByRole('button', { name: 'Повторить' }).click();
+  await expect(page.locator('[data-screen=waiting]')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('Fiefdom_session_token') === window.issuedToken)).toBe(true);
+
+  // Повтор на том же сокете не ротирует токен ещё раз.
+  expect(await page.evaluate(async () => {
+    const { getSocket } = await import('/src/network/socket.ts');
+    const { useGameStore } = await import('/src/state/useGameStore.ts');
+    const { roomId, playerId, sessionToken } = useGameStore.getState();
+    const result = await getSocket().timeout(3000).emitWithAck('lobby:reconnect', { roomId, playerId, sessionToken });
+    return result.ok && result.snapshot.yourSessionToken === sessionToken;
+  })).toBe(true);
+  await button('Покинуть комнату').click();
+  await button('Выйти').click();
+  await expect(button('Локальная игра')).toBeVisible();
+  await expect(resume).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('Fiefdom_session_token'))).toBeNull();
+});

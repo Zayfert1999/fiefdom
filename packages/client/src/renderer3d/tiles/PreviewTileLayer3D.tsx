@@ -14,6 +14,7 @@ import { getBundle } from '@/assets/tileGeometry';
 import { getSolidMesh } from './solidTileMesh';
 import { TileVisual3D } from './TileVisual3D';
 import { useShadowCaster, useShadowInvalidation } from '../lighting/shadowInvalidation';
+import { useSurfaceMaterial } from '../materials/surfaceMaterials';
 
 const CLICK_DRAG_PX = 5;
 /** На сколько тайл приподнят над доской, юниты */
@@ -21,6 +22,7 @@ const LIFT = 7;
 const BOB = 1.2;
 /** Скорость сглаживания поворота: ~300 мс (PREVIEW_ROTATION_DURATION) */
 const ROTATION_RATE = 14;
+const noRaycast = () => undefined;
 
 interface PreviewBodyProps {
   bundle: TileBundle;
@@ -35,6 +37,7 @@ interface PreviewBodyProps {
 const PreviewBody = memo(({ bundle, templateId, seed, x, y, displayRotation, onRotate }: PreviewBodyProps) => {
   // При смене клетки и повороте меняется только трансформация превью.
   const mesh = getSolidMesh(bundle);
+  const bottomMaterial = useSurfaceMaterial('slab');
   const { preview } = useRegionHighlights();
   const [hovered, setHovered] = useState(false);
   useCursor(hovered);
@@ -88,6 +91,11 @@ const PreviewBody = memo(({ bundle, templateId, seed, x, y, displayRotation, onR
         onPointerOut={() => setHovered(false)}
       >
         <TileVisual3D name="preview-tile" bundle={bundle} mesh={mesh} seed={seed} templateId={templateId} />
+        {/* Обратная сторона дна заполняет тень поднятого тайла при свете сверху. */}
+        <mesh name="preview-tile-bottom" rotation={[Math.PI / 2, 0, 0]} material={bottomMaterial}
+          castShadow receiveShadow raycast={noRaycast}>
+          <planeGeometry args={[TILE_SIZE, TILE_SIZE]} />
+        </mesh>
 
         {preview.map((highlight) => (
           <FeatureOverlay

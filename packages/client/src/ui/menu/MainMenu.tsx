@@ -27,6 +27,7 @@ export const MainMenu = () => {
     const reconnectError = useGameStore(s => s.reconnectError);
     const setReconnectError = useGameStore(s => s.setReconnectError);
     const isConnected = useGameStore(s => s.isConnected);
+    const connectionError = useGameStore(s => s.connectionError);
     const resumableRoom = isConnected ? activeGame : null;
     const setLobbyScreen = useGameStore(s => s.setLobbyScreen);
 
@@ -63,7 +64,7 @@ export const MainMenu = () => {
     };
 
     const handleNetworkGame = () => {
-        if (!isConnected) return;
+        if (!isConnected || isReconnecting) return;
         clearError();
         setLobbyScreen('networkLobby');
     };
@@ -85,7 +86,7 @@ export const MainMenu = () => {
             tiles: t('count.tiles', { count: localSaveMeta.deckRemaining }),
         });
     return <MainMenuView onDismissError={clearError} playerName={playerName} playerColor={playerColor} description={description}
-        connection={isReconnecting ? 'reconnecting' : isConnected ? 'online' : 'offline'}
+        networkDisabledReason={isReconnecting ? t('connection.joining') : !isConnected ? t(connectionError ?? 'connection.noServer') : null}
         pending={isReconnecting} error={reconnectError ? t(reconnectError) : null}
         onProfile={(name, color) => { clearError(); setPlayerName(name); setPlayerColor(color); }}
         onLocal={handleLocalGame} onNetwork={handleNetworkGame} onResume={handleContinueGame}

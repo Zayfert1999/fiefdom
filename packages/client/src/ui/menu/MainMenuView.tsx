@@ -9,15 +9,13 @@ import { ColorPicker } from '../common/ColorPicker';
 import '@/theme/tokens.css';
 import { BrandLockup } from '../common/BrandLockup';
 import { Button } from '../common/Button';
-import { ConnectionStatus } from '../common/ConnectionStatus';
 import { Modal } from '../common/Modal';
 import styles from './menu.module.css';
 import type { ReactNode } from 'react';
-import type { ConnectionState } from '../common/ConnectionStatus';
 const MAX_NAME_LENGTH = 20;
-export function MainMenuView({ playerName, playerColor, connection, pending, description, error, onDismissError, devTools,
+export function MainMenuView({ playerName, playerColor, networkDisabledReason, pending, description, error, onDismissError, devTools,
     onProfile, onLocal, onNetwork, onResume }: {
-    playerName: string; playerColor: string; connection: ConnectionState;
+    playerName: string; playerColor: string; networkDisabledReason: string | null;
     pending?: boolean; description?: string | null; error?: string | null; onDismissError: () => void; devTools?: ReactNode;
     onProfile: (name: string, color: string) => void; onLocal: () => void; onNetwork: () => void; onResume: () => void;
 }) {
@@ -60,9 +58,13 @@ export function MainMenuView({ playerName, playerColor, connection, pending, des
                     <Users aria-hidden="true" />
                     {t("lobby.local")}
                 <ChevronRight aria-hidden="true" /></Button>
-                <Button onClick={onNetwork} disabled={!(connection === 'online')} title={!(connection === 'online') ? t("connection.noServer") : undefined}>
+                <Button onClick={onNetwork} disabled={networkDisabledReason !== null}
+                    className={networkDisabledReason ? styles.networkUnavailable : undefined}
+                    aria-label={t("lobby.online")} aria-describedby={networkDisabledReason ? "network-unavailable-reason" : undefined}>
                     <Globe aria-hidden="true" />
-                    {t("lobby.online")}
+                    <span>{t("lobby.online")}
+                        {networkDisabledReason && <small id="network-unavailable-reason">{networkDisabledReason}</small>}
+                    </span>
                 <ChevronRight aria-hidden="true" /></Button>
                 <Button variant="quiet" className={styles.guide} onClick={() => setRules(true)}><BookOpen aria-hidden="true" />{t("rules.title")}</Button>
             </section>
@@ -80,7 +82,6 @@ export function MainMenuView({ playerName, playerColor, connection, pending, des
                 </Button>
               </nav>
               </div>
-              <ConnectionStatus state={connection} compact />
             </footer>
             {profile && <Modal className={styles.profileDialog} title={t("menu.profile")} onClose={() => setProfile(false)}
                 actions={(

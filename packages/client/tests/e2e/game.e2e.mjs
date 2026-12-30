@@ -1076,7 +1076,9 @@ test('один тайл завершает город и два монастыр
 
 test('сервер отклоняет несовместимую версию и WebSocket с чужим Origin', async ({ page, context }) => {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Сетевая игра', exact: true })).toBeEnabled();
+  const network = page.getByRole('button', { name: 'Сетевая игра', exact: true });
+  await expect(network).toBeEnabled();
+  await expect(page.getByText('Подключено', { exact: true })).toHaveCount(0);
   await page.evaluate(async ({ path, previousVersion }) => {
     const { getSocket } = await import(path);
     const socket = getSocket();
@@ -1092,7 +1094,9 @@ test('сервер отклоняет несовместимую версию и
   }, { path: storeModule, socketPath: socketModule })).toMatchObject({
     connected: false, retries: false, error: 'protocol.PROTOCOL_MISMATCH',
   });
-  await expect(page.getByText('Версии игры и сервера несовместимы. Обновите игру', { exact: true })).toBeVisible();
+  await expect(network).toBeDisabled();
+  await expect(network.getByText('Версии игры и сервера несовместимы. Обновите игру', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Локальная игра', exact: true })).toBeEnabled();
 
   // Страница на порту сервера отправляет реальный Origin, отсутствующий в списке клиента.
   const foreign = await context.newPage();

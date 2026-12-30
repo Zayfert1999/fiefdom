@@ -8,7 +8,7 @@ async function suspendConnection(page) {
     Object.defineProperty(document, 'hidden', { value: true, configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
     // ACK на том же транспорте подтверждает, что сервер получил отметку до отключения.
-    await socket.timeout(3000).emitWithAck('net:ping');
+    await socket.timeout(3000).emitWithAck('net:protocol');
     socket.disconnect();
   });
 }

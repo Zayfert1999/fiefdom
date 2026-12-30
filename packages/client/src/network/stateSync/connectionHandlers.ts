@@ -29,29 +29,12 @@ export function registerConnectionHandlers(socket: GameSocket): void {
   let hasConnectedBefore = false;
   let checkedSession: ReturnType<typeof loadConnectionInfo> = null;
 
-  // 📶 ПИНГ (индикатор задержки в главном меню)
-  let pingTimer: ReturnType<typeof setInterval> | null = null;
-
-  const measurePing = (): void => {
-    const startedAt = performance.now();
-    // timeout: нет ответа за 4 с → пинг неизвестен (null)
-    socket.timeout(4000).emit('net:ping', (err: Error | null) => {
-      useGameStore.getState().setServerPing(err ? null : Math.round(performance.now() - startedAt));
-    });
-  };
-
-  const startPing = (): void => {
-    stopPing();
-    measurePing();
-    pingTimer = setInterval(measurePing, 5000);
-  };
-
-  const stopPing = (): void => {
-    if (pingTimer !== null) {
-      clearInterval(pingTimer);
-      pingTimer = null;
-    }
-    useGameStore.getState().setServerPing(null);
+  // Сеть важна только в сетевом лобби, партии и при явном восстановлении.
+  // В главном меню причину показывает кнопка, локальная игра не зависит от сервера.
+  const needsConnectionNotice = () => {
+    const state = useGameStore.getState();
+    return state.roomId !== null || state.isReconnectingToRoom ||
+      (state.phase === 'lobby' && state.lobbyScreen === 'networkLobby');
   };
 
   // 🔌 БАЗОВЫЕ СОБЫТИЯ ПОДКЛЮЧЕНИЯ
@@ -59,7 +42,7 @@ export function registerConnectionHandlers(socket: GameSocket): void {
     const message = protocolErrorKey('PROTOCOL_MISMATCH');
     socket.disconnect();
     useGameStore.getState()._setConnectionError(message);
-    toast.error(message, { dedupeKey: CONNECTION_TOAST, duration: 0 });
+    if (needsConnectionNotice()) toast.error(message, { dedupeKey: CONNECTION_TOAST, duration: 0 });
   };
 
   socket.on('connect', async () => {
@@ -77,7 +60,8 @@ export function registerConnectionHandlers(socket: GameSocket): void {
 
     // Повторное подключение → сообщаем, что связь вернулась
     if (hasConnectedBefore && !store.roomId && !store.isReconnectingToRoom) {
-      toast.success('connection.restored', { dedupeKey: CONNECTION_TOAST });
+      if (needsConnectionNotice()) toast.success('connection.restored', { dedupeKey: CONNECTION_TOAST });
+      else toast.dismissKey(CONNECTION_TOAST);
     }
     hasConnectedBefore = true;
 
@@ -99,19 +83,17 @@ export function registerConnectionHandlers(socket: GameSocket): void {
     if (store.isBrowsingRooms) {
       socket.emit('lobby:subscribe-rooms');
     }
-
-    startPing();
   });
 
   socket.on('disconnect', (reason) => {
     checkedSession = null;
+    const notify = needsConnectionNotice();
     useGameStore.getState()._setConnected(false);
-    stopPing();
 
     // Намеренное отключение (destroySocket) — не повод для тревоги
     if (reason === 'io client disconnect') return;
 
-    toast.warning('connection.lost', {
+    if (notify) toast.warning('connection.lost', {
       dedupeKey: CONNECTION_TOAST,
       duration: 0, // висит, пока связь не вернётся (заменится toast-ом «восстановлена»)
     });
@@ -134,7 +116,7 @@ export function registerConnectionHandlers(socket: GameSocket): void {
   socket.io.on('reconnect_failed', () => {
     useGameStore.getState()._setReconnecting(false);
     useGameStore.getState()._setConnectionError('connection.failed');
-    toast.error('connection.failedReload', {
+    if (needsConnectionNotice()) toast.error('connection.failedReload', {
       dedupeKey: CONNECTION_TOAST,
       duration: 0,
     });
@@ -153,9 +135,9 @@ export function registerConnectionHandlers(socket: GameSocket): void {
     useGameStore.getState()._setConnectionError(key);
 
     // Сервер отклонил соединение: с этого адреса уже открыто слишком много подключений
-    if (error.message === 'TOO_MANY_CONNECTIONS') {
+    if (error.message === 'TOO_MANY_CONNECTIONS' && needsConnectionNotice()) {
       toast.error(key, {
-        dedupeKey: 'too-many-connections',
+        dedupeKey: CONNECTION_TOAST,
         duration: 8000,
       });
     }

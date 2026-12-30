@@ -179,8 +179,9 @@ export interface ClientToServerEvents {
   /** Запросить актуальное состояние игры (если клиент подозревает рассинхрон) */
   'game:request-sync': () => void;
 
-  /** Замер задержки: сервер сразу вызывает ack */
+  /** Проверка версии протокола при подключении */
   'net:protocol': (ack: (version: number) => void) => void;
+  /** @deprecated Совместимость со старыми клиентами, новые не отправляют запрос. */
   'net:ping': (ack: () => void) => void;
 
 

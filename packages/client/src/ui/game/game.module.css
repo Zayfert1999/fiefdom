@@ -30,9 +30,8 @@
 .menuActions { display: grid; gap: 8px; margin-bottom: 12px; }
 .controlsSection { gap: 4px; }
 .controlButton { font-size: 18px; }
-.connectionDot,.playerColor { width: 10px; height: 10px; border-radius: 50%; background: var(--ui-success); }
-.connectionDotOffline,.disconnectBadge { background: var(--ui-error); }
-.connectionDotReconnecting { background: var(--ui-warning); }
+.playerColor { width: 10px; height: 10px; border-radius: 50%; background: var(--ui-success); }
+.disconnectBadge { background: var(--ui-error); }
 .playersSection { position: absolute; inset: 0 120px auto; justify-content: center; }
 .breakdown { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px 12px; }
 .playerCard {
@@ -127,7 +126,6 @@
   .deckTotal { display: none; }
   .deckWidget { gap: 3px; padding: 4px; }
   .deckCount { font-size: 14px; }
-  .connectionDot { position: absolute; top: 6px; right: 0; }
   .playersSection { position: static; margin-top: 6px; gap: 4px; }
   .playerCard { flex: 0 1 158px; padding: 4px 8px; min-height: 46px; column-gap: 4px; }
   .playerCardActive {

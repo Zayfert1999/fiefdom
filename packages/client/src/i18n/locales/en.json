@@ -29,9 +29,6 @@
     "purple": "Purple"
   },
   "connection": {
-    "online": "Connected",
-    "offline": "Disconnected",
-    "reconnecting": "Reconnecting…",
     "restoringGame": "Restoring game…",
     "restoring": "Restoring connection…",
     "connecting": "Connecting to server",
@@ -115,7 +112,6 @@
     "viewDeckHotkey": "View deck (D)",
     "turnEnding": "Ending turn",
     "deckDisabled": "Deck viewing is disabled",
-    "online": "Online",
     "offline": "Offline",
     "pointShort": "pts",
     "playerDisconnected": "Player disconnected",

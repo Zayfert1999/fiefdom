@@ -29,9 +29,6 @@
     "purple": "Фиолетовый"
   },
   "connection": {
-    "online": "Подключено",
-    "offline": "Нет подключения",
-    "reconnecting": "Восстанавливаем соединение…",
     "restoringGame": "Восстановление игры…",
     "restoring": "Восстановление связи…",
     "connecting": "Подключение к серверу",
@@ -115,7 +112,6 @@
     "viewDeckHotkey": "Посмотреть колоду (D)",
     "turnEnding": "Завершение хода",
     "deckDisabled": "Просмотр колоды отключён",
-    "online": "Онлайн",
     "offline": "Нет сети",
     "pointShort": "очк.",
     "playerDisconnected": "Игрок отключился",

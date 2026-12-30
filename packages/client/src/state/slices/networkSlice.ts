@@ -156,6 +156,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
   isBrowsingRooms: false,
 
   setLobbyScreen: (screen) => {
+    if (screen !== 'networkLobby' && !get().roomId) toast.dismissKey(CONNECTION_TOAST);
     set({ lobbyScreen: screen });
   },
 
@@ -291,6 +292,7 @@ export const createNetworkSlice: StateCreator<GameStore, [], [], NetworkSlice> =
     if (socket.connected) socket.emit('lobby:leave-room');
     // Очищаем данные комнаты при выходе
     clearConnectionInfo();
+    toast.dismissKey(CONNECTION_TOAST);
 
     set({
       roomId: null,

@@ -67,9 +67,6 @@ export interface UISlice {
   reconnectError: string | null;
   setReconnectError: (error: string | null) => void;
 
-  serverPing: number | null;
-  setServerPing: (ping: number | null) => void;
-
   // Часы онлайн приходят с сервера; в локальной игре их считает useLocalClock.
   clockSnapshot: ClockSnapshot | null;
   setClockSnapshot: (snapshot: ClockSnapshot | null) => void;
@@ -114,7 +111,6 @@ export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set, get
   playerColor: loadPlayerColor(),
   activeGame: null,
   reconnectError: null,
-  serverPing: null,
   clockSnapshot: null,
   localTimeControl: loadLocalTimeControl(),
   gameTimeControl: null,
@@ -142,10 +138,6 @@ export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set, get
 
   setReconnectError: (error) => {
     set({ reconnectError: error });
-  },
-
-  setServerPing: (ping) => {
-    set({ serverPing: ping });
   },
 
   setClockSnapshot: (snapshot) => {

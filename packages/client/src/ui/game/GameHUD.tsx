@@ -117,8 +117,6 @@ export const GameHUD = () => {
                     </button>
                     <GameTimer host={timerHost} />
                     <div className={styles.controlsSection} data-camera-occluder>
-                        {roomId !== null && <span className={`${styles.connectionDot} ${isReconnecting ? styles.connectionDotReconnecting : !isConnected ? styles.connectionDotOffline : ''}`}
-                          title={isConnected ? t("game.online") : t("game.offline")} />}
                         <button className={styles.controlButton} onClick={() => setMenu('game')} aria-label={t("game.menu")}><Menu size={20} aria-hidden="true" /></button>
                     </div>
                 </div>

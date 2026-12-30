@@ -25,7 +25,7 @@
 //    вдоль него. По ним стены поля стыкуются с верхом без щелей.
 import type { Point } from '@fiefdom/shared/geometry/types';
 import { DelaunayMesh } from '../math/delaunay';
-import { SegmentGrid } from './terrainSurface';
+import { edgeKey, SegmentGrid } from './terrainSurface';
 
 type Ring = Point[];
 
@@ -42,9 +42,6 @@ export interface UniformFieldSurface {
 
 const MAX_RECOVERY_PASSES = 14;
 const MIN_SEGMENT = 1e-4;
-const EDGE_STRIDE = 4194304;
-
-const edgeKey = (a: number, b: number): number => (a < b ? a * EDGE_STRIDE + b : b * EDGE_STRIDE + a);
 
 function ringArea(ring: Ring): number {
     let a = 0;
@@ -122,33 +119,30 @@ export function triangulateFieldUniform(
     step: number,
     maxVertices: number
 ): UniformFieldSurface | null {
+    const rings = polygon.filter(ring => ring.length >= 3);
+    if (rings.length === 0 || !(step > 0)) return null;
+    const area = rings.reduce((sum, ring, i) => sum + (i === 0 ? 1 : -1) * Math.abs(ringArea(ring)), 0);
+    if (!(area > 1e-9)) return null;
+    const perimeter = rings.reduce((sum, ring) => sum + ring.reduce((length, [x, y], i) => {
+        const [nx, ny] = ring[(i + 1) % ring.length];
+        return length + Math.hypot(nx - x, ny - y);
+    }, 0), 0);
     for (let attempt = 0; attempt < ATTEMPT_STEP_SCALE.length; attempt++) {
-        const result = attemptUniform(polygon, step * ATTEMPT_STEP_SCALE[attempt], maxVertices, attempt);
+        const result = attemptUniform(rings, area, perimeter, step * ATTEMPT_STEP_SCALE[attempt], maxVertices, attempt);
         if (result) return result;
     }
     return null;
 }
 
 function attemptUniform(
-    polygon: readonly Ring[],
+    rings: readonly Ring[],
+    polygonArea: number,
+    perimeter: number,
     step: number,
     maxVertices: number,
     attempt: number
 ): UniformFieldSurface | null {
-    const rings = polygon.filter((r) => r.length >= 3);
-    if (rings.length === 0 || !(step > 0)) return null;
-
-    // Масштаб сетки: не больше maxVertices точек
-    const polygonArea = rings.reduce((sum, ring, i) => sum + (i === 0 ? 1 : -1) * Math.abs(ringArea(ring)), 0);
-    if (!(polygonArea > 1e-9)) return null;
-    let perimeter = 0;
-    for (const ring of rings) {
-        for (let i = 0; i < ring.length; i++) {
-            const a = ring[i];
-            const b = ring[(i + 1) % ring.length];
-            perimeter += Math.hypot(b[0] - a[0], b[1] - a[1]);
-        }
-    }
+    // Оценка выбирает шаг, фактический лимит соблюдается при вставке.
     let h = step;
     const estimate = (s: number): number => polygonArea / (0.866 * s * s) + perimeter / s;
     for (let guard = 0; guard < 8 && estimate(h) > maxVertices; guard++) {
@@ -174,6 +168,7 @@ function attemptUniform(
         const key = positionKey(x, y);
         const known = byPosition.get(key);
         if (known !== undefined) return known;
+        if (xz.length / 2 >= maxVertices) return -1;
 
         const v = mesh.insert(x, y);
         if (v < 0 || v !== xz.length / 2) return -1; // индексы в mesh и в xz совпадают

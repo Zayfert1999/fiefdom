@@ -40,6 +40,8 @@ export interface DecorationResult {
 /** Результат обрезки дорог */
 export interface ClippingResult {
     readonly clippedLines: ReadonlyMap<string, MultiPolygon>;
+    /** Ленты, чьи кольца переданы напрямую, без булева вычитания. */
+    readonly unclippedLines: ReadonlySet<string>;
 }
 
 /** Результат вычисления полей */

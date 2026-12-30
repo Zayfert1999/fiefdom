@@ -8,7 +8,7 @@ import { HALF } from '../generators/sides';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import type { Noise2D } from '../../math/perlin';
 import type { RoadDeformationSettings } from '../geometryPostProcessor';
-import { countSelfIntersections } from '../../math/ringOverlap';
+import { hasSelfIntersections } from '../../math/ringOverlap';
 import { buildLineRibbon, computeLineNormals, type sampleRoad, type TessellatedLine } from '../tessellate';
 
 const SCALES = [1, 0.5, 0] as const;
@@ -82,7 +82,7 @@ export function checkRoadRibbon(
                 || cross(right[i - 1], right[i], left[i]) <= EPS) return { reason: 'сечение', problem: point };
         }
     }
-    if (countSelfIntersections(roadRing(line), true)) return { reason: 'самопересечение' };
+    if (hasSelfIntersections(roadRing(line), true)) return { reason: 'самопересечение' };
     return undefined;
 }
 

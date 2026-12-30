@@ -26,6 +26,8 @@ import { buildLineRibbon, sampleRoad } from '../tile/tessellate';
 import { deformCities, type CityDiagnostic } from '../tile/cities/cityDeformation';
 import { preservesRoadContacts, processTileGeometry as processTile, type ProcessOptions } from '../tile/geometryProcessor';
 import { intersectPolygons } from '../math/booleanOps';
+import { pointInPolygon } from '../math/pointInPolygon';
+import { computeFieldPolygons } from '../tile/generators/field';
 import { buildTileMesh } from '../tile/tileMesh';
 import {
     CLIPPER_DEPENDENT_CODES,
@@ -701,6 +703,8 @@ describe('совместная проверка дорожных лент и п�
             const line = result.tessellation.lines.get('road')!;
             const area = result.tessellation.areas.get('city')!;
             expect(intersectPolygons([[roadRing(line)]], area, 4)).toHaveLength(1);
+            expect(result.clipping.unclippedLines.has('road')).toBe(false);
+            expect(intersectPolygons(result.clipping.clippedLines.get('road')!, area, 8)).toEqual([]);
             expect(result.invalidRoads).toEqual(['road']);
         }
         expect(reasons).toEqual(new Set(['базовая геометрия']));
@@ -828,6 +832,15 @@ describe('площади на перекрёстках', () => {
 // ✂️ БУЛЕВЫ ОПЕРАЦИИ (нужен настоящий clipper2-ts)
 describe('булевы операции', () => {
     const audits = auditTiles(tiles, GENERATED);
+
+    it('сохраняет отдельное поле и его отверстие внутри кольцевого препятствия', () => {
+        const square = (radius: number): Point[] =>
+            [[-radius, -radius], [radius, -radius], [radius, radius], [-radius, radius]];
+        const fields = computeFieldPolygons([[square(30), square(20)], [square(5)]]);
+        const inside = (x: number) => fields.some(polygon => pointInPolygon([x, 0], polygon));
+        expect(fields.map(polygon => polygon.length)).toEqual([2, 2]);
+        expect([0, 10, 25, 40].map(inside)).toEqual([false, true, false, true]);
+    });
 
     it.each(audits.map((a) => a.tileId))('%s: все поля получили полигоны, дороги не вырезаны', (tileId) => {
         const audit = byId(audits).get(tileId)!;

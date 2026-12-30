@@ -1,7 +1,7 @@
 /** Проверки пересечения и касания колец, используемых в геометрии. */
 import { describe, it, expect } from 'vitest';
 import type { Ring } from '@fiefdom/shared/geometry/types';
-import { ringsOverlap, ringBounds, boundsOverlap } from './ringOverlap';
+import { ringsOverlap, ringBounds, boundsOverlap, countSelfIntersections, hasSelfIntersections } from './ringOverlap';
 
 const square = (x: number, y: number, size = 10): Ring => [
     [x, y],
@@ -54,5 +54,17 @@ describe('ограничивающие прямоугольники', () => {
     it('касающиеся и перекрывающиеся прямоугольники — «возможно»', () => {
         expect(boundsOverlap(ringBounds(square(0, 0)), ringBounds(square(10, 0)))).toBe(true);
         expect(boundsOverlap(ringBounds(square(0, 0)), ringBounds(square(5, 5)))).toBe(true);
+    });
+});
+
+describe('самопересечение кольца', () => {
+    it('сохраняет общий критерий пересечения и отдельный учёт касаний', () => {
+        const crossing: Ring = [[0, 0], [4, 4], [0, 4], [4, 0]];
+        const touching: Ring = [[0, 0], [4, 0], [4, 4], [2, 0], [0, 4]];
+        expect(hasSelfIntersections(square(0, 0), true)).toBe(false);
+        expect(hasSelfIntersections(crossing)).toBe(true);
+        expect(hasSelfIntersections(touching)).toBe(false);
+        expect(hasSelfIntersections(touching, true)).toBe(true);
+        expect(countSelfIntersections(touching, true)).toBe(2);
     });
 });

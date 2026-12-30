@@ -378,7 +378,9 @@ class MeshBuilder {
         } else {
             this.terrainFallbacks++;
             const tri = this.triangulate(rings);
-            const refined = refineTriangles(tri.flat, tri.triangles, tp.gridStep, budget);
+            // Если контур сам превышает бюджет, запасная сетка сохраняет
+            // все его вершины для стыков. На измельчение бюджета уже нет.
+            const refined = refineTriangles(tri.flat, tri.triangles, tp.gridStep, Math.max(budget, tri.flat.length / 2));
             surface = {
                 xz: refined.xz,
                 triangles: refined.triangles,
@@ -677,26 +679,21 @@ export function buildTileMesh(
     for (const [featureId, multi] of geometry.clipping.clippedLines) {
         const line = geometry.tessellation.lines.get(featureId);
         const cuts = geometry.decorations.junctionCuts.get(featureId) ?? [];
+        const unclipped = geometry.clipping.unclippedLines.has(featureId);
         const seams: Edge[] = [];
         if (line) for (const cut of cuts) {
             const edge: Edge = [line.left[cut.index], line.right[cut.index]];
-            if (!multi.some(polygon => polygon[0].some((a, i, ring) => sameEdge(a, ring[(i + 1) % ring.length], edge)))) continue;
+            if (!unclipped && !multi.some(polygon =>
+                polygon[0].some((a, i, ring) => sameEdge(a, ring[(i + 1) % ring.length], edge)))) continue;
             seams.push(edge);
             const junction = junctionSeams.get(cut.junctionIndex);
             if (junction) junction.push(edge);
             else junctionSeams.set(cut.junctionIndex, [edge]);
         }
-        if (line && multi.length === 1 && multi[0].length === 1) {
+        if (line && unclipped) {
             const [from, to] = roadSectionRange(line, cuts);
-            const ring = multi[0][0];
-            const count = to - from + 1;
-            // Поперечники перекрёстков сохраняют порядок сечений. После настоящего
-            // вычитания города контур может иметь другую форму.
-            if (count >= 2 && ring.length === 2 * count && ring.every((point, i) =>
-                samePoint(point, i < count ? line.left[from + i] : line.right[to - (i - count)]))) {
-                builder.addRoadRibbon(featureId, line, from, to, ring, top('road'), p.baseHeight, seams);
-                continue;
-            }
+            builder.addRoadRibbon(featureId, line, from, to, multi[0][0], top('road'), p.baseHeight, seams);
+            continue;
         }
         for (const polygon of multi) {
             builder.addPolygon(featureId, 'road', polygon, top('road'), p.baseHeight, seams);

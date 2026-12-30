@@ -110,7 +110,7 @@
   "unitContactShadows": {
     "enabled": true,
     "color": "#293126",
-    "opacity": 1,
+    "opacity": 0.75,
     "widthScale": 1.5,
     "depthScale": 1.5,
     "baseHeightRatio": 0.15,
@@ -163,7 +163,7 @@
       "inset": 4,
       "length": 18,
       "width": 3.8,
-      "colorLighten": 0.15,
+      "colorLighten": 0,
       "opacity": 1,
       "innerBorder": {
         "width": 0.6,

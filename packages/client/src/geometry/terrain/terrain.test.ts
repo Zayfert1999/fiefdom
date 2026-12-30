@@ -324,7 +324,17 @@ describe('triangulateFieldUniform', () => {
     });
 
     it('соблюдает лимит вершин (шаг сетки растёт)', () => {
-        expect(triangulateFieldUniform(NOTCH, 0.5, 600)!.xz.length / 2).toBeLessThan(900);
+        const grid = triangulateFieldUniform(NOTCH, 0.5, 600)!;
+        expect(grid.xz.length / 2).toBeLessThanOrEqual(600);
+        expect(grid).toEqual(triangulateFieldUniform(NOTCH, 0.5, 600));
+    });
+
+    it('использует запасную сетку без потери точек стыка, если бюджет меньше контура', () => {
+        expect(triangulateFieldUniform([SQUARE], 10, 3)).toBeNull();
+        const mesh = regionMesh([SQUARE], { ...GEOMETRY_PARAMS.mesh, terrain: { ...TERRAIN, maxVertices: 3 } });
+        expect(mesh.stats.terrainFallbacks).toBe(1);
+        expect(capVertexKeys(mesh).size).toBe(4);
+        expect(mesh.stats.maxTopDeviation).toBeLessThan(1e-6);
     });
 });
 
@@ -580,7 +590,7 @@ describe('бандл тайла', () => {
     const geometry = {
         tessellation: { areas: new Map([['city1', [[[[-30, -50], [30, -50], [30, -10], [-30, -10]]]]]]), lines: new Map() },
         decorations: { junctions: [], junctionRings: [], junctionCuts: new Map() },
-        clipping: { clippedLines: new Map() },
+        clipping: { clippedLines: new Map(), unclippedLines: new Set() },
         fields: { fieldPolygons: [NOTCH] }, // та же ссылка, что в fieldGeometries: по ней определяется владелец
         assignments: { fieldGeometries: new Map([['field1', [NOTCH]]]) },
     } as never;

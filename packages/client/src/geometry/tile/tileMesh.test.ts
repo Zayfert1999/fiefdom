@@ -227,6 +227,7 @@ describe('Т-перекрёсток с городом', () => {
         let seamCount = 0;
         for (const [id, cuts] of geometry.decorations.junctionCuts) {
             expect(cuts).toHaveLength(1);
+            expect(geometry.clipping.unclippedLines.has(id)).toBe(true);
             const [{ index, atStart }] = cuts;
             const line = geometry.tessellation.lines.get(id)!;
             const sections = atStart ? line.center.length - index : index + 1;

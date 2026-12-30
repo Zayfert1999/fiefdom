@@ -120,6 +120,15 @@ export function ringsTouch(first: Ring, second: Ring, margin = 1e-9): boolean {
 
 /** Число самопересечений замкнутого кольца (O(n²), кольца небольшие) */
 export function countSelfIntersections(ring: Ring, includeTouches = false): number {
+    return scanSelfIntersections(ring, includeTouches, Infinity);
+}
+
+/** Останавливает перебор после первого недопустимого пересечения. */
+export function hasSelfIntersections(ring: Ring, includeTouches = false): boolean {
+    return scanSelfIntersections(ring, includeTouches, 1) !== 0;
+}
+
+function scanSelfIntersections(ring: Ring, includeTouches: boolean, limit: number): number {
     const n = ring.length;
     if (n < 4) return 0;
 
@@ -138,7 +147,10 @@ export function countSelfIntersections(ring: Ring, includeTouches = false): numb
             if (segmentsCross(a, b, c, d) || (includeTouches && (
                 distanceToSegment(a, c, d) <= 1e-9 || distanceToSegment(b, c, d) <= 1e-9 ||
                 distanceToSegment(c, a, b) <= 1e-9 || distanceToSegment(d, a, b) <= 1e-9
-            ))) count++;
+            ))) {
+                count++;
+                if (count === limit) return count;
+            }
         }
     }
     return count;

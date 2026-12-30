@@ -12,7 +12,7 @@ import {
     type TessellationParams,
 } from './tessellate';
 import { intersectPolygons, subtractPolygons } from '../math/booleanOps';
-import { ringBounds, boundsOverlap, countSelfIntersections, ringsTouch } from '../math/ringOverlap';
+import { ringBounds, boundsOverlap, hasSelfIntersections, ringsTouch } from '../math/ringOverlap';
 import { junctionPlacement, type JunctionProps } from './roads/junctionPlacement';
 import { generateJunction, junctionPorts, junctionDepth, type JunctionParams } from './roads/junction';
 import { computeFieldPolygons, assignFieldFeaturesDetailed } from './generators/field';
@@ -186,22 +186,31 @@ export function processTileGeometry(
     });
     const baseRings = new Map([...baseLines].map(([id, line]) =>
         [id, buildRoadPolygon(line, decorations.junctionCuts.get(id) ?? []) ?? []]));
-    const staticAreas = (cityAreas: CityAreas) => new Map([...areas, ...cityAreas]);
+    const staticAreas = (cityAreas: CityAreas): CityAreas => new Map([...areas, ...cityAreas]);
+    const clippers = new WeakMap<CityAreas, ReturnType<typeof createRoadClipper>>();
     const build = (tile: TileSurface, rings = baseRings): TileGeometryResult => {
-        const clipping = clipLines(rings, tile.tessellation.areas);
+        const { areas } = tile.tessellation;
+        let clip = clippers.get(areas);
+        if (!clip) {
+            clip = createRoadClipper(areas);
+            clippers.set(areas, clip);
+        }
+        const clipping = clip(rings);
         const fields = computeFields(tile.tessellation, clipping, decorations);
         return { ...tile, garden, clipping, fields, assignments: assignFieldPolygons(features, fields) };
     };
 
     let baseCityTile: TileGeometryResult | undefined;
     let acceptedCityTile: TileGeometryResult | undefined;
+    let checkCityContacts: ReturnType<typeof createCityContactCheck> | undefined;
+    const before = surface(baseLines, staticAreas(cities));
     // У прямого угла диагональ половин стены выступает дальше самой кромки.
     // Резервируем этот вынос до выбора шума, пока контур можно ослабить.
     const gardenMargin = GARDEN_CITY_GAP + Math.SQRT1_2 * (options.gardenWallWidth ?? 0);
     const city = deformCities(cities, noise && noise(citySettings.areaFrequency), citySettings, candidate => {
         if (garden && !keepsGardenClear(candidate, garden.footprint, gardenMargin)) return 'зазор у сада';
-        const before = surface(baseLines, staticAreas(cities));
-        const conflict = findCityConflict(cities, candidate, before, baseRings);
+        checkCityContacts ??= createCityContactCheck(cities, before, baseRings);
+        const conflict = checkCityContacts(candidate);
         if (conflict) return conflict;
         // На свободном тайле корректный простой город с теми же портами
         // оставляет топологию поля неизменной.
@@ -214,7 +223,8 @@ export function processTileGeometry(
         return undefined;
     });
     if (cities.size) options.onCityDiagnostic?.(city.diagnostic);
-    const finalAreas = staticAreas(city.areas);
+    const finalAreas = acceptedCityTile?.tessellation.areas ??
+        (city.areas === cities ? before.tessellation.areas : staticAreas(city.areas));
     const reference = acceptedCityTile ?? baseCityTile;
     const sampler = roadSettings.noiseAmplitude ? noise && noise(roadSettings.noiseFrequency) : undefined;
     const obstacles: RoadObstacle[] =
@@ -367,26 +377,38 @@ function keepsGardenClear(cities: CityAreas, garden: Polygon, margin: number): b
     return true;
 }
 
-function findCityConflict(
-    before: CityAreas, after: CityAreas, surface: TileSurface, roadRings: ReadonlyMap<string, Ring>,
-): CityRejection | undefined {
-    for (const [id, city] of after) {
-        const base = before.get(id)!;
-        const changed = (ring: Ring | null) => !preservesRoadContacts(areaContacts(ring, base), areaContacts(ring, city));
-        if (surface.monastery?.footprint && changed(surface.monastery.footprint[0])) return 'пересечение с монастырём';
-        if (surface.decorations.junctionRings.some(changed)) return 'перекрёсток';
-        for (const [roadId, line] of surface.tessellation.lines) {
-            const cuts = surface.decorations.junctionCuts.get(roadId) ?? [];
-            const inside = (p: Ring[number], polygons: MultiPolygon) => polygons.some(poly => pointInPolygon(p, poly));
-            const [start, end] = roadSectionRange(line, cuts);
-            const ring = roadRings.get(roadId)!;
-            const original = areaContacts(ring, base);
-            const movedCity = areaContacts(ring, city);
-            if (!preservesRoadContacts(original, movedCity) ||
-                [line.center[start], line.center[end]].some(p => inside(p, base) !== inside(p, city))) return 'вход дороги';
-
-        }
+function createCityContactCheck(
+    before: CityAreas, surface: TileSurface, roadRings: ReadonlyMap<string, Ring>,
+): (after: CityAreas) => CityRejection | undefined {
+    const sites: { ring: Ring; reason: CityRejection; ends: Ring }[] = [];
+    if (surface.monastery?.footprint) {
+        sites.push({ ring: surface.monastery.footprint[0], reason: 'пересечение с монастырём', ends: [] });
     }
+    for (const ring of surface.decorations.junctionRings) {
+        sites.push({ ring, reason: 'перекрёсток', ends: [] });
+    }
+    for (const [id, line] of surface.tessellation.lines) {
+        const [start, end] = roadSectionRange(line, surface.decorations.junctionCuts.get(id) ?? []);
+        sites.push({ ring: roadRings.get(id)!, reason: 'вход дороги', ends: [line.center[start], line.center[end]] });
+    }
+    const inside = (point: Ring[number], area: MultiPolygon) => area.some(poly => pointInPolygon(point, poly));
+    const references = [...before].map(([id, area]) => ({
+        id,
+        contacts: sites.map(site => ({
+            ...site,
+            overlap: areaContacts(site.ring, area),
+            endsInside: site.ends.map(point => inside(point, area)),
+        })),
+    }));
+    return after => {
+        for (const { id, contacts } of references) {
+            const city = after.get(id)!;
+            for (const { ring, reason, ends, overlap, endsInside } of contacts) {
+                if (!preservesRoadContacts(overlap, areaContacts(ring, city)) ||
+                    ends.some((point, i) => endsInside[i] !== inside(point, city))) return reason;
+            }
+        }
+    };
 }
 
 /** Связные контакты должны остаться в своих зонах. Изменение площади и формы допустимо. */
@@ -440,7 +462,7 @@ function generateDecorations(
         minRingPoints: 3,
     };
     const junctionRings = junctionGeometries.map(geo => tessellateArea(geo, ringParams));
-    if (junctionRings.some(ring => ring.length < 3 || countSelfIntersections(ring, true))) {
+    if (junctionRings.some(ring => ring.length < 3 || hasSelfIntersections(ring, true))) {
         throw new Error('Некорректный контур перекрёстка');
     }
 
@@ -456,38 +478,44 @@ function generateDecorations(
 }
 
 // ЭТАП 4: ОБРЕЗКА ДОРОГ
-function clipLines(
-    roadRings: ReadonlyMap<string, Ring>,
-    areas: CityAreas,
-): ClippingResult {
-    const clippedLines = new Map<string, MultiPolygon>();
-    const areaObstacles: Polygon[] = [...areas.values()].flat();
+function createRoadClipper(areas: CityAreas): (roadRings: ReadonlyMap<string, Ring>) => ClippingResult {
+    const obstacles = [...areas.values()].flat().map(polygon => ({ polygon, bounds: ringBounds(polygon[0]) }));
+    // В повторном проходе меняется одна лента. Остальные кольца и препятствия
+    // сохраняют ссылочную идентичность, поэтому их можно повторно не обрезать.
+    const cache = new WeakMap<Ring, { polygons: MultiPolygon; unclipped: boolean }>();
 
-    for (const [id, ring] of roadRings) {
-        if (ring.length < 3) continue;
-        let clipped: MultiPolygon = [[ring]];
-
+    const clipRing = (ring: Ring) => {
+        let polygons: MultiPolygon = [[ring]];
+        let unclipped = true;
         // Вычитание у Clipper округляет координаты, поэтому его вызываем, только когда
-        // препятствие может задеть дорогу: иначе дорога вернулась бы чуть сдвинутой
+        // есть площадь пересечения, иначе координаты шва могли бы сдвинуться.
         const bounds = ringBounds(ring);
-        const mayTouch = (obstacle: Ring): boolean => boundsOverlap(bounds, ringBounds(obstacle));
-
-        for (const obstacle of areaObstacles) {
-            // Проверяем площадь пересечения, чтобы не пропустить ленту
-            // через округление Clipper из-за одного пересечения габаритов.
-            if (!mayTouch(obstacle[0]) || !intersectPolygons(clipped, [obstacle], CONTACT_PRECISION).length) continue;
-            clipped = subtractPolygons(clipped, [obstacle]);
-            if (clipped.length === 0) break;
+        for (const obstacle of obstacles) {
+            if (!boundsOverlap(bounds, obstacle.bounds) ||
+                !intersectPolygons(polygons, [obstacle.polygon], CONTACT_PRECISION).length) continue;
+            polygons = subtractPolygons(polygons, [obstacle.polygon]);
+            unclipped = false;
+            if (polygons.length === 0) break;
         }
 
-        if (clipped.length > 0) {
-            clippedLines.set(id, clipped);
-        } else {
-            logger.warn('geometry', 'road-clipped-away', 'Полигон дороги полностью вырезан');
+        if (polygons.length === 0) logger.warn('geometry', 'road-clipped-away', 'Полигон дороги полностью вырезан');
+        return { polygons, unclipped };
+    };
+    return roadRings => {
+        const clippedLines = new Map<string, MultiPolygon>();
+        const unclippedLines = new Set<string>();
+        for (const [id, ring] of roadRings) {
+            if (ring.length < 3) continue;
+            let result = cache.get(ring);
+            if (!result) {
+                result = clipRing(ring);
+                cache.set(ring, result);
+            }
+            if (result.polygons.length) clippedLines.set(id, result.polygons);
+            if (result.unclipped) unclippedLines.add(id);
         }
-    }
-
-    return { clippedLines };
+        return { clippedLines, unclippedLines };
+    };
 }
 
 // ЭТАП 5: ВЫЧИСЛЕНИЕ ПОЛЕЙ

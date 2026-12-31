@@ -1,17 +1,22 @@
-/** Клиентские действия на доске: примерка, выбор мипла, обратная связь при отказе и откат хода. */
+/** Клиентские действия на доске: примерка, выбор фигурки и откат хода. */
+import { createPlacedUnit, getPlacedUnits, withPlacedUnits } from '@fiefdom/shared/game/placedUnits';
+import { checkUnitPlacement } from '@fiefdom/shared/game/moveActions';
+import type { UnitTypeId } from '@fiefdom/shared/game/unitRegistry';
 import { logger } from '@/utils/logger';
 import type { StateCreator } from 'zustand';
-import type { PreviewTile } from '@fiefdom/shared/game/types';
+import type { PreviewTile, Spot } from '@fiefdom/shared/game/types';
 import type { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { applyTileToBoardAndRM, getValidRotations } from '@fiefdom/shared/game/tileUtils';
 import type { GameStore } from '../useGameStore';
-import type { MoveSnapshot, PlacementAnimation } from '../types';
+import type { MoveSnapshot, PlacementAnimation, UnitActionDraft, UnitActionSelection } from '../types';
 import { audioManager } from '@/audio/audioManager';
+import { activeUnitDraft, matchesPlacementChoice } from '../unitActionSelectors';
 
 export interface ClientSlice {
     previewTile: PreviewTile | null;
     previewRegionManager: RegionManager | null;
     moveSnapshot: MoveSnapshot | null;
+    unitActionDraft: UnitActionDraft | null;
 
     debugSelectedTile: { x: number; y: number } | null;
     placementAnimation: PlacementAnimation | null;
@@ -21,16 +26,47 @@ export interface ClientSlice {
     rotatePreview: () => void;
     cancelPreview: () => void;
     rollbackMove: () => void;
-    selectMeepleSpot: (featureId: string, x: number, y: number) => void;
-    removePlacedMeeple: () => void;
+    selectUnitType: (unitType: UnitTypeId) => void;
+    selectUnitAction: (action: UnitActionSelection, spot?: Spot) => void;
+    clearUnitSelection: () => void;
     setDebugSelectedTile: (coords: { x: number; y: number } | null) => void;
     debugForceEndGame: () => void;
+}
+
+function previewUnitSelection(state: GameStore, action: UnitActionSelection | null, spot?: Spot) {
+    const preview = state.moveSnapshot?.previewTile;
+    const player = state.players[state.currentTurn];
+    if (!preview || !player) return null;
+    const key = `${preview.x},${preview.y}`;
+    const tile = state.board.get(key);
+    if (!tile) return null;
+    const units = getPlacedUnits(tile).filter(unit => !unit.isTemporary);
+    let previewRegionManager: RegionManager | null = null;
+    if (action?.type === 'placeUnit') {
+        if (!spot || !Number.isFinite(spot.x) || !Number.isFinite(spot.y) ||
+            !checkUnitPlacement(player, state.regionManager, key, tile, action).ok) return null;
+        units.push(createPlacedUnit({
+            playerId: player.id, featureId: action.featureId, color: player.color, ...spot, isTemporary: true,
+        }, action.unitType));
+        previewRegionManager = state.regionManager.clone();
+        previewRegionManager.addUnit(`${key}:${action.featureId}`, player.id, action.unitType);
+    }
+    const board = new Map(state.board);
+    board.set(key, withPlacedUnits(tile, units));
+    return { board, previewRegionManager };
+}
+
+function sameUnitAction(a: UnitActionSelection, b: UnitActionSelection | null) {
+    return a.type === 'placeUnit'
+        ? b?.type === 'placeUnit' && a.unitType === b.unitType && a.featureId === b.featureId
+        : b?.type === 'recallUnit' && a.tileKey === b.tileKey && a.unitId === b.unitId;
 }
 
 export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (set, get) => ({
     previewTile: null,
     previewRegionManager: null,
     moveSnapshot: null,
+    unitActionDraft: null,
     debugSelectedTile: null,
     placementAnimation: null,
 
@@ -122,8 +158,8 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
     rollbackMove: () => {
         const state = get();
 
-        if (state.phase !== 'placeMeeple') {
-            logger.warn('game', 'client-slice-warn-4', 'Откат возможен только в фазе placeMeeple');
+        if (state.phase !== 'unitAction') {
+            logger.warn('game', 'client-slice-warn-4', 'Откат возможен только в фазе unitAction');
             return;
         }
 
@@ -153,45 +189,54 @@ export const createClientSlice: StateCreator<GameStore, [], [], ClientSlice> = (
             previewRegionManager: previewTileRegionManager,
             phase: 'placeTile',
             moveSnapshot: null,
+            unitActionDraft: null,
         });
     },
-    selectMeepleSpot: (featureId, mx, my) => {
+    selectUnitType: unitType => {
         const state = get();
-        const preview = state.moveSnapshot?.previewTile;
-        const player = state.players[state.currentTurn];
-        if (state.phase !== 'placeMeeple' || !preview || !player || player.meepleCount <= 0) return;
-
-        const tileKey = `${preview.x},${preview.y}`;
-        const tile = state.board.get(tileKey);
-        const featureKey = `${tileKey}:${featureId}`;
-        if (!tile?.features.some(feature => feature.id === featureId && feature.meepleSpot) ||
-            !state.regionManager.canPlaceMeeple(featureKey) || !Number.isFinite(mx) || !Number.isFinite(my)) {
+        const draft = activeUnitDraft(state);
+        const tile = state.moveSnapshot?.previewTile;
+        if (state.phase !== 'unitAction' || !draft || !tile ||
+            draft.unitType === unitType || !draft.availableTypes.includes(unitType)) return;
+        const selected = draft.selected;
+        const nextPlacement = selected?.type === 'placeUnit' ? draft.actions.find(action =>
+            action.type === 'placeUnit' && action.unitType === unitType && action.featureId === selected.featureId) : undefined;
+        if (nextPlacement?.type === 'placeUnit') {
+            const spot = getPlacedUnits(state.board.get(`${tile.x},${tile.y}`)).find(unit => unit.isTemporary);
+            const preview = previewUnitSelection(state, nextPlacement, spot && { x: spot.x, y: spot.y });
+            if (preview) {
+                set({ ...preview, unitActionDraft: { ...draft, unitType, selected: nextPlacement } });
+                return;
+            }
+        }
+        const preview = selected ? previewUnitSelection(state, null) : null;
+        set({ ...preview, unitActionDraft: { ...draft, unitType, selected: null } });
+    },
+    selectUnitAction: (action, spot) => {
+        const state = get();
+        const draft = activeUnitDraft(state);
+        if (!draft) return;
+        const unitType = action.type === 'placeUnit' ? action.unitType
+            : getPlacedUnits(state.board.get(action.tileKey)).find(unit => unit.id === action.unitId)?.unitType;
+        if (!unitType || (action.type === 'placeUnit' && !matchesPlacementChoice(draft, action)) || !draft.actions.some(candidate =>
+            candidate.type !== 'skip' && sameUnitAction(action, candidate))) {
             audioManager.playSfx('invalid');
             return;
         }
-
-        // Примерка видна на сцене, но запас игрока меняется только при подтверждении.
-        const newBoard = new Map(state.board);
-        newBoard.set(tileKey, {
-            ...tile,
-            meeple: { playerId: player.id, featureId, color: player.color, x: mx, y: my, isTemporary: true },
-        });
-        const previewRegionManager = state.regionManager.clone();
-        previewRegionManager.addMeeple(featureKey, player.id);
-        previewRegionManager.addOwner(featureKey, player.id);
-        set({ board: newBoard, previewRegionManager });
+        if (sameUnitAction(action, draft.selected)) {
+            state.clearUnitSelection();
+            return;
+        }
+        const preview = previewUnitSelection(state, action, spot);
+        if (preview) set({ ...preview, unitActionDraft: { ...draft, unitType, selected: action } });
+        else audioManager.playSfx('invalid');
     },
-
-    removePlacedMeeple: () => {
+    clearUnitSelection: () => {
         const state = get();
-        const preview = state.moveSnapshot?.previewTile;
-        if (state.phase !== 'placeMeeple' || !preview) return;
-        const key = `${preview.x},${preview.y}`;
-        const tile = state.board.get(key);
-        if (!tile?.meeple?.isTemporary) return;
-        const board = new Map(state.board);
-        board.set(key, { ...tile, meeple: undefined });
-        set({ board, previewRegionManager: null });
+        const draft = activeUnitDraft(state);
+        if (state.phase !== 'unitAction' || !draft?.selected) return;
+        const preview = previewUnitSelection(state, null);
+        if (preview) set({ ...preview, unitActionDraft: { ...draft, selected: null } });
     },
 
     debugForceEndGame: () => {

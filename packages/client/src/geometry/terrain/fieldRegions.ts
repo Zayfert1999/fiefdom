@@ -25,7 +25,7 @@
 import type { Polygon } from '@fiefdom/shared/geometry/types';
 import type { TerrainFlatten } from './terrainFlatten';
 import { pointInPolygon } from '../math/pointInPolygon';
-import { ringBounds } from '../math/ringOverlap';
+import { boundsOverlap, ringBounds } from '../math/ringOverlap';
 import {
     BOARD_TILE_SIZE,
     normalizeWorldPolygon,
@@ -57,7 +57,7 @@ export interface FieldRegionTile {
     /** id бандла: разные бандлы в одной клетке — разные регионы */
     readonly tileId: string;
     readonly fields: readonly FieldPolygonRef[];
-    readonly flatten?: TerrainFlatten;
+    readonly flattenAreas?: readonly TerrainFlatten[];
 }
 
 export interface FieldRegion {
@@ -152,7 +152,7 @@ export function buildFieldRegionMeshes(
     cache?: FieldRegionMeshCache
 ): FieldRegionMesh[] {
     const paramsKey = JSON.stringify(params);
-    const areas = tiles.flatMap(tile => tile.flatten ? [tile.flatten] : []);
+    const areas = tiles.flatMap(tile => tile.flattenAreas ?? []);
     const used = new Set<string>();
     const result: FieldRegionMesh[] = [];
 
@@ -160,12 +160,7 @@ export function buildFieldRegionMeshes(
         // В ключ входят только зоны, способные изменить вершины этого региона.
         // Это сохраняет кэш полей при добавлении монастыря в другом месте доски.
         const bounds = areas.length ? region.polygons.map(([outer]) => ringBounds(outer)) : [];
-        const nearby = areas.filter(({ x, z, radius, fade }) => {
-            const reach = Math.min(BOARD_TILE_SIZE / 2, radius + fade);
-            return bounds.some(({ minX, maxX, minY, maxY }) =>
-                x - reach < maxX && x + reach > minX && z - reach < maxY && z + reach > minY
-            );
-        });
+        const nearby = areas.filter(area => bounds.some(bound => boundsOverlap(area.bounds, bound, 0)));
         const key = `${region.signature}|${paramsKey}|${nearby.map(area => JSON.stringify(area)).sort().join(';')}`;
         used.add(key);
 

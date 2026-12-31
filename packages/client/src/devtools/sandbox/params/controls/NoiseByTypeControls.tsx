@@ -1,6 +1,6 @@
 /** Профили городских контуров и дорожных лент в общей конфигурации песочницы. */
 import { memo } from 'react';
-import type { CityNoiseSettings, RoadNoiseSettings } from '@/geometry/index.ts';
+import type { CityNoiseSettings, RoadDeformationSettings } from '@/geometry/index.ts';
 import type { GeometryParams } from '@/geometry/config/geometryParams';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import { ParamNumber, ResetButton } from './base';
@@ -16,12 +16,11 @@ const CITY_FIELDS: readonly Field<keyof CityNoiseSettings>[] = [
   { key: 'areaFrequency', label: 'Частота' },
   { key: 'fadeDistance', label: 'Дистанция затухания' },
 ];
-const ROAD_FIELDS: readonly Field<keyof RoadNoiseSettings>[] = [
-  { key: 'lineAmplitude', label: 'Амплитуда оси' },
-  { key: 'lineFrequency', label: 'Частота' },
-  { key: 'widthVariation', label: 'Вариация полуширины' },
+const ROAD_FIELDS: readonly Field<keyof RoadDeformationSettings>[] = [
+  { key: 'deformationAmplitude', label: 'Основной изгиб' },
+  { key: 'noiseAmplitude', label: 'Амплитуда Перлина' },
+  { key: 'noiseFrequency', label: 'Частота' },
   { key: 'endpointLockLength', label: 'Закреплённый участок' },
-  { key: 'fadeDistance', label: 'Дистанция затухания' },
 ];
 
 interface NoiseByTypeControlsProps {

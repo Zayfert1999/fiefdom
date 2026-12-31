@@ -1,28 +1,30 @@
 /** Граница ошибок React и общий экран восстановления клиента. */
+import { useTranslation } from 'react-i18next';
 import { TriangleAlert, ClipboardList, Download, RotateCw } from 'lucide-react';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { cleanDiagnosticText, downloadDiagnosticReport, logger } from '@/utils/logger';
 import styles from './ErrorBoundary.module.css';
 
-export function ErrorFallback({ name, message, retry }: {
-  name?: string;
+export function ErrorFallback({ kind = 'render', message, retry }: {
+  kind?: 'startup' | 'board' | 'render';
   message?: string;
   retry: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className={styles.panel} role="alert">
       <TriangleAlert size={36} aria-hidden="true" />
-      <h2>Что-то пошло не так</h2>
-      <p>В компоненте <strong>{name ?? 'игровое поле'}</strong> произошла ошибка.</p>
+      <h2>{t("errors.renderTitle")}</h2>
+      <p>{t(kind === 'render' ? 'errors.renderBody' : 'errors.' + kind)}</p>
       {message && (
         <details>
-          <summary><ClipboardList size={16} aria-hidden="true" /> Детали ошибки</summary>
+          <summary><ClipboardList size={16} aria-hidden="true" /> {t("errors.details")}</summary>
           <div>{cleanDiagnosticText(message)}</div>
         </details>
       )}
       <div className={styles.actions}>
-        <button onClick={retry}><RotateCw size={16} aria-hidden="true" /> Попробовать снова</button>
-        <button onClick={() => window.location.reload()}>Перезагрузить игру</button>
+        <button onClick={retry}><RotateCw size={16} aria-hidden="true" /> {t("common.retry")}</button>
+        <button onClick={() => window.location.reload()}>{t("errors.reload")}</button>
         <DownloadReport />
       </div>
     </div>
@@ -30,9 +32,10 @@ export function ErrorFallback({ name, message, retry }: {
 }
 
 function DownloadReport() {
+  const { t } = useTranslation();
   return (
     <button onClick={downloadDiagnosticReport}>
-      <Download size={16} aria-hidden="true" /> Скачать отчёт об ошибке
+      <Download size={16} aria-hidden="true" /> {t("errors.downloadReport")}
     </button>
   );
 }
@@ -67,6 +70,6 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (!this.state.failed) return this.props.children;
     if (this.props.fallback) return <>{this.props.fallback}<DownloadReport /></>;
-    return <ErrorFallback name={this.props.name} message={this.state.error?.message} retry={this.handleReset} />;
+    return <ErrorFallback message={this.state.error?.message} retry={this.handleReset} />;
   }
 }

@@ -5,6 +5,7 @@ import svgr from 'vite-plugin-svgr';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, URL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 // 💾 DEV-ЭНДПОИНТЫ: ЗАПИСЬ ПАРАМЕТРОВ ПЕСОЧНИЦЫ
 // Каждый маршрут сохраняет свой файл. На preview песочница предлагает скачать JSON.
@@ -14,7 +15,24 @@ import { fileURLToPath, URL } from 'node:url';
 // и пройти тот же валидатор, что при загрузке в игре или песочнице.
 const PARAMS_MAX_BYTES = 256 * 1024;
 
-function paramsSavePlugin(route: string, file: string, modulePath: string, parser: string): Plugin {
+/** В штатном формате каталога оставляет форматирование соседних полей и тайлов. */
+function renderCityDepthEdit(existing: string, patch: unknown, next: unknown): string {
+  const { tileId, featureId, depth } = patch as { tileId: string; featureId: string; depth: number };
+  const ids = [...existing.matchAll(/"id"\s*:\s*("(?:[^"\\]|\\.)*")/g)];
+  const tileIndex = ids.findIndex(id => JSON.parse(id[1]) === tileId);
+  const featureIndex = ids.findIndex((id, index) => index > tileIndex && JSON.parse(id[1]) === featureId);
+  if (tileIndex >= 0 && featureIndex > tileIndex) {
+    const start = ids[featureIndex].index!;
+    const end = ids[featureIndex + 1]?.index ?? existing.length;
+    const changed = existing.slice(start, end).replace(/("depth"\s*:\s*)-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/i, (_, key: string) => key + depth);
+    const candidate = existing.slice(0, start) + changed + existing.slice(end);
+    // Проверяем, что текстовая замена затронула именно выбранный регион.
+    if (isDeepStrictEqual(JSON.parse(candidate), next)) return candidate;
+  }
+  return JSON.stringify(next, null, 2) + '\n';
+}
+
+function paramsSavePlugin(route: string, file: string, modulePath: string, parser: string, patch = false): Plugin {
   const filePath = fileURLToPath(new URL(`./${file}`, import.meta.url));
   return {
     name: `fiefdom-save-${route.slice(3)}`,
@@ -57,14 +75,19 @@ function paramsSavePlugin(route: string, file: string, modulePath: string, parse
             const data: unknown = JSON.parse(text);
 
             const config = await server.ssrLoadModule(modulePath);
-            config[parser](data);
-
             // Сохраняем перевод строк, который уже используется в файле (в репозитории CRLF)
             const existing = fs.existsSync(filePath)
               ? fs.readFileSync(filePath, 'utf-8')
               : '';
             const eol = existing.includes('\r\n') ? '\r\n' : '\n';
-            const output = text.replace(/\r?\n/g, eol);
+            let content = text;
+            if (patch) {
+              const next = config[parser](data, JSON.parse(existing));
+              content = renderCityDepthEdit(existing, data, next);
+            } else {
+              config[parser](data);
+            }
+            const output = content.replace(/\r?\n/g, eol);
 
             // Запись через временный файл, чтобы не оставить обрубок при сбое
             const temp = `${filePath}.tmp`;
@@ -123,6 +146,9 @@ export default defineConfig({
       '/src/geometry/config/geometryParams.ts', 'parseGeometryParams'),
     paramsSavePlugin('/__render-params', 'src/renderer3d/config/renderParams.json',
       '/src/renderer3d/config/renderParams.ts', 'parseRenderParams'),
+    paramsSavePlugin('/__base-city-depth', '../shared/src/content/expansions/base.json',
+      '/@fs/' + normalizePath(fileURLToPath(new URL('../shared/src/content/validation.ts', import.meta.url))),
+      'editBaseCityDepth', true),
   ],
   resolve: {
     alias: {

@@ -1,4 +1,5 @@
 /** Выбирает локальные позиции природных пропсов по контурам тайла и проверенному пресету. */
+import { junctionRadius as defaultJunctionRadius } from './decorBounds';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import type { GeometryParams } from '../config/geometryParams';
@@ -33,7 +34,7 @@ export function placeNature<Model extends ModelFootprint>(
     params: Pick<GeometryParams, 'nature' | 'walls' | 'spots' | 'roadCurbs' | 'shapes'>,
     models: Readonly<Record<NatureCategory, readonly Model[]>>,
     seed = bundle.geometrySeed,
-    junctionRadius = (site: NonNullable<TileBundle['geometry']['junctionProps']>[number]) => site.size,
+    junctionRadius = defaultJunctionRadius,
 ): NatureSite<Model>[] {
     const { nature, walls } = params;
     if (!nature.enabled || bundle.fieldPolygons.length === 0) return [];
@@ -41,7 +42,7 @@ export function placeNature<Model extends ModelFootprint>(
     const cities = bundle.features.filter(feature => feature.type === 'city')
         .flatMap(feature => geometry.tessellation.areas.get(feature.id) ?? []);
     const roads = [...geometry.clipping.clippedLines.values()].flat()
-        .concat(geometry.decorations.plazas.map(ring => [ring]));
+        .concat(geometry.decorations.junctionRings.map(ring => [ring]));
     const monastery = geometry.monastery;
     const gap = nature.clearance;
     // Учитываем максимально выступающие детали ещё до завершения региона.
@@ -54,11 +55,16 @@ export function placeNature<Model extends ModelFootprint>(
     const cityGap = gap.city * TILE_SIZE + wall;
     const monasteryGap = gap.monastery * TILE_SIZE;
     // Щит поднят над городом. Границу посадки задаёт контур города и его стен.
+    // Базовый запас спота задан в мировых единицах, дополнительный отступ — в долях тайла.
     const blockers = [...bundle.spots.values()].map(({ meeple }) => ({
         point: meeple, radius: params.spots.meepleRadius + gap.meeple * TILE_SIZE,
     }));
     for (const site of geometry.junctionProps ?? []) {
         blockers.push({ point: [site.x, site.z], radius: junctionRadius(site) + roadGap });
+    }
+    if (geometry.garden) {
+        const { x, z, radius } = geometry.garden;
+        blockers.push({ point: [x, z], radius });
     }
     const random = createSeededRandom(`${seed}:nature`);
     const sites: NatureSite<Model>[] = [];
@@ -82,7 +88,7 @@ export function placeNature<Model extends ModelFootprint>(
                 if (cities.some(polygon => signedDistanceToPolygon(x, z, polygon) > -radius - cityGap)) continue;
                 if (monastery && (monastery.footprint
                     ? signedDistanceToPolygon(x, z, monastery.footprint) > -radius - monasteryGap
-                    : Math.hypot(x, z) < radius + (monastery.radius ?? monastery.size / 2) + monasteryGap)) continue;
+                    : Math.hypot(x, z) < radius + (monastery.worldScale / 2) + monasteryGap)) continue;
                 if (blockers.some(({ point: [px, pz], radius: clearance }) =>
                     Math.hypot(x - px, z - pz) < clearance + radius)) continue;
                 if (sites.some(site => Math.hypot(x - site.x, z - site.z) < site.radius + radius + TILE_SIZE * 0.01)) continue;

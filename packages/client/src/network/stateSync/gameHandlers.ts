@@ -2,13 +2,15 @@
 // Подтверждённые итоги отмечают завершение партии в клиентском состоянии.
 // Один снимок с ревизией передаёт доску, часы и необязательный результат для Presentation.
 
+import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
+import { MEEPLE_UNIT_ID } from '@fiefdom/shared/game/unitInventory';
 import { logger } from '@/utils/logger';
 import type { GameSocket } from '@/network/socket';
 import { useGameStore } from '@/state/useGameStore';
 import { toast } from '@/state/useToastStore';
-import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
+import { protocolErrorKey } from '@/i18n/protocolError';
 import { applyServerState } from './applyServerState';
-import { FEATURE_LABELS, getDisplayName, isMe } from './helpers';
+import { getPlayerName, isMe } from './helpers';
 
 
 /**
@@ -26,22 +28,6 @@ const CLOCK_WARNING_THRESHOLDS_SEC = [60, 30, 10];
 
 /** Мой банк при прошлом timer-update (для обнаружения пересечения порога) */
 let lastWarnedBankMs: number | null = null;
-
-/** Toast-ы по завершённым регионам: «🏰 Город завершён · Аня +8» */
-function toastCompletedRegions(
-  regions: Array<{ type: string; points: number; winners: string[] }>
-): void {
-  for (const region of regions) {
-    // Регион без победителей (нет миплов) очков не принёс — сообщать нечего
-    if (region.winners.length === 0) continue;
-
-    const label = FEATURE_LABELS[region.type] ?? { icon: '🏁', title: 'Регион' };
-    const winners = region.winners.map(getDisplayName).join(', ');
-    toast.success(`${label.icon} ${label.title} завершён · ${winners} +${region.points}`, {
-      duration: 4500,
-    });
-  }
-}
 
 /** Применяет снимки игры и запускает показ только для новой версии партии. */
 export function registerGameHandlers(socket: GameSocket): void {
@@ -80,7 +66,7 @@ export function registerGameHandlers(socket: GameSocket): void {
     // 5. Игровое состояние
     if (snapshot.gameState && !applyServerState(snapshot.gameState)) return;
 
-    toast.success('🎮 Игра началась!');
+    toast.success('notice.started', { dedupeKey: 'game-start' });
   });
 
   // 🔄 ОБНОВЛЕНИЕ СОСТОЯНИЯ
@@ -94,64 +80,40 @@ export function registerGameHandlers(socket: GameSocket): void {
     if (!applyServerState(gameState, resync ? undefined : presentation, !resync)) return;
     if (resync) return;
 
-    if (gameState.drawnTile && version.turnId !== gameState.turnId) {
-      toast.info('🎴 Ваш ход', { dedupeKey: 'your-turn', duration: 2500 });
+    if (version.turnId !== gameState.turnId) {
+      if (gameState.drawnTile) {
+        toast.info('notice.yourTurn', { dedupeKey: 'your-turn', duration: 2500, priority: true });
+      }
     }
     if (presentation?.kind === 'move') {
+      toast.dismissKey('game-start');
       logger.info('game', 'network-board-advanced', 'Сетевой ход принят', {
         fields: { tiles: useGameStore.getState().board.size },
       });
       if (!isMe(presentation.playerId)) {
-        const name = getDisplayName(presentation.playerId);
-        toast.info(`${name} поставил тайл${presentation.placedTile.meeple ? ' и мипла' : ''}`, { duration: 2500 });
+        const name = getPlayerName(presentation.playerId);
+        const [unit] = getPlacedUnits(presentation.placedTile);
+        const key = !unit ? 'notice.placedTile' : unit.unitType === MEEPLE_UNIT_ID ? 'notice.placedMeeple'
+          : unit.unitType === 'abbot' ? 'notice.placedAbbot' : 'notice.placedPiece';
+        const { x, y } = presentation.placedTile;
+        toast.info(key, {
+          values: { name },
+          tile: { gameId: gameState.gameId, tileKey: `${x},${y}` },
+          duration: 6000,
+        });
       }
-      toastCompletedRegions(presentation.regions);
     }
     if (presentation?.kind === 'final') {
-      if (presentation.regions.length) toast.info('🏁 Финальный подсчёт очков');
       void state.whenScoreAnimationsIdle().then(completed => {
         const current = useGameStore.getState();
         if (!completed || current.roomId !== roomId || current.serverVersion?.gameId !== gameState.gameId ||
             current.serverVersion.revision !== gameState.revision || !current.isConnected || current.isReconnectingToRoom) return;
         useGameStore.setState({ phase: 'gameOver', gameEndTime: Date.now(), placementAnimation: null });
         if (presentation.reason === 'forfeit') {
-          toast.warning('🏳️ Остальные игроки покинули игру — партия завершена', { duration: 8000 });
-        } else if (presentation.reason === 'abandoned') {
-          toast.warning('🏳️ Игра завершена досрочно: игроки перестали ходить', { duration: 8000 });
-        } else {
-          toast.success('🏁 Игра окончена!');
+          toast.warning('notice.forfeit', { duration: 8000 });
         }
       });
     }
-  });
-
-  // ⏰ ХОД ПРОПУЩЕН СЕРВЕРОМ
-  socket.on('game:turn-skipped', ({ gameId, playerId, reason, missedTurns, maxMissedTurns }) => {
-    if (!inGame(gameId)) return;
-
-    // Тайл из руки выброшен; missedTurns — сколько ходов подряд пропущено (maxMissedTurns → выбывает)
-    const counter = `(${missedTurns}/${maxMissedTurns})`;
-    const me = isMe(playerId);
-    const name = getDisplayName(playerId);
-
-    if (reason === 'absent') {
-      // Своё отключение игрок и так видит (связь потеряна) — сообщаем только остальным
-      if (!me) toast.warning(`📴 ${name} не в сети — ход пропущен ${counter}`);
-    } else if (reason === 'afk') {
-      toast.warning(
-        me ? `💤 Вы бездействовали — ход пропущен ${counter}` : `💤 ${name} бездействует — ход пропущен ${counter}`,
-        { dedupeKey: me ? 'turn-timer' : undefined }
-      );
-    }
-  });
-
-  // Предупреждение лично мне: бездействую, ход скоро пропустят
-  socket.on('game:afk-warning', ({ gameId, turnId, secondsLeft }) => {
-    if (!inGame(gameId) || useGameStore.getState().serverVersion?.turnId !== turnId) return;
-    toast.warning(`💤 Вы на месте? Ход пропустят через ${secondsLeft} с — пошевелите мышью`, {
-      dedupeKey: 'afk-warning',
-      duration: 5000,
-    });
   });
 
   // 🚪 ИГРОК ВЫБЫЛ ИЗ ИГРЫ
@@ -162,34 +124,18 @@ export function registerGameHandlers(socket: GameSocket): void {
     if (reason === 'timeout') {
       useGameStore.getState().markPlayerTimedOut(playerId);
       if (isMe(playerId)) {
-        toast.warning('⏰ Время на часах вышло — дальше вы наблюдаете за игрой', {
+        toast.warning('notice.timedOutSelf', {
           dedupeKey: 'abandoned-self',
           duration: 10000,
         });
       } else {
-        toast.warning(`⏰ У ${getDisplayName(playerId)} вышло время — он наблюдает за игрой`, { duration: 7000 });
+        toast.warning('notice.timedOutPlayer', { values: { name: getPlayerName(playerId) }, duration: 7000 });
       }
       return;
     }
 
-    if (isMe(playerId)) {
-      // Выбыли, оставаясь на связи (например, 3 пропуска по бездействию): партию можно досматривать
-      if (reason === 'missed-turns') {
-        toast.error('🚫 Вы выбыли из игры: 3 хода подряд пропущено. Можно досмотреть партию.', {
-          dedupeKey: 'abandoned-self',
-          duration: 10000,
-        });
-      }
-      return;
-    }
-
-    const name = getDisplayName(playerId);
-    toast.warning(
-      reason === 'left'
-        ? `🚪 ${name} покинул игру`
-        : `🚫 ${name} пропустил слишком много ходов и выбыл из игры`,
-      { duration: 6000 }
-    );
+    if (isMe(playerId)) return;
+    toast.warning('notice.leftGame', { values: { name: getPlayerName(playerId) }, duration: 6000 });
   });
 
   // ⏱️ ОБНОВЛЕНИЕ ТАЙМЕРА
@@ -216,18 +162,16 @@ export function registerGameHandlers(socket: GameSocket): void {
       const t = thresholdSec * 1000;
       if (prev > t && bank <= t) {
         toast.warning(
-          thresholdSec >= 60
-            ? `⏱️ На часах осталась ${thresholdSec / 60} мин`
-            : `⏱️ На часах осталось ${thresholdSec} сек`,
-          { dedupeKey: 'clock-warning', duration: 3000 }
+          thresholdSec >= 60 ? 'notice.clockMinute' : 'notice.clockSeconds',
+          { values: { count: thresholdSec >= 60 ? thresholdSec / 60 : thresholdSec }, dedupeKey: 'clock-warning', duration: 3000 }
         );
         break;
       }
     }
   });
 
-  socket.on('error', ({ code, message }) => {
+  socket.on('error', ({ code, detail }) => {
     logger.error('network', 'server-request-failed', 'Сервер отклонил запрос');
-    toast.error(message || getErrorMessage(code), { dedupeKey: `error:${code}` });
+    toast.error(protocolErrorKey(code, detail), { dedupeKey: `error:${code}` });
   });
 }

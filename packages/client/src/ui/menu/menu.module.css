@@ -45,6 +45,8 @@
 .menu > button:not(:first-of-type) svg:first-child { color: var(--ui-accent); }
 .menu > button > span { min-width: 0; overflow-wrap: anywhere; }
 .menu small { display: block; color: #49412c; margin-top: 3px; font-size: 12px; font-weight: 400; }
+.menu > button.networkUnavailable:disabled { opacity: 1; color: var(--ui-text-muted); }
+.menu > button.networkUnavailable:disabled small, .menu > button.networkUnavailable:disabled svg { color: var(--ui-text-muted); }
 @media (max-width: 800px) {
   .home::after { background: linear-gradient(#14201c33,transparent 18%,#13211dc9 49%,#131f1bfa 82%); }
   .menu { width: min(350px,94%); gap: 9px; margin: 0 auto; align-self: end; }

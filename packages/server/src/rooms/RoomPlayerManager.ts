@@ -1,5 +1,6 @@
 // Управляет подключениями и цветами игроков для серверной комнаты.
 
+import type { ErrorCode } from '@fiefdom/shared/protocol/errors';
 import type { GameSocket } from '../types';
 import type { RoomSettings } from '@fiefdom/shared/protocol/events';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
@@ -118,21 +119,27 @@ export class RoomPlayerManager {
     getSnapshot: (viewerId: string) => RoomSnapshot
   ): {
     success: boolean;
-    reason?: string;
+    code?: ErrorCode;
     snapshot?: RoomSnapshot;
   } {
     const conn = this.players.get(oldPlayerId);
 
     if (!conn) {
       logger.warn('[PlayerManager]', `❌ Reconnect: игрок ${oldPlayerId} не найден в комнате ${this.roomId}`);
-      return { success: false, reason: 'Игрок не найден в комнате' };
+      return { success: false, code: 'PLAYER_NOT_FOUND' };
     }
 
     // 🔐 Без верного токена место не отдаём. Причина в ответе намеренно такая же,
     // как для «не найден»: по ответу нельзя понять, существует ли playerId.
     if (!conn.verifySessionToken(sessionToken)) {
       logger.warn('[PlayerManager]', `🔐 Reconnect отклонён: неверный токен сессии (игрок ${oldPlayerId}, комната ${this.roomId})`);
-      return { success: false, reason: 'Игрок не найден в комнате' };
+      return { success: false, code: 'PLAYER_NOT_FOUND' };
+    }
+
+    // Повтор на уже привязанном сокете возвращает свежий снимок без повторной
+    // ротации токена и уведомлений остальным игрокам.
+    if (conn.socket === newSocket && !conn.isDisconnected) {
+      return { success: true, snapshot: getSnapshot(oldPlayerId) };
     }
 
     // 🌟 Если у игрока ещё жив старый сокет (сервер не успел заметить обрыв) —
@@ -145,9 +152,9 @@ export class RoomPlayerManager {
       delete oldSocket.data.playerId;
     }
 
-    // 🔐 Токен меняется при каждом успешном возврате: снапшот ниже уже несёт новый.
-    // Если ответ потеряется, прежний токен ещё минуту будет принят.
-    conn.rotateSessionToken();
+    // При повторе с прежним токеном (потерянный ACK) не сдвигаем окно его
+    // действия ещё одной ротацией. Снимок вернёт уже выпущенный текущий токен.
+    if (sessionToken === conn.sessionToken) conn.rotateSessionToken();
 
     // Восстанавливаем подключение
     newSocket.join(this.roomId);

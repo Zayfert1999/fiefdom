@@ -11,6 +11,7 @@
   margin: 0;
 }
 .rules b,
+.rules :is(p, li, div.ruleCard) > strong,
 .rules li::marker {
   color: #ebcb91;
 }
@@ -55,6 +56,10 @@
   color: #d0d6ca;
 }
 .platforms {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.platforms:has(> :nth-child(4)) {grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width: 600px) {
+  .platforms:has(> :nth-child(4)) {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
 .platforms button {padding:4px;min-height:44px;font-size:14px}
 .platforms button[aria-pressed=true] {border-color:var(--ui-accent);color:var(--ui-accent)}
 .gold {display:flex;align-items:center;justify-content:center;gap:8px}

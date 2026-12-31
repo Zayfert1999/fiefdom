@@ -3,7 +3,7 @@ export { ParamCheckbox, ParamSelect, ParamNumber } from './base';
 export { MeshControls } from './MeshControls';
 export { NoiseByTypeControls } from './NoiseByTypeControls';
 export { NoiseControls } from './NoiseControls';
-export { PlazaControls } from './PlazaControls';
+export { JunctionControls } from './JunctionControls';
 export { MonasteryControls, ShapeControls } from './ShapeControls';
 export { SpotControls } from './SpotControls';
 export { TerrainControls } from './TerrainControls';

@@ -12,7 +12,8 @@
 // Выравнивание вокруг зданий учитывается только в мешах затронутых полей.
 //
 // Тайл, у которого идёт анимация падения (skipTileKey), в регионы не входит: он рисуется
-// отдельно плоским, а регионы пересобираются, когда анимация закончилась.
+// отдельно с локальным рельефом, а регионы пересобираются, когда анимация закончилась.
+import { geometryTileId } from '@/geometry/cache/bundleToken';
 import type { PlacedTile } from '@fiefdom/shared/game/types';
 import {
   FieldRegionMeshCache,
@@ -20,7 +21,7 @@ import {
   type FieldRegionMesh,
   type FieldRegionTile,
 } from '@/geometry/terrain/fieldRegions';
-import { tileTerrainFlatten } from '@/geometry/terrain/terrainFlatten';
+import { tileTerrainFlattenAreas } from '@/geometry/terrain/terrainFlatten';
 import { sampleMeshHeight, type TileMeshData } from '@/geometry/tile/tileMesh';
 import { getBundle } from '@/assets/tileGeometry';
 
@@ -36,7 +37,12 @@ export interface BoardFieldTerrain {
 const FLAT: BoardFieldTerrain = { tiles: null, regions: [] };
 
 const meshCache = new FieldRegionMeshCache();
-const results = new WeakMap<ReadonlyMap<string, PlacedTile>, Map<string, BoardFieldTerrain>>();
+let results = new WeakMap<ReadonlyMap<string, PlacedTile>, Map<string, BoardFieldTerrain>>();
+
+export function clearBoardFieldTerrain(): void {
+  meshCache.retain(new Set());
+  results = new WeakMap();
+}
 
 function compute(board: ReadonlyMap<string, PlacedTile>, skipTileKey: string | null): BoardFieldTerrain {
   const tiles: FieldRegionTile[] = [];
@@ -57,9 +63,9 @@ function compute(board: ReadonlyMap<string, PlacedTile>, skipTileKey: string | n
       col: tile.x,
       row: tile.y,
       rotation: tile.rotation,
-      tileId: tile.templateId,
+      tileId: geometryTileId(tile.templateId, bundle),
       fields: bundle.fieldPolygons,
-      flatten: tileTerrainFlatten(bundle.geometry, bundle.meshParams, tile.x, tile.y),
+      flattenAreas: tileTerrainFlattenAreas(bundle.geometry, bundle.meshParams, tile.x, tile.y, tile.rotation),
     });
   }
 

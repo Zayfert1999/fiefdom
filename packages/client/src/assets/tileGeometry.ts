@@ -7,6 +7,7 @@ import type { TileBundle } from '@/geometry/tile/tileMesh';
 import type { ModelMetadata } from '@/geometry/tile/types';
 
 let monasteryModel: ModelMetadata | undefined;
+let gardenBounds: ModelMetadata['bounds'] | undefined;
 const failed = new Set<string>();
 
 /**
@@ -16,6 +17,12 @@ const failed = new Set<string>();
  */
 export function setMonasteryModelMetadata(metadata: ModelMetadata): void {
   monasteryModel = metadata;
+  failed.clear();
+}
+
+/** Публикует габариты сада из той же модели, которую использует сцена. */
+export function setGardenModelBounds(bounds: ModelMetadata['bounds']): void {
+  gardenBounds = bounds;
   failed.clear();
 }
 
@@ -31,7 +38,8 @@ export function getBundle(templateId: string, geometrySeed: string | undefined):
   try {
     const hasMonastery = definition.features.some(feature => feature.type === 'monastery');
     if (hasMonastery && !monasteryModel) throw new Error('Модель монастыря ещё не загружена');
-    return getTileBundle(tile, GEOMETRY_PARAMS, hasMonastery ? monasteryModel : undefined);
+    if (definition.garden && !gardenBounds) throw new Error('Модель сада ещё не загружена');
+    return getTileBundle(tile, GEOMETRY_PARAMS, monasteryModel, gardenBounds);
   } catch (error) {
     // Ошибка одного экземпляра не прерывает отрисовку всей доски.
     failed.add(key);

@@ -3,9 +3,8 @@
 // Пороги декора площадей и параметры застройки. Секция `town` файла geometryParams.json. Чистый модуль (без three и React).
 //
 // Что строится внутри завершённого города (townGeometry.ts):
-//   • главная площадь — круг в точке polylabel (самая удалённая от границ точка города);
-//   • улицы по диаграмме Вороного со сглаживанием Лапласа: главные (толстые) — от ворот
-//     к площади, второстепенные — остальная сеть, прореженная случайно;
+//   • главная площадь рядом с центром застройки, малые — в узлах слияния магистралей;
+//   • единая сеть магистралей от ворот, второстепенные улицы по диаграмме Вороного;
 //   • домики вдоль улиц: параллелепипед + четырёхскатная пирамида, размеры слегка разные.
 //
 // Единицы — мировые (сторона тайла = 100). Высоты считаются от поверхности города вверх;
@@ -18,7 +17,7 @@ import { easeOutBack } from '../walls/wallParams';
 export interface TownSquareParams {
     /**
      * Порог размера города: меньше этой площади (в площадях тайла, 1 = 100×100) главной площади
-     * нет вовсе. Улицы такого города сходятся к его центру (точке polylabel).
+     * нет вовсе. Магистрали такого города сходятся к центру застройки.
      */
     minCityArea: number;
     /** Размер города (в площадях тайла), с которого площадь достигает максимального радиуса */
@@ -63,8 +62,6 @@ export interface TownStreetParams {
      * прикасается. Дальше дорога сглаживается свободно, в том числе в зоне отступа у стены.
      */
     archRun: number;
-    /** Минимальный угол между въездами на площадь (°): ворота не сходятся в одной точке кромки */
-    entranceMinSep: number;
     /** Сколько вторичных улиц присоединяется к площади (без ворот — минимум два при наличии места) */
     maxRays: number;
     /** Минимальный угол между лучами и въездами (°) */
@@ -119,8 +116,8 @@ export interface TownCenterPropParams {
     fountainMinRadius: number;
 }
 
-export function resolveSquareProp(radius: number, params: TownCenterPropParams): 'fountain' | 'well' | null {
-    if (radius >= params.fountainMinRadius) return 'fountain';
+export function resolveSquareProp(radius: number, params: TownCenterPropParams, kind: 'main' | 'secondary' = 'main'): 'fountain' | 'well' | null {
+    if (kind === 'main' && radius >= params.fountainMinRadius) return 'fountain';
     if (radius >= params.wellMinRadius) return 'well';
     return null;
 }
@@ -160,7 +157,6 @@ export const TOWN_PARAM_LIMITS = {
         mainSmoothing: { min: 0, max: 40 },
         sideSmoothing: { min: 0, max: 20 },
         archRun: { min: 0, max: 40 },
-        entranceMinSep: { min: 0, max: 120 },
         maxRays: { min: 0, max: 8 },
         raySep: { min: 0, max: 120 },
         wobble: { min: 0, max: 5 },

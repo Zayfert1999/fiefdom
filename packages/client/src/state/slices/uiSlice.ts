@@ -1,12 +1,12 @@
 // 🌟 Состояние UI: имя, цвет, активная игра, навигация.
 
+import { i18n } from '@/i18n';
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
 import { loadPlayerName, loadPlayerColor, savePlayerName, savePlayerColor, loadLocalTimeControl, saveLocalTimeControl } from '@/network/persistence';
 import type { TimeControl } from '@fiefdom/shared/game/fischerClock';
 
 const MAX_NAME_LENGTH = 20;
-const DEFAULT_NAME = 'Игрок';
 
 /**
  * Валидация имени: пустое или слишком длинное → "Игрок"
@@ -14,7 +14,7 @@ const DEFAULT_NAME = 'Игрок';
 function validatePlayerName(name: string): string {
   const trimmed = name.trim();
   if (trimmed.length === 0 || trimmed.length > MAX_NAME_LENGTH) {
-    return DEFAULT_NAME;
+    return i18n.t('game.player');
   }
   return trimmed;
 }
@@ -41,7 +41,21 @@ export interface ClockSnapshot {
   receivedAt: number;
 }
 
+export interface TileInspection {
+  gameId: string;
+  tileKey: string;
+}
+
+export function canInspectTile(state: GameStore, target: TileInspection): boolean {
+  return state.isConnected && !state.isReconnecting && !state.isReconnectingToRoom &&
+    state.phase !== 'lobby' && state.phase !== 'gameOver' &&
+    state.serverVersion?.gameId === target.gameId && state.board.has(target.tileKey);
+}
+
 export interface UISlice {
+  tileInspection: TileInspection | null;
+  inspectTile: (target: TileInspection) => boolean;
+
   playerName: string;
   playerColor: string;
   setPlayerName: (name: string) => void;
@@ -52,9 +66,6 @@ export interface UISlice {
 
   reconnectError: string | null;
   setReconnectError: (error: string | null) => void;
-
-  serverPing: number | null;
-  setServerPing: (ping: number | null) => void;
 
   // Часы онлайн приходят с сервера; в локальной игре их считает useLocalClock.
   clockSnapshot: ClockSnapshot | null;
@@ -79,19 +90,27 @@ export interface UISlice {
   showRegions: boolean;
   showDeadCells: boolean;
   enabledDeckView: boolean;
-  toggleRegions: () => void;
   toggleDeadCells: () => void;
   toggleDeckView: () => void;
 
 }
 
-export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set) => ({
+export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set, get) => ({
+  tileInspection: null,
+  inspectTile: (target) => {
+    if (!canInspectTile(get(), target)) return false;
+    const tileInspection = { ...target };
+    set({ tileInspection });
+    window.setTimeout(() => {
+      if (get().tileInspection === tileInspection) set({ tileInspection: null });
+    }, 2400);
+    return true;
+  },
   // Начальное состояние
-  playerName: loadPlayerName() || DEFAULT_NAME,
+  playerName: loadPlayerName() || i18n.t('game.player'),
   playerColor: loadPlayerColor(),
   activeGame: null,
   reconnectError: null,
-  serverPing: null,
   clockSnapshot: null,
   localTimeControl: loadLocalTimeControl(),
   gameTimeControl: null,
@@ -121,10 +140,6 @@ export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set) => 
     set({ reconnectError: error });
   },
 
-  setServerPing: (ping) => {
-    set({ serverPing: ping });
-  },
-
   setClockSnapshot: (snapshot) => {
     set({ clockSnapshot: snapshot });
   },
@@ -150,9 +165,6 @@ export const createUISlice: StateCreator<GameStore, [], [], UISlice> = (set) => 
     set({ gameEndTime: time });
   },
 
-  toggleRegions: () => {
-    set((state) => ({ showRegions: !state.showRegions }));
-  },
   toggleDeadCells: () => {
     set((state) => ({ showDeadCells: !state.showDeadCells }));
   },

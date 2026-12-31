@@ -21,6 +21,8 @@ import { FieldRegionsLayer3D } from '../terrain/FieldRegionsLayer3D';
 import type { RoadSurfaceStates } from '../roads/roadPlayback';
 import { NatureProps } from './NatureProps';
 import { useFieldTerrain } from '../terrain/useFieldTerrain';
+import { useShadowCaster, useShadowInvalidation } from '../lighting/shadowInvalidation';
+import { writeShadowInstanceMatrix } from '../lighting/shadowInstanceMatrix';
 
 interface TilesLayer3DProps {
   roadStates: RoadSurfaceStates;
@@ -34,26 +36,31 @@ const SLAB_INSET = 0.1;
 const Slabs = memo(({ placements }: { placements: readonly TilePlacement[] }) => {
   const ref = useRef<THREE.InstancedMesh>(null);
   const height = BOARD_MESH_PARAMS.baseHeight;
+  const invalidate = useShadowInvalidation();
 
   const geometry = useMemo(
     () => new THREE.BoxGeometry(TILE_SIZE - SLAB_INSET * 2, height, TILE_SIZE - SLAB_INSET * 2),
     [height]
   );
   const material = useSurfaceMaterial('slab');
+  useShadowCaster(geometry, placements.length);
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   useLayoutEffect(() => {
     const instanced = ref.current;
     if (!instanced) return;
     const dummy = new THREE.Object3D();
+    let changed = false;
     placements.forEach((placement, index) => {
       dummy.position.set(placement.col * TILE_SIZE, height / 2, placement.row * TILE_SIZE);
       dummy.updateMatrix();
-      instanced.setMatrixAt(index, dummy.matrix);
+      changed = writeShadowInstanceMatrix(instanced, index, dummy.matrix) || changed;
     });
+    if (!changed && instanced.boundingSphere) return;
     instanced.instanceMatrix.needsUpdate = true;
     instanced.computeBoundingSphere();
-  }, [placements, height, geometry]);
+    if (changed) invalidate?.('geometry');
+  }, [placements, height, geometry, invalidate]);
 
   if (height <= 0 || placements.length === 0) return null;
   return (

@@ -1,22 +1,50 @@
 /** Показывает применённые оценки регионов, временные счётчики HUD и визуальных миплов. */
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
-import type { CompletedRegion, RegionMeeple } from '@fiefdom/shared/game/scoring';
-import type { FeatureType } from '@fiefdom/shared/game/types';
+import type { LastPlacedTile } from '../types';
+import type { CompletedRegion, RegionPlacedUnit } from '@fiefdom/shared/game/scoring';
+import type { RegionType } from '@fiefdom/shared/game/types';
+import { getCategoryPoints, type ScoreBreakdown } from '@fiefdom/shared/game/scoreCategories';
+import type { UnitTypeId } from '@fiefdom/shared/game/unitRegistry';
 import {
-  ANIMATION_TIMING, FINAL_SCORING_TIMING, finalRegionStartOffsetMs, regionStartOffsetMs,
+  ANIMATION_TIMING, placementBeatMs, scorePresentationSchedule,
 } from '@fiefdom/shared/game/animationTiming';
 
-export interface GhostMeeple extends RegionMeeple {
-  id: string;
+export interface GhostMeeple extends RegionPlacedUnit {
   regionKey: string;
   points?: number;
   status: 'waiting' | 'active';
 }
 
-type PendingCategories = Record<string, Partial<Record<FeatureType, number>>>;
+export function countPendingUnitReturns(ghosts: readonly RegionPlacedUnit[]) {
+  const pending = new Map<string, Map<UnitTypeId, number>>();
+  for (const { playerId, unitType } of ghosts) {
+    const counts = pending.get(playerId) ?? new Map<UnitTypeId, number>();
+    counts.set(unitType, (counts.get(unitType) ?? 0) + 1);
+    pending.set(playerId, counts);
+  }
+  return pending;
+}
+
+type PendingCategories = Record<string, ScoreBreakdown>;
+
+/** Храним время раскрытия только для актуальных маркеров игроков. */
+export function withTileMarkerStart(
+  previous: ReadonlyMap<string, number>, marks: ReadonlyMap<string, LastPlacedTile>,
+  tile: Pick<LastPlacedTile, 'x' | 'y'>, startedAt: number,
+): ReadonlyMap<string, number> {
+  const starts = new Map<string, number>();
+  for (const { x, y } of marks.values()) {
+    const key = `${x},${y}`;
+    const time = previous.get(key);
+    if (time !== undefined) starts.set(key, time);
+  }
+  starts.set(`${tile.x},${tile.y}`, startedAt);
+  return starts;
+}
 
 export interface PresentationSlice {
+  tileMarkerStarts: ReadonlyMap<string, number>;
   ghostMeeples: GhostMeeple[];
   pendingScore: Record<string, number>;
   pendingCategories: PendingCategories;
@@ -44,7 +72,7 @@ type AnimationBatch = {
   placementDelay: number;
 };
 
-const finalScoringOrder: Record<FeatureType, number> = { road: 0, city: 1, monastery: 2, field: 3 };
+const finalScoringOrder: Record<RegionType, number> = { road: 0, city: 1, monastery: 2, garden: 3, field: 4 };
 const idlePresentation = {
   ghostMeeples: [], pendingScore: {}, pendingCategories: {}, queuedRegionKeys: [],
   completionAnimations: [], scoreAnimationBatch: null, scoreAnimationBatchIsFinal: false,
@@ -87,7 +115,7 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
     playingPlacementOnly = false;
     completionPauseUntil = 0;
     settleWaiters(completed);
-    set({ ...idlePresentation, ...update });
+    set({ ...idlePresentation, tileMarkerStarts: new Map(), ...update });
   };
 
   const changeScores = (
@@ -99,9 +127,9 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
       for (const winner of region.winners) {
         const points = direction * region.points;
         pendingScore[winner] = (pendingScore[winner] ?? 0) + points;
-        const categories = { ...pendingCategories[winner] };
-        categories[region.type] = (categories[region.type] ?? 0) + points;
-        pendingCategories[winner] = categories;
+        const category = region.category ?? region.type;
+        const categories = pendingCategories[winner];
+        pendingCategories[winner] = { ...categories, [category]: getCategoryPoints(categories, category) + points };
       }
     }
     return { pendingScore, pendingCategories };
@@ -119,19 +147,16 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
     }
     const batchGeneration = generation;
     const { regions, finalScoring, placementDelay } = batch;
-    const timing = finalScoring ? FINAL_SCORING_TIMING : ANIMATION_TIMING;
-    const offsetMs = (index: number) => finalScoring
-      ? finalRegionStartOffsetMs(index, regions.length)
-      : regionStartOffsetMs(index);
+    const timeline = scorePresentationSchedule(regions, finalScoring);
     const delay = finalScoring ? Math.max(0, completionPauseUntil - Date.now()) : placementDelay;
     completionPauseUntil = 0;
     playingPlacementOnly = !regions.length && placementDelay > 0;
     if (regions.length) set({ scoreAnimationBatch: regions, scoreAnimationBatchIsFinal: finalScoring });
     const batchStartTime = Date.now();
-    for (const [index, region] of regions.entries()) {
+    for (const { region, offsetMs, timing, endMs } of timeline) {
       if (batchGeneration !== generation) return;
       const key = region.rootKey;
-      const start = delay + offsetMs(index);
+      const start = delay + offsetMs;
       schedule(() => set(state => ({
         completionAnimations: [...state.completionAnimations, { region, startTime: batchStartTime + start, ...(finalScoring ? { finalScoring } : {}), scoreRevealed: false }],
         queuedRegionKeys: state.queuedRegionKeys.filter(k => k !== key),
@@ -150,10 +175,10 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
       schedule(() => set(state => ({
         completionAnimations: state.completionAnimations.filter(a => a.region !== region),
         ghostMeeples: state.ghostMeeples.filter(g => g.regionKey !== key),
-      })), start + timing.regionMs);
+      })), delay + endMs);
     }
     if (batchGeneration !== generation) return;
-    const regionBeat = regions.length ? offsetMs(regions.length - 1) + timing.regionMs : 0;
+    const regionBeat = Math.max(0, ...timeline.map(entry => entry.endMs));
     schedule(() => {
       playingPlacementOnly = false;
       if (!finalScoring && regions.length) {
@@ -165,16 +190,17 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
 
   return {
     ...idlePresentation,
+    tileMarkerStarts: new Map(),
 
     publishWithPresentation: (update, presentation) => {
       const { finalScoring = false, meeplePlaced, placementStartedAt } = presentation ?? {};
       const source = presentation?.regions ?? [];
       const placementMs = meeplePlaced === undefined || finalScoring ? 0
-        : meeplePlaced ? ANIMATION_TIMING.meepleBeatMs : ANIMATION_TIMING.tileBeatMs;
+        : placementBeatMs(meeplePlaced);
       const placementElapsed = placementStartedAt === undefined ? 0 : Date.now() - placementStartedAt;
       const placementDelay = Math.max(0, placementMs - placementElapsed);
       if (typeof document !== 'undefined' && document.hidden) {
-        clearAll(true, { ...update, placementAnimation: null });
+        clearAll(true, { ...update, placementAnimation: null, tileMarkerStarts: new Map() });
         return;
       }
       if (!source.length && !placementDelay) {
@@ -192,7 +218,6 @@ export const createPresentationSlice: StateCreator<GameStore, [], [], Presentati
           if (showPoints) shownFor.add(meeple.playerId);
           ghosts.push({
             ...meeple,
-            id: `${region.rootKey}|${meeple.tileKey}`,
             regionKey: region.rootKey,
             points: showPoints ? region.points : undefined,
             status: 'waiting',

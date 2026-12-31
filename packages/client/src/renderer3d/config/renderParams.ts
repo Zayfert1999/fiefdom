@@ -6,8 +6,27 @@ import rawParams from './renderParams.json';
 const numeric = 0;
 const label = '';
 const flag = false;
+const brightnessPair: [number, number] = [numeric, numeric];
+export const AO_QUALITIES = ['Performance', 'Low', 'Medium', 'High', 'Ultra'] as const;
+export type AOQuality = typeof AO_QUALITIES[number];
+const aoProfile = { quality: label as AOQuality, halfRes: flag };
 
 const renderShape = {
+  fieldShading: {
+    heightGradient: { enabled: flag, lowBrightness: numeric, highBrightness: numeric },
+    flatShadingStrength: numeric,
+  },
+  modelGradient: {
+    enabled: flag,
+    walls: brightnessPair, towers: brightnessPair, gates: brightnessPair,
+    buildings: brightnessPair, roofs: brightnessPair,
+    trees: brightnessPair, bushes: brightnessPair, rocks: brightnessPair,
+    monastery: brightnessPair, garden: brightnessPair, wells: brightnessPair, roadProps: brightnessPair,
+  },
+  ambientOcclusion: {
+    enabled: flag, intensity: numeric, radiusTileRatio: numeric, neuralDenoise: flag,
+    desktop: aoProfile, mobile: aoProfile,
+  },
   renderer: { toneMappingExposure: numeric },
   quality: {
     desktop: { dpr: numeric, shadowSize: numeric },
@@ -17,7 +36,15 @@ const renderShape = {
     sun: { intensity: numeric, azimuthDeg: numeric, altitudeDeg: numeric },
     hemisphere: { intensity: numeric }
   },
-  shadows: { depthOffset: numeric, normalBias: numeric, intensity: numeric, idleFigureIntervalMs: numeric },
+  shadows: {
+    depthOffset: numeric, normalBias: numeric, intensity: numeric,
+    cache: { paddingTiles: numeric, safeMarginTiles: numeric, shrinkThreshold: numeric },
+  },
+  unitContactShadows: {
+    enabled: flag, color: label, opacity: numeric, widthScale: numeric, depthScale: numeric, baseHeightRatio: numeric,
+    temporaryOpacityFactor: numeric, liftScale: numeric, polygonOffset: { factor: numeric, units: numeric },
+  },
+  vignette: { enabled: flag, color: label, strength: numeric, start: numeric, end: numeric },
   props: {
     flags: {
       enabled: flag,
@@ -53,10 +80,14 @@ const renderShape = {
       inset: numeric,
       length: numeric,
       width: numeric,
-      borderWidth: numeric,
-      borderColor: label,
+      colorLighten: numeric,
       opacity: numeric,
-      borderOpacity: numeric,
+      innerBorder: { width: numeric, color: label, opacity: numeric },
+      outerBorder: { width: numeric, color: label, opacity: numeric },
+      inspectionColor: label,
+      animation: {
+        enabled: flag, durationMs: numeric, startInsetOffset: numeric, startLengthFactor: numeric, fadeFraction: numeric,
+      },
     },
     completion: {
       color: label,
@@ -85,6 +116,11 @@ const renderShape = {
 };
 
 export type RenderParams = typeof renderShape;
+export type VisualParams = Pick<RenderParams,
+  'fieldShading' | 'modelGradient' | 'ambientOcclusion' | 'unitContactShadows' | 'vignette'>;
+export type ModelGradientKind = Exclude<keyof RenderParams['modelGradient'], 'enabled'>;
+export const MODEL_GRADIENT_KINDS = Object.keys(renderShape.modelGradient)
+  .filter((key): key is ModelGradientKind => key !== 'enabled');
 export type FlagParams = RenderParams['props']['flags'];
 export type FlagWindParams = FlagParams['wind'];
 export type CompletionRenderParams = RenderParams['effects']['completion'];
@@ -119,6 +155,22 @@ export const RENDER_PARAMS_ROUTE = '__render-params';
 export function parseRenderParams(input: unknown): { params: RenderParams; warnings: readonly string[] } {
   validateConfigShape(input, renderShape, 'renderParams');
   const params = input as RenderParams;
+  const { fieldShading, modelGradient, ambientOcclusion: ao } = params;
+  configRange(fieldShading.flatShadingStrength, 0, 1, 'renderParams.fieldShading.flatShadingStrength');
+  configRange(fieldShading.heightGradient.lowBrightness, 0, 1, 'renderParams.fieldShading.heightGradient.lowBrightness');
+  configRange(fieldShading.heightGradient.highBrightness, 1, 2, 'renderParams.fieldShading.heightGradient.highBrightness');
+  for (const kind of MODEL_GRADIENT_KINDS) {
+    for (const [index, value] of modelGradient[kind].entries()) {
+      configRange(value, 0, 2, `renderParams.modelGradient.${kind}.${index}`);
+    }
+  }
+  configRange(ao.intensity, 0, 5, 'renderParams.ambientOcclusion.intensity');
+  configRange(ao.radiusTileRatio, 0.001, 1, 'renderParams.ambientOcclusion.radiusTileRatio');
+  for (const name of ['desktop', 'mobile'] as const) {
+    if (!AO_QUALITIES.includes(ao[name].quality)) {
+      throw new Error(`renderParams.ambientOcclusion.${name}.quality: неизвестный профиль`);
+    }
+  }
   const { renderer, quality, lighting, shadows, materials, props, effects } = params;
   configRange(renderer.toneMappingExposure, 0, Infinity, 'renderParams.renderer.toneMappingExposure');
   for (const name of ['desktop', 'mobile'] as const) {
@@ -136,7 +188,26 @@ export function parseRenderParams(input: unknown): { params: RenderParams; warni
   configRange(shadows.depthOffset, 0, Infinity, 'renderParams.shadows.depthOffset');
   configRange(shadows.normalBias, 0, Infinity, 'renderParams.shadows.normalBias');
   configRange(shadows.intensity, 0, 1, 'renderParams.shadows.intensity');
-  configRange(shadows.idleFigureIntervalMs, 0, Infinity, 'renderParams.shadows.idleFigureIntervalMs');
+  const { paddingTiles, safeMarginTiles, shrinkThreshold } = shadows.cache;
+  configRange(paddingTiles, 0, Infinity, 'renderParams.shadows.cache.paddingTiles');
+  configRange(safeMarginTiles, 0, Infinity, 'renderParams.shadows.cache.safeMarginTiles');
+  if (paddingTiles > 0 && safeMarginTiles >= paddingTiles) {
+    throw new Error('renderParams.shadows.cache.safeMarginTiles: запас должен превышать безопасный отступ');
+  }
+  configRange(shrinkThreshold, 0, 1, 'renderParams.shadows.cache.shrinkThreshold');
+  if (shrinkThreshold === 1) throw new Error('renderParams.shadows.cache.shrinkThreshold: ожидается значение меньше 1');
+  const { unitContactShadows: contact, vignette } = params;
+  configColor(contact.color, 'renderParams.unitContactShadows.color');
+  for (const key of ['opacity', 'baseHeightRatio', 'temporaryOpacityFactor'] as const) {
+    configRange(contact[key], 0, 1, 'renderParams.unitContactShadows.' + key);
+  }
+  for (const key of ['widthScale', 'depthScale', 'baseHeightRatio'] as const) {
+    if (contact[key] <= 0) throw new Error('renderParams.unitContactShadows.' + key + ': ожидается положительное число');
+  }
+  configRange(contact.liftScale, 1, Infinity, 'renderParams.unitContactShadows.liftScale');
+  configColor(vignette.color, 'renderParams.vignette.color');
+  for (const key of ['strength', 'start', 'end'] as const) configRange(vignette[key], 0, 1, 'renderParams.vignette.' + key);
+  if (vignette.end <= vignette.start) throw new Error('renderParams.vignette.end: ожидается значение больше начала затухания');
   configRange(props.shields.lift, 0, Infinity, 'renderParams.props.shields.lift');
   configRange(props.shields.minScreenWidth, 0, Infinity, 'renderParams.props.shields.minScreenWidth');
   configRange(props.shields.maxScale, 1, Infinity, 'renderParams.props.shields.maxScale');
@@ -162,18 +233,31 @@ export function parseRenderParams(input: unknown): { params: RenderParams; warni
   configRange(ownership.fadeRate, Number.EPSILON, Infinity, ownershipPath + '.fadeRate');
 
   const markerPath = 'renderParams.effects.lastTileMarker';
-  const { inset, length, width, borderWidth } = lastTileMarker;
+  const { inset, length, width, innerBorder, outerBorder, animation } = lastTileMarker;
   configRange(inset, 0, TILE_SIZE / 2, markerPath + '.inset');
   configRange(length, Number.EPSILON, TILE_SIZE / 2 - inset, markerPath + '.length');
   configRange(width, Number.EPSILON, length, markerPath + '.width');
-  configRange(borderWidth, 0, inset, markerPath + '.borderWidth');
+  for (const [name, border] of Object.entries({ innerBorder, outerBorder })) {
+    configRange(border.width, 0, inset, `${markerPath}.${name}.width`);
+    configColor(border.color, `${markerPath}.${name}.color`);
+    configRange(border.opacity, 0, 1, `${markerPath}.${name}.opacity`);
+  }
+  const borderWidth = innerBorder.width + outerBorder.width;
+  configRange(borderWidth, 0, inset, markerPath + '.outerBorder.width');
   // Контур должен помещаться на тайле и оставлять зазор между соседними углами.
   if (inset + length + borderWidth >= TILE_SIZE / 2) {
     throw new Error(markerPath + '.length: углы маркера пересекаются');
   }
-  configColor(lastTileMarker.borderColor, markerPath + '.borderColor');
+  configColor(lastTileMarker.inspectionColor, markerPath + '.inspectionColor');
+  configRange(lastTileMarker.colorLighten, 0, 1, markerPath + '.colorLighten');
   configRange(lastTileMarker.opacity, 0, 1, markerPath + '.opacity');
-  configRange(lastTileMarker.borderOpacity, 0, 1, markerPath + '.borderOpacity');
+  configRange(animation.durationMs, animation.enabled ? Number.EPSILON : 0, Infinity, markerPath + '.animation.durationMs');
+  configRange(animation.startLengthFactor, width / length, 1, markerPath + '.animation.startLengthFactor');
+  configRange(animation.startInsetOffset, 0, TILE_SIZE / 2 - inset, markerPath + '.animation.startInsetOffset');
+  configRange(animation.fadeFraction, Number.EPSILON, 1, markerPath + '.animation.fadeFraction');
+  if (inset + animation.startInsetOffset + length * animation.startLengthFactor + borderWidth >= TILE_SIZE / 2) {
+    throw new Error(markerPath + '.animation.startInsetOffset: углы маркера пересекаются в начале');
+  }
 
   const path = 'renderParams.effects.completion';
   configColor(completion.color, path + '.color');

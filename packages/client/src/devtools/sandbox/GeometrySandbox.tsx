@@ -20,7 +20,11 @@
 import type { GeometryParams } from '@/geometry/config/geometryParams';
 import { useState, useMemo, useCallback, useEffect, useDeferredValue } from 'react';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
-import { RENDER_PARAMS, parseRenderParams } from '@/renderer3d/config/renderParams';
+import { RENDER_PARAMS, parseRenderParams, type VisualParams } from '@/renderer3d/config/renderParams';
+import { BoardVisualOverridesContext } from '@/renderer3d/board/BoardCanvas';
+import { createShadowInvalidation } from '@/renderer3d/lighting/shadowInvalidation';
+import { VisualEffectsControls } from './params/controls/VisualEffectsControls';
+import { paramsDiffer } from './params/ParamGroup';
 import { RoadWaveControls, type RoadPreview } from './params/controls/RoadControls';
 import { useGameStore } from '@/state/useGameStore';
 import { useLiveTiles } from '@/devtools/sandbox/state/useLiveTiles';
@@ -48,6 +52,16 @@ const VIEW_TABS: ReadonlyArray<readonly [SandboxViewMode, string]> = [
 export const GeometrySandbox = () => {
   const setLobbyScreen = useGameStore((s) => s.setLobbyScreen);
   const definitions = useLiveTiles();
+  const [cityDepths, setCityDepths] = useState<ReadonlyMap<string, number>>(new Map());
+  const setCityDepth = (tileId: string, featureId: string, depth: number | undefined) => {
+    setCityDepths(previous => {
+      const next = new Map(previous);
+      const key = JSON.stringify([tileId, featureId]);
+      if (depth === undefined) next.delete(key);
+      else next.set(key, depth);
+      return next;
+    });
+  };
 
   // 🎯 ВЫБОР ТАЙЛА И ВКЛАДКА
   const [selectedTileKey, setSelectedTileKey] = useState('');
@@ -55,6 +69,13 @@ export const GeometrySandbox = () => {
   const [viewMode, setViewMode] = useState<SandboxViewMode>('tile');
   const [layers, setLayers] = useState<TileLayers>(DEFAULT_TILE_LAYERS);
   const [renderParams, setRenderParams] = useState(RENDER_PARAMS);
+  const [savedRenderParams, setSavedRenderParams] = useState(RENDER_PARAMS);
+  const renderDirty = paramsDiffer(renderParams, savedRenderParams);
+  const [dynamicShadows, setDynamicShadows] = useState(true);
+  const [cacheShadows, setCacheShadows] = useState(true);
+  const [showContactSamples, setShowContactSamples] = useState(false);
+  const [shadowDiagnostics] = useState(createShadowInvalidation);
+  const [aoMask, setAOMask] = useState(false);
   const [renderError, setRenderError] = useState('');
   const changeRender = (update: (params: typeof RENDER_PARAMS) => typeof RENDER_PARAMS) => {
     try {
@@ -63,6 +84,10 @@ export const GeometrySandbox = () => {
     } catch (error) {
       setRenderError(error instanceof Error ? error.message : String(error));
     }
+  };
+  const changeVisual = (visual: VisualParams) => {
+    const { fieldShading, modelGradient, ambientOcclusion, unitContactShadows, vignette } = visual;
+    changeRender(current => ({ ...current, fieldShading, modelGradient, ambientOcclusion, unitContactShadows, vignette }));
   };
   const [flagColor, setFlagColor] = useState<string>(AVAILABLE_COLORS[0]);
   const [roadCompleted, setRoadCompleted] = useState(false);
@@ -80,10 +105,15 @@ export const GeometrySandbox = () => {
     // построитель доски получают готовые экземпляры с теми же индексами.
     const instances = definitions.flatMap(tile => Array.from({ length: tile.quantity }, () => tile));
     const seed = deferredSeed.trim() || 'sandbox';
-    return instances.map(({ id, features }, instanceIndex) => ({
-      id, features, instanceIndex, geometrySeed: `${seed}:${id}:${instanceIndex}`,
+    return instances.map(({ id, features, garden }, instanceIndex) => ({
+      id, garden, instanceIndex,
+      features: features.map(feature => {
+        const depth = cityDepths.get(JSON.stringify([id, feature.id]));
+        return depth === undefined ? feature : { ...feature, depth };
+      }),
+      geometrySeed: `${seed}:${id}:${instanceIndex}`,
     }));
-  }, [definitions, deferredSeed]);
+  }, [definitions, deferredSeed, cityDepths]);
 
   // 🎛 ПАРАМЕТРЫ ГЕОМЕТРИИ (geometryParams.json)
   const { params, error: geometryError, savedParams, deferredParams, tileParams, isPending, dirty, actions } = useSandboxParams();
@@ -94,7 +124,12 @@ export const GeometrySandbox = () => {
 
   // Галерея и 2D доска считаются теми же настройками, что и одиночный тайл
   const pipeline = useMemo<AuditPipelineOptions & { geometryParams: GeometryParams }>(
-    () => ({ geometryParams: tileParams, noiseEnabled, monasteryModel: getTileModel('monastery').metadata }),
+    () => ({
+      geometryParams: tileParams,
+      noiseEnabled,
+      monasteryModel: getTileModel('monastery').metadata,
+      gardenBounds: getTileModel('garden').metadata.bounds,
+    }),
     [tileParams, noiseEnabled]
   );
 
@@ -134,6 +169,9 @@ export const GeometrySandbox = () => {
   }, [setLobbyScreen]);
 
   return (
+    <BoardVisualOverridesContext.Provider value={{
+      params: renderParams, dynamicShadows, aoMask, cacheShadows, shadowDiagnostics, showContactSamples,
+    }}>
     <div className={`fief-ui ${styles.modalOverlay}`} onClick={handleClose}>
       <div
         className={`${styles.modalCard} ${workspace.workspace}`} data-geometry-workspace
@@ -171,6 +209,10 @@ export const GeometrySandbox = () => {
               {geometryError && <p role="alert">{geometryError}</p>}
               {renderError && <p role="alert">{renderError}</p>}
           <ParamsPanel category={category}
+            visualControls={<VisualEffectsControls params={renderParams} saved={savedRenderParams} onChange={changeVisual} shadows={dynamicShadows}
+              onShadows={setDynamicShadows} mask={aoMask} onMask={setAOMask}
+              cacheShadows={cacheShadows} onCacheShadows={setCacheShadows} diagnostics={shadowDiagnostics}
+              samples={showContactSamples} onSamples={setShowContactSamples} />}
             flagControls={<FlagControls params={renderParams} onChange={next => changeRender(() => next)}
               color={flagColor} onColorChange={setFlagColor} />}
             roadControls={<RoadWaveControls preview={roadPreview}
@@ -178,12 +220,16 @@ export const GeometrySandbox = () => {
               onCompleted={viewMode === 'tile' ? setRoadCompleted : undefined} onColors={setRoadColors} />}
             params={params}
             renderParams={renderParams}
+            savedRenderParams={savedRenderParams}
+            onRenderSaved={setSavedRenderParams}
+            renderDirty={renderDirty}
             onRender={changeRender}
             savedParams={savedParams}
             dirty={dirty}
             actions={actions}
             tiles={definitions}
             selectedTile={selectedTile}
+            onCityDepth={setCityDepth}
             noiseEnabled={noiseEnabled}
             onNoiseEnabledChange={setNoiseEnabled}
             sandboxSeed={sandboxSeed}
@@ -283,9 +329,11 @@ export const GeometrySandbox = () => {
           </div>
         </div>
         <footer className={workspace.status} role="status">
-          {geometryError || renderError || (isPending ? 'Перестроение геометрии…' : dirty ? 'Параметры изменены' : 'Параметры сохранены')}
+          {geometryError || renderError || (isPending ? 'Перестроение геометрии…'
+            : dirty || renderDirty ? 'Параметры изменены' : 'Параметры сохранены')}
         </footer>
       </div>
     </div>
+    </BoardVisualOverridesContext.Provider>
   );
 };

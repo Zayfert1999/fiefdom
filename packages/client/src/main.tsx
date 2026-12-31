@@ -1,5 +1,6 @@
 /** Точка входа клиента. До запуска React подготавливает модели тайлов и декор регионов. */
 import './utils/diagnosticsBootstrap';
+import '@/i18n';
 import './pwa/runtime';
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -8,7 +9,7 @@ import App from './app/App.tsx'
 import {syncCssVariables} from '@/theme/cssVariables'
 import { ErrorBoundary, ErrorFallback } from '@/ui/common/ErrorBoundary';
 import { logger } from '@/utils/logger';
-import { loadTileModels } from '@/renderer3d/tiles/tileModelRegistry';
+import { loadRequiredTileModels, loadTileDecor } from '@/renderer3d/tiles/tileModelRegistry';
 import { loadCityFlagModel, loadRoadBollardModel } from '@/renderer3d/models/propModelRegistry';
 import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
@@ -21,11 +22,13 @@ const root = document.getElementById('root')!;
 const loadBollards = GEOMETRY_PARAMS.roadCurbs.enabled && GEOMETRY_PARAMS.roadBollards.enabled;
 void Promise.resolve().then(() => {
   syncCssVariables();
-  return Promise.all([
-    loadTileModels(), RENDER_PARAMS.props.flags.enabled && loadCityFlagModel(),
-    loadBollards && loadRoadBollardModel().catch(error =>
-      logger.warn('assets', 'bollard-load-failed', 'Не удалось подготовить дорожный столбик', { error })),
-  ]);
+  const required = loadRequiredTileModels();
+  void loadTileDecor();
+  if (RENDER_PARAMS.props.flags.enabled) void loadCityFlagModel().catch(error =>
+    logger.warn('assets', 'flag-load-failed', 'Не удалось подготовить флаг', { error }));
+  if (loadBollards) void loadRoadBollardModel().catch(error =>
+    logger.warn('assets', 'bollard-load-failed', 'Не удалось подготовить дорожный столбик', { error }));
+  return required;
 }).then(() => {
   createRoot(root).render(
     <StrictMode>
@@ -38,7 +41,7 @@ void Promise.resolve().then(() => {
   logger.error('app', 'startup-failed', 'Не удалось загрузить приложение', { error, critical: true });
   createRoot(root).render(
     <main className="fief-ui">
-      <ErrorFallback name="загрузка игры" message="Не удалось загрузить ресурсы игры."
+      <ErrorFallback kind="startup"
         retry={() => window.location.reload()} />
     </main>,
   );

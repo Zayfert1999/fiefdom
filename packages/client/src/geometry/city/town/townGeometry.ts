@@ -4,10 +4,10 @@ import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import type { CityRegion } from '../cityRegions';
 import { BOARD_TILE_SIZE, signedArea } from '../../regions/regionStitch';
 import { ringBounds } from '../../math/ringOverlap';
-import { poleOfInaccessibility } from '../../tile/spots';
-import { clamp, insideStrip, pointGap, polygonEdges } from './townSpatial';
+import { poleOfInaccessibility, signedDistanceToPolygon } from '../../tile/spots';
+import { clamp, dist, insideStrip, lerp, pointGap, polygonCentroid, polygonEdges } from './townSpatial';
 import { placeHouses } from './townHouses';
-import { buildTownStreets } from './townStreets';
+import { buildTownStreets, gateMouth, routeTownStreet } from './townStreets';
 import type { TownParams, TownSquareParams } from './townParams';
 import { getCityBoundary } from '../walls/wallLayout';
 import type { WallParams } from '../walls/wallParams';
@@ -16,6 +16,7 @@ export interface TownSquare {
     readonly x: number;
     readonly z: number;
     readonly radius: number;
+    readonly kind: 'main' | 'secondary';
 }
 
 export interface TownStreet {
@@ -73,9 +74,9 @@ export function townSquareRadius(cityArea: number, square: TownSquareParams): nu
 
 
 /** В пределах каждого из трёх диапазонов clamp подъезд растёт линейно. */
-function squareRadius(area: number, clearance: number, params: TownSquareParams): number {
+function squareRadius(area: number, clearance: number, params: TownSquareParams, roadHalfWidth: number): number {
     const available = clearance - params.passWidth;
-    const max = Math.min(available - params.approachMin,
+    const max = Math.min(available - roadHalfWidth - 0.5, available - params.approachMin,
         Math.max(available - params.approachMax, available / (1 + params.approachRatio)));
     const radius = Math.min(max, townSquareRadius(area, params));
     return radius >= Math.max(4, params.minRadius * 0.75) ? radius : 0;
@@ -101,21 +102,20 @@ export function layoutCityTown(region: CityRegion, params: TownParams, walls: Wa
         const area = polygon.reduce((sum, ring, i) => sum + (i ? -1 : 1) * Math.abs(signedArea(ring)), 0);
         const inset = Math.max(params.edgeInset, walls.wall.width / 2);
         const pole = poleOfInaccessibility(polygon, 0.5, 0);
-        const rememberSource = (radius: number, distance: number) => {
-            if (!pole) return;
+        const rememberSource = (center: Point, clearance: number, radius: number, distance: number) => {
             // Главной считаем крупнейшую фактически размещённую площадь.
-            // У тесного города остаётся уже найденный центр застройки (Polylabel).
-            const priority = radius || -1 / (1 + pole.distance);
+            const priority = radius || -1 / (1 + clearance);
             if (priority <= wavePriority) return;
             wavePriority = priority;
-            wave = { center: global(pole.point), distance };
+            wave = { center: global(center), distance };
         };
         if (!pole || pole.distance < inset + 2) {
-            rememberSource(0, 0);
+            if (pole) rememberSource(pole.point, pole.distance, 0, 0);
             warnings.push('город слишком тесный для застройки');
             return;
         }
         const { minX, minY, maxX, maxY } = ringBounds(polygon[0]);
+        const polygonBounds = [minX, minY, maxX, maxY] as const;
         const towers = boundary.towers.filter(tower => {
             const [x, z] = local([tower.x, tower.z]);
             return x + tower.radius >= minX && z + tower.radius >= minY && x - tower.radius <= maxX && z - tower.radius <= maxY;
@@ -127,24 +127,68 @@ export function layoutCityTown(region: CityRegion, params: TownParams, walls: Wa
             const [cx, cz] = local([gate.cx, gate.cz]);
             return { ...gate, cx, cz };
         });
-        const center = pole.point;
-        const clearance = towers.reduce((distance, tower) =>
-            Math.min(distance, Math.hypot(center[0] - tower.x, center[1] - tower.z) - tower.radius), pole.distance);
-        const radius = squareRadius(area, clearance - inset, params.square);
         const { approachRatio, approachMin, approachMax } = params.square;
-        const approach = radius ? clamp(radius * approachRatio, approachMin, approachMax) : 0;
+        const passages = boundary.passages.filter(gate => gate.polygon === index).map(gate => ({ ...gate, position: local(gate.position) }));
+        const clear = (a: Point, b: Point, width: number) => insideStrip(polygon, edges, a, b, walls.wall.width / 2 + width / 2) &&
+            towers.every(tower => pointGap(a, b, [tower.x, tower.z]) > tower.radius + width / 2 + 0.25);
+        const centroid = polygonCentroid(polygon) ?? pole.point;
+        const candidates = [centroid, pole.point, ...[0.2, 0.4, 0.6, 0.8].map(t => lerp(centroid, pole.point, t))];
+        for (let x = 1; x <= 5; x++) for (let z = 1; z <= 5; z++) {
+            candidates.push([minX + (maxX - minX) * x / 6, minY + (maxY - minY) * z / 6]);
+        }
+        const mouths = passages.map(gate => gateMouth(gate, params.streets));
+        const scale = Math.sqrt(area);
+        const width = params.streets.mainWidth;
+        const ranked = candidates.flatMap(center => {
+            const clearance = towers.reduce((distance, tower) =>
+                Math.min(distance, dist(center, [tower.x, tower.z]) - tower.radius - 0.25),
+            signedDistanceToPolygon(center[0], center[1], polygon));
+            if (clearance < inset + Math.max(2, mouths.length ? width / 2 : 0)) return [];
+            const radius = squareRadius(area, clearance - inset, params.square, width / 2);
+            const approach = radius ? clamp(radius * approachRatio, approachMin, approachMax) : 0;
+            const reach = mouths.reduce((sum, mouth) => sum + dist(mouth, center), 0) / Math.max(1, mouths.length);
+            // Радиус даёт ограниченную прибавку: небольшая площадь у центроида обычно выигрывает.
+            const score = dist(center, centroid) + reach * 0.25 -
+                Math.min(clearance, scale / 3) * 0.18 - (radius ? width + radius * 0.35 : 0);
+            return [{ center, clearance, radius, approach, score }];
+        }).sort((a, b) => a.score - b.score);
+        const withSquare = ranked.filter(candidate => candidate.radius);
+        const shortlist = (withSquare.length ? withSquare : ranked).slice(0, 5).map(candidate => {
+            const { center, radius, approach } = candidate;
+            const ring = radius ? radius + Math.max(approach, width / 2) + 0.5 : 0;
+            const blocked = mouths.flatMap(mouth => {
+                const length = dist(mouth, center);
+                const target = lerp(center, mouth, ring / (length || 1));
+                return length >= ring && clear(mouth, target, width) ? [] : [{ mouth, target }];
+            });
+            return { ...candidate, ring, blocked, score: candidate.score + blocked.length * width / Math.max(1, mouths.length) };
+        }).sort((a, b) => a.score - b.score);
+        if (shortlist.length && shortlist.every(candidate => candidate.blocked.length)) {
+            // Два пробных обхода уточняют оценку центра в вогнутом городе или у отверстия.
+            for (const candidate of shortlist.slice(0, 2)) {
+                const { mouth, target } = candidate.blocked[0];
+                const valid = (a: Point, b: Point, w: number) =>
+                    pointGap(a, b, candidate.center) >= candidate.ring - 1e-5 && clear(a, b, w);
+                if (routeTownStreet(mouth, target, width, valid, polygonBounds)) candidate.score -= width / mouths.length;
+            }
+            shortlist.sort((a, b) => a.score - b.score);
+        }
+        const best = shortlist[0];
+        const { center, clearance, radius, approach } = best ?? { center: pole.point, clearance: pole.distance, radius: 0, approach: 0 };
         const rnd = createSeededRandom(`${region.layoutSeed}|${params.seed}|${index}`);
-        const localStreets = buildTownStreets({
-            polygonBounds: [minX, minY, maxX, maxY],
-            center, radius, approach, params, rnd, warnings,
-            gates: boundary.passages.filter(gate => gate.polygon === index).map(gate => ({ ...gate, position: local(gate.position) })),
-            clear: (a, b, width) => insideStrip(polygon, edges, a, b, walls.wall.width / 2 + width / 2) &&
-                towers.every(tower => pointGap(a, b, [tower.x, tower.z]) > tower.radius + width / 2 + 0.25),
+        const network = buildTownStreets({
+            polygonBounds,
+            center, radius, approach, params, rnd, warnings, gates: passages, clear,
+            squareClear: (p, r) => insideStrip(polygon, edges, p, p, inset + r) &&
+                towers.every(tower => dist(p, [tower.x, tower.z]) > tower.radius + inset + r + 0.25),
         });
-        const growth = placeHouses({ polygon, bounds: edges, towers, gates, inset, center, radius, streets: localStreets, params, rnd });
-        rememberSource(radius, growth.houses.length ? growth.distance : 0);
-        if (radius) squares.push({ x: center[0] + origin[0], z: center[1] + origin[1], radius });
-        streets.push(...localStreets.map(street => ({ ...street, points: street.points.map(global) })));
+        const localSquares = [...network.squares];
+        if (radius) localSquares.unshift({ x: center[0], z: center[1], radius, kind: 'main' });
+        const growth = placeHouses({ polygon, bounds: edges, towers, gates, inset, center, radius, squares: localSquares,
+            streets: network.streets, params, rnd });
+        rememberSource(center, clearance, radius, growth.houses.length ? growth.distance : 0);
+        squares.push(...localSquares.map(square => ({ ...square, x: square.x + origin[0], z: square.z + origin[1] })));
+        streets.push(...network.streets.map(street => ({ ...street, points: street.points.map(global) })));
         houses.push(...growth.houses.map(house => ({ ...house, x: house.x + origin[0], z: house.z + origin[1] })));
     });
 

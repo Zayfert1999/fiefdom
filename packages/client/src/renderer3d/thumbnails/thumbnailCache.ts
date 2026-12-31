@@ -34,6 +34,7 @@ export class ThumbnailCache {
   private generation = 0;
   private busy = false;
   private completionActive = false;
+  private paused = false;
   private creating?: Promise<void>;
   private releasing?: Promise<void>;
   private cancelFrame?: () => void;
@@ -57,6 +58,12 @@ export class ThumbnailCache {
   setCompletionActive(active: boolean) {
     if (this.completionActive === active) return;
     this.completionActive = active;
+    this.enqueue();
+  }
+
+  setPaused(paused: boolean) {
+    if (this.paused === paused) return;
+    this.paused = paused;
     this.enqueue();
   }
 
@@ -133,7 +140,7 @@ export class ThumbnailCache {
 
   private enqueue(): void {
     if (this.busy || this.releasing || this.renderer === null) return;
-    const task = this.nextTask();
+    const task = this.paused ? undefined : this.nextTask();
     const background = task?.priority === 1;
     if (this.cancelFrame && task && this.backgroundScheduled === background) return;
     this.cancelFrame?.();
@@ -161,7 +168,7 @@ export class ThumbnailCache {
   }
 
   private async renderNext(): Promise<void> {
-    const task = this.nextTask();
+    const task = this.paused ? undefined : this.nextTask();
     if (!task) return;
 
     const { key, entry } = task;
@@ -178,7 +185,7 @@ export class ThumbnailCache {
         if (this.generation !== generation) return;
       }
       if (!this.renderer) throw new ThumbnailContextError('WebGL-контекст миниатюр недоступен');
-      if (this.entries.get(key) !== entry) return;
+      if (this.paused || this.entries.get(key) !== entry) return;
       const blob = await this.renderer.capture(entry.input);
       // Задача может закончиться после смены руки или выхода из партии.
       // Проверяем владение записью до создания URL, включая повторный запрос того же ключа.

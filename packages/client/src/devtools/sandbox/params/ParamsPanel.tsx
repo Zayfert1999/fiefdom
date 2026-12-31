@@ -1,17 +1,21 @@
 // 🎛 ЛЕВАЯ ПАНЕЛЬ ПАРАМЕТРОВ
 // Сворачиваемые блоки для геометрии, природных пропсов и слоёв доски.
 // Панель отображает параметры и зовёт `actions` из useSandboxParams.
-import type { RenderParams } from '@/renderer3d/config/renderParams';
-import { useCallback, useMemo, type ReactNode } from 'react';
+import { parseRenderParams, RENDER_PARAMS, RENDER_PARAMS_FILE, RENDER_PARAMS_ROUTE, serializeRenderParams,
+  type RenderParams } from '@/renderer3d/config/renderParams';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
 import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
-import { parseGeometryParams, serializeGeometryParams, type GeometryParams } from '@/geometry/config/geometryParams';
+import { importGeometryPreset } from './importGeometryPreset';
+import { serializeGeometryParams, type GeometryParams } from '@/geometry/config/geometryParams';
 import { GEOMETRY_PARAMS_FILE } from '@/geometry/config/loadedGeometryParams';
 import type { SandboxParamsActions } from '../state/useSandboxParams';
 import type { TileDefinition } from '@fiefdom/shared/game/types';
 import type { SandboxTileInstance } from '../types';
 import { ParamCategory, ParamGroup, collapseAllParamGroups, paramsDiffer } from './ParamGroup';
 import { SandboxParamsBar } from './SandboxParamsBar';
+import styles from '../workspace.module.css';
+import { CityDepthControls } from './controls/CityDepthControls';
 import { CurbControls } from './controls/RoadControls';
 import {
   MeshControls,
@@ -20,7 +24,7 @@ import {
   NoiseControls,
   ParamCheckbox,
   ParamNumber,
-  PlazaControls,
+  JunctionControls,
   ShapeControls,
   SpotControls,
   TerrainControls,
@@ -32,16 +36,20 @@ import {
 
 export const categories = [
   ['all', 'Все'], ['general', 'Общие'], ['road', 'Дороги'], ['city', 'Города'],
-  ['terrain', 'Рельеф'], ['monastery', 'Монастыри'], ['models', 'Модели'], ['render', 'Рендер'],
+  ['terrain', 'Рельеф'], ['monastery', 'Монастыри и сады'], ['models', 'Модели'], ['render', 'Рендер'],
 ] as const;
 export type Category = typeof categories[number][0];
 
 interface ParamsPanelProps {
   category: Category;
   flagControls: ReactNode;
+  visualControls: ReactNode;
   roadControls: ReactNode;
   params: GeometryParams;
   renderParams: RenderParams;
+  savedRenderParams: RenderParams;
+  onRenderSaved: (params: RenderParams) => void;
+  renderDirty: boolean;
   onRender: (update: (params: RenderParams) => RenderParams) => void;
   /** Что лежит в файле сейчас (для жёлтых точек «изменено») */
   savedParams: GeometryParams;
@@ -49,6 +57,7 @@ interface ParamsPanelProps {
   actions: SandboxParamsActions;
   tiles: readonly TileDefinition[];
   selectedTile: SandboxTileInstance | null;
+  onCityDepth: (tileId: string, featureId: string, depth: number | undefined) => void;
   noiseEnabled: boolean;
   onNoiseEnabledChange: (value: boolean) => void;
   sandboxSeed: string;
@@ -61,15 +70,20 @@ interface ParamsPanelProps {
 export const ParamsPanel = ({
   category,
   flagControls,
+  visualControls,
   roadControls,
   params,
   renderParams,
+  savedRenderParams,
+  onRenderSaved,
+  renderDirty,
   onRender,
   savedParams,
   dirty,
   actions,
   tiles,
   selectedTile,
+  onCityDepth,
   noiseEnabled,
   onNoiseEnabledChange: setNoiseEnabled,
   sandboxSeed,
@@ -77,23 +91,25 @@ export const ParamsPanel = ({
   seedOverride,
   onSeedOverrideChange: setSeedOverride,
 }: ParamsPanelProps) => {
+  const [preset, setPreset] = useState<'geometry' | 'render'>('geometry');
+  const presetDirty = preset === 'geometry' ? dirty : renderDirty;
   const {
-    patchShapes, patchNoise, patchTess, patchPlaza, patchSpots, patchMesh, patchWalls, patchTown, setNoiseByType,
-    resetNoise, resetTess, resetPlaza, resetShapes, resetSpots, resetMesh, resetWalls, resetTown,
+    patchShapes, patchNoise, patchTess, patchJunction, patchSpots, patchMesh, patchWalls, patchTown, setNoiseByType,
+    resetNoise, resetTess, resetJunction, resetShapes, resetSpots, resetMesh, resetWalls, resetTown,
     handleSaved, handleLoaded, handleRevert, handleResetDefaults,
   } = actions;
 
   // Короткие псевдонимы для панелей
   const noiseParams = params.noise;
   const tessParams = params.tessellation;
-  const plazaParams = params.plaza;
+  const junctionParams = params.junction;
   const meshParams = params.mesh;
 
   // Какие блоки отличаются от файла (жёлтая точка в заголовке свёрнутого блока)
   const changed = useMemo(() => {
     const meshWithoutTerrain = (m: GeometryParams['mesh']) => ({ ...m, terrain: undefined });
-    const generalShapes = ({ city, road }: GeometryParams['shapes']) =>
-      [city, road.width, road.cornerRadius, road.cornerTension, road.endOverlap];
+    const generalShapes = ({ road }: GeometryParams['shapes']) =>
+      [road.width, road.cornerRadius, road.cornerTension, road.endOverlap];
     const monasterySettings = ({ shapes }: GeometryParams) => [
       shapes.monastery, shapes.road.entranceWidthRatio, shapes.road.entranceTaperLength,
     ];
@@ -101,7 +117,7 @@ export const ParamsPanel = ({
       shapes: paramsDiffer(generalShapes(params.shapes), generalShapes(savedParams.shapes)),
       monastery: paramsDiffer(monasterySettings(params), monasterySettings(savedParams)),
       tessellation: paramsDiffer(params.tessellation, savedParams.tessellation),
-      plaza: paramsDiffer(params.plaza, savedParams.plaza) || paramsDiffer(params.junctionProps, savedParams.junctionProps),
+      junction: paramsDiffer(params.junction, savedParams.junction) || paramsDiffer(params.junctionProps, savedParams.junctionProps),
       spots: paramsDiffer(params.spots, savedParams.spots),
       noise: paramsDiffer(
         [params.noise, params.noiseByType.city, params.noiseByType.road],
@@ -159,14 +175,24 @@ export const ParamsPanel = ({
       {/* 💾 Файл параметров */}
       <ParamGroup
         id="file"
-        title="💾 Файл параметров"
-        meta={dirty ? 'не сохранено' : 'сохранено'}
-        changed={dirty}
+        title="Файлы параметров"
+        meta={presetDirty ? 'не сохранено' : 'сохранено'}
+        changed={dirty || renderDirty}
+        defaultOpen
       >
-        <SandboxParamsBar
+        <div role="group" aria-label="Файл параметров" className={styles.presetPicker}>
+          <button type="button" aria-pressed={preset === 'geometry'} onClick={() => setPreset('geometry')}>
+            Геометрия{dirty && <span aria-label="есть изменения"> •</span>}
+          </button>
+          <button type="button" aria-pressed={preset === 'render'} onClick={() => setPreset('render')}>
+            Рендер{renderDirty && <span aria-label="есть изменения"> •</span>}
+          </button>
+        </div>
+        {preset === 'geometry' ? <SandboxParamsBar
+          key="geometry"
           filePath={GEOMETRY_PARAMS_FILE}
           route="__geometry-params"
-          parse={parseGeometryParams}
+          parse={importGeometryPreset}
           serialize={serializeGeometryParams}
           params={params}
           dirty={dirty}
@@ -175,9 +201,23 @@ export const ParamsPanel = ({
           onLoad={handleLoaded}
           onRevert={handleRevert}
           onResetDefaults={handleResetDefaults}
-        />
+        /> : <SandboxParamsBar
+          key="render"
+          filePath={RENDER_PARAMS_FILE}
+          route={RENDER_PARAMS_ROUTE}
+          parse={parseRenderParams}
+          serialize={serializeRenderParams}
+          params={renderParams}
+          dirty={renderDirty}
+          fileWarnings={[]}
+          onSaved={onRenderSaved}
+          onLoad={next => onRender(() => next)}
+          onRevert={() => onRender(() => savedRenderParams)}
+          onResetDefaults={() => onRender(() => RENDER_PARAMS)}
+        />}
       </ParamGroup>
       {show('models') && flagControls}
+      {show('render') && visualControls}
       {show('models') && <ParamCheckbox label="Природные пропсы" checked={params.nature.enabled} onChange={actions.setNatureEnabled} />}
       {show('road') && <>
       <CurbControls curbs={params.roadCurbs} bollards={params.roadBollards} saved={savedParams}
@@ -189,9 +229,27 @@ export const ParamsPanel = ({
       {/* ГЕОМЕТРИЯ ТАЙЛА: до шума */}
       {/* ======================================== */}
       {show('general', 'road', 'city', 'monastery') && (<ParamCategory title="Геометрия тайла">
-        {show('road', 'city') && (<ParamGroup id="shapes" title="🏗 Формы" changed={changed.shapes}>
-          <ShapeControls section={profile} params={params.shapes} onChange={patchShapes} onReset={() => resetShapes('general')} />
+        {show('road') && (<ParamGroup id="shapes" title="🏗 Формы" changed={changed.shapes}>
+          <ShapeControls params={params.shapes} onChange={patchShapes} onReset={() => resetShapes('general')} />
         </ParamGroup>)}
+
+        {show('city') && <ParamGroup id="city-depth" title="Базовая форма города">
+          {selectedTile ? <CityDepthControls key={selectedTile.id} tile={selectedTile}
+            catalogTile={tiles.find(tile => tile.id === selectedTile.id)} onChange={onCityDepth} />
+            : <p>Выберите тайл.</p>}
+        </ParamGroup>}
+
+        {show('monastery') && <ParamGroup id="garden" title="Сады" changed={paramsDiffer(params.garden, savedParams.garden)}>
+          <ParamNumber label="Масштаб сада" value={params.garden.scale} hint="От 0.3 до 1 относительно стороны тайла."
+            onChange={scale => actions.patchGarden({ scale })} />
+          <ParamNumber label="Высота основания сада, %" value={params.garden.groundLevel * 100}
+            onChange={value => actions.patchGarden({ groundLevel: value / 100 })} />
+          <ParamNumber label="Выравнивание рельефа сада, %" value={params.garden.flattenStrength * 100}
+            onChange={value => actions.patchGarden({ flattenStrength: value / 100 })} />
+          <ParamNumber label="Затухание выравнивания сада" value={params.garden.flattenFade}
+            onChange={flattenFade => actions.patchGarden({ flattenFade })} />
+          <button type="button" onClick={actions.resetGarden}>Сбросить настройки сада</button>
+        </ParamGroup>}
 
         {show('monastery') && (<ParamGroup id="monastery" title="Монастырь" changed={changed.monastery}>
           <MonasteryControls params={params.shapes} onChange={patchShapes} onReset={() => resetShapes('monastery')} />
@@ -201,12 +259,12 @@ export const ParamsPanel = ({
           <TessellationControls category={profile ?? (category === "all" ? "all" : "general")} params={tessParams} onChange={patchTess} onReset={resetTess} />
         </ParamGroup>)}
 
-        {show('road') && (<ParamGroup id="plaza" title="🏛 Площади" changed={changed.plaza}>
+        {show('road') && (<ParamGroup id="junction" title="Перекрёстки" changed={changed.junction}>
           <ParamCheckbox label="Модели перекрёстков" checked={params.junctionProps.enabled}
             onChange={enabled => actions.patchJunctionProps({ enabled })} />
           <ParamNumber label="Диаметр колодца / ширина дороги" value={params.junctionProps.wellSizeRatio} onChange={wellSizeRatio => actions.patchJunctionProps({ wellSizeRatio })} />
           <ParamNumber label="Размах указателя / ширина дороги" value={params.junctionProps.signpostSizeRatio} onChange={signpostSizeRatio => actions.patchJunctionProps({ signpostSizeRatio })} />
-          <PlazaControls params={plazaParams} onChange={patchPlaza} onReset={resetPlaza} />
+          <JunctionControls params={junctionParams} onChange={patchJunction} onReset={resetJunction} />
         </ParamGroup>)}
 
         {show('general') && (<ParamGroup id="spots" title="📍 Споты миплов" changed={changed.spots}>

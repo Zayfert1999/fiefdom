@@ -128,11 +128,6 @@ export const TownControls = memo(({ params, animation, onAnimation, roadStyle, o
           onChange={(v) => onChange({ streets: { maxRays: v } })}
         />
         <ParamNumber
-          label="Разведение въездов (°)" value={params.streets.entranceMinSep}
-          hint="Минимальный угол между въездами главных дорог на площадь: ворота не сходятся в одной точке кромки."
-          onChange={(v) => onChange({ streets: { entranceMinSep: v } })}
-        />
-        <ParamNumber
           label="Разведение лучей (°)" value={params.streets.raySep}
           hint="Минимальный угол между вторичными лучами и въездами."
           onChange={(v) => onChange({ streets: { raySep: v } })}

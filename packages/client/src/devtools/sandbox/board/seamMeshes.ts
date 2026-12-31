@@ -81,7 +81,7 @@ export function meshChecks(bundles: ReadonlyMap<string, TileBundle>, meshes: Boa
       const owns = (part: { featureKeys: readonly string[] }) => part.featureKeys.some(k => k.startsWith(prefix));
       const walls = meshes.walls.filter(owns);
       const parts = [bundle.mesh, ...meshes.fields.filter(owns).map(f => f.mesh), ...walls.map(w => w.mesh)];
-      if (bundle.mesh.plazaCurbs) parts.push(bundle.mesh.plazaCurbs);
+      if (bundle.mesh.junctionCurbs) parts.push(bundle.mesh.junctionCurbs);
       const bad = parts.reduce((sum, mesh) => sum + (check(mesh) ?? 0), 0);
       if (bad) issues.push('Некорректные треугольники в мешах тайла/региона: ' + bad);
       if (road && curbGapRatio !== undefined) {

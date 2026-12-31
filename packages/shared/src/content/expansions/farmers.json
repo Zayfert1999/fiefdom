@@ -1,0 +1,10 @@
+{
+  "$schema": "./expansionSchema.json",
+  "id": "farmers",
+  "name": "Фермеры и поля",
+  "version": "1.0.0",
+  "description": "Размещайте миплов на полях, чтобы получать очки за соседние завершённые города. Фермеры остаются на поле до конца партии.",
+  "pieces": {},
+  "tiles": [],
+  "unitPlacementExtensions": { "meeple": ["field"] }
+}

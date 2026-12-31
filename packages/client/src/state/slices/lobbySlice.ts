@@ -1,21 +1,23 @@
-// 🌟 Состояние локального лобби: список игроков, старт игры, выход.
+/** Состояние локального лобби, запуск выбранного состава партии и выход. */
 // НЕ содержит игровую логику — только управление лобби.
 
+import { i18n } from '@/i18n';
 import { logger } from '@/utils/logger';
 import type { StateCreator } from 'zustand';
 import type { GameStore } from '../useGameStore';
-import type { Player } from '@fiefdom/shared/game/types';
+import type { PlayerProfile } from '@fiefdom/shared/game/types';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import { RegionManager } from '@fiefdom/shared/game/regionManager';
+import type { GameConfig } from '@fiefdom/shared/game/gameConfig';
 
 export interface LobbySlice {
-    lobbyPlayers: Omit<Player, 'score' | 'meepleCount' | 'pointsByCategory'>[];
+    lobbyPlayers: PlayerProfile[];
 
     initLocalLobby: (profileName: string, profileColor: string) => void;
     addPlayer: () => void;
     removePlayer: (id: string) => void;
     renamePlayer: (id: string, newName: string) => void;
-    startGame: () => void;
+    startGame: (config?: GameConfig) => void;
     exitToLobby: () => void;
 }
 
@@ -31,7 +33,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
                 // 🌟 Первый игрок — из профиля (главное меню)
                 { id: 'p1', name: profileName, color: profileColor },
                 // 🌟 Второй игрок — по умолчанию, первый свободный цвет
-                { id: 'p2', name: 'Игрок 2', color: AVAILABLE_COLORS.find(c => c !== profileColor) || AVAILABLE_COLORS[0] },
+                { id: 'p2', name: i18n.t('lobby.defaultPlayer', { number: 2 }), color: AVAILABLE_COLORS.find(c => c !== profileColor) || AVAILABLE_COLORS[0] },
             ],
         });
     },
@@ -49,7 +51,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
         const freeColor = AVAILABLE_COLORS.find(c => !usedColors.has(c)) || '#ffffff';
 
         const newId = `p${Date.now()}`;
-        const newName = `Игрок ${state.lobbyPlayers.length + 1}`;
+        const newName = i18n.t('lobby.defaultPlayer', { number: state.lobbyPlayers.length + 1 });
 
         set({
             lobbyPlayers: [...state.lobbyPlayers, { id: newId, name: newName, color: freeColor }]
@@ -85,7 +87,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
     },
 
     // 🚀 СТАРТ ИГРЫ
-    startGame: () => {
+    startGame: (config = { expansions: [] }) => {
         const state = get();
         if (state.lobbyPlayers.length < 2) {
             logger.warn('game', 'lobby-slice-warn-4', 'Нужно минимум 2 игрока');
@@ -93,7 +95,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
         }
 
         // Инициализируем игру с игроками из лобби
-        get().initGame(state.lobbyPlayers, { expansions: [] });
+        get().initGame(state.lobbyPlayers, config);
         // 🕐 Контроль времени фиксируется на старте партии (null — играем без таймера)
         set({
             phase: 'startTurn',
@@ -130,6 +132,7 @@ export const createLobbySlice: StateCreator<GameStore, [], [], LobbySlice> = (se
             previewTile: null,
             previewRegionManager: null,
             moveSnapshot: null,
+            unitActionDraft: null,
             lastPlacedTiles: new Map(),
             gameStartTime: null,
             gameEndTime: null,

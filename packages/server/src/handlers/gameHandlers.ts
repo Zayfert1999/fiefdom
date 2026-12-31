@@ -3,10 +3,10 @@
 import type { GameServer, GameSocket } from '../types';
 import type { RoomManager } from '../rooms/RoomManager';
 import { isReaction, REACTION_MS, type MoveAck } from '@fiefdom/shared/protocol/events';
-import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
 import { MoveCommandSchema } from '@fiefdom/shared/protocol/schemas';
 import { logger } from '../utils/logger';
 import { emitError, onSafe } from '../utils/socketUtils';
+import { pushPublicKey } from '../rooms/RoomNotifications';
 
 export function registerGameHandlers(io: GameServer, socket: GameSocket, roomManager: RoomManager): void {
 
@@ -18,6 +18,22 @@ export function registerGameHandlers(io: GameServer, socket: GameSocket, roomMan
     if (!room || room.players.get(playerId)?.socket !== socket) return null;
     return { room, playerId };
   };
+
+  onSafe(socket, 'push:config', ack => { if (typeof ack === 'function') ack(pushPublicKey); });
+  onSafe(socket, 'push:presence', foreground => {
+    const ctx = getContext();
+    const connection = ctx?.room.players.get(ctx.playerId);
+    if (connection && typeof foreground === 'boolean') connection.foreground = foreground;
+  });
+  onSafe(socket, 'push:subscribe', (subscription, ack) => {
+    const ctx = getContext();
+    if (typeof ack === 'function') ack(ctx?.room.notifications.subscribe(ctx.playerId, subscription) ?? false);
+  });
+  onSafe(socket, 'push:unsubscribe', (endpoint, ack) => {
+    const ctx = getContext();
+    if (typeof endpoint === 'string') ctx?.room.notifications.unsubscribe(ctx.playerId, endpoint);
+    if (typeof ack === 'function') ack();
+  });
 
   onSafe(socket, 'game:reaction', face => {
     const ctx = getContext();
@@ -39,10 +55,9 @@ export function registerGameHandlers(io: GameServer, socket: GameSocket, roomMan
     const ctx = getContext();
 
     /** Отклонить ход: сообщить причину и вернуть клиенту актуальное состояние */
-    const reject = (code: string, message?: string): void => {
-      const text = message ?? getErrorMessage(code);
-      if (ack) ack({ ok: false, code, message: text });
-      else emitError(socket, code, text);
+    const reject = (code: string): void => {
+      if (ack) ack({ ok: false, code });
+      else emitError(socket, code);
       // Клиент к этому моменту уже перевёл себя в фазу endTurn и ждёт ответа:
       // без ресинка он остался бы в ней навсегда
       ctx?.room.resyncPlayer(ctx.playerId);
@@ -68,18 +83,11 @@ export function registerGameHandlers(io: GameServer, socket: GameSocket, roomMan
 
     const result = room.handleCommitMove(playerId, parsed.data, receivedAt);
     if (!result.ok) {
-      reject(result.code, result.message);
+      reject(result.code);
       return;
     }
     ack?.(result);
 
-  });
-
-  // Активность сбрасывает таймер AFK; сигнал не чаще раза в пару секунд.
-  onSafe(socket, 'game:activity', () => {
-    const ctx = getContext();
-    if (!ctx) return; // молча: это фоновый сигнал, ошибка тут только шум
-    ctx.room.handleActivity(ctx.playerId);
   });
 
   // Клиент запрашивает снимок при потере ACK или рассинхронизации.

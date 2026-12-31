@@ -35,7 +35,7 @@ import { generateTileGeometry, type TileGenerationOptions, type TileGeometryInpu
 import { countSelfIntersections } from '../math/ringOverlap';
 import { HALF, getPortPoint } from '../tile/generators/sides';
 import { measureOutOfTile } from '../tile/geometryPostProcessor';
-import { roadRing } from '../tile/roads/roadDeformation';
+import { roadRing, type RoadDiagnostic } from '../tile/roads/roadDeformation';
 import {
     computeTileSpots,
     type FeatureSpot,
@@ -45,7 +45,7 @@ import { pointInRing, multiPolygonContainsPoint } from '../math/pointInPolygon';
 import {
     tessellateArea,
     sampleCity,
-    tessellateLine,
+    sampleRoad, buildLineRibbon,
     type TessellatedLine,
     type TessellationParams,
 } from '../tile/tessellate';
@@ -137,12 +137,12 @@ export interface TileAudit {
     /** Наименьший запас вокруг спота среди всех фич (юниты) */
     readonly minSpotClearance: number;
     /**
-     * Площадь площадей, выступающая за дорожные полосы (юниты²).
+     * Площадь перекрёстков, выступающая за дорожные полосы (юниты²).
      * Это «заливка» скруглённых углов: при cornerRadius = 0 и перекрёстке
-     * без внешних углов она должна быть ≈ 0 — значит, площадь точно
+     * без внешних углов она должна быть ≈ 0 — значит, перекрёсток точно
      * повторяет края дорог без ступенек.
      */
-    readonly plazaExcessArea: number;
+    readonly junctionExcessArea: number;
     /** Относительное изменение площади по фичам (|после − до| / до) */
     readonly areaDrift: Readonly<Record<string, number>>;
     readonly maxAreaDrift: number;
@@ -209,25 +209,25 @@ function roadEndGap(line: TessellatedLine): number {
 }
 
 /**
- * Площадь частей площадей, не покрытых ни одной дорогой (юниты²).
+ * Площадь частей перекрёстков, не покрытых ни одной дорогой (юниты²).
  * Считается выборкой по сетке — без булевых операций.
  */
-export function estimatePlazaExcessArea(
-    plazas: readonly Ring[],
+export function estimateJunctionExcessArea(
+    junctionRings: readonly Ring[],
     lines: ReadonlyMap<string, TessellatedLine>,
     step = 0.5
 ): number {
-    if (plazas.length === 0) return 0;
+    if (junctionRings.length === 0) return 0;
 
     const roadRings = [...lines.values()].map(roadRing);
     let count = 0;
 
-    for (const plaza of plazas) {
+    for (const junction of junctionRings) {
         let minX = Infinity;
         let minY = Infinity;
         let maxX = -Infinity;
         let maxY = -Infinity;
-        for (const [x, y] of plaza) {
+        for (const [x, y] of junction) {
             minX = Math.min(minX, x);
             maxX = Math.max(maxX, x);
             minY = Math.min(minY, y);
@@ -237,7 +237,7 @@ export function estimatePlazaExcessArea(
         for (let x = minX + step / 2; x < maxX; x += step) {
             for (let y = minY + step / 2; y < maxY; y += step) {
                 const point: Point = [x, y];
-                if (!pointInRing(point, plaza)) continue;
+                if (!pointInRing(point, junction)) continue;
                 if (roadRings.some((ring) => pointInRing(point, ring))) continue;
                 count++;
             }
@@ -292,8 +292,9 @@ export interface AuditGeometryInput {
     readonly features: readonly TileFeature[];
     readonly result: TileGeometryResult;
     /** Параметры тесселяции — нужны, чтобы посчитать «чистую» форму без шума */
+    readonly roadDiagnostics?: ReadonlyMap<string, RoadDiagnostic>;
     readonly tessellation: TessellationParams;
-    /** Параметры расчёта спотов (радиус мипла, точность, притяжение к центру) */
+    /** Параметры расчёта спотов (запас, точность, притяжение к центру) */
     readonly spots: SpotParams;
     readonly warnings?: readonly string[];
     readonly thresholds?: Partial<AuditThresholds>;
@@ -390,19 +391,19 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
             });
         }
     }
-    result.decorations.plazas.forEach((ring, index) => {
+    result.decorations.junctionRings.forEach((ring, index) => {
         const crossings = countSelfIntersections(ring);
         selfIntersections += crossings;
         if (crossings > 0) {
             issues.push({
                 severity: 'error',
                 code: 'self-intersection',
-                featureId: `plaza_${index}`,
-                message: `Контур площади #${index} самопересекается (${crossings})`,
+                featureId: `junction_${index}`,
+                message: `Контур перекрёстка #${index} самопересекается (${crossings})`,
             });
         }
     });
-    const plazaExcessArea = estimatePlazaExcessArea(result.decorations.plazas, tessellation.lines);
+    const junctionExcessArea = estimateJunctionExcessArea(result.decorations.junctionRings, tessellation.lines);
 
     if (minSpacing < th.minSpacing) {
         issues.push({
@@ -432,7 +433,12 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
         } else if (geo.kind === 'line') {
             const line = tessellation.lines.get(feature.id);
             if (!line) continue;
-            areas = [ringArea(roadRing(tessellateLine(geo, input.tessellation))), ringArea(roadRing(line))];
+            // Базовая лента уже учитывает срезы перекрёстков и сужение у монастыря.
+            // Для отдельно переданных контуров без диагностики восстанавливаем ось по шагу.
+            const base = input.roadDiagnostics?.get(feature.id)?.base ?? buildLineRibbon(
+                sampleRoad(geo, GEOMETRY_PARAMS.noiseByType.road.endpointLockLength, input.tessellation.roadSampleSpacing).center,
+                geo.lineWidth / 2);
+            areas = [ringArea(roadRing(base)), ringArea(roadRing(line))];
         } else {
             continue;
         }
@@ -494,7 +500,7 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
                     severity: 'warn',
                     code: 'road-clipped',
                     featureId: feature.id,
-                    message: `Дорога "${feature.id}" полностью вырезана городами/площадями`,
+                    message: `Дорога "${feature.id}" полностью вырезана городами`,
                 });
             }
         } else if (feature.type === 'city' || feature.type === 'road') {
@@ -541,8 +547,8 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
                 code: 'spot-tight',
                 featureId: feature.id,
                 message:
-                    `Фигурка не помещается в "${feature.id}": запас ${spot.clearance.toFixed(1)} ` +
-                    `< радиуса мипла ${spotParams.meepleRadius}`,
+                    `Малый запас у спота "${feature.id}": ${spot.clearance.toFixed(1)} ` +
+                    `< порога ${spotParams.meepleRadius}`,
             });
         }
 
@@ -595,7 +601,7 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
         spots,
         spotDeltas,
         minSpotClearance: Number.isFinite(minSpotClearance) ? minSpotClearance : 0,
-        plazaExcessArea,
+        junctionExcessArea,
         areaDrift,
         maxAreaDrift,
         signature: geometrySignature(tessellation),
@@ -620,9 +626,16 @@ export function auditTile(tile: AuditTile, options: AuditPipelineOptions = {}): 
     const { geometryParams = GEOMETRY_PARAMS, seedOverride, thresholds, ...generation } = options;
     // В каталожном аудите вход может быть самим шаблоном, без игрового зерна.
     const geometrySeed = seedOverride?.trim() || (tile.geometrySeed ?? tile.id);
-    const generated = generateTileGeometry({ ...tile, geometrySeed }, geometryParams, generation);
+    const roadDiagnostics = new Map<string, RoadDiagnostic>();
+    const generated = generateTileGeometry({ ...tile, geometrySeed }, geometryParams, {
+        ...generation,
+        onRoadDiagnostic(id, info) {
+            roadDiagnostics.set(id, info);
+            generation.onRoadDiagnostic?.(id, info);
+        },
+    });
     return auditGeometry({
-        ...generated,
+        ...generated, roadDiagnostics,
         tileId: tile.id,
         instanceIndex: tile.instanceIndex,
         thresholds,

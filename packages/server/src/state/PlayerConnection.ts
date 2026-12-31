@@ -7,6 +7,7 @@ import type { LobbyPlayer } from '@fiefdom/shared/protocol/events';
 
 /** Сколько после ротации ещё принимается прежний токен */
 export const SESSION_TOKEN_GRACE_MS = 60_000;
+export const BACKGROUND_RECONNECT_MS = 5 * 60_000;
 
 const generateToken = (): string => randomBytes(32).toString('base64url');
 
@@ -34,9 +35,10 @@ export class PlayerConnection {
    * (его видят все в комнате), поэтому сам по себе для reconnect не годится.
    * НИКОГДА не логировать и не включать в рассылки.
    *
-   * Токен меняется при каждом успешном reconnect (rotateSessionToken): украденный
+   * Токен меняется при новом reconnect с текущим токеном (rotateSessionToken): украденный
    * или устаревший токен перестаёт работать. Прежний токен ещё SESSION_TOKEN_GRACE_MS
    * принимается — на случай, если ответ с новым токеном потерялся по дороге.
+   * Повтор с прежним токеном не ротирует его снова.
    */
   private currentToken: string = generateToken();
   private previousToken: { value: string; expiresAt: number } | null = null;
@@ -50,8 +52,13 @@ export class PlayerConnection {
   public isReady: boolean = false;
   /** Флаг отключения (для ожидания reconnect) */
   public isDisconnected: boolean = false;
+  public foreground = true;
   /** Отметка о последнем disconnect (для cleanup) */
   public disconnectedAt: number | null = null;
+
+  hasBackgroundGrace(now = Date.now()): boolean {
+    return !this.foreground && this.disconnectedAt !== null && now - this.disconnectedAt < BACKGROUND_RECONNECT_MS;
+  }
 
   constructor(player: PlayerProfile, socket: GameSocket | null) {
     this.player = player;
@@ -118,6 +125,7 @@ export class PlayerConnection {
 
   markReconnected(socket: GameSocket): void {
     this.isDisconnected = false;
+    this.foreground = true;
     this.disconnectedAt = null;
     this.socket = socket;
   }

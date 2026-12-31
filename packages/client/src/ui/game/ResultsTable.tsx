@@ -1,21 +1,22 @@
 /** Таблица результатов и её транспонированная мобильная версия. */
-import { Castle, Route, Wheat, Church } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { baseScoreCategories, type ScoreBreakdown, type ScoreCategoryDefinition } from '@fiefdom/shared/game/scoreCategories';
+import { scoreCategoryPresentation } from './scoreCategoryPresentation';
 import styles from './GameOverScreen.module.css';
-
-const categories = [
-    { icon: Castle, key: 'city', label: 'Города' },
-    { icon: Route, key: 'road', label: 'Дороги' },
-    { icon: Wheat, key: 'field', label: 'Поля' },
-    { icon: Church, key: 'monastery', label: 'Монастыри' },
-  ] as const;
 
 export type ResultRow = {
   id: string | number; name: string; color: string; score: number;
-  place: number | string; pointsByCategory?: Partial<Record<typeof categories[number]['key'], number>>;
+  place: number | string; pointsByCategory?: ScoreBreakdown;
 };
 
-export function ResultsTable({ players }: { players: readonly ResultRow[] }) {
-  const visibleCategories = categories.filter(cat => players.some(player => player.pointsByCategory?.[cat.key] !== undefined));
+export function ResultsTable({ players, scoreCategories }: {
+  players: readonly ResultRow[];
+  scoreCategories?: readonly ScoreCategoryDefinition[];
+}) {
+  const { t } = useTranslation();
+  const active = scoreCategories ?? baseScoreCategories.filter(category =>
+    players.some(player => player.pointsByCategory?.[category.id] !== undefined));
+  const visibleCategories = active.map(({ id }) => ({ key: id, ...scoreCategoryPresentation(id) }));
   const rows = players.map(player => ({
     player,
     place: player.place,
@@ -25,12 +26,12 @@ export function ResultsTable({ players }: { players: readonly ResultRow[] }) {
   }));
   return (
         <div className={styles.tableSection}>
-          <table aria-label="Очки по категориям">
+          <table aria-label={t("results.breakdown")}>
             <thead>
               <tr>
-                <th>Место</th><th>Игрок</th>
-                {visibleCategories.map(cat => <th key={cat.key}><span className={styles.scoreLabel}><cat.icon size={16} aria-hidden="true" />{cat.label}</span></th>)}
-                <th>Итого</th>
+                <th>{t("results.rank")}</th><th>{t("game.player")}</th>
+                {visibleCategories.map(cat => <th key={cat.key}><span className={styles.scoreLabel}><cat.icon size={16} aria-hidden="true" />{t(cat.label, { defaultValue: cat.key })}</span></th>)}
+                <th>{t("game.total")}</th>
               </tr>
             </thead>
             <tbody>
@@ -43,19 +44,19 @@ export function ResultsTable({ players }: { players: readonly ResultRow[] }) {
               ))}
             </tbody>
           </table>
-          <table aria-label="Очки по категориям" className={styles.compact}>
+          <table aria-label={t("results.breakdown")} className={styles.compact}>
             <thead>
-              <tr><th>Игрок</th>{rows.map(row => <th key={row.player.id}>{row.name}</th>)}</tr>
+              <tr><th>{t("game.player")}</th>{rows.map(row => <th key={row.player.id}>{row.name}</th>)}</tr>
             </thead>
             <tbody>
-              <tr><th>Место</th>{rows.map(row => <td key={row.player.id}>{row.place}</td>)}</tr>
+              <tr><th>{t("results.rank")}</th>{rows.map(row => <td key={row.player.id}>{row.place}</td>)}</tr>
               {visibleCategories.map(cat => (
                 <tr key={cat.key}>
-                  <th><span className={styles.scoreLabel}><cat.icon size={16} aria-hidden="true" />{cat.label}</span></th>
+                  <th><span className={styles.scoreLabel}><cat.icon size={16} aria-hidden="true" />{t(cat.label, { defaultValue: cat.key })}</span></th>
                   {rows.map(({ player }) => <td key={player.id}>{player.pointsByCategory?.[cat.key] ?? "—"}</td>)}
                 </tr>
               ))}
-              <tr><th>Итого</th>{rows.map(row => <td key={row.player.id}>{row.player.score}</td>)}</tr>
+              <tr><th>{t("game.total")}</th>{rows.map(row => <td key={row.player.id}>{row.player.score}</td>)}</tr>
             </tbody>
           </table>
         </div>

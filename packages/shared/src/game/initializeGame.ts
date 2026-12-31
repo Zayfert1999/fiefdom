@@ -6,6 +6,9 @@ import type { GameConfig } from './gameConfig';
 import { RegionManager } from './regionManager';
 import { applyTileToBoardAndRM } from './tileUtils';
 import type { PlacedTile, Player, PlayerProfile, TileInstance } from './types';
+import { createUnitInventory } from './unitInventory';
+import { createScoreBreakdown } from './scoreCategories';
+import { createUnitRegistry } from './unitRegistry';
 
 export interface InitializeGameOptions {
   config: GameConfig;
@@ -27,9 +30,9 @@ export interface InitialGameState {
 
 export function initializeGame(options: InitializeGameOptions): InitialGameState {
   const content = resolveGameContent(options.config);
-  const fullDeck = createDeck(content.tiles, options.seed, options.deriveGeometrySeed);
+  const fullDeck = createDeck(content.tiles, options.seed, options.deriveGeometrySeed, content.gardensEnabled);
   const { startTile, deck } = takeStartTile(fullDeck, content.startTileId);
-  const { newBoard, newRM } = applyTileToBoardAndRM(new Map(), new RegionManager(), startTile, 0, 0, 0);
+  const { newBoard, newRM } = applyTileToBoardAndRM(new Map(), new RegionManager(createUnitRegistry(content.units)), startTile, 0, 0, 0);
 
   return {
     content,
@@ -37,9 +40,9 @@ export function initializeGame(options: InitializeGameOptions): InitialGameState
     regionManager: newRM,
     players: options.players.map(({ id, name, color }) => ({
       id, name, color,
-      meepleCount: content.pieces.meeple,
+      inventory: createUnitInventory(content.units),
       score: 0,
-      pointsByCategory: { road: 0, city: 0, field: 0, monastery: 0 },
+      pointsByCategory: createScoreBreakdown(content.scoreCategories),
     })),
     deck,
     totalTiles: fullDeck.length,

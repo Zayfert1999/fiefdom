@@ -1,4 +1,4 @@
-/** Проверяет сечения и нормали камней на дорожных шаблонах, швах и срезах площадей. */
+/** Проверяет сечения и нормали камней на дорожных шаблонах, швах и поперечниках перекрёстков. */
 import { describe, expect, it } from 'vitest';
 import { getTileDefinition, getTileDefinitions } from '@fiefdom/shared/content/tileData';
 import { GEOMETRY_PARAMS } from '../../config/loadedGeometryParams';
@@ -20,7 +20,7 @@ describe('каменные бордюры', () => {
         const bundle = get(id, seed);
         const blocks = [...bundle.roadCurbs!.values()].flatMap(segment => segment.blocks);
         expect(blocks.length, `${id}:${seed}`).toBeGreaterThan(0);
-        for (const mesh of [makeMesh(blocks), bundle.mesh.plazaCurbs]) {
+        for (const mesh of [makeMesh(blocks), bundle.mesh.junctionCurbs]) {
           if (!mesh) continue;
           expect(mesh.positions.every(Number.isFinite)).toBe(true);
           expect(mesh.normals.every(Number.isFinite)).toBe(true);
@@ -52,13 +52,13 @@ describe('каменные бордюры', () => {
   it('не кладёт блоки поперёк подходов на трёх- и четырёхсторонних перекрёстках', () => {
     for (const id of ['tile_CRRR', 'tile_FRRR', 'tile_RRRR']) {
       const { mesh, geometry, roadCurbs } = get(id);
-      expect(mesh.plazaCurbs?.stats.triangles).toBeGreaterThan(0);
+      expect(mesh.junctionCurbs?.stats.triangles).toBeGreaterThan(0);
       expect(roadCurbs?.size).toBeGreaterThanOrEqual(3);
       for (const { cuts } of geometry.decorations.junctions) for (const cut of cuts) {
         const { left, right } = geometry.tessellation.lines.get(cut.roadId)!;
         const a = left[cut.index], b = right[cut.index];
         const center = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        const positions = mesh.plazaCurbs!.positions;
+        const positions = mesh.junctionCurbs!.positions;
         let distance = Infinity;
         for (let i = 0; i < positions.length; i += 3) {
           distance = Math.min(distance, Math.hypot(positions[i] - center[0], positions[i + 2] - center[1]));

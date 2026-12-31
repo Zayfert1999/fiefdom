@@ -13,7 +13,7 @@ import type { TileFeature } from '@fiefdom/shared/game/types';
 import { generateCity } from '../cities/city';
 import { generateRoad } from '../roads/road';
 import type { ShapeParams } from './shapeParams';
-import { monasteryEntrance, monasteryRoad, monasteryRoadInset } from '../monastery/monasteryPlacement';
+import { modelWorldScale, monasteryEntrance, monasteryRoad, monasteryRoadInset } from '../monastery/monasteryPlacement';
 import type { ModelMetadata } from '../types';
 import { buildContext, type Side } from './sides';
 
@@ -23,20 +23,18 @@ export {
     roadCornerRadiusFloor,
 } from './shapeParams';
 export type {
-    CityShapeParams,
     MonasteryShapeParams,
     RoadShapeParams,
     ShapeParams,
 } from './shapeParams';
-export { generatePlazas, generateJunctions } from '../roads/plaza';
-export type { PlazaCut, Junction } from '../roads/plaza';
-export type { PlazaParams } from '../roads/plaza';
+export type { JunctionCut, Junction } from '../roads/junction';
+export type { JunctionParams } from '../roads/junction';
 export { computeFieldPolygons, assignFieldFeatures } from './field';
 
 // ⚙️ ОПЦИИ (БЕЗ seed и jitter)
 export interface GenerateOptions {
     /**
-     * Параметры форм городов, монастырей и дорог (shapes в geometryParams.json).
+     * Параметры форм монастырей и дорог (shapes в geometryParams.json).
      */
     readonly shapes: ShapeParams;
     readonly monasteryModel?: ModelMetadata;
@@ -59,7 +57,8 @@ export function generateFeatureGeometries(
     const access = options.monasteryModel && features.some(f => f.type === 'monastery') ? monasteryRoad(features) : undefined;
     // Генератор рисует тупик от северной стороны и затем поворачивает его
     // к реальному порту. Поэтому вход тоже переводим в северную ориентацию.
-    const entrance = options.monasteryModel && access && monasteryEntrance(options.monasteryModel, shapes.monastery.size, 2);
+    const worldScale = modelWorldScale(shapes.monastery.scale);
+    const entrance = options.monasteryModel && access && monasteryEntrance(options.monasteryModel, worldScale, 2);
 
     const geometries = new Map<string, AreaGeometry | LineGeometry>();
     const warnings: string[] = [];
@@ -68,7 +67,7 @@ export function generateFeatureGeometries(
     // 1. Города
     for (const f of features) {
         if (f.type !== 'city') continue;
-        const res = generateCity(f, ctx, shapes.city);
+        const res = generateCity(f, ctx);
         if (!res) {
             warnings.push(`city "${f.id}": неподдерживаемые порты [${f.ports.join(', ')}]`);
             continue;
@@ -81,9 +80,9 @@ export function generateFeatureGeometries(
     for (const f of features) {
         if (f.type !== 'road') continue;
         const approach = entrance && f.id === access?.id
-            ? { entrance, inset: monasteryRoadInset(shapes.monastery.size) }
+            ? { entrance, inset: monasteryRoadInset(worldScale) }
             : undefined;
-        const res = generateRoad(f, ctx, arcDepth, shapes.road, shapes.city.roadArcDepth, approach);
+        const res = generateRoad(f, arcDepth, shapes.road, approach);
         if (!res) {
             warnings.push(`road "${f.id}": неподдерживаемые порты [${f.ports.join(', ')}]`);
             continue;

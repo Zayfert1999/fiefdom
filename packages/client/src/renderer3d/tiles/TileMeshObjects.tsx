@@ -1,8 +1,10 @@
 /** Меши поверхностей тайлов и регионов, модели и атрибуты дорожного покрытия. */
+import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { useFrame } from '@react-three/fiber';
+import { useShadowCaster } from '../lighting/shadowInvalidation';
 import { findMeshGroup, tileYaw, type MeshGroup, type TileMeshData } from '@/geometry/tile/tileMesh';
 import type { FieldRegionMesh } from '@/geometry/terrain/fieldRegions';
 import { getSurfaceAttributes } from '@/renderer3d/materials/surfaceAttributes';
@@ -12,8 +14,7 @@ import { encodeRoadState, getRoadVertexData, ROAD_SLOTS } from '@/renderer3d/mat
 import type { RoadCurbSegment } from '@/geometry/tile/roads/roadCurbs';
 import type { RoadSurfaceStates, Wave } from '@/renderer3d/roads/roadPlayback';
 
-/** Сторона тайла в мировых единицах */
-export const TILE_SIZE = 100;
+export { TILE_SIZE };
 
 /** Где и как стоит тайл на доске */
 export interface TilePlacement {
@@ -41,6 +42,7 @@ export function useMeshGeometry(mesh: TileMeshData, roads?: { coordinates: Float
     const paint = new THREE.InterleavedBuffer(getSurfaceAttributes(mesh), 5);
     g.setAttribute('aPaintColor', new THREE.InterleavedBufferAttribute(paint, 3, 0));
     g.setAttribute('aPaintSurface', new THREE.InterleavedBufferAttribute(paint, 2, 3));
+    if (mesh.fieldShade) g.setAttribute('aFieldShade', new THREE.Uint8BufferAttribute(mesh.fieldShade, 3, true));
     g.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
     if (roads) {
       g.setAttribute('aRoadCoord', new THREE.BufferAttribute(roads.coordinates, 2));
@@ -75,21 +77,22 @@ interface TileMeshObjectProps {
 
 const noRaycast: THREE.Object3D['raycast'] = () => undefined;
 
-function PlazaCurbs({ mesh, wireframe, placements }: {
+function JunctionCurbs({ mesh, wireframe, placements }: {
   mesh: TileMeshData; wireframe: boolean; placements?: readonly TilePlacement[];
 }) {
   const geometry = useMeshGeometry(mesh);
   const material = useSurfaceMaterial('structure', wireframe);
   const ref = useRef<THREE.InstancedMesh>(null);
+  useShadowCaster(geometry, placements, wireframe);
   useLayoutEffect(() => {
     const object = ref.current;
     if (!object || !placements) return;
     updateTileMatrices(object, placements);
   }, [placements, geometry]);
   return placements
-    ? <instancedMesh name="plaza-curbs" ref={ref} args={[geometry, undefined, placements.length]} material={material}
+    ? <instancedMesh name="junction-curbs" ref={ref} args={[geometry, undefined, placements.length]} material={material}
         castShadow receiveShadow raycast={noRaycast} />
-    : <mesh name="plaza-curbs" geometry={geometry} material={material} castShadow receiveShadow raycast={noRaycast} />;
+    : <mesh name="junction-curbs" geometry={geometry} material={material} castShadow receiveShadow raycast={noRaycast} />;
 }
 
 export const TileMeshObject = memo(({
@@ -97,7 +100,9 @@ export const TileMeshObject = memo(({
 }: TileMeshObjectProps) => {
   const roadData = useMemo(() => getRoadVertexData(mesh, roadSegments), [mesh, roadSegments]);
   const geometry = useMeshGeometry(mesh, roadData);
-  const material = useSurfaceMaterial(roadData ? 'roadTerrain' : 'terrain', wireframe);
+  useShadowCaster(geometry, placement?.col, placement?.row, placement?.rotation, wireframe);
+  const material = useSurfaceMaterial(mesh.fieldShade
+    ? (roadData ? 'roadFieldTerrain' : 'fieldTerrain') : (roadData ? 'roadTerrain' : 'terrain'), wireframe);
   const roadVertices = useMemo(() => {
     if (!roadData) return [];
     const vertices = roadData.slots.map(() => [] as number[]);
@@ -130,7 +135,7 @@ export const TileMeshObject = memo(({
       }, event) : undefined} />
     <TileModels mesh={mesh} wireframe={wireframe}
       onClick={placement && onClick ? (hit, event) => onClick({ ...hit, placement }, event) : undefined} />
-    {mesh.plazaCurbs && <PlazaCurbs mesh={mesh.plazaCurbs} wireframe={wireframe} />}
+    {mesh.junctionCurbs && <JunctionCurbs mesh={mesh.junctionCurbs} wireframe={wireframe} />}
     {active.length > 0 && <RoadSurfaceFrame active={active} />}
   </>;
   return placement
@@ -186,7 +191,9 @@ export const TileInstances = memo(({ mesh, placements, wireframe = false, onHove
   const instanceRoadData = useMemo(() => roadData && { coordinates: roadData.coordinates, instances: placements.length },
     [roadData, placements.length]);
   const geometry = useMeshGeometry(mesh, instanceRoadData);
-  const material = useSurfaceMaterial(roadData ? 'roadTerrain' : 'terrain', wireframe);
+  useShadowCaster(geometry, placements, wireframe);
+  const material = useSurfaceMaterial(mesh.fieldShade
+    ? (roadData ? 'roadFieldTerrain' : 'fieldTerrain') : (roadData ? 'roadTerrain' : 'terrain'), wireframe);
   const ref = useRef<THREE.InstancedMesh>(null);
 
   const attributes = useMemo(() => Object.values(geometry.attributes).filter(
@@ -253,7 +260,7 @@ export const TileInstances = memo(({ mesh, placements, wireframe = false, onHove
       />
       <TileModels mesh={mesh} placements={placements} wireframe={wireframe} onHover={onHover} onClick={onClick} />
       {active.length > 0 && <RoadSurfaceFrame active={active} />}
-      {mesh.plazaCurbs && <PlazaCurbs mesh={mesh.plazaCurbs} placements={placements} wireframe={wireframe} />}
+      {mesh.junctionCurbs && <JunctionCurbs mesh={mesh.junctionCurbs} placements={placements} wireframe={wireframe} />}
     </>
   );
 });
@@ -279,7 +286,8 @@ interface RegionMeshObjectProps {
  */
 export const RegionMeshObject = memo(({ region, wireframe = false, onHover }: RegionMeshObjectProps) => {
   const geometry = useMeshGeometry(region.mesh);
-  const material = useSurfaceMaterial('terrain', wireframe);
+  useShadowCaster(geometry, wireframe);
+  const material = useSurfaceMaterial(region.mesh.fieldShade ? 'fieldTerrain' : 'terrain', wireframe);
 
   const handleMove = (event: ThreeEvent<PointerEvent>): void => {
     if (!onHover) return;

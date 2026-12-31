@@ -26,6 +26,8 @@ import { buildLineRibbon, sampleRoad } from '../tile/tessellate';
 import { deformCities, type CityDiagnostic } from '../tile/cities/cityDeformation';
 import { preservesRoadContacts, processTileGeometry as processTile, type ProcessOptions } from '../tile/geometryProcessor';
 import { intersectPolygons } from '../math/booleanOps';
+import { pointInPolygon } from '../math/pointInPolygon';
+import { computeFieldPolygons } from '../tile/generators/field';
 import { buildTileMesh } from '../tile/tileMesh';
 import {
     CLIPPER_DEPENDENT_CODES,
@@ -77,8 +79,8 @@ const describeIssues = (audit: TileAudit, clipperDependent: boolean): string[] =
 // В тестах переопределяем только свойства шума, связанные с конкретным сценарием.
 function processTileGeometry(
     features: readonly TileFeature[],
-    options: Pick<ProcessOptions, 'noiseSeed' | 'onRoadDiagnostic'> & {
-        noise?: Partial<ProcessOptions['roadNoise']> & { byType?: { city: Partial<ProcessOptions['cityNoise']> } };
+    options: Pick<ProcessOptions, 'noiseSeed' | 'onRoadDiagnostic' | 'roadObstacles'> & {
+        noise?: Partial<ProcessOptions['roadDeformation']> & { byType?: { city: Partial<ProcessOptions['cityNoise']> } };
     } = {},
 ) {
     const { noise, ...rest } = options;
@@ -86,10 +88,10 @@ function processTileGeometry(
         ...rest,
         junctionProps: GEOMETRY_PARAMS.junctionProps,
         noise: GEOMETRY_PARAMS.noise,
-        roadNoise: { ...GEOMETRY_PARAMS.noiseByType.road, ...noise },
+        roadDeformation: { ...GEOMETRY_PARAMS.noiseByType.road, ...noise },
         cityNoise: { ...GEOMETRY_PARAMS.noiseByType.city, ...noise?.byType?.city },
         tessellation: GEOMETRY_PARAMS.tessellation,
-        plaza: GEOMETRY_PARAMS.plaza,
+        junction: GEOMETRY_PARAMS.junction,
         monasteryShape: GEOMETRY_PARAMS.shapes.monastery,
         roadShape: GEOMETRY_PARAMS.shapes.road,
     });
@@ -135,7 +137,7 @@ describe('шум Перлина', () => {
                 noiseByType: {
                     ...GEOMETRY_PARAMS.noiseByType,
                     city: { ...GEOMETRY_PARAMS.noiseByType.city, areaAmplitude: 0 },
-                    road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 0, widthVariation: 0 },
+                    road: { ...GEOMETRY_PARAMS.noiseByType.road, noiseAmplitude: 0, deformationAmplitude: 0 },
                 },
             },
         });
@@ -151,7 +153,7 @@ describe('шум Перлина', () => {
                 noiseByType: {
                     ...GEOMETRY_PARAMS.noiseByType,
                     city: { ...GEOMETRY_PARAMS.noiseByType.city, areaAmplitude: 40 },
-                    road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 40, widthVariation: 6 },
+                    road: { ...GEOMETRY_PARAMS.noiseByType.road, noiseAmplitude: 40 },
                 },
             },
         });
@@ -173,9 +175,8 @@ describe('шум Перлина', () => {
                     ...GEOMETRY_PARAMS.noiseByType,
                     road: {
                         ...GEOMETRY_PARAMS.noiseByType.road,
-                        lineAmplitude: 1000,
-                        lineFrequency: 10,
-                        widthVariation: 50,
+                        noiseAmplitude: 1000,
+                        noiseFrequency: 10,
                     },
                 },
             },
@@ -330,7 +331,7 @@ describe('расширенный аудит дорожных лент', () => {
                     ...GEOMETRY_PARAMS,
                     noiseByType: {
                         ...GEOMETRY_PARAMS.noiseByType,
-                        road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 0, widthVariation: 0 },
+                        road: { ...GEOMETRY_PARAMS.noiseByType.road, noiseAmplitude: 0, deformationAmplitude: 0 },
                     },
                 },
             });
@@ -351,7 +352,7 @@ describe('расширенный аудит дорожных лент', () => {
                 expect(result.fields.fieldPolygons.map(p => p.length).sort(), label)
                     .toEqual(reference.fields.fieldPolygons.map(p => p.length).sort());
                 expect([...result.assignments.fieldBinding ?? []], label).toEqual([...reference.assignments.fieldBinding ?? []]);
-                expect(result.decorations.plazas.length, label).toBe(reference.decorations.plazas.length);
+                expect(result.decorations.junctionRings.length, label).toBe(reference.decorations.junctionRings.length);
 
                 for (const feature of audit.features.filter(f => f.type === 'road')) {
                     const line = result.tessellation.lines.get(feature.id)!;
@@ -380,12 +381,10 @@ describe('расширенный аудит дорожных лент', () => {
                     const widths = line.center.map((_, k) =>
                         Math.hypot(line.right[k][0] - line.left[k][0], line.right[k][1] - line.left[k][1]));
                     const approach = !!result.monastery?.footprint;
-                    const widthVariation = GEOMETRY_PARAMS.noiseByType.road.widthVariation;
-                    const fullVariation = 2 * widthVariation;
                     const entranceRatio = GEOMETRY_PARAMS.shapes.road.entranceWidthRatio;
-                    const minWidth = portWidth * (approach ? entranceRatio : 1) - fullVariation;
+                    const minWidth = portWidth * (approach ? entranceRatio : 1);
                     expect(Math.min(...widths), label).toBeGreaterThanOrEqual(minWidth - 1e-6);
-                    expect(Math.max(...widths), label).toBeLessThanOrEqual(portWidth + fullVariation + 1e-6);
+                    expect(Math.max(...widths), label).toBeLessThanOrEqual(portWidth + 1e-6);
                     if (approach) {
                         expect(widths[last], label).toBeCloseTo(portWidth * entranceRatio);
                         expect(line.center[last], label).toEqual(clean.center[last]);
@@ -441,20 +440,27 @@ describe('расширенный аудит дорожных лент', () => {
         expect(peaks[peaks.length / 2]).toBeGreaterThan(5);
     });
 
+    it('сужение дороги у монастыря входит в базовую площадь', () => {
+        const tile = tiles.find(t => t.id === 'tile_FFRF-M')!;
+        const clean = auditTile(tile, { ...GENERATED, noiseEnabled: false });
+        expect(clean.geometry.tessellation.lines.size).toBeGreaterThan(0);
+        expect(clean.maxAreaDrift).toBeCloseTo(0, 8);
+    });
+
     it('плотность тесселяции контуров не влияет на рабочую дорожную ось', () => {
         const tile = tiles.find(t => t.id === 'tile_FRRF')!;
         const coarse = auditTile(tile, {
             ...GENERATED,
             geometryParams: {
                 ...GEOMETRY_PARAMS,
-                tessellation: { ...GEOMETRY_PARAMS.tessellation, lineDensity: 0.01, curveDensity: 0.01 },
+                tessellation: { ...GEOMETRY_PARAMS.tessellation, curveDensity: 0.01 },
             },
         });
         const dense = auditTile(tile, {
             ...GENERATED,
             geometryParams: {
                 ...GEOMETRY_PARAMS,
-                tessellation: { ...GEOMETRY_PARAMS.tessellation, lineDensity: 2, curveDensity: 2 },
+                tessellation: { ...GEOMETRY_PARAMS.tessellation, curveDensity: 2 },
             },
         });
         expect(coarse.geometry.tessellation.lines).toEqual(dense.geometry.tessellation.lines);
@@ -499,7 +505,7 @@ describe('расширенный аудит дорожных лент', () => {
             };
             const diagnostics: RoadDiagnostic[] = [];
             const { tessellation } = processTileGeometry([feature], {
-                noiseSeed: 'road-audit-2', noise: { lineAmplitude: 22, widthVariation: 0.7, endpointLockLength },
+                noiseSeed: 'road-audit-2', noise: { noiseAmplitude: 2, endpointLockLength },
                 onRoadDiagnostic: (_, road) => diagnostics.push(road),
             });
             return { result: tessellation.lines.get(feature.id)!, diagnostic: diagnostics[0] };
@@ -516,27 +522,20 @@ describe('расширенный аудит дорожных лент', () => {
         expect(short.diagnostic.scale).toBe(0);
     });
 
-    it('фиксированные зоны подавляют смещение и вариацию ширины короткой дороги', () => {
-        const noise = { ...GEOMETRY_PARAMS.noise, ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 4, widthVariation: 0.7, fadeDistance: 25 };
-        const deform = (length: number) => {
+    it('ограничивает полиномиальный изгиб короткой дороги при выключенном Перлине', () => {
+        const settings = { ...GEOMETRY_PARAMS.noiseByType.road, noiseAmplitude: 0 };
+        const bend = (length: number) => {
             const samples = sampleRoad({
                 kind: 'line', lineWidth: 10, start: [-50, 0], path: [{ type: 'line', to: [-50 + length, 0] }],
-            }, noise.endpointLockLength, GEOMETRY_PARAMS.tessellation.roadSampleSpacing);
+            }, settings.endpointLockLength, 2);
             const base = buildLineRibbon(samples.center, 5);
-            const result = deformRoad(samples, base, roadLocks(samples), { line: () => 1, width: () => 1 }, noise, line => line);
-            expect(result.scale).toBe(1);
-            const maxOffset = Math.max(...result.line.center.map(([, y]) => Math.abs(y)));
-            const maxHalfWidth = Math.max(...result.line.left.map(([x, y], i) =>
-                Math.hypot(x - result.line.right[i][0], y - result.line.right[i][1]) / 2));
-            return { maxOffset, maxHalfWidth };
+            const result = deformRoad(samples, base, roadLocks(samples), settings, 'short-road', undefined,
+                [], 0, line => line, () => undefined);
+            expect(result.scale).toBe(0);
+            expect(result.deformationScale).toBeGreaterThan(0);
+            return Math.max(...result.line.center.map(([, y]) => Math.abs(y)));
         };
-        const long = deform(100);
-        const short = deform(25);
-        expect(long.maxOffset).toBe(noise.lineAmplitude);
-        expect(long.maxHalfWidth).toBeCloseTo(5 + noise.widthVariation);
-        expect(short.maxOffset).toBeGreaterThan(0);
-        expect(short.maxOffset).toBeLessThan(long.maxOffset / 4);
-        expect(short.maxHalfWidth).toBeLessThan(5 + noise.widthVariation / 4);
+        expect(bend(25)).toBeLessThan(bend(100) / 4);
     });
 
     it('сохраняет простой контур поля вплотную к деформированной дороге у города', () => {
@@ -624,19 +623,23 @@ describe('совместная проверка дорожных лент и п�
         geometry: { kind: 'line', lineWidth: 12, start: [x, -HALF], path: [{ type: 'line', to: [x, HALF] }] },
     });
 
-    it('снижает деформацию независимых дорог, когда появляется пересечение', () => {
+    it('направляет близкие независимые дороги в разные стороны', () => {
         const features = [straight('left', -6.4), straight('right', 6.4)];
-        const reasons = new Set<RoadDiagnostic['reason']>();
         for (let i = 0; i < 16; i++) {
             const result = processTileGeometry(features, {
                 noiseSeed: 'roads-contact-' + i,
-                noise: { lineAmplitude: 0, widthVariation: 5 },
-                onRoadDiagnostic: (_, road) => reasons.add(road.reason),
+                noise: { noiseAmplitude: 0, deformationAmplitude: 15 },
             });
             const [a, b] = [...result.tessellation.lines.values()];
             expect(intersectPolygons([[roadRing(a)]], [[roadRing(b)]])).toEqual([]);
+            expect(a.center[Math.floor(a.center.length / 2)][0]).toBeLessThan(-6.4);
+            expect(b.center[Math.floor(b.center.length / 2)][0]).toBeGreaterThan(6.4);
+            const reversed = processTileGeometry([...features].reverse(), {
+                noiseSeed: 'roads-contact-' + i, noise: { noiseAmplitude: 0, deformationAmplitude: 15 },
+            });
+            expect(reversed.tessellation.lines.get('left')).toEqual(a);
+            expect(reversed.tessellation.lines.get('right')).toEqual(b);
         }
-        expect(reasons).toContain('пересечение дорог');
     });
 
     it('отклоняет новые пересечения с городом при неизменном городском контуре', () => {
@@ -651,22 +654,43 @@ describe('совместная проверка дорожных лент и п�
         };
         const features = [straight('road', 0), city];
         const clean = processTileGeometry(features);
-        const reasons = new Set<RoadDiagnostic['reason']>();
         for (let i = 0; i < 16; i++) {
             const result = processTileGeometry(features, {
                 noiseSeed: 'city-contact-' + i,
-                noise: { lineAmplitude: 0, widthVariation: 5, byType: { city: { areaAmplitude: 0 } } },
-                onRoadDiagnostic: (_, road) => reasons.add(road.reason),
+                noise: { noiseAmplitude: 0, deformationAmplitude: 15, byType: { city: { areaAmplitude: 0 } } },
             });
             const line = result.tessellation.lines.get('road')!;
             const area = result.tessellation.areas.get('city')!;
             expect(area).toEqual(clean.tessellation.areas.get('city'));
             expect(intersectPolygons([[roadRing(line)]], area)).toEqual([]);
+            expect(line.center[Math.floor(line.center.length / 2)][0]).toBeLessThan(0);
         }
-        expect(reasons).toContain('пересечение с городом');
     });
 
-    it('сохраняет существующий контакт с городом при попытке сузить дорогу', () => {
+    it('учитывает переданный футпринт и сохраняет основной изгиб при недопустимом шуме', () => {
+        const feature = straight('road', 0);
+        const obstacle: MultiPolygon = [[[[6.5, -20], [20, -20], [20, 20], [6.5, 20]]]];
+        const generate = (noiseAmplitude: number) => {
+            const diagnostics: RoadDiagnostic[] = [];
+            const result = processTileGeometry([feature], {
+                noiseSeed: 'future-garden', roadObstacles: obstacle,
+                noise: { noiseAmplitude, noiseFrequency: 0.07 },
+                onRoadDiagnostic: (_, road) => diagnostics.push(road),
+            });
+            const line = result.tessellation.lines.get(feature.id)!;
+            expect(intersectPolygons([[roadRing(line)]], obstacle)).toEqual([]);
+            expect(line.center[Math.floor(line.center.length / 2)][0]).toBeLessThan(0);
+            return { line, diagnostic: diagnostics[0] };
+        };
+        const pure = generate(0);
+        expect(pure.diagnostic.deformationScale).toBe(1);
+        for (const amplitude of [1.5, 8]) expect(generate(amplitude).diagnostic.deformationScale).toBe(1);
+        const extreme = generate(1000);
+        expect(extreme.diagnostic.scale).toBe(0);
+        expect(extreme.line).toEqual(pure.line);
+    });
+
+    it('помечает базовое наложение дороги на город вне ворот', () => {
         const city: TileFeature = {
             id: 'city', type: 'city', ports: [], meepleSpot: { x: 10, y: 0 },
             geometry: {
@@ -680,14 +704,17 @@ describe('совместная проверка дорожных лент и п�
         for (let i = 0; i < 16; i++) {
             const result = processTileGeometry([straight('road', 0), city], {
                 noiseSeed: 'city-contact-' + i,
-                noise: { lineAmplitude: 0, widthVariation: 5, byType: { city: { areaAmplitude: 0 } } },
+                noise: { noiseAmplitude: 0, deformationAmplitude: 15, byType: { city: { areaAmplitude: 0 } } },
                 onRoadDiagnostic: (_, road) => reasons.add(road.reason),
             });
             const line = result.tessellation.lines.get('road')!;
             const area = result.tessellation.areas.get('city')!;
             expect(intersectPolygons([[roadRing(line)]], area, 4)).toHaveLength(1);
+            expect(result.clipping.unclippedLines.has('road')).toBe(false);
+            expect(intersectPolygons(result.clipping.clippedLines.get('road')!, area, 8)).toEqual([]);
+            expect(result.invalidRoads).toEqual(['road']);
         }
-        expect(reasons).toContain('пересечение с городом');
+        expect(reasons).toEqual(new Set(['базовая геометрия']));
     });
 
     it('помечает ошибку базового генератора при вырожденной дороге', () => {
@@ -710,28 +737,28 @@ describe('совместная проверка дорожных лент и п�
 
 describe('нормальная лента у монастыря', () => {
     const tile = tiles.find(t => t.id === 'tile_FFRF-M')!;
-    const approach = (size: number) => auditTile(tile, {
+    const approach = (scale: number) => auditTile(tile, {
         ...GENERATED,
         noiseEnabled: false,
         geometryParams: {
             ...GEOMETRY_PARAMS,
             shapes: {
                 ...GEOMETRY_PARAMS.shapes,
-                monastery: { ...GEOMETRY_PARAMS.shapes.monastery, size },
+                monastery: { ...GEOMETRY_PARAMS.shapes.monastery, scale },
                 road: { ...GEOMETRY_PARAMS.shapes.road, width: 24, entranceWidthRatio: 1, entranceTaperLength: 5 },
             },
         },
     });
 
     it('строит нормальную ленту для ширины 24 при размере модели 60', () => {
-        const result = approach(60);
+        const result = approach(0.6);
         const [line] = result.geometry.tessellation.lines.values();
         expect(result.geometry.invalidRoads).toBeUndefined();
         expect(checkRoadRibbon(line, line)).toBeUndefined();
     });
 
     it('строит нормальную ленту даже для самого короткого широкого подхода', () => {
-        const result = approach(80);
+        const result = approach(0.8);
         const [line] = result.geometry.tessellation.lines.values();
         expect(result.geometry.invalidRoads).toBeUndefined();
         expect(checkRoadRibbon(line)).toBeUndefined();
@@ -762,15 +789,15 @@ describe('площади на перекрёстках', () => {
             ...GENERATED,
             geometryParams: {
                 ...GEOMETRY_PARAMS,
-                plaza: { ...GEOMETRY_PARAMS.plaza, cornerRadius: 0 },
+                junction: { ...GEOMETRY_PARAMS.junction, cornerRadius: 0 },
                 noiseByType: {
                     ...GEOMETRY_PARAMS.noiseByType,
-                    road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 12 },
+                    road: { ...GEOMETRY_PARAMS.noiseByType.road, noiseAmplitude: 12 },
                 },
             },
         });
-        expect(audit.geometry.decorations.plazas.length).toBeGreaterThan(0);
-        expect(audit.plazaExcessArea).toBeLessThan(1);
+        expect(audit.geometry.decorations.junctionRings.length).toBeGreaterThan(0);
+        expect(audit.junctionExcessArea).toBeLessThan(1);
     });
 
     it.each(junctionIds)('%s: скругление добавляет заливку, но не больше треугольников угла', (id) => {
@@ -780,15 +807,15 @@ describe('площади на перекрёстках', () => {
             ...GENERATED,
             geometryParams: {
                 ...GEOMETRY_PARAMS,
-                plaza: { ...GEOMETRY_PARAMS.plaza, cornerRadius: radius },
+                junction: { ...GEOMETRY_PARAMS.junction, cornerRadius: radius },
                 noiseByType: {
                     ...GEOMETRY_PARAMS.noiseByType,
-                    road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 12 },
+                    road: { ...GEOMETRY_PARAMS.noiseByType.road, noiseAmplitude: 12 },
                 },
             },
         });
-        expect(audit.plazaExcessArea).toBeGreaterThan(1);
-        expect(audit.plazaExcessArea).toBeLessThan(roadsOf(id) * (radius * radius) / 2);
+        expect(audit.junctionExcessArea).toBeGreaterThan(1);
+        expect(audit.junctionExcessArea).toBeLessThan(roadsOf(id) * (radius * radius) / 2);
     });
 
     // До амплитуды ~16 сами дороги остаются простыми; площадь не должна ломаться раньше них
@@ -800,7 +827,7 @@ describe('площади на перекрёстках', () => {
                 ...GEOMETRY_PARAMS,
                 noiseByType: {
                     ...GEOMETRY_PARAMS.noiseByType,
-                    road: { ...GEOMETRY_PARAMS.noiseByType.road, lineAmplitude: 16 },
+                    road: { ...GEOMETRY_PARAMS.noiseByType.road, noiseAmplitude: 16 },
                 },
             },
         });
@@ -812,6 +839,15 @@ describe('площади на перекрёстках', () => {
 // ✂️ БУЛЕВЫ ОПЕРАЦИИ (нужен настоящий clipper2-ts)
 describe('булевы операции', () => {
     const audits = auditTiles(tiles, GENERATED);
+
+    it('сохраняет отдельное поле и его отверстие внутри кольцевого препятствия', () => {
+        const square = (radius: number): Point[] =>
+            [[-radius, -radius], [radius, -radius], [radius, radius], [-radius, radius]];
+        const fields = computeFieldPolygons([[square(30), square(20)], [square(5)]]);
+        const inside = (x: number) => fields.some(polygon => pointInPolygon([x, 0], polygon));
+        expect(fields.map(polygon => polygon.length)).toEqual([2, 2]);
+        expect([0, 10, 25, 40].map(inside)).toEqual([false, true, false, true]);
+    });
 
     it.each(audits.map((a) => a.tileId))('%s: все поля получили полигоны, дороги не вырезаны', (tileId) => {
         const audit = byId(audits).get(tileId)!;

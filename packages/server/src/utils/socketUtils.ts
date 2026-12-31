@@ -1,18 +1,16 @@
 // 🌟 Общие хелперы для socket-обработчиков:
-// - emitError — единый формат ошибок (код + русский текст из shared)
+// - emitError — единый формат ошибок протокола
 // - onSafe — обёртка: защита от исключений + rate limiting
 
 import type { GameSocket } from '../types';
 import type { ClientToServerEvents } from '@fiefdom/shared/protocol/events';
-import { getErrorMessage } from '@fiefdom/shared/protocol/errors';
 import { logger } from './logger';
 
 /**
  * Отправить клиенту событие 'error'.
- * Текст берётся из общего справочника, чтобы клиент и сервер говорили одно и то же.
  */
-export function emitError(socket: GameSocket, code: string, message?: string): void {
-  socket.emit('error', { code, message: message ?? getErrorMessage(code) });
+export function emitError(socket: GameSocket, code: string, detail?: string): void {
+  socket.emit('error', detail ? { code, detail } : { code });
 }
 
 // 🚦 RATE LIMITING (скользящее окно, на сокет и событие)
@@ -39,8 +37,6 @@ const LIMITS: Record<string, Limit> = {
   'lobby:list-rooms': { max: 10, windowMs: 10_000 },
   'game:commit-move': { max: 10, windowMs: 5_000 },
   'game:request-sync': { max: 6, windowMs: 10_000 },
-  'game:activity': { max: 10, windowMs: 5_000 },
-  'net:ping': { max: 20, windowMs: 10_000 },
 };
 
 /** Не чаще одного уведомления «слишком много запросов» в этот интервал */
@@ -113,7 +109,7 @@ export function onSafe(
     const ack = typeof lastArg === 'function' ? (lastArg as (res: unknown) => void) : null;
 
     const fail = (code: string): void => {
-      if (ack) ack({ ok: false, code, message: getErrorMessage(code) });
+      if (ack) ack({ ok: false, code });
       else emitError(socket, code);
     };
 

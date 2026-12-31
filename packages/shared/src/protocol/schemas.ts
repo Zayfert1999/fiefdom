@@ -1,5 +1,4 @@
-// 🌟 Zod-схемы для runtime-валидации входящих данных
-// Сервер использует их для проверки клиентских запросов
+/** Схемы проверки входящих сетевых запросов. */
 
 import { z } from 'zod';
 import { resolveGameContent } from '../content/resolveGameContent';
@@ -8,8 +7,9 @@ import { WORLD_BOUNDS } from '../game/constants';
 
 // 🏠 Лобби
 
-const gameConfigSchema = z.strictObject({
+export const GameConfigSchema = z.strictObject({
   expansions: z.array(z.string().min(1)),
+  showRegions: z.boolean().optional(),
 }).superRefine((config, ctx) => {
   try {
     resolveGameContent(config);
@@ -25,7 +25,7 @@ const gameConfigSchema = z.strictObject({
 export const CreateRoomSchema = z.object({
   playerName: z.string().min(1).max(20),
   settings: z.object({
-    gameConfig: gameConfigSchema,
+    gameConfig: GameConfigSchema,
     isPrivate: z.boolean(),
     // 🕐 Часы Фишера. Таймер обязателен (отключить нельзя) — границы совпадают
     // с TIME_CONTROL_LIMITS, по которым настроены слайдеры в интерфейсе
@@ -34,7 +34,6 @@ export const CreateRoomSchema = z.object({
       incrementSeconds: z.number().int().min(TIME_CONTROL_LIMITS.incrementSeconds.min).max(TIME_CONTROL_LIMITS.incrementSeconds.max),
     }),
     maxPlayers: z.number().int().min(2).max(5),
-    showRegions: z.boolean().default(true),
     showDeadCells: z.boolean().default(true),
     enabledDeckView: z.boolean().default(true),
   }),
@@ -60,16 +59,26 @@ export const PlaceTileSchema = z.object({
   ]),
 });
 
-export const PlaceMeepleSchema = z.object({
-  featureId: z.string().min(1).max(128),
-});
+export const MoveActionSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('skip') }),
+  z.strictObject({
+    type: z.literal('placeUnit'),
+    unitType: z.string().min(1).max(128),
+    featureId: z.string().min(1).max(128),
+  }),
+  z.strictObject({
+    type: z.literal('recallUnit'),
+    tileKey: z.string().max(13).regex(/^(?:0|-?[1-9]\d*),(?:0|-?[1-9]\d*)$/),
+    unitId: z.string().min(1).max(1024),
+  }),
+]);
 
-export const MoveCommandSchema = z.object({
+export const MoveCommandSchema = z.strictObject({
   gameId: z.uuid(),
   turnId: z.number().int().positive(),
   commandId: z.string().min(1).max(64),
   tile: PlaceTileSchema,
-  meeple: PlaceMeepleSchema.nullable(),
+  action: MoveActionSchema,
 });
 
 export const ReconnectSchema = z.object({
@@ -97,5 +106,4 @@ export const CheckActiveSchema = z.object({
 export type CreateRoomInput = z.infer<typeof CreateRoomSchema>;
 export type JoinRoomInput = z.infer<typeof JoinRoomSchema>;
 export type PlaceTileInput = z.infer<typeof PlaceTileSchema>;
-export type PlaceMeepleInput = z.infer<typeof PlaceMeepleSchema>;
 export type ReconnectInput = z.infer<typeof ReconnectSchema>;

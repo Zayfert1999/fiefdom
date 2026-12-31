@@ -16,6 +16,7 @@ export function NetworkLobby() {
   const joinRoom = useGameStore(s => s.joinRoom);
   const leaveRoom = useGameStore(s => s.leaveRoom);
   const setReady = useGameStore(s => s.setReady);
+  const setRoomGameConfig = useGameStore(s => s.setRoomGameConfig);
   const startNetworkGame = useGameStore(s => s.startNetworkGame);
   const kickPlayer = useGameStore(s => s.kickPlayer);
   const roomList = useGameStore(s => s.roomList);
@@ -24,6 +25,6 @@ export function NetworkLobby() {
   const refreshRoomList = useGameStore(s => s.refreshRoomList);
   const setLobbyScreen = useGameStore(s => s.setLobbyScreen);
   return <NetworkLobbyView {...{
-    playerName, playerColor, isConnected, connectionError, roomId, playerId, networkLobbyPlayers, isHost, roomSettings, createRoom, joinRoom, leaveRoom, setReady, startNetworkGame, kickPlayer, roomList, startRoomBrowsing, stopRoomBrowsing, refreshRoomList, setLobbyScreen,
+    playerName, playerColor, isConnected, connectionError, roomId, playerId, networkLobbyPlayers, isHost, roomSettings, createRoom, joinRoom, leaveRoom, setReady, setRoomGameConfig, startNetworkGame, kickPlayer, roomList, startRoomBrowsing, stopRoomBrowsing, refreshRoomList, setLobbyScreen,
   }} />;
 }

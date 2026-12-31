@@ -61,7 +61,7 @@ function toClipPaths(mp: MultiPolygon): ClipPaths {
  * площади; каждую дырку привязываем к внешнему контуру, который её содержит.
  */
 function fromClipPaths(paths: ClipPaths): MultiPolygon {
-  const outers: Array<{ ring: Ring; holes: Ring[] }> = [];
+  const outers: Array<{ ring: Ring; area: number; holes: Ring[] }> = [];
   const holes: Ring[] = [];
 
   for (const path of paths) {
@@ -69,15 +69,17 @@ function fromClipPaths(paths: ClipPaths): MultiPolygon {
     const ring = path.map(p => [p.x, p.y] as Point);
     const area = signedArea(ring);
     if (Math.abs(area) < 1e-9) continue; // вырожденное кольцо
-    if (area > 0) outers.push({ ring, holes: [] });
+    if (area > 0) outers.push({ ring, area, holes: [] });
     else holes.push(ring);
   }
 
   for (const hole of holes) {
-    const parent = outers.find(o => pointInRing(hole[0], o.ring));
-    if (parent) {
-      parent.holes.push(hole);
+    // Внутри отверстия может лежать остров со своим отверстием.
+    let parent: (typeof outers)[number] | undefined;
+    for (const outer of outers) {
+      if ((!parent || outer.area < parent.area) && pointInRing(hole[0], outer.ring)) parent = outer;
     }
+    parent?.holes.push(hole);
   }
 
   return outers.map(o => [o.ring, ...o.holes]);
@@ -110,15 +112,16 @@ export function subtractPolygons(
 ): MultiPolygon {
   if (subject.length === 0) return [];
 
-  const clipPaths = toClipPaths(subtract);
-  if (clipPaths.length === 0) return subject;
-
-  let result = toClipPaths(subject);
-  for (const clipPath of clipPaths) {
-    result = differenceD(result, [clipPath], FILL_RULE, DIFFERENCE_PRECISION);
+  let result: ClipPaths | undefined;
+  for (const polygon of subtract) {
+    const clipPaths = toClipPaths([polygon]);
+    if (clipPaths.length === 0) continue;
+    // Внешнее кольцо и отверстия должны участвовать в одной операции NonZero.
+    result = differenceD(result ?? toClipPaths(subject), clipPaths, FILL_RULE, DIFFERENCE_PRECISION);
     if (result.length === 0) break;
   }
 
+  if (!result) return subject;
   // После последовательного вычитания снимаем касания на той же сетке.
   return fromClipPaths(result.length > 1 ? unionD(result, [], FILL_RULE, DIFFERENCE_PRECISION) : result);
 }

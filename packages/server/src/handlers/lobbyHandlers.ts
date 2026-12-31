@@ -1,12 +1,14 @@
-// 🌟 Обработчики событий лобби (create/join/leave/ready/kick/start/reconnect/session-check)
+/** Обрабатывает состав комнаты, настройки и запуск сетевой партии. */
 
 import type { GameServer, GameSocket } from '../types';
 import type { RoomManager } from '../rooms/RoomManager';
 import { Room } from '../rooms/Room';
 import { PlayerConnection } from '../state/PlayerConnection';
+import type { ResumeAck } from '@fiefdom/shared/protocol/events';
 import type { PlayerProfile } from '@fiefdom/shared/game/types';
 import {
   CreateRoomSchema,
+  GameConfigSchema,
   JoinRoomSchema,
   ReconnectSchema,
   KickPlayerSchema,
@@ -266,9 +268,35 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
       return;
     }
 
+    const wasReady = room.canStart;
     conn.isReady = parsed.data;
     room.broadcast('lobby:player-ready', { playerId: conn.id, isReady: parsed.data });
+    if (!wasReady && room.canStart) room.notifications.send(room.hostId, 'ready', String(Date.now()));
     logger.info('[Lobby]', `${conn.name} ready=${parsed.data}`);
+  });
+
+  onSafe(socket, 'lobby:set-game-config', (data) => {
+    const { roomId, playerId } = socket.data;
+    const room = roomId ? roomManager.getRoom(roomId) : undefined;
+    if (!room || !playerId || room.players.get(playerId)?.socket !== socket) {
+      emitError(socket, 'NOT_IN_ROOM');
+      return;
+    }
+    if (room.hostId !== playerId) {
+      emitError(socket, 'NOT_HOST', 'HOST_ONLY_EXPANSIONS');
+      return;
+    }
+    if (room.isGameStarted) {
+      emitError(socket, 'GAME_ALREADY_STARTED');
+      return;
+    }
+    const parsed = GameConfigSchema.safeParse(data);
+    if (!parsed.success) {
+      emitError(socket, 'INVALID_DATA');
+      return;
+    }
+    room.settings.gameConfig = parsed.data;
+    room.broadcast('lobby:game-config-changed', { roomId: room.id, config: parsed.data });
   });
 
   // 👢 КИК ИГРОКА (только хост, только в лобби)
@@ -290,7 +318,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     }
 
     if (room.hostId !== kickerId) {
-      emitError(socket, 'NOT_HOST', 'Только хост может исключать игроков');
+      emitError(socket, 'NOT_HOST', 'HOST_ONLY_KICK');
       return;
     }
 
@@ -301,7 +329,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     }
 
     if (kickedId === kickerId) {
-      emitError(socket, 'INVALID_ACTION', 'Нельзя исключить самого себя');
+      emitError(socket, 'INVALID_ACTION', 'CANNOT_KICK_SELF');
       return;
     }
 
@@ -332,7 +360,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
       return;
     }
     if (room.hostId !== playerId) {
-      emitError(socket, 'NOT_HOST', 'Только хост может начать игру');
+      emitError(socket, 'NOT_HOST', 'HOST_ONLY_START');
       return;
     }
 
@@ -346,6 +374,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
 
     // Снимок начала партии должен прийти до публикации открытого хода.
     for (const conn of room.players.values()) {
+      room.notifications.send(conn.id, 'start', room.gameState.gameId);
       if (conn.isDisconnected) continue;
       conn.emit('game:started', { snapshot: room.getSnapshot(conn.id) });
     }
@@ -383,11 +412,14 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
   });
 
   // 🔄 ВОССТАНОВЛЕНИЕ СОЕДИНЕНИЯ (playerId + секретный sessionToken)
-  onSafe(socket, 'lobby:reconnect', (data) => {
+  onSafe(socket, 'lobby:reconnect', (data, reply) => {
+    // Без ACK невозможно передать новый токен и снимок; не меняем сессию.
+    if (typeof reply !== 'function') return;
+    const respond = reply as (result: ResumeAck) => void;
     const parsed = ReconnectSchema.safeParse(data);
     if (!parsed.success) {
       logger.warn('[Lobby]', 'Невалидные данные reconnect', parsed.error.format());
-      socket.emit('lobby:reconnect-failed', { reason: 'Неверные данные' });
+      respond({ ok: false, code: 'INVALID_DATA' });
       return;
     }
 
@@ -396,9 +428,7 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
 
     const room = roomManager.getRoom(roomId);
     if (!room) {
-      socket.emit('lobby:reconnect-failed', {
-        reason: 'Комната не найдена (возможно, была удалена)',
-      });
+      respond({ ok: false, code: 'ROOM_NOT_FOUND' });
       return;
     }
 
@@ -410,12 +440,10 @@ export function registerLobbyHandlers(io: GameServer, socket: GameSocket, roomMa
     const result = room.reconnectPlayer(playerId, socket, sessionToken);
 
     if (result.success && result.snapshot) {
-      socket.emit('lobby:reconnect-success', { snapshot: result.snapshot });
+      respond({ ok: true, snapshot: result.snapshot });
       roomManager.notifyRoomsChanged();
     } else {
-      socket.emit('lobby:reconnect-failed', {
-        reason: result.reason || 'Неизвестная ошибка',
-      });
+      respond({ ok: false, code: result.code ?? 'INTERNAL_ERROR' });
     }
   });
 }

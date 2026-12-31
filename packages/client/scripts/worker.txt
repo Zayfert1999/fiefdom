@@ -50,7 +50,55 @@ self.addEventListener('install', event => event.waitUntil((async () => {
   await populate(cache, previous, urls.filter(isAudio), false);
 })()));
 
-// Worker ждёт закрытия всех клиентов версии, которая сейчас управляет вкладками.
+let updateAttempt;
+
+async function scopedWindows() {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  return windows.filter(client => client.url.startsWith(scope));
+}
+
+async function activateWhenIdle() {
+  const windows = await scopedWindows();
+  const deadline = Date.now() + 3000;
+  const votes = windows.map(client => {
+    const channel = new MessageChannel();
+    const ready = new Promise(resolve => {
+      channel.port1.onmessage = event => resolve(event.data === true);
+      client.postMessage({ type: 'fiefdom:prepare-update', deadline }, [channel.port2]);
+    });
+    return { port: channel.port1, ready };
+  });
+  let timer;
+  let proceeding = false;
+  try {
+    const ready = await Promise.race([
+      Promise.all(votes.map(async vote => {
+        if (!await vote.ready) throw new Error('Окно занято');
+      })).then(() => true, () => false),
+      new Promise(resolve => { timer = setTimeout(() => resolve(false), 3000); }),
+    ]);
+    if (!ready) return;
+    const checked = new Set(windows.map(client => client.id));
+    const current = await scopedWindows();
+    if (Date.now() >= deadline || current.some(client => !checked.has(client.id))) return;
+    await self.skipWaiting();
+    proceeding = true;
+  } finally {
+    clearTimeout(timer);
+    for (const { port } of votes) {
+      if (!proceeding) port.postMessage('cancel');
+      port.close();
+    }
+  }
+}
+
+self.addEventListener('message', event => {
+  if (event.data?.type !== 'fiefdom:try-update' || !event.source?.url.startsWith(scope) ||
+      self.registration.waiting?.state !== 'installed') return;
+  updateAttempt ??= activateWhenIdle().finally(() => { updateAttempt = undefined; });
+  event.waitUntil(updateAttempt);
+});
+
 self.addEventListener('activate', event => event.waitUntil((async () => {
   await Promise.all((await olderCaches()).map(key => caches.delete(key)));
   await self.clients.claim();
@@ -88,4 +136,60 @@ self.addEventListener('fetch', event => {
   const home = request.mode === 'navigate' && (path === scope || path === scope + 'index.html');
   const key = home ? scope + 'index.html' : request.url;
   if (known.has(key)) event.respondWith(serve(request, key));
+});
+
+/** Обрабатывает доставленные Web Push события и открывает только локальный маршрут игры. */
+const notificationTag = 'fiefdom-room:';
+const isRoomCode = room => typeof room === 'string' && /^[a-z0-9]{6}$/i.test(room);
+
+self.addEventListener('push', event => {
+  let payload;
+  try { payload = event.data?.json(); } catch { return; }
+  if (!isRoomCode(payload?.room) || typeof payload.title !== 'string' ||
+      !Number.isFinite(payload.expires) || payload.expires <= Date.now()) return;
+
+  event.waitUntil(self.registration.showNotification(payload.title, {
+    body: typeof payload.body === 'string' ? payload.body : undefined,
+    icon: new URL('icons/192.png', scope).href,
+    tag: notificationTag + payload.room,
+    data: { room: payload.room },
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  const { notification } = event;
+  if (!notification.tag.startsWith(notificationTag)) return;
+  notification.close();
+  const room = notification.data?.room;
+  if (!isRoomCode(room)) return;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window' });
+    const window = windows.find(client => client.url === scope || client.url.startsWith(scope + '?') ||
+      client.url.startsWith(scope + 'index.html'));
+    if (window) {
+      await window.focus().catch(() => undefined);
+      const channel = new MessageChannel();
+      let timeout;
+      const accepted = await new Promise(resolve => {
+        timeout = setTimeout(() => resolve(false), 500);
+        channel.port1.onmessage = event => resolve(event.data === true);
+        window.postMessage({ type: 'fiefdom:open-room', room, deadline: Date.now() + 500 }, [channel.port2]);
+      }).catch(() => false);
+      clearTimeout(timeout);
+      channel.port1.close();
+      if (accepted) return;
+    }
+    const url = new URL(scope);
+    url.searchParams.set('resumeRoom', room);
+    await self.clients.openWindow(url.href);
+  })());
+});
+
+self.addEventListener('message', event => {
+  if (event.data?.type !== 'fiefdom:clear-notifications' || !event.source?.url.startsWith(scope)) return;
+  event.waitUntil(self.registration.getNotifications().then(notifications => {
+    for (const notification of notifications) {
+      if (notification.tag.startsWith(notificationTag)) notification.close();
+    }
+  }));
 });

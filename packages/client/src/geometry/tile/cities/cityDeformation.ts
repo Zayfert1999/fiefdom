@@ -7,7 +7,7 @@ import { smootherstep, type CityNoiseSettings } from '../geometryPostProcessor';
 import { HALF } from '../generators/sides';
 import type { Noise2D } from '../../math/perlin';
 import { signedArea } from '../../regions/regionStitch';
-import { boundsOverlap, countSelfIntersections, ringBounds, ringsTouch, type Bounds } from '../../math/ringOverlap';
+import { boundsOverlap, hasSelfIntersections, ringBounds, ringsTouch, type Bounds } from '../../math/ringOverlap';
 
 const EPS = 1e-6;
 const edgeDistance = ([x, y]: Point): number => HALF - Math.max(Math.abs(x), Math.abs(y));
@@ -16,7 +16,7 @@ export type CityAreas = ReadonlyMap<string, MultiPolygon>;
 export type CityScale = 1 | 0.5 | 0;
 export type CityRejection = 'базовая геометрия' | 'граница тайла' | 'вырожденное кольцо' |
     'самопересечение' | 'вложенность колец' | 'пересечение городов' |
-    'вход дороги' | 'пересечение с монастырём' | 'перекрёсток' | 'обрезка' | 'поля';
+    'вход дороги' | 'пересечение с монастырём' | 'зазор у сада' | 'перекрёсток' | 'обрезка' | 'поля';
 
 export interface CityDiagnostic {
     readonly scale: CityScale;
@@ -45,7 +45,7 @@ function checkRing(ring: Ring, base: Ring): Rejection | undefined {
     if (ring.length < 3 || Math.abs(area) <= EPS || Math.sign(area) !== Math.sign(signedArea(base))) {
         return { reason: 'вырожденное кольцо' };
     }
-    if (countSelfIntersections(ring, true)) return { reason: 'самопересечение' };
+    if (hasSelfIntersections(ring, true)) return { reason: 'самопересечение' };
 }
 
 function checkAreas(areas: CityAreas, base: CityAreas): Rejection | undefined {

@@ -8,6 +8,26 @@ export const clamp = (x: number, min: number, max: number): number => Math.min(m
 export const lerp = (a: Point, b: Point, t: number): Point =>
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
+/** Площади отверстий вычитаются независимо от направления обхода колец. */
+export function polygonCentroid(polygon: Polygon): Point | undefined {
+    let area = 0, x = 0, z = 0;
+    for (const [index, ring] of polygon.entries()) {
+        let weight = 0, cx = 0, cz = 0;
+        ring.forEach(([ax, az], i) => {
+            const [bx, bz] = ring[(i + 1) % ring.length];
+            const cross = ax * bz - bx * az;
+            weight += cross;
+            cx += (ax + bx) * cross;
+            cz += (az + bz) * cross;
+        });
+        const sign = Math.sign(weight) * (index ? -1 : 1);
+        area += weight * sign;
+        x += cx * sign;
+        z += cz * sign;
+    }
+    if (area > 1e-8) return [x / (3 * area), z / (3 * area)];
+}
+
 export function projection(a: Point, b: Point, p: Point): number {
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const squared = dx * dx + dz * dz;

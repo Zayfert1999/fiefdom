@@ -18,6 +18,19 @@ describe('renderParams', () => {
       .toThrow('renderParams.renderer.toneMappingExposure');
   });
 
+  it('проверяет диапазоны и профиль новых визуальных эффектов', () => {
+    const { fieldShading, modelGradient, ambientOcclusion } = RENDER_PARAMS;
+    expect(() => parseRenderParams({ ...RENDER_PARAMS, fieldShading: { ...fieldShading, flatShadingStrength: 1.1 } }))
+      .toThrow('renderParams.fieldShading.flatShadingStrength');
+    expect(() => parseRenderParams({ ...RENDER_PARAMS, modelGradient: { ...modelGradient, towers: [-0.1, 1] } }))
+      .toThrow('renderParams.modelGradient.towers.0');
+    expect(() => parseRenderParams({ ...RENDER_PARAMS, ambientOcclusion: { ...ambientOcclusion, radiusTileRatio: 0 } }))
+      .toThrow('renderParams.ambientOcclusion.radiusTileRatio');
+    expect(() => parseRenderParams({ ...RENDER_PARAMS,
+      ambientOcclusion: { ...ambientOcclusion, mobile: { ...ambientOcclusion.mobile, quality: 'Unsupported' } },
+    })).toThrow('renderParams.ambientOcclusion.mobile.quality');
+  });
+
   it.each(['enabled', 'bollards'])('отклоняет удалённый переключатель дороги %s', key => {
     const { completion } = RENDER_PARAMS.effects;
     expect(() => parseRenderParams({
@@ -28,15 +41,43 @@ describe('renderParams', () => {
 
   it('отклоняет исходный JSON без обязательного поля при загрузке модуля', async () => {
     const source = structuredClone(RENDER_PARAMS);
-    Reflect.deleteProperty(source.shadows, 'idleFigureIntervalMs');
+    Reflect.deleteProperty(source.shadows, 'cache');
     vi.resetModules();
     vi.doMock('./renderParams.json', () => ({ default: source }));
     try {
-      await expect(import('./renderParams')).rejects.toThrow('renderParams.shadows.idleFigureIntervalMs');
+      await expect(import('./renderParams')).rejects.toThrow('renderParams.shadows.cache');
     } finally {
       vi.doUnmock('./renderParams.json');
       vi.resetModules();
     }
+  });
+
+  it('проверяет пространственный запас и допускает его отключение', () => {
+    const source = structuredClone(RENDER_PARAMS);
+    source.shadows.cache.paddingTiles = 0;
+    expect(() => parseRenderParams(source)).not.toThrow();
+    source.shadows.cache.paddingTiles = source.shadows.cache.safeMarginTiles;
+    expect(() => parseRenderParams(source)).toThrow('renderParams.shadows.cache.safeMarginTiles');
+    source.shadows.cache.paddingTiles = 1;
+    source.shadows.cache.shrinkThreshold = 1;
+    expect(() => parseRenderParams(source)).toThrow('renderParams.shadows.cache.shrinkThreshold');
+  });
+
+  it.each([
+    ['opacity', 1.01], ['widthScale', 0], ['depthScale', -1], ['baseHeightRatio', 0],
+    ['temporaryOpacityFactor', -0.01], ['liftScale', 0.9], ['polygonOffset', { factor: -1, units: Infinity }],
+  ])('отклоняет неверный параметр контактной тени %s', (key, value) => {
+    const source = { ...RENDER_PARAMS, unitContactShadows: { ...RENDER_PARAMS.unitContactShadows, [key]: value } };
+    expect(() => parseRenderParams(source)).toThrow('renderParams.unitContactShadows.' + key);
+  });
+
+  it('проверяет порядок остановок градиента и цвет виньетки', () => {
+    const source = structuredClone(RENDER_PARAMS);
+    source.vignette.end = source.vignette.start;
+    expect(() => parseRenderParams(source)).toThrow('renderParams.vignette.end');
+    source.vignette.end = 1;
+    source.vignette.color = 'black';
+    expect(() => parseRenderParams(source)).toThrow('renderParams.vignette.color');
   });
 
   it('проверяет формат цвета и порядок границ длительности дорожной волны', () => {
@@ -52,10 +93,10 @@ describe('renderParams', () => {
   it.each([
     ['ownership', 'stripeWidth', 0],
     ['ownership', 'gapOpacity', 1.01],
-    ['lastTileMarker', 'borderColor', '#xyzxyz'],
-    ['lastTileMarker', 'length', 44.5],
-    ['lastTileMarker', 'width', 16],
-    ['lastTileMarker', 'borderWidth', 6],
+    ['lastTileMarker', 'inspectionColor', '#xyzxyz'],
+    ['lastTileMarker', 'length', 45],
+    ['lastTileMarker', 'width', 19],
+    ['lastTileMarker', 'colorLighten', 1.1],
     ['lastTileMarker', 'opacity', -0.01],
   ] as const)('проверяет effects.%s.%s', (section, key, value) => {
     const effects = RENDER_PARAMS.effects;
@@ -63,6 +104,20 @@ describe('renderParams', () => {
       ...RENDER_PARAMS,
       effects: { ...effects, [section]: { ...effects[section], [key]: value } },
     })).toThrow(`renderParams.effects.${section}.${key}`);
+  });
+
+  it.each([
+    ['innerBorder', { color: '#invalid' }, 'innerBorder.color'],
+    ['outerBorder', { width: 3.8 }, 'outerBorder.width'],
+    ['outerBorder', { opacity: -1 }, 'outerBorder.opacity'],
+    ['animation', { durationMs: 0 }, 'animation.durationMs'],
+    ['animation', { fadeFraction: 0 }, 'animation.fadeFraction'],
+    ['animation', { startLengthFactor: 0.1 }, 'animation.startLengthFactor'],
+    ['animation', { startInsetOffset: 35 }, 'animation.startInsetOffset'],
+  ] as const)('проверяет вложенные параметры маркера %s', (section, patch, path) => {
+    const source = structuredClone(RENDER_PARAMS);
+    Object.assign(source.effects.lastTileMarker[section], patch);
+    expect(() => parseRenderParams(source)).toThrow('renderParams.effects.lastTileMarker.' + path);
   });
 });
 

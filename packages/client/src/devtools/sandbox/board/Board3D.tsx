@@ -50,7 +50,7 @@ import {
 } from '@/renderer3d/overlays/completionTiming';
 import type { CitySurfacePulse } from '@/renderer3d/overlays/CompletionSurface';
 import { CityTownMeshObject } from '@/renderer3d/cities/town/CityTownMeshObject';
-import { tileTerrainFlatten } from '@/geometry/terrain/terrainFlatten';
+import { tileTerrainFlattenAreas } from '@/geometry/terrain/terrainFlatten';
 import { RegionMeshObject, TILE_SIZE, TileInstances, type RegionHit, type TilePlacement } from '@/renderer3d/tiles/TileMeshObjects';
 import { NatureProps } from '@/renderer3d/tiles/NatureProps';
 import type { GeometryParams } from '@/geometry/config/geometryParams';
@@ -58,6 +58,8 @@ import { RoadRegion3D, useRoadBollard } from '@/renderer3d/roads/CompletedRoadsL
 import type { BoardRoad } from '@/renderer3d/roads/boardRoads';
 import { getWave, roadCompletionStates, roadSurfaceStates } from '@/renderer3d/roads/roadPlayback';
 import type { RoadPreview } from '../params/controls/RoadControls';
+import { ContactShadowSamples } from '../view/ContactShadowSamples';
+import { useShadowCaster } from '@/renderer3d/lighting/shadowInvalidation';
 
 /** Тайл на доске: ссылка на бандл + позиция */
 export interface BoardPlacement extends TilePlacement {
@@ -142,6 +144,11 @@ function CompletionReplayFrame({ replay, end, report, onFinished }: {
     if (elapsed !== previous || elapsed === 0) report();
     if (previous < end && elapsed === end) onFinished?.();
   }, -1);
+  return null;
+}
+
+function ShadowBoardOffset({ x, z }: { x: number; z: number }) {
+  useShadowCaster(x, z);
   return null;
 }
 
@@ -271,7 +278,7 @@ export const Board3D = memo(({
         // Токен геометрии в id тайла: после смены шума и т. п. бандл новый, и кэш регионов не отдаст старый меш
         tileId: geometryTileId(placement.tileId, bundle),
         fields: bundle.fieldPolygons,
-        flatten: tileTerrainFlatten(bundle.geometry, bundle.meshParams, placement.col, placement.row),
+        flattenAreas: tileTerrainFlattenAreas(bundle.geometry, bundle.meshParams, placement.col, placement.row, placement.rotation),
       });
     }
     return tiles;
@@ -446,6 +453,8 @@ export const Board3D = memo(({
 
   const width = cols * TILE_SIZE;
   const depth = rows * TILE_SIZE;
+  const sample = placements.find(placement => placement.features.some(feature => feature.type === 'road')) ?? placements[0];
+  const sampleBundle = sample && bundles.get(sample.tileId);
 
   return (
     <div style={{ width: '100%', height, borderRadius: 8, overflow: 'hidden' }}>
@@ -461,6 +470,9 @@ export const Board3D = memo(({
         </mesh>
 
         <group position={[-centerX, 0, -centerZ]}>
+          <ShadowBoardOffset x={centerX} z={centerZ} />
+          {sampleBundle && <ContactShadowSamples bundle={sampleBundle} terrain={natureTerrain}
+            tile={sample} features={sample.features} />}
           {placements.map(({ key, tileId, col, row, rotation, features }) => {
             const bundle = bundles.get(tileId);
             if (!bundle || !features.some(feature => feature.type === 'city' && feature.shieldSpot)) return null;
@@ -525,7 +537,7 @@ export const Board3D = memo(({
           ))}
 
           {replay && <BoardCompletionOverlay tileAt={tileAt} fields={regions} roads={roadPulses}
-            cities={cityPulses} monasteries={monasteryPulses} params={completionParams} />}
+            cities={cityPulses} neighborhoods={monasteryPulses} params={completionParams} />}
 
           {/* Невидимая плоскость для пикинга клеток, в том числе пустых */}
           <mesh

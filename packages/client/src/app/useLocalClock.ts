@@ -1,12 +1,12 @@
 // 🕐 Шахматные часы ЛОКАЛЬНОЙ игры (на одном устройстве).
 //
 // Логика — та же FischerClock, что на сервере в онлайн-игре:
-//   • ход начался (фаза placeTile / placeMeeple) — часы игрока идут;
+//   • ход начался (фаза placeTile / unitAction) — часы игрока идут;
 //   • ход сделан (фаза endTurn) — часы стоят, к банку добавляется инкремент;
 //   • банк исчерпан — игрок ПРОИГРЫВАЕТ: expireLocalTurn выводит его из партии.
 //
 // Почему store.subscribe, а не useEffect по фазе: если в ходе нет завершённых регионов,
-// confirmMeeple синхронно проходит endTurn → startTurn. React показал бы эффекту только
+// confirmUnitAction синхронно проходит endTurn → startTurn. React показал бы эффекту только
 // итоговую фазу, и инкремент за ход терялся. Подписка на store видит КАЖДОЕ изменение.
 //
 // Интерфейс получает часы через store.clockSnapshot — так же, как в онлайн-игре,
@@ -23,7 +23,7 @@ const FLAG_MARGIN_MS = 30;
 
 /** Идёт окно хода: игрок размещает тайл или выбирает мипла */
 const isTurnPhase = (phase: GameState['phase']): boolean =>
-  phase === 'placeTile' || phase === 'placeMeeple';
+  phase === 'placeTile' || phase === 'unitAction';
 
 export function useLocalClock(): void {
   useEffect(() => {
@@ -80,7 +80,7 @@ export function useLocalClock(): void {
       const wasInTurn = prev !== null && isTurnPhase(prev.phase);
 
       if (inTurn) {
-        // Ход нового игрока (placeTile ↔ placeMeeple одного игрока часы не трогают)
+        // Ход нового игрока (placeTile ↔ unitAction одного игрока часы не трогают)
         if (currentId !== undefined && clock.activePlayerId !== currentId) {
           clock.start(currentId, now);
           clearFlag();

@@ -1,12 +1,14 @@
-// Фасад серверной комнаты координирует лобби и игру через менеджер игроков, рассылку и игровой цикл.
+/** Фасад серверной комнаты координирует лобби и игру. */
 
+import { serializeUnitCounts } from '@fiefdom/shared/game/unitInventory';
 import type { GameSocket, ServerEventName, ServerEventArgs } from '../types';
 import type { MoveCommand, RoomSettings, RoomInfo } from '@fiefdom/shared/protocol/events';
-import type { PlayerConnection } from '../state/PlayerConnection';
+import { BACKGROUND_RECONNECT_MS, type PlayerConnection } from '../state/PlayerConnection';
 import { ServerGameState } from '../state/ServerGameState';
 import { RoomPlayerManager } from './RoomPlayerManager';
 import { RoomBroadcaster } from './RoomBroadcaster';
 import { RoomGameLoop } from './RoomGameLoop';
+import { RoomNotifications } from './RoomNotifications';
 import type { RoomSnapshot, SnapshotPlayer } from '@fiefdom/shared/protocol/events';
 import type { ErrorCode } from '@fiefdom/shared/protocol/errors';
 import { logger } from '../utils/logger';
@@ -30,6 +32,7 @@ export class Room {
   public players = new Map<string, PlayerConnection>();
   public hostId: string;
   public gameState = new ServerGameState();
+  public readonly notifications: RoomNotifications;
 
   // 🌟 Специализированные модули
   private broadcaster: RoomBroadcaster;
@@ -48,6 +51,7 @@ export class Room {
     this.id = id;
     this.settings = settings;
     this.hostId = host.id;
+    this.notifications = new RoomNotifications(id, this.players);
 
     // Инициализируем модули
     this.broadcaster = new RoomBroadcaster(this.players, this.gameState, this.id, () => this.gameLoop.getClockSnapshot());
@@ -62,7 +66,8 @@ export class Room {
       this.players,
       this.gameState,
       this.broadcaster,
-      this.settings
+      this.settings,
+      this.notifications
     );
 
     // Добавляем хоста в комнату (цвет назначается с учётом предпочтения)
@@ -85,6 +90,7 @@ export class Room {
 
   /** Удалить игрока из комнаты */
   removePlayer(playerId: string): void {
+    this.notifications.remove(playerId);
     this.clearLobbyEviction(playerId);
     this.hostId = this.playerManager.removePlayer(playerId, this.hostId);
   }
@@ -92,7 +98,7 @@ export class Room {
   /** Пометить игрока как отключённого */
   markPlayerDisconnected(playerId: string): void {
     this.playerManager.markPlayerDisconnected(playerId);
-    // В игре — запускаем отсчёт до автопропуска хода (если ходит этот игрок)
+    // В игре — пересчитываем состояние часов при изменении подключения
     this.gameLoop.onConnectionChanged();
     // В лобби — даём LOBBY_DISCONNECT_GRACE_MS на возвращение, затем исключаем
     this.scheduleLobbyEviction(playerId);
@@ -100,19 +106,15 @@ export class Room {
 
   /**
    * 🚪 Игрок явно вышел из ИДУЩЕЙ игры: помечаем отключённым и выбывшим.
-   * Если сейчас его ход — он пропускается сразу, без таймера.
+   * Если сейчас его ход — завершаем его без ожидания.
    */
   handlePlayerLeftGame(playerId: string): void {
+    this.notifications.remove(playerId);
     this.markPlayerDisconnected(playerId);
     this.gameLoop.onPlayerLeft(playerId);
   }
 
-  /** Игрок подал признак жизни в свой ход (сбрасывает отсчёт бездействия) */
-  handleActivity(playerId: string): void {
-    this.gameLoop.noteActivity(playerId);
-  }
-
-  /** Выбыл ли игрок из партии (вышел или пропустил слишком много ходов) */
+  /** Покинул ли игрок партию добровольно */
   isPlayerAbandoned(playerId: string): boolean {
     return this.gameLoop.isPlayerAbandoned(playerId);
   }
@@ -131,8 +133,9 @@ export class Room {
     const conn = this.players.get(playerId);
     if (!conn || !conn.isDisconnected) return;
 
-    logger.info('[Room]', `⏳ ${conn.name} отключился в лобби ${this.id}: ждём ${LOBBY_DISCONNECT_GRACE_MS / 1000}с`);
-    const timer = setTimeout(() => this.evictFromLobby(playerId), LOBBY_DISCONNECT_GRACE_MS);
+    const grace = conn.hasBackgroundGrace() ? BACKGROUND_RECONNECT_MS : LOBBY_DISCONNECT_GRACE_MS;
+    logger.info('[Room]', `⏳ ${conn.name} отключился в лобби ${this.id}: ждём ${grace / 1000}с`);
+    const timer = setTimeout(() => this.evictFromLobby(playerId), grace);
     this.lobbyEvictionTimers.set(playerId, timer);
   }
 
@@ -182,14 +185,14 @@ export class Room {
   /** Восстановить игрока в комнате */
   reconnectPlayer(oldPlayerId: string, newSocket: GameSocket, sessionToken: string): {
     success: boolean;
-    reason?: string;
+    code?: ErrorCode;
     snapshot?: RoomSnapshot;
   } {
-    // 🚪 Выбывший из партии игрок (вышел / пропустил 3 хода подряд) вернуться не может
-    if (this.gameState.isGameStarted && this.isPlayerAbandoned(oldPlayerId)) {
+    // Уведомление об итогах может открыть завершённую партию по сохранённому токену.
+    if (this.gameState.phase === 'playing' && this.isPlayerAbandoned(oldPlayerId)) {
       return {
         success: false,
-        reason: 'Вы выбыли из этой игры (выход или 3 пропущенных хода подряд)',
+        code: 'PLAYER_ABANDONED',
       };
     }
 
@@ -278,7 +281,7 @@ export class Room {
         // Игровое состояние (если игра началась)
         ...(live ? {
           score: live.score,
-          meepleCount: live.meepleCount,
+          inventory: serializeUnitCounts(live.inventory),
           pointsByCategory: live.pointsByCategory,
         } : {}),
         // Сетевой статус

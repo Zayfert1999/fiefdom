@@ -27,6 +27,16 @@ export function subscribe(fn: () => void) {
 }
 export const getStatus = () => snapshot;
 
+let canUpdate = () => false;
+export function guardUpdates(isIdle: () => boolean) {
+  canUpdate = isIdle;
+  return () => { canUpdate = () => false; };
+}
+
+function idleMenu() {
+  return canUpdate() && !document.querySelector('dialog[open]');
+}
+
 window.addEventListener('beforeinstallprompt', (event) => {
   if (snapshot.installed) return;
   event.preventDefault();
@@ -60,17 +70,63 @@ export async function install() {
 if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
   const scope = import.meta.env.BASE_URL;
   const workers = navigator.serviceWorker;
+  let registration: ServiceWorkerRegistration | undefined;
+  let unlock: (() => void) | undefined;
+  let prepared: ServiceWorker | undefined;
+  workers.addEventListener('message', event => {
+    const port = event.ports[0];
+    const worker = registration?.waiting;
+    if (!port || !worker || event.source !== worker || event.data?.type !== 'fiefdom:prepare-update') return;
+    const root = document.getElementById('root');
+    if (!root || root.inert || !idleMenu() || Date.now() >= event.data.deadline) {
+      port.postMessage(false);
+      port.close();
+      return;
+    }
+    // Удерживаем меню до смены worker, чтобы между голосованием и активацией нельзя было начать партию.
+    root.inert = true;
+    prepared = worker;
+    const release = () => {
+      window.clearTimeout(timer);
+      worker.removeEventListener('statechange', onState);
+      port.close();
+      root.inert = false;
+      prepared = undefined;
+      unlock = undefined;
+    };
+    const onState = () => { if (worker.state === 'redundant') release(); };
+    const timer = window.setTimeout(() => {
+      if (worker.state === 'installed' || worker.state === 'redundant') release();
+    }, Math.max(0, event.data.deadline - Date.now()) + 5000);
+    unlock = release;
+    worker.addEventListener('statechange', onState);
+    port.onmessage = reply => { if (reply.data === 'cancel') release(); };
+    port.postMessage(true);
+  });
   workers.addEventListener('controllerchange', () => {
+    const reload = prepared === workers.controller && idleMenu();
+    unlock?.();
+    if (reload) {
+      window.location.reload();
+      return;
+    }
     change({ offlineReady: Boolean(workers.controller), update: false, failed: false });
   });
   void workers
     .register(scope + 'sw.js', { scope, updateViaCache: 'none' })
     .then((reg) => {
+      registration = reg;
+      const tryUpdate = () => {
+        if (!prepared && workers.controller && idleMenu()) reg.waiting?.postMessage({ type: 'fiefdom:try-update' });
+      };
+      window.setInterval(tryUpdate, 5000);
       function watch() {
         const worker = reg.installing;
         worker?.addEventListener('statechange', () => {
-          if (worker.state === 'installed' && reg.waiting && workers.controller)
+          if (worker.state === 'installed' && reg.waiting && workers.controller) {
             change({ update: true, failed: false });
+            tryUpdate();
+          }
           if (worker.state === 'redundant' && !reg.waiting) change({ failed: true });
         });
       }

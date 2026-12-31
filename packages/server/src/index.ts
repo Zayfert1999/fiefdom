@@ -11,7 +11,6 @@ import { RoomManager } from './rooms/RoomManager';
 import { registerLobbyHandlers } from './handlers/lobbyHandlers';
 import { registerGameHandlers } from './handlers/gameHandlers';
 import { registerRoomBrowserHandlers, bindRoomBrowserBroadcast } from './handlers/roomBrowserHandlers';
-import { registerSystemHandlers } from './handlers/systemHandlers';
 import { logger } from './utils/logger';
 import { ipGuard, getClientIp } from './utils/ipGuard';
 
@@ -85,7 +84,6 @@ io.on('connection', (socket) => {
   registerLobbyHandlers(io, socket, roomManager);
   registerGameHandlers(io, socket, roomManager);
   registerRoomBrowserHandlers(io, socket, roomManager);
-  registerSystemHandlers(io, socket);
   socket.on('net:protocol', ack => { if (typeof ack === 'function') ack(PROTOCOL_VERSION); });
 });
 

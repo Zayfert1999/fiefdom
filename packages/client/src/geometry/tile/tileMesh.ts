@@ -1,4 +1,4 @@
-// 🧱 МЕШ ТАЙЛА: ДОРОЖНЫЕ ЛЕНТЫ И ПОЛИГОНАЛЬНЫЕ ПОВЕРХНОСТИ
+/** Строит меш тайла и предоставляет пространственные запросы к его поверхности. */
 // Превращает результат процессора (полигоны фич) в готовые буферы
 // для three: буферы поверхностей, позиции моделей и выборка высоты для установки пропсов.
 //
@@ -26,7 +26,7 @@
 //   триангуляция Делоне). Высота вершины — мировой шум; у рёбер дорог и городов рельеф затухает.
 //   Стены поля идут по тем же вершинам контура, что и верх — щелей нет. Если равномерная
 //   сетка не построилась, берётся запасной путь: earcut + измельчение длинных рёбер.
-//   Дороги, площади и города остаются плоскими и остаются в мешах тайлов.
+//   Дороги, перекрёстки и города остаются плоскими и остаются в мешах тайлов.
 //
 //   Бандл тайла при включённом рельефе строится БЕЗ полей (fieldsOmitted) и несёт их полигоны
 //   (fieldPolygons) для сборки регионов. В бандле также хранятся слоты дорожной
@@ -37,7 +37,7 @@ import earcut from 'earcut';
 import type { JunctionKind } from './roads/junctionPlacement';
 import type { Point, Polygon, Ring } from '@fiefdom/shared/geometry/types';
 import type { FeatureType, TileFeature } from '@fiefdom/shared/game/types';
-import { flattenTerrainHeight, terrainGroundY, tileTerrainFlatten, type TerrainFlatten } from '../terrain/terrainFlatten';
+import { blendTerrainFlatten, terrainGroundY, tileTerrainFlattenAreas, type TerrainFlatten } from '../terrain/terrainFlatten';
 import { HALF } from './generators/sides';
 import type { FeatureSpot } from './spots';
 import {
@@ -56,13 +56,13 @@ import type { RoadCurbParams } from './roads/curbParams';
 
 // ⚙️ ПАРАМЕТРЫ МЕША
 
-export type MeshSurface = 'base' | 'field' | 'road' | 'plaza' | 'city' | 'monastery';
+export type MeshSurface = 'base' | 'field' | 'road' | 'junction' | 'city' | 'monastery';
 
 export interface MeshParams {
     /** Высота подложки под всем тайлом (юниты) */
     baseHeight: number;
     /** Толщина слоя каждой поверхности НАД подложкой (юниты) */
-    heights: Record<Exclude<MeshSurface, 'base' | 'monastery'>, number>;
+    heights: Record<Exclude<MeshSurface, 'base' | 'monastery' | 'junction'>, number>;
     /** Угол складки стен (градусы): мягче — сглаженные нормали, острее — отдельные */
     wallCreaseAngle: number;
     /** Строить ли стены на рёбрах, лежащих на границе тайла (и подложку) */
@@ -88,6 +88,7 @@ export interface MeshPaintPart {
     readonly seed: string;
     readonly firstVertex: number;
     readonly vertexCount: number;
+    readonly stoneKind?: 'walls' | 'towers' | 'gates' | 'roadProps';
 }
 
 export interface TileMeshStats {
@@ -112,23 +113,25 @@ interface TileModelSiteBase {
     readonly x: number;
     readonly y: number;
     readonly z: number;
-    /** Масштаб исходника монастыря либо целевая ширина декорации в координатах доски. */
-    readonly size: number;
     readonly rotation: number;
 }
 
 export type TileModelSite = TileModelSiteBase & (
-    { readonly kind: 'monastery'; readonly group: MeshGroup } | { readonly kind: JunctionKind }
+    { readonly kind: 'monastery'; readonly group: MeshGroup; readonly worldScale: number } |
+    { readonly kind: 'garden'; readonly worldScale: number } |
+    { readonly kind: JunctionKind; readonly size: number }
 );
 
 export interface TileMeshData {
-    readonly plazaCurbs?: TileMeshData;
+    readonly junctionCurbs?: TileMeshData;
     readonly modelSites?: readonly TileModelSite[];
     readonly positions: Float32Array;
     readonly normals: Float32Array;
     readonly indices: Uint32Array;
     readonly groups: readonly MeshGroup[];
     readonly paintParts?: readonly MeshPaintPart[];
+    /** По три байта на вершину: естественная высота, вес окраски, маска верха поля. */
+    readonly fieldShade?: Uint8Array;
     readonly stats: TileMeshStats;
 }
 
@@ -197,7 +200,7 @@ interface TerrainContext {
     /** Шум поля в мировых координатах. За исходную высоту подъездной дороги берём её обычную плоскую отметку. */
     readonly field?: TerrainField;
     /** Применяем профиль высот основания к исходной высоте перед расчётом нормалей. */
-    readonly adjustHeight?: (x: number, z: number, height: number) => number;
+    readonly flattenAreas?: readonly TerrainFlatten[];
 }
 
 type Edge = readonly [Point, Point];
@@ -220,6 +223,7 @@ class MeshBuilder {
     skippedBoundary = 0;
     terrainTriangles = 0;
     terrainFallbacks = 0;
+    private readonly fieldCaps: { base: number; shading: Uint8Array }[] = [];
 
     constructor(private readonly params: MeshParams) {}
 
@@ -374,7 +378,9 @@ class MeshBuilder {
         } else {
             this.terrainFallbacks++;
             const tri = this.triangulate(rings);
-            const refined = refineTriangles(tri.flat, tri.triangles, tp.gridStep, budget);
+            // Если контур сам превышает бюджет, запасная сетка сохраняет
+            // все его вершины для стыков. На измельчение бюджета уже нет.
+            const refined = refineTriangles(tri.flat, tri.triangles, tp.gridStep, Math.max(budget, tri.flat.length / 2));
             surface = {
                 xz: refined.xz,
                 triangles: refined.triangles,
@@ -388,7 +394,7 @@ class MeshBuilder {
         const vertexCount = surface.xz.length / 2;
 
         // 2) Рёбра, у которых рельеф должен затухать: всё, что не лежит на границе клеток доски
-        //    (то есть края дорог, площадей и городов)
+        //    (то есть края дорог, перекрёстков и городов)
         const segments: number[] = [];
         if (terrain.field && tp.featureFade > 0) {
             for (const ring of rings) {
@@ -401,14 +407,27 @@ class MeshBuilder {
         }
 
         // 3) Высота каждой вершины (координаты полигона — мировые)
-        const fadeIndex = segments.length > 0 ? new SegmentGrid(segments, tp.featureFade) : null;
+        // Выравнивание площадок начинается за полосой затухания у дорог и городов.
+        // Один шаг сетки даёт плавный переход от исходной высоты вне этой полосы.
+        const distanceCap = tp.featureFade + (terrain.flattenAreas?.length ? tp.gridStep : 0);
+        const fadeIndex = segments.length > 0 ? new SegmentGrid(segments, distanceCap) : null;
         const ys = new Float64Array(vertexCount);
+        const shading = new Uint8Array(vertexCount * 3);
         for (let v = 0; v < vertexCount; v++) {
             const x = surface.xz[v * 2];
             const z = surface.xz[v * 2 + 1];
-            const factor = fadeIndex ? featureFactor(fadeIndex.distance(x, z, tp.featureFade), tp.featureFade) : 1;
-            const height = top + tp.amplitude * (terrain.field?.elevation(x, z) ?? 0) * factor;
-            ys[v] = terrain.adjustHeight?.(x, z, height) ?? height;
+            const distance = fadeIndex?.distance(x, z, distanceCap) ?? Infinity;
+            const factor = featureFactor(distance, tp.featureFade);
+            const elevation = terrain.field?.elevation(x, z) ?? 0;
+            const height = top + tp.amplitude * elevation * factor;
+            const placementFactor = featureFactor(distance - tp.featureFade, tp.gridStep);
+            const flatten = placementFactor > 0 && terrain.flattenAreas?.length
+                ? blendTerrainFlatten(terrain.flattenAreas, x, z) : undefined;
+            const weight = flatten ? flatten.weight * placementFactor : 0;
+            ys[v] = flatten ? height + (flatten.targetY - height) * weight : height;
+            shading[v * 3] = Math.round(elevation * 255);
+            shading[v * 3 + 1] = Math.round(factor * (1 - weight) * 255);
+            shading[v * 3 + 2] = 255;
         }
 
         // 4) Нормали: сумма нормалей смежных граней, взвешенных площадью
@@ -436,6 +455,7 @@ class MeshBuilder {
 
         // 5) Вершины верха: позиция и нормаль
         const base = this.pos.length / 3;
+        this.fieldCaps.push({ base, shading });
         for (let v = 0; v < vertexCount; v++) {
             const len = Math.hypot(nx[v], ny[v], nz[v]);
             const n: [number, number, number] = len > 1e-12 ? [nx[v] / len, ny[v] / len, nz[v] / len] : [0, 1, 0];
@@ -553,11 +573,14 @@ class MeshBuilder {
 
     finish(): TileMeshData {
         const triangles = this.idx.length / 3;
+        const fieldShade = this.fieldCaps.length ? new Uint8Array(this.pos.length) : undefined;
+        if (fieldShade) for (const { base, shading } of this.fieldCaps) fieldShade.set(shading, base * 3);
         return {
             positions: new Float32Array(this.pos),
             normals: new Float32Array(this.nor),
             indices: new Uint32Array(this.idx),
             groups: this.groups,
+            ...(fieldShade && { fieldShade }),
             stats: {
                 vertices: this.pos.length / 3,
                 triangles,
@@ -575,7 +598,7 @@ class MeshBuilder {
 /**
  * Строит меш тайла из результата процессора.
  *
- * Уровни (от подложки): поле — baseHeight + heights.field, дорога/площадь/город —
+ * Уровни (от подложки): поле — baseHeight + heights.field, дорога/перекрёсток/город —
  * baseHeight + heights.<тип>. Стены каждой поверхности идут от её верха до подложки.
  * У полей стены не нужны: любое их ребро граничит с более высокой поверхностью
  * либо лежит на границе тайла.
@@ -622,7 +645,7 @@ export function buildTileMesh(
     const typeOf = new Map<string, FeatureType>(features.map((f) => [f.id, f.type]));
     const top = (surface: keyof MeshParams['heights']): number => p.baseHeight + p.heights[surface];
     const terrain = options.fields === 'terrain' && p.terrain.enabled && p.terrain.amplitude > 0;
-    const flatten = terrain ? tileTerrainFlatten(geometry, p) : undefined;
+    const flattenAreas = terrain ? tileTerrainFlattenAreas(geometry, p) : undefined;
     const field = terrain ? terrainFieldFor(p.terrain) : undefined;
 
     // Подложка: только стены по периметру, и только когда нужны (иначе их скрывают соседи)
@@ -638,47 +661,42 @@ export function buildTileMesh(
                 builder.addTerrainPolygon(featureId, polygon, top('field'), p.baseHeight, {
                     params: p.terrain,
                     field,
-                    adjustHeight: flatten && ((x, z, y) => flattenTerrainHeight(flatten, x, z, y)),
+                    flattenAreas,
                 });
             } else builder.addPolygon(featureId, 'field', polygon, top('field'), p.baseHeight);
         }
     }
 
-    // У дороги и площади одной высоты общее ребро среза остаётся в двух
+    // У дороги и перекрёстка общее ребро среза остаётся в двух
     // крышках без внутренних стен. После булевой обрезки сверяем итоговое ребро.
-    const plazaSeams = new Map<number, Edge[]>();
+    const junctionSeams = new Map<number, Edge[]>();
     for (const [featureId, multi] of geometry.clipping.clippedLines) {
         const line = geometry.tessellation.lines.get(featureId);
-        const cuts = geometry.decorations.plazaCuts.get(featureId) ?? [];
+        const cuts = geometry.decorations.junctionCuts.get(featureId) ?? [];
+        const unclipped = geometry.clipping.unclippedLines.has(featureId);
         const seams: Edge[] = [];
-        if (line && top('road') === top('plaza')) for (const cut of cuts) {
+        if (line) for (const cut of cuts) {
             const edge: Edge = [line.left[cut.index], line.right[cut.index]];
-            if (!multi.some(polygon => polygon[0].some((a, i, ring) => sameEdge(a, ring[(i + 1) % ring.length], edge)))) continue;
+            if (!unclipped && !multi.some(polygon =>
+                polygon[0].some((a, i, ring) => sameEdge(a, ring[(i + 1) % ring.length], edge)))) continue;
             seams.push(edge);
-            const plaza = plazaSeams.get(cut.plazaIndex);
-            if (plaza) plaza.push(edge);
-            else plazaSeams.set(cut.plazaIndex, [edge]);
+            const junction = junctionSeams.get(cut.junctionIndex);
+            if (junction) junction.push(edge);
+            else junctionSeams.set(cut.junctionIndex, [edge]);
         }
-        if (line && multi.length === 1 && multi[0].length === 1) {
+        if (line && unclipped) {
             const [from, to] = roadSectionRange(line, cuts);
-            const ring = multi[0][0];
-            const count = to - from + 1;
-            // Срезы площадей оставляют порядок сечений. После настоящего
-            // вычитания города или площади контур может иметь другую форму.
-            if (count >= 2 && ring.length === 2 * count && ring.every((point, i) =>
-                samePoint(point, i < count ? line.left[from + i] : line.right[to - (i - count)]))) {
-                builder.addRoadRibbon(featureId, line, from, to, ring, top('road'), p.baseHeight, seams);
-                continue;
-            }
+            builder.addRoadRibbon(featureId, line, from, to, multi[0][0], top('road'), p.baseHeight, seams);
+            continue;
         }
         for (const polygon of multi) {
             builder.addPolygon(featureId, 'road', polygon, top('road'), p.baseHeight, seams);
         }
     }
 
-    // Площади
-    geometry.decorations.plazas.forEach((ring, i) => {
-        builder.addPolygon(`__plaza_${i}`, 'plaza', [ring], top('plaza'), p.baseHeight, plazaSeams.get(i));
+    // Перекрёстки
+    geometry.decorations.junctionRings.forEach((ring, i) => {
+        builder.addPolygon(`__junction_${i}`, 'junction', [ring], top('road'), p.baseHeight, junctionSeams.get(i));
     });
 
     for (const [featureId, multi] of geometry.tessellation.areas) {
@@ -688,15 +706,20 @@ export function buildTileMesh(
 
     const mesh = builder.finish();
     const monastery = geometry.monastery;
-    const modelSites: TileModelSite[] = (geometry.junctionProps ?? []).map(site => ({ ...site, y: top('plaza') }));
+    const modelSites: TileModelSite[] = (geometry.junctionProps ?? []).map(site => ({ ...site, y: top('road') }));
     if (monastery) {
-        const { featureId, size, turn } = monastery;
+        const { featureId, worldScale, turn } = monastery;
         modelSites.push({
             kind: 'monastery', id: featureId,
             group: { featureId, surface: 'monastery', start: 0, count: 0 },
             x: 0, y: terrainGroundY(p, monastery.groundLevel), z: 0,
-            size, rotation: turn * 90,
+            worldScale, rotation: turn * 90,
         });
+    }
+    if (geometry.garden) {
+        const { x, z, worldScale, rotation } = geometry.garden;
+        modelSites.push({ kind: 'garden', id: 'garden', x, z, worldScale, rotation,
+            y: terrainGroundY(p, geometry.garden.groundLevel) });
     }
     return modelSites.length ? { ...mesh, modelSites } : mesh;
 }
@@ -725,10 +748,7 @@ export function buildFieldRegionMesh(
         const terrain: TerrainContext = {
             params: tp,
             field: terrainFieldFor(tp),
-            adjustHeight: flattenAreas.length ? (x, z, y) => {
-                for (const area of flattenAreas) y = flattenTerrainHeight(area, x, z, y);
-                return y;
-            } : undefined,
+            flattenAreas,
         };
         for (const polygon of polygons) builder.addTerrainPolygon(regionId, polygon, top, p.baseHeight, terrain);
     } else {
@@ -828,6 +848,23 @@ function meshHeightTriangles(mesh: TileMeshData, x: number, z: number): readonly
     return cells.get(`${heightCell(x)},${heightCell(z)}`) ?? EMPTY_TRIANGLES;
 }
 
+/** Верхние грани ячеек, пересекающих прямоугольник в координатах меша. */
+export function meshSurfaceTriangles(mesh: TileMeshData, minX: number, minZ: number, maxX: number, maxZ: number) {
+    const firstX = heightCell(minX), lastX = heightCell(maxX);
+    const firstZ = heightCell(minZ), lastZ = heightCell(maxZ);
+    const triangles = mesh.indices.length / 3;
+    if ((lastX - firstX + 1) * (lastZ - firstZ + 1) >= triangles) {
+        return Array.from({ length: triangles }, (_, i) => i * 3);
+    }
+    const offsets = new Set<number>();
+    for (let x = firstX; x <= lastX; x++) {
+        for (let z = firstZ; z <= lastZ; z++) {
+            for (const offset of meshHeightTriangles(mesh, x * HEIGHT_CELL, z * HEIGHT_CELL)) offsets.add(offset);
+        }
+    }
+    return offsets;
+}
+
 // 📦 БАНДЛ ТАЙЛА
 
 /** Всё, что нужно рендереру, интеракции и аудиту для одного тайла */
@@ -867,15 +904,15 @@ export function buildTileBundle(
     const details = roadDetails && buildTileRoadCurbs(source.geometry, meshParams, roadDetails.width,
         roadDetails.curbs, source.geometrySeed);
     const mesh = buildTileMesh(source.geometry, source.features, params, { fields: fieldsOmitted ? 'none' : 'flat' });
-    const plazaCurbs = details?.plazaBlocks.length
-        ? buildCurbMesh(details.plazaBlocks.map(block => ({ block })), (_, point) => point).mesh
+    const junctionCurbs = details?.junctionBlocks.length
+        ? buildCurbMesh(details.junctionBlocks.map(block => ({ block })), (_, point) => point).mesh
         : undefined;
     return {
         tileId: source.tileId,
         geometrySeed: source.geometrySeed,
         features: source.features,
         geometry: source.geometry,
-        mesh: plazaCurbs ? { ...mesh, plazaCurbs } : mesh,
+        mesh: junctionCurbs ? { ...mesh, junctionCurbs } : mesh,
         roadCurbs: details?.roads,
         spots: source.spots ?? new Map(),
         fieldPolygons: collectFieldPolygons(source.geometry),

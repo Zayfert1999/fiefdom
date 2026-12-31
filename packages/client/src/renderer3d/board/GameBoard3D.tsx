@@ -23,6 +23,7 @@ import { CameraButtons } from '@/ui/game/CameraButtons';
 import { CAMERA_PARAMS, type CameraView } from '../camera/cameraParams';
 import { FrameOutline } from '../primitives';
 import { BOARD_DRAG_THRESHOLD_PX, worldToCell } from './boardMath';
+import { clearBoardFieldTerrain } from '../terrain/fieldTerrain';
 import { clearGameTileBundles } from '@/assets/tileGeometry';
 import { clearBoardCities } from '../cities/boardCities';
 import { CellsLayer3D } from './CellsLayer3D';
@@ -79,16 +80,6 @@ const BoardFloor = memo(() => {
         position={[0, 0.2, 0]}
         material-toneMapped={false}
       />
-
-      {/* Осевые линии */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, -WORLD_CENTER_Z]}>
-        <planeGeometry args={[WORLD_WIDTH, 2]} />
-        <meshBasicMaterial color={PAINTERLY_PALETTE.axis} toneMapped={false} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, Math.PI / 2]} position={[-WORLD_CENTER_X, 0.04, 0]}>
-        <planeGeometry args={[WORLD_DEPTH, 2]} />
-        <meshBasicMaterial color={PAINTERLY_PALETTE.axis} toneMapped={false} />
-      </mesh>
 
       {/* Граница мира */}
       <FrameOutline size={WORLD_WIDTH} thickness={8} color={PAINTERLY_PALETTE.boardEdge} opacity={0.3} y={0.05} />
@@ -153,7 +144,7 @@ const Scene = ({ onGridClick, validCells, debugFeature }: BoardProps & { debugFe
       <CompletionOverlay3D roads={roadPlayback.completions} />
       <LastPlacedLayer3D />
       {import.meta.env.DEV && <DebugLayer3D />}
-      <PreviewTileLayer3D />
+      <group userData={{ boardAOOverlay: true }}><PreviewTileLayer3D /></group>
       <PlacedTileAnimation3D />
       <MeepleSelectionLayer3D />
       <MeepleLayer3D />
@@ -197,23 +188,24 @@ export const GameBoard3D = ({
   useEffect(() => () => {
     clearBoardCities();
     clearBoardRoads();
+    clearBoardFieldTerrain();
     clearGameTileBundles();
   }, []);
 
   // Переход этапа одновременно запускает падение мипла и звуковой эффект.
   useEffect(() => {
     if (!placementAnimation) return;
-    const startMeeple = placementAnimation.meeple && !placementAnimation.meepleStarted;
-    const deadline = placementAnimation.startTime + (startMeeple ? MEEPLE_DROP_DELAY_MS : PLACEMENT_ANIMATION_MS);
+    const startUnits = placementAnimation.units.length > 0 && !placementAnimation.unitsStarted;
+    const deadline = placementAnimation.startTime + (startUnits ? MEEPLE_DROP_DELAY_MS : PLACEMENT_ANIMATION_MS);
     const timer = setTimeout(() => {
       const state = useGameStore.getState();
       if (state.placementAnimation !== placementAnimation) return;
-      if (!startMeeple || Date.now() >= placementAnimation.startTime + PLACEMENT_ANIMATION_MS ||
+      if (!startUnits || Date.now() >= placementAnimation.startTime + PLACEMENT_ANIMATION_MS ||
           document.hidden || !state.isConnected || state.isReconnecting ||
           state.isReconnectingToRoom || state.phase === 'lobby' || state.phase === 'gameOver') {
         setPlacementAnimation(null);
       } else {
-        setPlacementAnimation({ ...placementAnimation, meepleStarted: true });
+        setPlacementAnimation({ ...placementAnimation, unitsStarted: true });
       }
     }, Math.max(0, deadline - Date.now()));
     const skipHidden = () => {

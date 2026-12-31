@@ -97,7 +97,7 @@ export function loadPlayerColor(): string {
 // 🕐 Настройка таймера ЛОКАЛЬНОЙ игры
 const LOCAL_TIME_CONTROL_KEY = 'Fiefdom_local_time_control';
 
-/** null — таймер выключен. Без сохранённого значения — стандартные 10 мин + 5 с. */
+/** null — таймер выключен. Без сохранённого значения — стандартные 5 мин + 5 с. */
 export function loadLocalTimeControl(): TimeControl | null {
   try {
     const raw = localStorage.getItem(LOCAL_TIME_CONTROL_KEY);

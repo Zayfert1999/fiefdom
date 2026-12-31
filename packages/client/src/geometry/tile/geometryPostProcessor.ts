@@ -5,8 +5,6 @@ import { createNoise2D, type Noise2D } from '../math/perlin';
 import { HALF } from './generators/sides';
 import type { TessellationResult } from './types';
 
-export type NoiseSettings = CommonNoiseSettings & RoadNoiseSettings;
-
 export interface CommonNoiseSettings {
     useSeedOffset: boolean;
     offsetX: number;
@@ -19,23 +17,17 @@ export interface CityNoiseSettings {
     fadeDistance: number;
 }
 
-export interface RoadNoiseSettings {
-    lineAmplitude: number;
-    lineFrequency: number;
-    widthVariation: number;
+export interface RoadDeformationSettings {
+    deformationAmplitude: number;
+    noiseAmplitude: number;
+    noiseFrequency: number;
     endpointLockLength: number;
-    fadeDistance: number;
 }
 
 /** Нулевая скорость изменения на обоих концах зоны затухания. */
 export function smootherstep(t: number): number {
     const x = Math.max(0, Math.min(1, t));
     return x * x * x * (x * (x * 6 - 15) + 10);
-}
-
-export interface NoiseSampler {
-    readonly line: Noise2D;
-    readonly width: Noise2D;
 }
 
 /** Одна решётка и один сдвиг на экземпляр. Частота меняет пространственный масштаб выборки. */
@@ -48,14 +40,8 @@ export function createTileNoise(seed: string, settings: CommonNoiseSettings) {
         ox += rng() * 128 + 0.37;
         oy += rng() * 128 + 0.61;
     }
-    return (freq: number, shiftX = 0, shiftY = 0): Noise2D =>
-        (x, y) => noise(x * freq + ox + shiftX, y * freq + oy + shiftY);
-}
-
-export function createRoadSampler(
-    seed: string, settings: NoiseSettings, make = createTileNoise(seed, settings),
-): NoiseSampler {
-    return { line: make(settings.lineFrequency), width: make(settings.lineFrequency, 41.3, 17.9) };
+    return (freq: number): Noise2D =>
+        (x, y) => noise(x * freq + ox, y * freq + oy);
 }
 
 /** Максимальный выход геометрии за квадрат тайла в юнитах. */

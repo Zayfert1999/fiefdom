@@ -1,4 +1,4 @@
-// 📐 2D SVG-ВИД ТАЙЛА
+/** Рисует контуры, площадки моделей и точки размещения в Geometry Lab. */
 // Рисует только то, что ему передали: геометрию после тесселяции и шума,
 // порты, споты, вершины, оси и диагностику деформации дорог.
 import { memo } from 'react';
@@ -6,7 +6,7 @@ import { ringToPathD } from '@/geometry/index.ts';
 import type { TileGeometryResult } from '@/geometry/index.ts';
 import type { TileAudit } from '@/geometry/diagnostics/geometryAudit';
 import type { RoadDiagnostic } from '@/geometry/tile/roads/roadDeformation';
-import type { TileFeature } from '@fiefdom/shared/game/types';
+import { GARDEN_REGION_ID, type TileFeature } from '@fiefdom/shared/game/types';
 import type { TileLayers } from '../types';
 import { CompassLabels } from './CompassLabels';
 import { COLORS, getFeatureFill } from './colors';
@@ -23,7 +23,7 @@ interface TileSvgViewProps {
   result: TileGeometryResult;
   audit: TileAudit;
   roadDiagnostics: ReadonlyMap<string, RoadDiagnostic>;
-  /** Радиус мипла: размер круга вычисленного спота */
+  /** Радиус кружка запаса вокруг спота */
   meepleRadius: number;
 }
 
@@ -121,9 +121,13 @@ export const TileSvgView = memo(({
           return null;
         })}
 
+        {showGeometry && result.garden && (
+          <path d={ringToPathD(result.garden.footprint[0])} fill={COLORS.monastery} fillOpacity={0.8} pointerEvents="none" />
+        )}
+
         {/* Площади */}
-        {showGeometry && decorations.plazas.map((plaza, index) => (
-          <path key={`plaza-${index}`} d={ringToPathD(plaza)} fill={COLORS.plaza} fillOpacity={0.8} pointerEvents="none" />
+        {showGeometry && decorations.junctionRings.map((junction, index) => (
+          <path key={`junction-${index}`} d={ringToPathD(junction)} fill={COLORS.junction} fillOpacity={0.8} pointerEvents="none" />
         ))}
 
         {/* Вершины тесселяции: жёлтые — контуры, голубые — ось дороги, розовые — края дороги */}
@@ -198,7 +202,8 @@ export const TileSvgView = memo(({
         {showAutoSpots && Array.from(audit.spots.entries()).map(([featureId, spot]) => {
           const manual = tile.features.find((f) => f.id === featureId)?.meepleSpot;
           return (
-            <g key={`auto-spot-${featureId}`} pointerEvents="none">
+            <g key={`auto-spot-${featureId}`} data-auto-spot={featureId} pointerEvents="none">
+              {featureId === GARDEN_REGION_ID && <title>Точка установки аббата в саду</title>}
               {showSpots && manual && (
                 <line
                   x1={manual.x} y1={manual.y} x2={spot.meeple[0]} y2={spot.meeple[1]}

@@ -1,4 +1,4 @@
-/** Сплошной меш для превью и анимации падения с исходным декором перекрёстков. */
+/** Общий сплошной меш с локальным рельефом для примерки, падения и миниатюр тайла. */
 import { buildTileMesh, type TileBundle, type TileMeshData } from '@/geometry/tile/tileMesh';
 
 const solidMeshes = new WeakMap<TileBundle, TileMeshData>();
@@ -17,8 +17,8 @@ export function getSolidMesh(bundle: TileBundle): TileMeshData {
   const solid = buildTileMesh(bundle.geometry, bundle.features, {
     ...bundle.meshParams,
     boundaryWalls: true,
-  }, { fields: bundle.geometry.monastery && bundle.fieldsOmitted ? 'terrain' : 'flat' });
-  const mesh = bundle.mesh.plazaCurbs ? { ...solid, plazaCurbs: bundle.mesh.plazaCurbs } : solid;
+  }, { fields: bundle.fieldsOmitted ? 'terrain' : 'flat' });
+  const mesh = bundle.mesh.junctionCurbs ? { ...solid, junctionCurbs: bundle.mesh.junctionCurbs } : solid;
   solidMeshes.set(bundle, mesh);
   return mesh;
 }

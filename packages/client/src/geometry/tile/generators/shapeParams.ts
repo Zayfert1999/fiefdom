@@ -8,18 +8,9 @@
 //
 // Модуль чистый: без зависимостей.
 
-export interface CityShapeParams {
-    /** Глубина «шапки» и выреза города, когда у вреза нет дороги (юниты от края тайла) */
-    capDepth: number;
-    /** Глубина выреза города под тупиковую дорогу (юниты от края тайла) */
-    roadArcDepth: number;
-    /** Изгиб диагональной границы города между соседними сторонами (юниты) */
-    diagBulge: number;
-}
-
 export interface MonasteryShapeParams {
-    /** Множитель для координат тайла, записанных в GLB в долях его стороны. */
-    size: number;
+    /** Безразмерный масштаб модели относительно стороны тайла. */
+    scale: number;
     /** Доля амплитуды рельефа над номинальным уровнем поля. */
     groundLevel: number;
     flattenStrength: number;
@@ -54,20 +45,16 @@ export interface RoadShapeParams {
 }
 
 export interface ShapeParams {
-    city: CityShapeParams;
     monastery: MonasteryShapeParams;
     road: RoadShapeParams;
 }
 
 /** [минимум, максимум] каждого параметра */
 export const SHAPE_PARAM_LIMITS: Readonly<{
-    city: Record<keyof CityShapeParams, readonly [number, number]>;
     monastery: Record<keyof MonasteryShapeParams, readonly [number, number]>;
     road: Record<keyof RoadShapeParams, readonly [number, number]>;
 }> = {
-    city: { capDepth: [5, 45], roadArcDepth: [5, 45], diagBulge: [0, 45] },
-    monastery: { size: [10, 80], groundLevel: [0, 1], flattenStrength: [0, 1], flattenFade: [1, 50] },
-    // Ширина ограничена шумом оси: при lineAmplitude ~30 полоса шире ~28 на части сидов складывается сама
+    monastery: { scale: [0.1, 0.8], groundLevel: [0, 1], flattenStrength: [0, 1], flattenFade: [1, 50] },
     // в себя (внутренний край самопересекается), до 24 — не наблюдалось ни разу.
     road: { width: [2, 24], cornerRadius: [5, 45], cornerTension: [0.45, 0.65], endOverlap: [0, 30], entranceWidthRatio: [0.2, 1], entranceTaperLength: [5, 40] },
 };

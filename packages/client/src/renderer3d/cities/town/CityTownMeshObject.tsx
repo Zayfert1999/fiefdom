@@ -1,4 +1,4 @@
-// 🏘 THREE-ОБЪЕКТ ДЛЯ ЗАСТРОЙКИ ОДНОГО ГОРОДА
+/** Рисует застройку города, улицы и рост геометрии при завершении. */
 // Обвязка над мешами из geometry/city/town/townMesh.ts.
 //
 //   • roads — площадь и улицы SDF-плейном: один плоский четырёхугольник над городом, цвета слоёв
@@ -11,11 +11,12 @@
 // `progress` — линейный прогресс анимации 0–1; числом (песочница) или функцией, которую зовут
 // каждый кадр (игра: время считается по часам, без перерисовки React).
 // Застройка не участвует в рейкасте: пикинг клеток и фич под ней остаётся доступен.
-import { TILE_SIZE } from '@fiefdom/shared/game/constants';
-import { getTileModel, junctionModelScale } from '../../tiles/tileModelRegistry';
+import { townModelScale } from '@/geometry/tile/decorBounds';
+import { getTileModel, hasTileModel, useTileDecorReady } from '../../tiles/tileModelRegistry';
 import { RENDER_PARAMS, type RenderParams } from '../../config/renderParams';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { useShadowCaster, useShadowInvalidation } from '../../lighting/shadowInvalidation';
 import * as THREE from 'three';
 import { logger } from '@/utils/logger';
 import type { CityTownModel } from '@/geometry/city/town/cityTown';
@@ -192,13 +193,19 @@ interface GrowthProps {
 
 function useTownGrowth<T extends THREE.Object3D>(progress: TownProgress, delay: number, stagger: number) {
   const ref = useRef<T>(null);
+  const invalidate = useShadowInvalidation();
 
   const apply = (): void => {
     const mesh = ref.current;
     if (!mesh) return;
     const value = townHouseGrowth(readProgress(progress), delay, stagger);
-    mesh.visible = value > MIN_VISIBLE_GROWTH;
-    mesh.scale.y = Math.max(value, MIN_VISIBLE_GROWTH);
+    const visible = value > MIN_VISIBLE_GROWTH;
+    const scale = Math.max(value, MIN_VISIBLE_GROWTH);
+    if (mesh.visible !== visible || (visible && mesh.scale.y !== scale)) {
+      invalidate?.(value >= 1 ? 'animation end' : 'animation', value >= 1);
+    }
+    mesh.visible = visible;
+    mesh.scale.y = scale;
   };
   // Первый кадр уже с правильным масштабом (без вспышки готового дома)
   useLayoutEffect(apply);
@@ -209,6 +216,7 @@ function useTownGrowth<T extends THREE.Object3D>(progress: TownProgress, delay: 
 
 const TownBucketMesh = memo(({ bucket, progress, stagger, wireframe }: GrowthProps & { bucket: TownBucket }) => {
   const geometry = useMeshGeometry(bucket.mesh);
+  useShadowCaster(geometry, wireframe);
   const material = useSurfaceMaterial('structure', wireframe);
   const ref = useTownGrowth<THREE.Mesh>(progress, bucket.delay, stagger);
   return <mesh ref={ref} geometry={geometry} material={material} {...housesDrawn}
@@ -222,13 +230,15 @@ function TownCenterProps({ sites, progress, stagger, wireframe, lift }: GrowthPr
   lift: number;
 }) {
   const ref = useTownGrowth<THREE.Group>(progress, 0, stagger);
+  const ready = useTileDecorReady();
+  useShadowCaster(sites, lift, wireframe, ready);
   const material = useSurfaceMaterial('structure', wireframe);
 
   return (
     <group ref={ref} position={[0, lift, 0]} dispose={null}>
-      {sites.map(({ x, z, kind }, index) => (
+      {ready && sites.map(({ x, z, kind }, index) => hasTileModel(kind) && (
         <mesh key={index} name={kind} position={[x, 0, z]} geometry={getTileModel(kind).geometry}
-          material={material} scale={kind === 'fountain' ? TILE_SIZE : junctionModelScale(kind, 6)}
+          material={material} scale={townModelScale(kind)}
           castShadow receiveShadow raycast={noRaycast} />
       ))}
     </group>
@@ -248,6 +258,7 @@ interface CityTownMeshObjectProps {
 
 export const CityTownMeshObject = memo(
   ({ model, roadStyle = RENDER_PARAMS.materials.townRoads, baseY, progress = 1, stagger = 0, wireframe = false }: CityTownMeshObjectProps) => {
+    useShadowCaster(baseY);
     const { roads, buckets } = model.meshes;
     return (
       <group position={[0, baseY, 0]}>

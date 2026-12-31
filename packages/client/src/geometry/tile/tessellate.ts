@@ -1,8 +1,6 @@
 // 📐 АДАПТИВНАЯ ТЕССЕЛЯЦИЯ КРИВЫХ В ПОЛИЛИНИИ
 // Рабочий шаг задаёт сетку для городских колец и отдельно для дорожных осей.
-// Для минимального числа точек дробятся длиннейшие рёбра: это сохраняет углы.
-// Граничные рёбра можно не дробить: шум их не меняет. Нормали дороги общие
-// для тесселяции и постобработки шума.
+// Прямые перекрёстков сохраняют исходные концы для стыковки с дорогами.
 import type {
     Point,
     Ring,
@@ -21,22 +19,12 @@ export interface TessellationParams {
     minCurveSegments: number;
     /** Максимум сегментов на одну кривую Безье */
     maxCurveSegments: number;
-    /** Подотрезков на юнит длины прямой (больше = плотнее для шума) */
-    lineDensity: number;
     /** Целевой шаг свободного городского контура в юнитах. */
     citySampleSpacing: number;
     /** Целевой шаг рабочих сечений дороги в юнитах. */
     roadSampleSpacing: number;
-    /** Прямые короче этого порога (юниты) не разбиваются */
-    lineSubdivideThreshold: number;
-    /** Дробить ли рёбра, лежащие на границе тайла (на шум они не влияют) */
-    subdivideBoundaryEdges: boolean;
-    /** Минимум точек в замкнутом кольце (чтобы шум не ломал форму) */
-    minRingPoints: number;
     /** Максимум точек в замкнутом кольце (защита от перфоманса) */
     maxRingPoints: number;
-    /** Минимум точек на осевой линии дороги (нужен для нормалей) */
-    minLinePoints: number;
 }
 
 export const ROAD_SAMPLE_SPACING_RANGE = { min: 1, max: 6 } as const;
@@ -79,14 +67,6 @@ function isBoundaryEdge(a: Point, b: Point): boolean {
     return onX || onY;
 }
 
-/** Количество подотрезков для прямой линии */
-function lineSegments(a: Point, b: Point, p: TessellationParams, scale: number): number {
-    if (!p.subdivideBoundaryEdges && isBoundaryEdge(a, b)) return 1;
-    const length = dist(a, b);
-    if (length < p.lineSubdivideThreshold) return 1;
-    return Math.max(1, Math.ceil(length * p.lineDensity * scale));
-}
-
 // 📐 ТОЧКИ НА КРИВЫХ
 
 function quadAt(p0: Point, cp: Point, p1: Point, t: number): Point {
@@ -124,16 +104,12 @@ interface RawTessellation {
 
 /**
  * Развёртывает массив сегментов в плоский массив точек.
- *
- * @param closed Контур замкнут: `close` дробит замыкающее ребро,
- *               а совпадающая с началом последняя точка отбрасывается.
  */
 function tessellateSegments(
-    segments: readonly (OutlineSegment | PathSegment)[],
+    segments: readonly OutlineSegment[],
     start: Point,
     p: TessellationParams,
-    scale: number,
-    closed: boolean
+    scale: number
 ): RawTessellation {
     const points: Point[] = [start];
     const anchors: boolean[] = [true];
@@ -147,10 +123,7 @@ function tessellateSegments(
     for (const seg of segments) {
         switch (seg.type) {
             case 'line': {
-                const n = lineSegments(current, seg.to, p, scale);
-                for (let i = 1; i <= n; i++) {
-                    push(i === n ? seg.to : lineAt(current, seg.to, i / n), i === n);
-                }
+                push(seg.to, true);
                 current = seg.to;
                 break;
             }
@@ -174,15 +147,7 @@ function tessellateSegments(
             }
 
             case 'close': {
-                // Замыкающее ребро current → start. Сама стартовая точка
-                // уже лежит в points[0], поэтому дробим без финальной точки.
-                if (dist(current, start) > 1e-6) {
-                    const n = lineSegments(current, start, p, scale);
-                    for (let i = 1; i < n; i++) {
-                        push(lineAt(current, start, i / n), false);
-                    }
-                    current = start;
-                }
+                current = start;
                 break;
             }
 
@@ -195,7 +160,7 @@ function tessellateSegments(
     }
 
     // Контур явно вернулся в начало → убираем дубликат
-    if (closed && points.length > 2 && dist(points[points.length - 1], points[0]) < 1e-6) {
+    if (points.length > 2 && dist(points[points.length - 1], points[0]) < 1e-6) {
         points.pop();
         anchors.pop();
     }
@@ -241,62 +206,27 @@ function tessellateClosed(
     p: TessellationParams
 ): Point[] {
     let scale = 1;
-    let raw = tessellateSegments(segments, start, p, scale, true);
+    let raw = tessellateSegments(segments, start, p, scale);
 
     for (let iter = 0; iter < 6 && raw.points.length > p.maxRingPoints; iter++) {
         scale *= Math.max(0.2, (p.maxRingPoints / raw.points.length) * 0.9);
-        raw = tessellateSegments(segments, start, p, scale, true);
+        raw = tessellateSegments(segments, start, p, scale);
     }
 
     return decimate(raw, p.maxRingPoints);
-}
-
-// 📏 ДОБАВЛЕНИЕ ТОЧЕК ДО МИНИМУМА
-
-/**
- * Вставляет середины самых длинных рёбер, пока точек меньше `minCount`.
- * В отличие от пересэмплирования, не трогает существующие вершины,
- * поэтому углы остаются на месте.
- */
-function subdivideLongestEdges(points: readonly Point[], minCount: number, closed: boolean): Point[] {
-    const result: Point[] = [...points];
-    if (result.length < 2) return result;
-
-    while (result.length < minCount) {
-        const edgeCount = closed ? result.length : result.length - 1;
-        let bestIdx = -1;
-        let bestLen = 1e-6;
-
-        for (let i = 0; i < edgeCount; i++) {
-            const len = dist(result[i], result[(i + 1) % result.length]);
-            if (len > bestLen) {
-                bestLen = len;
-                bestIdx = i;
-            }
-        }
-
-        if (bestIdx < 0) break; // все рёбра нулевой длины
-        const a = result[bestIdx];
-        const b = result[(bestIdx + 1) % result.length];
-        result.splice(bestIdx + 1, 0, lineAt(a, b, 0.5));
-    }
-
-    return result;
 }
 
 // 🏛️ AREA: замкнутая область → Ring
 
 /**
  * Преобразует `AreaGeometry` в Ring (замкнутый контур).
- * Адаптивная разбивка + гарантия минимума и максимума точек.
+ * Адаптивная разбивка кривых с ограничением числа точек.
  */
 export function tessellateArea(
     geo: AreaGeometry,
     params: TessellationParams
 ): Ring {
-    const p = params;
-    const ring = tessellateClosed(geo.outline, geo.start, p);
-    return subdivideLongestEdges(ring, p.minRingPoints, true);
+    return tessellateClosed(geo.outline, geo.start, params);
 }
 
 // 🛤️ LINE: путь → TessellatedLine
@@ -352,28 +282,12 @@ export function computeLineNormals(points: readonly Point[]): Point[] {
 }
 
 /**
- * Преобразует `LineGeometry` в три полилинии (ось + левый + правый контуры).
- */
-export function tessellateLine(
-    geo: LineGeometry,
-    params: TessellationParams
-): TessellatedLine {
-    const p = params;
-    const raw = tessellateSegments(geo.path, geo.start, p, 1, false);
-
-    // Дорога не замкнута, но для корректных нормалей нужно достаточно точек
-    const center = subdivideLongestEdges(raw.points, p.minLinePoints, false);
-
-    return buildLineRibbon(center, geo.lineWidth / 2);
-}
-
-/**
  * Рабочая ось дороги. Таблица длины нужна только для поиска параметра t:
  * каждую вершину вычисляем на исходной кривой, сохраняя стыки сегментов.
  * Границы закрепления тоже входят в разбиение. Деформация дополнительно
  * сохраняет первую и последнюю хорды для точной касательной на стыках.
  */
-export function sampleRoad(geo: LineGeometry, lockLength: number, spacing: number): {
+export function sampleRoad(geo: LineGeometry, lockLength: number, spacing: number, junctionDepth?: number): {
     center: Ring;
     arc: readonly number[];
     lock: number;
@@ -393,9 +307,12 @@ export function sampleRoad(geo: LineGeometry, lockLength: number, spacing: numbe
     const lock = Math.min(total / 2, Math.max(0, lockLength));
     const center: Point[] = [geo.start];
     const arc = [0];
+    const anchors = junctionDepth === undefined ? [lock, total - lock] : [lock, total - lock, total - junctionDepth];
+    anchors.sort((a, b) => a - b);
     for (const { atDistance, length, offset } of segments) {
         const splits = [0];
-        for (const cut of [lock - offset, total - lock - offset]) {
+        for (const anchor of anchors) {
+            const cut = anchor - offset;
             // Стык исходных сегментов важнее дополнительной точки
             // в нескольких сотых юнита от него.
             if (cut - splits[splits.length - 1] > 0.1 && length - cut > 0.1) splits.push(cut);
@@ -467,7 +384,7 @@ export function sampleCity(geo: AreaGeometry, spacing: number): Ring {
 }
 
 /** Собирает поперечные сечения ленты по нормалям фактической оси. */
-export function buildLineRibbon(center: Ring, halfWidth: number, widths?: readonly number[]): TessellatedLine {
+export function buildLineRibbon(center: Ring, halfWidth: number): TessellatedLine {
     const normals = computeLineNormals(center);
     const left: Point[] = new Array(center.length);
     const right: Point[] = new Array(center.length);
@@ -475,28 +392,9 @@ export function buildLineRibbon(center: Ring, halfWidth: number, widths?: readon
     for (let i = 0; i < center.length; i++) {
         const [cx, cy] = center[i];
         const [nx, ny] = normals[i];
-        const width = widths?.[i] ?? halfWidth;
-        left[i] = [cx + nx * width, cy + ny * width];
-        right[i] = [cx - nx * width, cy - ny * width];
+        left[i] = [cx + nx * halfWidth, cy + ny * halfWidth];
+        right[i] = [cx - nx * halfWidth, cy - ny * halfWidth];
     }
 
     return { center, left, right, halfWidth };
-}
-
-// 🏗️ УНИВЕРСАЛЬНАЯ ФУНКЦИЯ ДЛЯ ЛЮБОЙ ФИЧИ
-
-/**
- * Тесселирует любую фичу в Ring (замкнутый контур).
- * Для `area` — возвращает outline.
- * Для `line` — возвращает left + reverse(right).
- */
-export function tessellateFeature(
-    geometry: AreaGeometry | LineGeometry,
-    params: TessellationParams
-): Ring {
-    if (geometry.kind === 'area') {
-        return tessellateArea(geometry, params);
-    }
-    const { left, right } = tessellateLine(geometry, params);
-    return [...left, ...[...right].reverse()];
 }

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { io } from 'socket.io-client';
 import { PROTOCOL_VERSION } from '@fiefdom/shared/protocol/events';
+import { ANIMATION_TIMING } from '@fiefdom/shared/game/animationTiming';
 
 // Canvas не содержит DOM-локаторов для клеток и фигур. Эти два действия идут
 // через те же методы выбора, которые Three.js вызывает при попадании указателя.
@@ -12,6 +13,11 @@ const socketModule = '/src/network/socket.ts';
 const hudPlayer = (page, index) => page.getByRole('button', { name: /^Статистика ·/ }).nth(index);
 const reportsKey = 'fiefdom.diagnostics.v1';
 const logs = page => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').history ?? [], reportsKey);
+const markerState = page => page.evaluate(async path => {
+  const { useGameStore } = await import(path);
+  const { lastPlacedTiles, tileMarkerStarts } = useGameStore.getState();
+  return { marks: lastPlacedTiles.size, starts: [...tileMarkerStarts.keys()] };
+}, storeModule);
 
 async function trackWebGL(page) {
   await page.addInitScript(() => {
@@ -27,8 +33,10 @@ async function trackWebGL(page) {
           const bind = gl.bindFramebuffer.bind(gl);
           const storage = gl.renderbufferStorage.bind(gl);
           const remove = gl.deleteFramebuffer.bind(gl);
+          const clear = gl.clear.bind(gl);
           let drawBuffer = null;
           gl.allocatedShadowMaps = 0;
+          gl.shadowPasses = 0;
           gl.shadowMaps = new Set();
           gl.bindFramebuffer = (target, buffer) => {
             if (target !== gl.READ_FRAMEBUFFER) drawBuffer = buffer;
@@ -45,6 +53,10 @@ async function trackWebGL(page) {
           gl.deleteFramebuffer = buffer => {
             gl.shadowMaps.delete(buffer);
             remove(buffer);
+          };
+          gl.clear = mask => {
+            if ((mask & gl.DEPTH_BUFFER_BIT) && gl.shadowMaps.has(drawBuffer)) gl.shadowPasses++;
+            clear(mask);
           };
         }
         window.testGL[key] = gl;
@@ -83,7 +95,7 @@ async function observe(page) {
     const s = useGameStore.getState();
     return {
       playerId: s.playerId,
-      players: s.players.map(({ name, color, score, meepleCount, pointsByCategory }) => ({ name, color, score, meepleCount, pointsByCategory })),
+      players: s.players.map(({ name, color, score, inventory, pointsByCategory }) => ({ name, color, score, meepleReserve: inventory.meeple.available, pointsByCategory })),
       active: s.players[s.currentTurn]?.id,
       board: [...s.board.keys()].sort(),
       phase: s.phase,
@@ -94,7 +106,7 @@ async function observe(page) {
       clock: s.clockSnapshot?.activePlayerId,
       reconnecting: s.isReconnecting || s.isReconnectingToRoom,
       deck: s.deck.length,
-      availableMeeples: [...s.board.values()].filter(tile => tile.meeple && !tile.meeple.isTemporary).length,
+      availableMeeples: [...s.board.values()].flatMap(tile => tile.units ?? []).filter(unit => !unit.isTemporary).length,
     };
   }, storeModule);
 }
@@ -110,13 +122,13 @@ async function choose(page, x, y, feature = null) {
   if (feature) {
     await page.evaluate(async ({ path, feature }) => {
       const { useGameStore } = await import(path);
-      useGameStore.getState().selectMeepleSpot(feature, 50, 50);
+      useGameStore.getState().selectUnitAction({ type: 'placeUnit', unitType: 'meeple', featureId: feature }, { x: 50, y: 50 });
     }, { path: storeModule, feature });
   }
 }
 
 async function confirm(page, hasMeeple) {
-  await page.getByRole('button', { name: hasMeeple ? 'Поставить' : 'Без мипла', exact: true }).click();
+  await page.getByRole('button', { name: hasMeeple ? 'Поставить' : 'Пропустить', exact: true }).click();
 }
 
 async function expectFinalScoreOnBoard(page) {
@@ -146,6 +158,39 @@ async function startLocal(page) {
   await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
   await expect(page.getByText('Выберите место')).toBeVisible();
 }
+
+test('меню и доска открываются до загрузки декора и переживают отказ отдельных GLB', async ({ page }) => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/models/nature/tree_oak.glb', async route => {
+    await pending;
+    await route.abort();
+  });
+  await page.route('**/models/well_open.glb', route => route.abort());
+  await page.route('**/models/city_flag.glb', route => route.abort());
+  await trackWebGL(page);
+  try {
+    await startLocal(page);
+    await expect.poll(() => page.evaluate(() => !!window.testGL.board)).toBe(true);
+  } finally {
+    release();
+  }
+  await expect(page.locator('[data-thumbnail=instance] img')).toHaveAttribute('src', /^blob:/);
+  expect(await page.evaluate(async () => {
+    const { hasTileModel } = await import('/src/renderer3d/tiles/tileModelRegistry.ts');
+    return ['tree_oak', 'tree_pine', 'well_open', 'well_roof', 'garden', 'monastery', 'shield'].map(hasTileModel);
+  })).toEqual([false, true, false, false, true, true, true]);
+  expect(errors).toEqual([]);
+});
+
+test('без обязательного монастыря запуск показывает ошибку ресурсов', async ({ page }) => {
+  await page.route('**/models/monastery.glb', route => route.abort());
+  await page.goto('/');
+  await expect(page.getByText('Не удалось загрузить ресурсы игры.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Локальная игра', exact: true })).toHaveCount(0);
+});
 
 test('миниатюры руки и колоды повторно используют WebP при отмене и изменении остатка', async ({ page }) => {
   await trackWebGL(page);
@@ -283,6 +328,46 @@ test('динамические тени переключаются на живо
   await expect(shadows).not.toBeChecked();
 });
 
+test('солнечная тень следует за примеркой, а при ожидании выбора фигуры карта остаётся в кеше', async ({ page }) => {
+  await trackWebGL(page);
+  await startLocal(page);
+  const passes = () => page.evaluate(() => window.testGL.board?.shadowPasses ?? 0);
+  const idlePasses = () => page.evaluate(async () => {
+    const gl = window.testGL.board;
+    const previous = gl.shadowPasses;
+    for (let frame = 0; frame < 8; frame++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+    return gl.shadowPasses - previous;
+  });
+  await expect.poll(passes).toBeGreaterThan(0);
+  await expect.poll(idlePasses).toBe(0);
+  const initial = await passes();
+  await page.evaluate(async path => (await import(path)).useGameStore.getState().startPreview(0, 1), storeModule);
+  await expect.poll(passes).toBeGreaterThan(initial);
+  await expect.poll(() => page.evaluate(async () => {
+    const { previewTileHeight } = await import('/tests/e2e/fixtures.ts');
+    const gl = window.testGL.board;
+    // Сначала даём закончиться подъёму, чтобы считать проходы от покачивания.
+    const settle = performance.now() + 800;
+    while (performance.now() < settle) await new Promise(resolve => requestAnimationFrame(resolve));
+    const previous = gl.shadowPasses;
+    const end = performance.now() + 1700;
+    let min = Infinity;
+    let max = -Infinity;
+    while (performance.now() < end) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const height = previewTileHeight();
+      min = Math.min(min, height);
+      max = Math.max(max, height);
+    }
+    return { rocking: max - min > 1, updating: gl.shadowPasses - previous > 2 };
+  })).toEqual({ rocking: true, updating: true });
+  await page.getByRole('button', { name: 'Разместить', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Пропустить', exact: true })).toBeVisible();
+  await expect.poll(idlePasses).toBe(0);
+});
+
 test('локальная партия: поворот, мипл, завершение дороги и финальная оценка монастыря', async ({ page }) => {
   await startLocal(page);
   await page.evaluate(async path => {
@@ -302,20 +387,26 @@ test('локальная партия: поворот, мипл, заверше�
   await confirm(page, true);
   await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', availableMeeples: 1, drawn: 'tile_FFRF-M' });
   const before = await observe(page);
-  expect(before.players[0].meepleCount).toBe(7);
-  await expect(hudPlayer(page, 0).getByTitle('Запас миплов')).toHaveText('7');
+  expect(before.players[0].meepleReserve).toBe(6);
+  await expect(hudPlayer(page, 0).getByTitle('Запас юнитов')).toHaveText('6');
   await expect(hudPlayer(page, 1)).toHaveAttribute('aria-current', 'step');
   await choose(page, -1, 0);
   await confirm(page, false);
   await expect.poll(() => observe(page)).toMatchObject({
-    players: [{ score: 3, meepleCount: 8 }, { score: 0, meepleCount: 8 }], ghosts: 1, availableMeeples: 0,
+    players: [{ score: 3, meepleReserve: 7 }, { score: 0, meepleReserve: 7 }], ghosts: 1, availableMeeples: 0,
   });
   await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFFF-M', ghosts: 0 });
+  expect(await markerState(page)).toEqual({ marks: 2, starts: ['1,0', '-1,0'] });
+  await page.reload();
+  await page.getByRole('button', { name: /Продолжить/ }).click();
+  await expect.poll(() => markerState(page)).toEqual({ marks: 2, starts: [] });
+  await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFFF-M' });
   const firstCard = hudPlayer(page, 0);
-  await expect(firstCard.getByTitle('Запас миплов')).toHaveText('8');
+  await expect(firstCard.getByTitle('Запас юнитов')).toHaveText('7');
   await firstCard.click();
   const stats = page.getByRole('dialog', { name: 'Игрок' });
-  await expect(stats.getByText('Очки', { exact: true }).locator('xpath=following-sibling::dd[1]')).toHaveText('3');
+  await expect(stats.getByRole('region', { name: 'Очки' }).getByText('Итого', { exact: true })
+    .locator('xpath=following-sibling::dd[1]')).toHaveText('3');
   await stats.getByRole('button', { name: 'Закрыть' }).click();
   await choose(page, 2, 0, 'monastery');
   await confirm(page, true);
@@ -324,9 +415,10 @@ test('локальная партия: поворот, мипл, заверше�
   await expectFinalScoreOnBoard(page);
   await expect.poll(() => observe(page)).toMatchObject({
     phase: 'gameOver', ghosts: 0, availableMeeples: 0,
-    players: [{ score: 5, meepleCount: 8, pointsByCategory: { road: 3, monastery: 2 } }, { score: 0 }],
+    players: [{ score: 5, meepleReserve: 7, pointsByCategory: { road: 3, monastery: 2 } }, { score: 0 }],
   });
   await expect(page.getByText('Итоги партии', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Очки по категориям' }).getByText('Сады', { exact: true })).toHaveCount(0);
   await expect(skip).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Выйти в лобби' }).click();
@@ -335,32 +427,380 @@ test('локальная партия: поворот, мипл, заверше�
   await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
   await expect.poll(() => observe(page)).toMatchObject({
     phase: 'placeTile', ghosts: 0, animations: 0, board: ['0,0'],
-    players: [{ score: 0, meepleCount: 8 }, { score: 0, meepleCount: 8 }],
+    players: [{ score: 0, meepleReserve: 7 }, { score: 0, meepleReserve: 7 }],
   });
   await expect(page.getByText('Итоги партии', { exact: true })).toHaveCount(0);
 });
 
-async function startNetworkPair(page, guest) {
+async function startNetworkPair(page, guest, { abbots = false, rememberedAbbots = false } = {}) {
   await Promise.all([page.goto('/'), guest.goto('/')]);
   await page.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
   await page.getByRole('button', { name: 'Создать комнату', exact: true }).click();
+  const hostAbbots = page.getByRole('checkbox', { name: 'Аббаты и сады', exact: true });
+  const guestAbbots = guest.getByRole('checkbox', { name: 'Аббаты и сады', exact: true });
+  await expect(hostAbbots).toBeChecked({ checked: rememberedAbbots });
+  await hostAbbots.setChecked(abbots);
   await page.getByRole('button', { name: 'Создать', exact: true }).click();
   await expect(page.locator('[data-screen=waiting]')).toBeVisible();
   await guest.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
   await guest.locator('li button:enabled').first().click();
+  await expect(guestAbbots).toBeDisabled();
+  const changeConfig = (target, expansions) => target.evaluate(async expansions => {
+    const { getSocket } = await import('/src/network/socket.ts');
+    const socket = getSocket();
+    return new Promise(resolve => {
+      socket.once('error', resolve);
+      socket.emit('lobby:set-game-config', { expansions });
+    });
+  }, expansions);
+  if (abbots) {
+    await expect(guestAbbots).toBeChecked();
+    const guestDetails = guest.getByRole('button', { name: 'Аббаты и сады', exact: true });
+    await guestDetails.click();
+    await expect(guest.getByText(/^Каждый игрок получает одного аббата\./)).toBeVisible();
+    await expect(guestAbbots).toBeDisabled();
+    await hostAbbots.click();
+    await expect(hostAbbots).not.toBeChecked();
+    await expect(guestAbbots).not.toBeChecked();
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('fiefdom.expansions.v1')).expansions)).toEqual([]);
+    expect(await changeConfig(guest, ['abbots'])).toMatchObject({ code: 'NOT_HOST' });
+    expect(await changeConfig(page, ['missing'])).toMatchObject({ code: 'INVALID_DATA' });
+    await expect(hostAbbots).not.toBeChecked();
+    await hostAbbots.click();
+    await expect(hostAbbots).toBeChecked();
+    await expect(guestAbbots).toBeChecked();
+  }
   await guest.getByRole('button', { name: 'Готов', exact: true }).click();
   await page.getByRole('button', { name: 'Готов', exact: true }).click();
   await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
-  await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFRF-M', deck: 0 });
+  await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: abbots ? 'tile_CFFF-G' : 'tile_FFRF-M', deck: 0 });
+  if (abbots) expect(await changeConfig(page, [])).toMatchObject({ code: 'GAME_ALREADY_STARTED' });
   const first = await observe(page);
   await expect.poll(() => observe(guest)).toMatchObject({ active: first.playerId, board: ['0,0'], drawn: undefined, deck: 0 });
   await expect(page.locator('.board-3d canvas')).toBeVisible();
   return first;
 }
 
+test('аббаты в локальной партии: выбор дополнения, ноль в итогах и новая базовая партия', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Локальная игра', exact: true }).click();
+  const expansion = page.getByRole('checkbox', { name: 'Аббаты и сады', exact: true });
+  const details = page.getByRole('button', { name: 'Аббаты и сады', exact: true });
+  const description = page.getByText(/^Каждый игрок получает одного аббата\./);
+  await expect(description).toBeHidden();
+  await details.click();
+  await expect(details).toHaveAttribute('aria-expanded', 'true');
+  await expect(description).toBeVisible();
+  await expect(expansion).not.toBeChecked();
+  await expansion.check();
+  await expect(description).toBeVisible();
+  await details.click();
+  await expect(description).toBeHidden();
+  await expect(expansion).toBeChecked();
+  await page.evaluate(async path => {
+    const { useGameStore } = await import(path);
+    const initGame = useGameStore.getState().initGame;
+    useGameStore.setState({
+      initGame: (...args) => {
+        initGame(...args);
+        const garden = useGameStore.getState().deck.find(tile => tile.id === 'tile_CFFF-G');
+        useGameStore.setState({ deck: [garden], deckCount: 1 });
+      },
+    });
+  }, storeModule);
+  const start = () => page.getByRole('button', { name: 'Начать игру', exact: true }).click();
+  await start();
+  await expect(page.getByTitle('Запас юнитов')).toHaveText(['8', '8']);
+  await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_CFFF-G' });
+  await page.reload();
+  await page.getByRole('button', { name: /Продолжить/ }).click();
+  await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_CFFF-G' });
+  await expect(page.getByTitle('Запас юнитов')).toHaveText(['8', '8']);
+  await hudPlayer(page, 0).click();
+  const stats = page.getByRole('dialog', { name: 'Игрок' });
+  await expect(stats.getByRole('region', { name: 'Очки' }).getByText('Сады', { exact: true })
+    .locator('xpath=following-sibling::dd[1]')).toHaveText('0');
+  await stats.getByRole('button', { name: 'Закрыть' }).click();
+  await choose(page, 0, 1);
+  await confirm(page, false);
+  const table = page.getByRole('table', { name: 'Очки по категориям' });
+  await expect(table).toBeVisible();
+  expect(await table.evaluate(element => {
+    const scores = ['Города', 'Дороги', 'Монастыри', 'Сады', 'Поля'];
+    const headers = [...element.querySelectorAll('th')].map(header => header.textContent.trim());
+    const garden = [...element.querySelectorAll('th')].find(header => header.textContent.trim() === 'Сады');
+    const values = garden.closest('thead')
+      ? [...element.querySelectorAll('tbody tr')].map(row => row.children[garden.cellIndex].textContent)
+      : [...garden.parentElement.querySelectorAll('td')].map(cell => cell.textContent);
+    return { categories: headers.filter(name => scores.includes(name)), values };
+  })).toEqual({ categories: ['Города', 'Дороги', 'Монастыри', 'Сады'], values: ['0', '0'] });
+  await page.getByRole('button', { name: 'Выйти в лобби' }).click();
+  await page.getByRole('dialog', { name: 'Выйти в лобби?' }).getByRole('button', { name: 'Выйти', exact: true }).click();
+  await page.getByRole('button', { name: 'Локальная игра', exact: true }).click();
+  await expect(expansion).toBeChecked();
+  await expansion.uncheck();
+  await page.reload();
+  await page.getByRole('button', { name: 'Локальная игра', exact: true }).click();
+  await expect(expansion).not.toBeChecked();
+  await start();
+  await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', board: ['0,0'], ghosts: 0, animations: 0,
+    players: [{ score: 0, meepleReserve: 7 }, { score: 0, meepleReserve: 7 }] });
+  await expect(page.getByTitle('Запас юнитов')).toHaveText(['7', '7']);
+  await hudPlayer(page, 0).click();
+  await expect(stats.getByText('Сады', { exact: true })).toHaveCount(0);
+});
+
+test('фермеры локально: предпочтение подсветки, финальный показ и результаты пяти игроков', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Как играть?', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Дополнения', exact: true }).click();
+  await expect(page.getByRole('dialog').getByText('Фермеры и поля', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('Аббаты и сады', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Понятно', exact: true }).click();
+  const openLobby = () => page.getByRole('button', { name: 'Локальная игра', exact: true }).click();
+  await openLobby();
+  const farmers = page.getByRole('checkbox', { name: 'Фермеры и поля', exact: true });
+  const highlights = page.getByRole('checkbox', { name: 'Подсветка занятых полей', exact: true });
+  await expect(farmers).not.toBeChecked();
+  await expect(highlights).toHaveCount(0);
+  await farmers.check();
+  await expect(highlights).toBeChecked();
+  await highlights.uncheck();
+  await farmers.uncheck();
+  await expect(highlights).toHaveCount(0);
+  await page.reload();
+  await openLobby();
+  await expect(farmers).not.toBeChecked();
+  await farmers.check();
+  await expect(highlights).not.toBeChecked();
+  const addPlayer = page.getByRole('button', { name: 'Добавить игрока', exact: true });
+  for (let index = 0; index < 3; index++) await addPlayer.click();
+  await page.evaluate(async path => {
+    const { useGameStore } = await import(path);
+    const { initGame } = useGameStore.getState();
+    useGameStore.setState({
+      initGame: (...args) => {
+        initGame(...args);
+        const cap = useGameStore.getState().deck.find(tile => tile.id === 'tile_FFRF-M');
+        useGameStore.setState({ deck: [cap], deckCount: 1 });
+      },
+    });
+  }, storeModule);
+  await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
+  await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFRF-M' });
+  await expect(page.getByTitle('Запас юнитов')).toHaveCount(5);
+  await page.getByRole('button', { name: 'Меню партии', exact: true }).click();
+  await page.getByRole('button', { name: 'Как играть?', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Дополнения', exact: true }).click();
+  await expect(page.getByRole('dialog').getByText('Фермеры и поля', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('Аббаты и сады', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Понятно', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Закрыть', exact: true }).click();
+
+  await choose(page, 1, 0);
+  const draft = await page.evaluate(async path => {
+    const { useGameStore } = await import(path);
+    const { selectFieldHighlights } = await import('/src/renderer3d/overlays/regionHighlights.ts');
+    const state = useGameStore.getState();
+    const fields = state.moveSnapshot.drawnTile.features.filter(({ type }) => type === 'field');
+    const action = state.unitActionDraft.actions.find(candidate => fields.some(({ id }) => id === candidate.featureId));
+    if (action) state.selectUnitAction(action, { x: 50, y: 50 });
+    return { position: action?.featureId, highlights: selectFieldHighlights(state) };
+  }, storeModule);
+  expect(draft.position).toBeTruthy();
+  expect(draft.highlights).toBe(false);
+  await confirm(page, true);
+  await expect.poll(() => observe(page)).toMatchObject({ phase: 'endTurn', ghosts: 1 });
+  const table = page.getByRole('table', { name: 'Очки по категориям' });
+  await expect(table.getByText('Поля', { exact: true })).toBeVisible();
+  await expect(table.getByText('Сады', { exact: true })).toHaveCount(0);
+  await expect.poll(() => observe(page)).toMatchObject({
+    phase: 'gameOver', ghosts: 0, availableMeeples: 0,
+    players: Array.from({ length: 5 }, () => ({ score: 0, meepleReserve: 7, pointsByCategory: { field: 0 } })),
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('фермеры в комнате: настройка хоста видна гостю и восстанавливается после переподключения', async ({ page, browser, viewport, isMobile, hasTouch }) => {
+  const peer = await browser.newContext({ viewport, isMobile, hasTouch, locale: 'ru-RU' });
+  try {
+    const guest = await peer.newPage();
+    await guest.addInitScript(() => localStorage.setItem('fiefdom.expansions.v1', JSON.stringify({ expansions: [], showRegions: true })));
+    await Promise.all([page.goto('/'), guest.goto('/')]);
+    await page.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
+    await page.getByRole('button', { name: 'Создать комнату', exact: true }).click();
+    const farmers = target => target.getByRole('checkbox', { name: 'Фермеры и поля', exact: true });
+    const highlights = target => target.getByRole('checkbox', { name: 'Подсветка занятых полей', exact: true });
+    await farmers(page).check();
+    await expect(highlights(page)).toBeChecked();
+    await page.getByRole('button', { name: 'Создать', exact: true }).click();
+    await expect(page.locator('[data-screen=waiting]')).toBeVisible();
+    await guest.getByRole('button', { name: 'Сетевая игра', exact: true }).click();
+    await guest.locator('li button:enabled').first().click();
+    await expect(farmers(guest)).toBeChecked();
+    await expect(highlights(guest)).toBeChecked();
+    await expect(highlights(guest)).toBeDisabled();
+    await highlights(page).click();
+    await expect(highlights(page)).not.toBeChecked();
+    await expect(highlights(guest)).not.toBeChecked();
+
+    await guest.getByRole('button', { name: 'Готов', exact: true }).click();
+    await page.getByRole('button', { name: 'Готов', exact: true }).click();
+    await page.getByRole('button', { name: 'Начать игру', exact: true }).click();
+    await expect.poll(() => observe(guest)).toMatchObject({ board: ['0,0'] });
+    await guest.reload();
+    await guest.getByRole('button', { name: /Продолжить/ }).click();
+    const snapshot = target => target.evaluate(async path => {
+      const { useGameStore } = await import(path);
+      const state = useGameStore.getState();
+      return {
+        expansions: state.content?.expansions.map(({ id }) => id),
+        showRegions: state.showRegions,
+        preferences: JSON.parse(localStorage.getItem('fiefdom.expansions.v1')),
+      };
+    }, storeModule);
+    await expect.poll(() => snapshot(page)).toEqual({
+      expansions: ['base', 'farmers'], showRegions: false, preferences: { expansions: ['farmers'], showRegions: false },
+    });
+    await expect.poll(() => snapshot(guest)).toEqual({
+      expansions: ['base', 'farmers'], showRegions: false, preferences: { expansions: [], showRegions: true },
+    });
+  } finally {
+    await peer.close();
+  }
+});
+
+test('тост о ходе соперника показывает нужный тайл и сохраняет примерку', async ({ page, browser, viewport, isMobile, hasTouch }, testInfo) => {
+  const peer = await browser.newContext({ viewport, isMobile, hasTouch, locale: 'ru-RU' });
+  try {
+    const guest = await peer.newPage();
+    if (isMobile) await guest.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => localStorage.setItem('Fiefdom_player_name', 'Ольга'));
+    await guest.addInitScript(() => localStorage.setItem('Fiefdom_player_name', 'Анна'));
+    await startNetworkPair(page, guest);
+    await guest.evaluate(async path => {
+      const { useGameStore } = await import(path);
+      const stop = useGameStore.subscribe(state => {
+        if (!state.placementAnimation) return;
+        const start = state.tileMarkerStarts.get('1,0');
+        if (start === undefined) return;
+        window.markerDelay = start - state.placementAnimation.startTime;
+        stop();
+      });
+    }, storeModule);
+    await choose(page, 1, 0, 'road_s');
+    await confirm(page, true);
+
+    const action = guest.getByRole('button', { name: /Ольга · Новый тайл с миплом.*Показать на поле/ });
+    await expect(action).toBeInViewport();
+    await action.focus();
+    expect(await guest.evaluate(() => window.markerDelay)).toBe(ANIMATION_TIMING.tileBeatMs);
+    await expect.poll(() => observe(guest)).toMatchObject({ phase: 'placeTile' });
+    await guest.evaluate(async path => {
+      const { useGameStore } = await import(path);
+      useGameStore.getState().startPreview(-1, 0);
+    }, storeModule);
+    await expect(guest.getByRole('button', { name: 'Разместить', exact: true })).toBeEnabled();
+    const project = () => guest.evaluate(async () => (await import('/tests/e2e/fixtures.ts')).projectBoardTile(1, 0));
+    await expect.poll(project).not.toBeNull();
+    const before = await project();
+    const screenshot = name => guest.screenshot({
+      path: testInfo.outputPath(name),
+      style: 'button[aria-label="Game Debugger"] { visibility: hidden }',
+    });
+    await screenshot('toast.png');
+    if (isMobile) await action.tap();
+    else await action.press('Enter');
+    await expect(action).toHaveCount(0);
+    await expect.poll(async () => {
+      const after = await project();
+      return after && Math.abs(after.x) < Math.abs(before.x) && Math.abs(after.x) < 0.7 &&
+        after.position.some((value, index) => Math.abs(value - before.position[index]) > 1);
+    }).toBe(true);
+    await expect(guest.getByRole('button', { name: 'Разместить', exact: true })).toBeEnabled();
+    expect(await guest.evaluate(async path => {
+      const { useGameStore } = await import(path);
+      const { previewTile, tileInspection } = useGameStore.getState();
+      return [previewTile?.x, previewTile?.y, tileInspection?.tileKey];
+    }, storeModule)).toEqual([-1, 0, '1,0']);
+    await screenshot('tile.png');
+  } finally {
+    await peer.close();
+  }
+});
+
+test('аббаты в сетевой партии: отзыв последним ходом и восстановление результата', async ({ page, browser, viewport, isMobile, hasTouch }) => {
+  const peer = await browser.newContext({ viewport, isMobile, hasTouch, locale: 'ru-RU' });
+  try {
+    const guest = await peer.newPage();
+    const selectAbbot = async (target, featureId) => {
+      const abbot = target.getByRole('button', { name: 'Аббаты ×1', exact: true });
+      await expect(abbot).toHaveText('×1');
+      if (featureId === 'garden') {
+        await expect(target.getByRole('button', { name: 'Миплы ×7', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      } else {
+        await abbot.click();
+      }
+      await target.evaluate(async ({ path, featureId }) => {
+        const { useGameStore } = await import(path);
+        useGameStore.getState().selectUnitAction({ type: 'placeUnit', unitType: 'abbot', featureId }, { x: 50, y: 50 });
+      }, { path: storeModule, featureId });
+      await expect(abbot).toHaveAttribute('aria-pressed', 'true');
+      await confirm(target, true);
+    };
+
+    await startNetworkPair(page, guest, { abbots: true });
+    for (const target of [page, guest]) await expect(target.getByTitle('Запас юнитов')).toHaveText(['8', '8']);
+    await choose(page, 0, 1);
+    await selectAbbot(page, 'garden');
+    await expect.poll(() => observe(guest)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFFF-M', availableMeeples: 1 });
+    await expect(guest.getByTitle('Запас юнитов')).toHaveText(['7', '8']);
+    await choose(guest, 0, 2);
+    await selectAbbot(guest, 'monastery');
+    await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFFF-M', availableMeeples: 2 });
+    await expect(page.getByTitle('Запас юнитов')).toHaveText(['7', '7']);
+    await choose(page, -1, 1);
+    await expect(page.getByRole('button', { name: 'Аббаты ×0, доступен отзыв', exact: true })).toBeEnabled();
+    await page.evaluate(async path => {
+      const { useGameStore } = await import(path);
+      const state = useGameStore.getState();
+      const recall = state.unitActionDraft.actions.find(action => action.type === 'recallUnit');
+      state.selectUnitAction(recall);
+    }, storeModule);
+    await page.getByRole('button', { name: 'Вернуть · +4', exact: true }).click();
+    await expect.poll(() => observe(guest)).toMatchObject({ phase: 'endTurn', ghosts: 2, availableMeeples: 0 });
+    await guest.reload();
+    await guest.getByRole('button', { name: /Продолжить/ }).click();
+
+    const expected = {
+      phase: 'gameOver', board: ['-1,1', '0,0', '0,1', '0,2'], ghosts: 0, availableMeeples: 0,
+      players: [{ score: 4, pointsByCategory: { garden: 4, monastery: 0 } },
+        { score: 3, pointsByCategory: { garden: 0, monastery: 3 } }],
+    };
+    for (const target of [page, guest]) {
+      await expect.poll(() => observe(target)).toMatchObject(expected);
+      await expect(target.getByRole('table', { name: 'Очки по категориям' }).getByText('Сады', { exact: true })).toBeVisible();
+      await target.getByRole('button', { name: 'Выйти в лобби' }).click();
+      await target.getByRole('dialog', { name: 'Выйти в лобби?' }).getByRole('button', { name: 'Выйти', exact: true }).click();
+    }
+    await page.reload();
+    await guest.getByRole('button', { name: 'Локальная игра', exact: true }).click();
+    await expect(guest.getByRole('checkbox', { name: 'Аббаты и сады', exact: true })).not.toBeChecked();
+    await startNetworkPair(page, guest, { rememberedAbbots: true });
+    for (const target of [page, guest]) {
+      await expect(target.getByTitle('Запас юнитов')).toHaveText(['7', '7']);
+      expect(await observe(target)).toMatchObject({ board: ['0,0'], ghosts: 0, animations: 0,
+        players: [{ score: 0, meepleReserve: 7 }, { score: 0, meepleReserve: 7 }] });
+    }
+  } finally {
+    await peer.close();
+  }
+});
+
 test('сетевая партия: реакция в чужой ход видна обоим игрокам', async ({ page, browser, viewport, isMobile, hasTouch }) => {
   await trackWebGL(page);
-  const peer = await browser.newContext({ viewport, isMobile, hasTouch });
+  const peer = await browser.newContext({ viewport, isMobile, hasTouch, locale: 'ru-RU' });
   try {
     const guest = await peer.newPage();
     const first = await startNetworkPair(page, guest);
@@ -462,7 +902,7 @@ test('реакция в чужой ход: пять игроков и изоля
         await page.keyboard.press('Escape');
         await choose(page, 1, 0);
         await picker.click();
-        await expect(page.locator('[data-step="meeple"]')).toBeVisible();
+        await expect(page.locator('[data-step="unit"]')).toBeVisible();
       }
       await page.getByRole('button', { name: 'Браво' }).click();
       await expect(reactions).toHaveCount(1);
@@ -501,7 +941,7 @@ test('реакция в чужой ход: пять игроков и изоля
 
 test('сетевая партия: отдельные контексты, приватная рука и переподключение до и после принятия', async ({ page, browser, viewport, isMobile, hasTouch }) => {
   await trackWebGL(page);
-  const peer = await browser.newContext({ viewport, isMobile, hasTouch });
+  const peer = await browser.newContext({ viewport, isMobile, hasTouch, locale: 'ru-RU' });
   try {
     const guest = await peer.newPage();
     const first = await startNetworkPair(page, guest);
@@ -535,8 +975,7 @@ test('сетевая партия: отдельные контексты, при
       });
     }, socketModule);
     expect(sync).toBe(true);
-    await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeMeeple', previews: true });
-    await expect(page.getByRole('button', { name: 'Поставить', exact: true })).toBeEnabled();
+    await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', previews: false, board: ['0,0'] });
     await page.reload();
     const profile = page.getByRole('button', { name: 'Профиль игрока' });
     const profileColor = page.getByRole('button', { name: 'Фиолетовый', exact: true });
@@ -580,9 +1019,9 @@ test('сетевая партия: отдельные контексты, при
     await expect.poll(() => observe(guest)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFRF-M', board: ['0,0', '1,0'] });
     const second = await observe(guest);
     expect(second.active).toBe(second.playerId);
-    expect(second.players[0].meepleCount).toBe(7);
+    expect(second.players[0].meepleReserve).toBe(6);
     expect((await observe(page)).drawn).toBeUndefined();
-    await expect(hudPlayer(guest, 0).getByTitle('Запас миплов')).toHaveText('7');
+    await expect(hudPlayer(guest, 0).getByTitle('Запас юнитов')).toHaveText('6');
     await expect(hudPlayer(guest, 1)).toHaveAttribute('aria-current', 'step');
     await expect(hudPlayer(guest, 1).getByTitle('Остаток времени на партию')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Разместить', exact: true })).toHaveCount(0);
@@ -591,23 +1030,30 @@ test('сетевая партия: отдельные контексты, при
     await confirm(guest, false);
     await expect.poll(() => observe(page)).toMatchObject({
       board: ['-1,0', '0,0', '1,0'], clock: null, ghosts: 1, availableMeeples: 0,
-      players: [{ score: 3, meepleCount: 8 }, { score: 0, meepleCount: 8 }],
+      players: [{ score: 3, meepleReserve: 7 }, { score: 0, meepleReserve: 7 }],
     });
     await page.reload();
     await page.getByRole('button', { name: /Продолжить/ }).click();
     await expect.poll(() => observe(page)).toMatchObject({
       board: ['-1,0', '0,0', '1,0'], ghosts: 0, animations: 0, availableMeeples: 0, reconnecting: false,
-      players: [{ score: 3, meepleCount: 8 }, { score: 0, meepleCount: 8 }],
+      players: [{ score: 3, meepleReserve: 7 }, { score: 0, meepleReserve: 7 }],
     });
+    expect(await markerState(page)).toEqual({ marks: 2, starts: [] });
     await expect.poll(() => observe(page)).toMatchObject({ phase: 'placeTile', drawn: 'tile_FFFF-M' });
     await choose(page, 2, 0, 'monastery');
     await guest.evaluate(async ({ path, socketPath }) => {
       const { useGameStore } = await import(path);
       const { getSocket } = await import(socketPath);
       const socket = getSocket();
-      socket.once('lobby:reconnect-success', ({ snapshot }) => {
-        window.finalReconnect = snapshot.gameState.phase;
-      });
+      const emit = socket.emitWithAck;
+      socket.emitWithAck = async function (...args) {
+        const result = await emit.apply(this, args);
+        if (args[0] === 'lobby:reconnect' && result.ok) {
+          window.finalReconnect = result.snapshot.gameState.phase;
+          socket.emitWithAck = emit;
+        }
+        return result;
+      };
       const stop = useGameStore.subscribe(state => {
         if (state.phase !== 'endTurn' || state.players[0]?.score !== 5 || !state.ghostMeeples.length) return;
         stop();
@@ -624,7 +1070,7 @@ test('сетевая партия: отдельные контексты, при
     for (const client of [page, guest]) {
       await expect.poll(() => observe(client)).toMatchObject({
         phase: 'gameOver', ghosts: 0, availableMeeples: 0, drawn: undefined,
-        players: [{ score: 5, meepleCount: 8, pointsByCategory: { road: 3, monastery: 2 } }, { score: 0 }],
+        players: [{ score: 5, meepleReserve: 7, pointsByCategory: { road: 3, monastery: 2 } }, { score: 0 }],
       });
     }
     await page.getByRole('button', { name: 'Выйти в лобби' }).click();
@@ -670,7 +1116,7 @@ test('один тайл завершает город и два монастыр
         phase: state.phase,
         animations: state.completionAnimations.map(({ region }) => region.type).sort(),
         ghosts: state.ghostMeeples.length,
-        players: state.players.map(({ score, meepleCount }) => ({ score, meepleCount })),
+        players: state.players.map(({ score, inventory }) => ({ score, meepleReserve: inventory.meeple.available })),
       };
       const board = window.testGL.board;
       const extension = board?.getExtension('WEBGL_lose_context');
@@ -684,11 +1130,11 @@ test('один тайл завершает город и два монастыр
       unsubscribe();
     });
   }, storeModule);
+  // Город занят, а фермеры выключены. Размещение сразу принимает ход.
   await choose(page, 1, 1);
-  await confirm(page, false);
   await expect.poll(() => page.evaluate(() => window.regionsPlayedTogether)).toEqual({
     phase: 'endTurn', animations: ['city', 'monastery', 'monastery'], ghosts: 3,
-    players: [{ score: 13, meepleCount: 8 }, { score: 9, meepleCount: 8 }],
+    players: [{ score: 13, meepleReserve: 7 }, { score: 9, meepleReserve: 7 }],
   });
   await expect.poll(() => observe(page)).toMatchObject({
     phase: 'gameOver', ghosts: 0, players: [
@@ -709,22 +1155,27 @@ test('один тайл завершает город и два монастыр
 
 test('сервер отклоняет несовместимую версию и WebSocket с чужим Origin', async ({ page, context }) => {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Сетевая игра', exact: true })).toBeEnabled();
-  await page.evaluate(async path => {
+  const network = page.getByRole('button', { name: 'Сетевая игра', exact: true });
+  await expect(network).toBeEnabled();
+  await expect(page.getByText('Подключено', { exact: true })).toHaveCount(0);
+  await page.evaluate(async ({ path, previousVersion }) => {
     const { getSocket } = await import(path);
     const socket = getSocket();
     socket.disconnect();
-    socket.auth = { protocolVersion: -1 };
+    socket.auth = { protocolVersion: previousVersion };
     socket.connect();
-  }, socketModule);
+  }, { path: socketModule, previousVersion: PROTOCOL_VERSION - 1 });
   await expect.poll(() => page.evaluate(async ({ path, socketPath }) => {
     const { getSocket } = await import(socketPath);
     const { useGameStore } = await import(path);
     const socket = getSocket();
     return { connected: socket.connected, retries: socket.active, error: useGameStore.getState().connectionError };
   }, { path: storeModule, socketPath: socketModule })).toMatchObject({
-    connected: false, retries: false, error: expect.stringContaining('несовместимы'),
+    connected: false, retries: false, error: 'protocol.PROTOCOL_MISMATCH',
   });
+  await expect(network).toBeDisabled();
+  await expect(network.getByText('Версии игры и сервера несовместимы. Обновите игру', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Локальная игра', exact: true })).toBeEnabled();
 
   // Страница на порту сервера отправляет реальный Origin, отсутствующий в списке клиента.
   const foreign = await context.newPage();

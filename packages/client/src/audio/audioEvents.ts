@@ -1,4 +1,5 @@
 /** Озвучивает игровые переходы Zustand и фактические этапы визуального представления. */
+import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
 import { useGameStore, type GameStore } from '@/state/useGameStore';
 import type { SfxId } from './audioConfig';
 import { audioManager, type AudioScene } from './audioManager';
@@ -12,6 +13,7 @@ const completionSound = {
   road: 'road_complete',
   city: 'city_complete',
   monastery: 'monastery_complete',
+  garden: 'monastery_complete',
   field: undefined,
 } satisfies Record<GameStore['completionAnimations'][number]['region']['type'], SfxId | undefined>;
 
@@ -37,19 +39,19 @@ export function getGameSounds(next: GameStore, prev: GameStore): SfxId[] {
   // Снимок хода указывает на единственную редактируемую клетку. Сетевой ответ
   // сбрасывает снимок, а уже добавленный локально тайл не появляется в анимации соперника.
   const move = next.moveSnapshot;
-  if (move && move !== prev.moveSnapshot && prev.phase === 'placeTile' && next.phase === 'placeMeeple') {
+  if (move && move !== prev.moveSnapshot && prev.phase === 'placeTile' && next.phase === 'unitAction') {
     sounds.push('tile_place');
   }
-  if (prev.moveSnapshot && prev.phase === 'placeMeeple' && preview && !move) {
+  if (prev.moveSnapshot && prev.phase === 'unitAction' && preview && !move) {
     const { x, y } = prev.moveSnapshot.previewTile;
-    if (prev.board.get(`${x},${y}`)?.meeple?.isTemporary) sounds.push('meeple_return');
+    if (getPlacedUnits(prev.board.get(`${x},${y}`)).some(unit => unit.isTemporary)) sounds.push('meeple_return');
   }
-  if (move && move === prev.moveSnapshot && next.phase === 'placeMeeple' && next.board !== prev.board) {
+  if (move && move === prev.moveSnapshot && next.phase === 'unitAction' && next.board !== prev.board) {
     const { x, y } = move.previewTile;
     const key = `${x},${y}`;
-    const before = prev.board.get(key)?.meeple;
-    const after = next.board.get(key)?.meeple;
-    if (after?.isTemporary && (!before || after.featureId !== before.featureId || after.x !== before.x || after.y !== before.y)) {
+    const before = getPlacedUnits(prev.board.get(key)).find(unit => unit.isTemporary);
+    const after = getPlacedUnits(next.board.get(key)).find(unit => unit.isTemporary);
+    if (after && (!before || after.id !== before.id || after.x !== before.x || after.y !== before.y)) {
       sounds.push('meeple_place');
     } else if (before?.isTemporary && !after) {
       sounds.push('meeple_return');
@@ -58,8 +60,8 @@ export function getGameSounds(next: GameStore, prev: GameStore): SfxId[] {
 
   const placement = next.placementAnimation;
   if (online && placement && placement !== prev.placementAnimation) {
-    if (placement.tile && !placement.meepleStarted) sounds.push('tile_place');
-    if (placement.meeple && placement.meepleStarted) sounds.push('meeple_place');
+    if (placement.tile && !placement.unitsStarted) sounds.push('tile_place');
+    if (placement.units.length && placement.unitsStarted) sounds.push('meeple_place');
   }
 
   // Приватный тайл и остаток колоды приходят в одном снимке открытого хода.
@@ -72,7 +74,7 @@ export function getGameSounds(next: GameStore, prev: GameStore): SfxId[] {
   if (next.completionAnimations !== prev.completionAnimations) {
     for (const animation of next.completionAnimations) {
       const previous = prev.completionAnimations.find(item => item.region === animation.region);
-      if (!previous && !animation.finalScoring) {
+      if (!previous && !animation.finalScoring && animation.region.reason !== 'recall') {
         const sound = completionSound[animation.region.type];
         if (sound) sounds.push(sound);
       }

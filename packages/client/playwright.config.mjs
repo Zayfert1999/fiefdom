@@ -22,6 +22,7 @@ export default defineConfig({
   expect: { timeout: 12_000 },
   use: {
     baseURL: client,
+    locale: 'ru-RU',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },

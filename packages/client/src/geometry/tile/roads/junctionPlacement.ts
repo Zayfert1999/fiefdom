@@ -1,8 +1,8 @@
-/** Выбирает декорацию для принятой площади по дорогам и делит набор колодцев с городами. */
+/** Выбирает декорацию для перекрёстка по портам дорог и делит набор колодцев с городами. */
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import { ALL_SIDES, centerSides, mod4, type Side } from '../generators/sides';
-import type { Junction } from './plaza';
+import type { Junction } from './junction';
 
 export interface JunctionProps {
   enabled: boolean;

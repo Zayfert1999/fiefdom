@@ -7,6 +7,7 @@
 import { logger } from '@/utils/logger';
 import { memo, useMemo, useState } from 'react';
 import { generateFeatureGeometries, processTileGeometry } from '@/geometry/index.ts';
+import { gardenPlacement } from '@/geometry/tile/generateTileGeometry';
 import { getTileModel } from '@/renderer3d/tiles/tileModelRegistry';
 import { auditGeometry, auditTileKey } from '@/geometry/diagnostics/geometryAudit';
 import type { RoadDiagnostic } from '@/geometry/tile/roads/roadDeformation';
@@ -47,6 +48,7 @@ export const SandboxTileView = memo(({
   // 🔑 SEED (для шума, не для генераторов)
   const seed = seedOverride?.trim() || tile.geometrySeed;
   const { shapes } = params;
+  const gardenWallWidth = params.walls.enabled ? params.walls.wall.width : 0;
 
   // 🧬 ГЕНЕРАЦИЯ ГЕОМЕТРИИ (БЕЗ seed и jitter)
   const generation = useMemo(() => {
@@ -68,7 +70,7 @@ export const SandboxTileView = memo(({
     return { features, warnings: gen.warnings, generatedIds };
   }, [tile, shapes]);
 
-  // 🏭 ПРОЦЕССОР С ШУМОМ ПЕРЛИНА
+  // 🏭 ОБРАБОТКА КОНТУРОВ ТАЙЛА
   const { result, roadDiagnostics, cityDiagnostic } = useMemo(() => {
 
     // 🌟 Все параметры приходят из панелей песочницы
@@ -80,17 +82,20 @@ export const SandboxTileView = memo(({
       noiseSeed: noiseEnabled ? seed : undefined,
       noise: params.noise,
       cityNoise: params.noiseByType.city,
-      roadNoise: params.noiseByType.road,
+      roadDeformation: params.noiseByType.road,
+      roadCurbWidthRatio: params.roadCurbs.enabled ? params.roadCurbs.widthRatio : 0,
       tessellation: params.tessellation,
-      plaza: params.plaza,
+      junction: params.junction,
       roadShape: shapes.road,
       monasteryShape: shapes.monastery,
       monasteryModel: getTileModel('monastery').metadata,
-      onRoadDiagnostic: layers.roadDiagnostics ? (id, info) => roadDiagnostics.set(id, info) : undefined,
+      garden: gardenPlacement(tile.garden, params.garden, getTileModel('garden').metadata.bounds),
+      gardenWallWidth,
+      onRoadDiagnostic: (id, info) => roadDiagnostics.set(id, info),
       onCityDiagnostic: info => { cityDiagnostic = info; },
     });
     return { result, roadDiagnostics, cityDiagnostic };
-  }, [generation.features, seed, noiseEnabled, params.noise, params.noiseByType, params.tessellation, params.plaza, params.junctionProps, shapes, layers.roadDiagnostics]);
+  }, [tile.garden, params.garden, gardenWallWidth, generation.features, seed, noiseEnabled, params.noise, params.noiseByType, params.tessellation, params.junction, params.junctionProps, params.roadCurbs, shapes]);
 
   // 🧱 ПОРЯДОК ОТРИСОВКИ
   const orderedFeatures = useMemo(
@@ -108,12 +113,12 @@ export const SandboxTileView = memo(({
         instanceIndex: tile.instanceIndex,
         seed,
         features: generation.features,
-        result,
+        result, roadDiagnostics,
         tessellation: params.tessellation,
         spots: params.spots,
         warnings: generation.warnings,
       }),
-    [tile.id, tile.instanceIndex, seed, generation.features, generation.warnings, result, params.tessellation, params.spots]
+    [tile.id, tile.instanceIndex, seed, generation.features, generation.warnings, result, roadDiagnostics, params.tessellation, params.spots]
   );
 
   return (
@@ -130,7 +135,7 @@ export const SandboxTileView = memo(({
             result={result}
             audit={audit}
             meepleRadius={params.spots.meepleRadius}
-            roadDiagnostics={roadDiagnostics}
+            roadDiagnostics={layers.roadDiagnostics ? roadDiagnostics : new Map()}
           />
           {cityDiagnostic && (
             <div data-city-diagnostic style={{ color: '#e5e7eb', fontSize: 12, padding: '4px 24px' }}>
@@ -139,7 +144,7 @@ export const SandboxTileView = memo(({
               {cityDiagnostic.problem && ` (${cityDiagnostic.problem.map(value => value.toFixed(2)).join(', ')})`}
             </div>
           )}
-          {roadDiagnostics.size > 0 && (
+          {layers.roadDiagnostics && roadDiagnostics.size > 0 && (
             <div style={{ color: '#e5e7eb', fontSize: 12, padding: '0 24px' }}>
               <ul style={{ margin: '0 0 4px', paddingLeft: 16 }}>
                 {[...roadDiagnostics].map(([id, { type, scale, reason, maxOffset }]) => (

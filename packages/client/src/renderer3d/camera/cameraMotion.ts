@@ -56,7 +56,7 @@ export function interpolatePose(from: CameraPose, to: CameraPose, fraction: numb
   };
 }
 
-export type MotionKind = 'keyboard' | 'view' | 'reset' | 'overview' | 'preview' | 'meeple' | 'restore' | 'completion';
+export type MotionKind = 'keyboard' | 'view' | 'reset' | 'overview' | 'inspect' | 'preview' | 'meeple' | 'restore' | 'completion';
 export interface CameraMotion {
   kind: MotionKind;
   from: CameraPose;
@@ -68,7 +68,7 @@ export interface CameraMotion {
 }
 
 const priority: Record<MotionKind, number> = {
-  keyboard: 3, view: 2, reset: 2, overview: 2, preview: 1, meeple: 1, restore: 1, completion: 0,
+  keyboard: 3, view: 2, reset: 2, overview: 2, inspect: 2, preview: 1, meeple: 1, restore: 1, completion: 0,
 };
 
 export function acceptsMotion(active: CameraMotion | null, kind: MotionKind, dragging: boolean): boolean {

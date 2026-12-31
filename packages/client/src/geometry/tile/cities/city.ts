@@ -15,7 +15,6 @@ import type {
   Point,
 } from '@fiefdom/shared/geometry/types';
 import type { TileFeature } from '@fiefdom/shared/game/types';
-import type { CityShapeParams } from '../generators/shapeParams';
 import {
   ALL_SIDES,
   HALF,
@@ -26,8 +25,6 @@ import {
   type TileContext,
 } from '../generators/sides';
 
-// ⚙️ ПАРАМЕТРЫ ФОРМЫ
-// Параметры передаются генератору аргументом (см. shapeParams.ts, geometryParams.json).
 export interface CityResult {
   readonly geometry: AreaGeometry;
   /** Глубина дуг для дорог (side → глубина) */
@@ -64,12 +61,10 @@ function rotateOutline(
 }
 
 // 🏗️ ПОСТРОЕНИЕ ФОРМЫ
-function build(
-  city: TileFeature,
-  ctx: TileContext,
-  P: CityShapeParams
-): Omit<CityResult, never> | null {
+export function generateCity(city: TileFeature, ctx: TileContext): CityResult | null {
   const sides = centerSides(city);
+  const depth = city.depth;
+  if (depth === undefined) return null;
   const arcDepth = new Map<Side, number>();
 
   let start: Point;
@@ -92,17 +87,17 @@ function build(
     case 3: {
       const missing = ALL_SIDES.find(s => !sides.includes(s)) as Side;
       const withRoad = ctx.deadEndRoadSides.has(missing);
-      const depth = withRoad ? P.roadArcDepth : P.capDepth;
+      const cut = -depth;
 
       start = [-HALF, -HALF];
       outline = [
         line([-HALF, HALF]),
-        quad([0, HALF - 2 * depth], [HALF, HALF]),
+        quad([0, HALF - 2 * cut], [HALF, HALF]),
         line([HALF, -HALF]),
         CLOSE,
       ];
       k = mod4(missing - 2);
-      if (withRoad) arcDepth.set(missing, depth);
+      if (withRoad) arcDepth.set(missing, cut);
       break;
     }
 
@@ -116,33 +111,30 @@ function build(
         const mS = mod4(2 + k);
         const roadN = ctx.deadEndRoadSides.has(mN);
         const roadS = ctx.deadEndRoadSides.has(mS);
-        const dN = roadN ? P.roadArcDepth : P.capDepth;
-        const dS = roadS ? P.roadArcDepth : P.capDepth;
+        const cut = -depth;
 
         start = [-HALF, -HALF];
         outline = [
-          quad([0, -HALF + 2 * dN], [HALF, -HALF]),
+          quad([0, -HALF + 2 * cut], [HALF, -HALF]),
           line([HALF, HALF]),
-          quad([0, HALF - 2 * dS], [-HALF, HALF]),
+          quad([0, HALF - 2 * cut], [-HALF, HALF]),
           CLOSE,
         ];
-        if (roadN) arcDepth.set(mN, dN);
-        if (roadS) arcDepth.set(mS, dS);
+        if (roadN) arcDepth.set(mN, cut);
+        if (roadS) arcDepth.set(mS, cut);
       } else {
         // Соседние стороны → диагональ
         const a = (ALL_SIDES.find(
           s => sides.includes(s) && sides.includes(mod4(s + 1))
         ) ?? 0) as Side;
 
-        const inward =
-          ctx.roadSides.has(mod4(a + 2)) ||
-          ctx.roadSides.has(mod4(a + 3));
-        const sign = inward ? -1 : 1;
-        const m = P.diagBulge;
+        // В середине квадратичной дуги отклонение равно половине
+        // смещения контрольной точки, отложенного по внешней нормали.
+        const m = depth * Math.SQRT2;
 
         start = [-HALF, -HALF];
         outline = [
-          quad([-sign * m, sign * m], [HALF, HALF]),
+          quad([-m, m], [HALF, HALF]),
           line([HALF, -HALF]),
           CLOSE,
         ];
@@ -152,7 +144,6 @@ function build(
     }
 
     case 1: {
-      const depth = P.capDepth;
       k = sides[0];
       start = [HALF, -HALF];
       const next = ctx.cityCapSides.has(mod4(k + 1));
@@ -181,16 +172,4 @@ function build(
   }
 
   return { geometry: rotateOutline(start, outline, k), arcDepth };
-}/**
- * Генерирует контур города по портам.
- * Чистая форма без рандомизации — шум добавляется пост-процессором.
- *
- * @returns null если набор портов не поддерживается
- */
-export function generateCity(
-  city: TileFeature,
-  ctx: TileContext,
-  params: CityShapeParams
-): CityResult | null {
-  return build(city, ctx, params);
 }

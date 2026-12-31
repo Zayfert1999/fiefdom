@@ -1,4 +1,77 @@
 {
+  "fieldShading": {
+    "heightGradient": {
+      "enabled": true,
+      "lowBrightness": 0.9,
+      "highBrightness": 1.1
+    },
+    "flatShadingStrength": 0.5
+  },
+  "modelGradient": {
+    "enabled": true,
+    "walls": [
+      0.8,
+      1
+    ],
+    "towers": [
+      0.8,
+      1
+    ],
+    "gates": [
+      0.82,
+      1
+    ],
+    "buildings": [
+      0.82,
+      1.02
+    ],
+    "roofs": [
+      0.9,
+      1.04
+    ],
+    "trees": [
+      0.75,
+      1.06
+    ],
+    "bushes": [
+      0.78,
+      1.05
+    ],
+    "rocks": [
+      0.8,
+      1.02
+    ],
+    "monastery": [
+      0.82,
+      1.02
+    ],
+    "garden": [
+      0.85,
+      1.03
+    ],
+    "wells": [
+      0.85,
+      1.02
+    ],
+    "roadProps": [
+      0.88,
+      1
+    ]
+  },
+  "ambientOcclusion": {
+    "enabled": true,
+    "intensity": 1,
+    "radiusTileRatio": 0.07,
+    "neuralDenoise": false,
+    "desktop": {
+      "quality": "Medium",
+      "halfRes": true
+    },
+    "mobile": {
+      "quality": "Performance",
+      "halfRes": true
+    }
+  },
   "renderer": {
     "toneMappingExposure": 1.15
   },
@@ -27,7 +100,32 @@
     "depthOffset": 0.025,
     "normalBias": 0.035,
     "intensity": 0.87,
-    "idleFigureIntervalMs": 66.67
+    "cache": {
+      "paddingTiles": 0.75,
+      "safeMarginTiles": 0.2,
+      "shrinkThreshold": 0.2
+    }
+  },
+  "unitContactShadows": {
+    "enabled": true,
+    "color": "#293126",
+    "opacity": 0.75,
+    "widthScale": 1.5,
+    "depthScale": 1.5,
+    "baseHeightRatio": 0.15,
+    "temporaryOpacityFactor": 0.55,
+    "liftScale": 1.4,
+    "polygonOffset": {
+      "factor": -1,
+      "units": -1
+    }
+  },
+  "vignette": {
+    "enabled": true,
+    "color": "#49382D",
+    "strength": 0.08,
+    "start": 0.75,
+    "end": 1
   },
   "props": {
     "flags": {
@@ -61,13 +159,29 @@
       "fadeRate": 8
     },
     "lastTileMarker": {
-      "inset": 5,
-      "length": 15,
-      "width": 2.6,
-      "borderWidth": 0.7,
-      "borderColor": "#302b23",
-      "opacity": 0.91,
-      "borderOpacity": 0.72
+      "inset": 4,
+      "length": 18,
+      "width": 3.8,
+      "colorLighten": 0,
+      "opacity": 1,
+      "innerBorder": {
+        "width": 0.6,
+        "color": "#F2DFB5",
+        "opacity": 1
+      },
+      "outerBorder": {
+        "width": 0.5,
+        "color": "#302B23",
+        "opacity": 1
+      },
+      "inspectionColor": "#FFD368",
+      "animation": {
+        "enabled": true,
+        "durationMs": 260,
+        "startInsetOffset": 6,
+        "startLengthFactor": 0.7,
+        "fadeFraction": 0.45
+      }
     },
     "completion": {
       "color": "#edc487",

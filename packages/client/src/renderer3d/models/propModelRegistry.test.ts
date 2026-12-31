@@ -2,10 +2,40 @@
 /// <reference types="node" />
 import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
-import { Color } from 'three';
+import { BoxGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
 import { prepareCityFlagModel, prepareRoadBollardModel } from './propModelRegistry';
+import { prepareModel } from './modelLoader';
+import { encodeModelHeight } from '../materials/heightShading';
+
+it('нормализует составной GLB в общем пространстве и сохраняет вершинные цвета', () => {
+  const scene = new Group();
+  const material = new MeshStandardMaterial({ name: 'Stone' });
+  const box = new BoxGeometry(1, 2, 1);
+  box.setAttribute('color', new Float32BufferAttribute(new Float32Array(box.getAttribute('position').count * 3).fill(0.5), 3));
+  const lower = new Mesh(box, material);
+  const upper = new Mesh(box, material);
+  upper.position.y = 3;
+  upper.scale.y = 2;
+  scene.add(lower, upper);
+  const { geometry, metadata } = prepareModel(scene, { url: 'test.glb', slots: { Stone: 'stone' }, gradient: 'trees' });
+  try {
+    const { min, max } = metadata.bounds;
+    expect([min[1], max[1]]).toEqual([-1, 5]);
+    const surface = geometry.getAttribute('aPaintSurface');
+    const positions = geometry.getAttribute('position');
+    for (let i = 0; i < positions.count; i++) {
+      expect(surface.getY(i)).toBeCloseTo(encodeModelHeight('trees', positions.getY(i), -1, 5));
+    }
+    expect(geometry.getAttribute('aPaintColor').getX(0)).toBeCloseTo(new Color(PAINTERLY_PALETTE.stone).r * 0.5);
+    expect(encodeModelHeight('trees', 2, 2, 2)).toBe(0);
+  } finally {
+    box.dispose();
+    material.dispose();
+    geometry.dispose();
+  }
+});
 
 it('готовит древко из дерева и полотно с закреплённой кромкой и белой основой', async () => {
   const file = await readFile(new URL('../../../public/models/city_flag.glb', import.meta.url));

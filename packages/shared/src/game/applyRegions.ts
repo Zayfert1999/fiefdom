@@ -1,13 +1,16 @@
 /** Фиксирует оценку регионов, очки и возврат миплов в игровой операции. */
 import type { PlacedTile, Player } from './types';
-import type { RegionManager } from './regionManager';
+import { addRegionUnitCount, type RegionManager, type RegionUnitCounts } from './regionManager';
 import { findUnscoredRegionsWithMeeples, getRegionMeeples, getRegionWinners, type CompletedRegion } from './scoring';
+import { returnUnits } from './unitInventory';
+import { getPlacedUnits, withPlacedUnits } from './placedUnits';
+import type { UnitTypeId } from './unitRegistry';
+import type { ScoreCategoryDefinition, ScoreCategoryId } from './scoreCategories';
 
 export interface PlayerRegionDelta {
   score: number;
-  pointsByCategory: Player['pointsByCategory'];
-  /** Сколько миплов игрок получает обратно */
-  meeplesReturned: number;
+  pointsByCategory: Map<ScoreCategoryId, number>;
+  unitsReturned: Map<UnitTypeId, number>;
 }
 
 /** Применяет оценки к рабочим копиям доски и регионов и возвращает новых игроков. */
@@ -22,7 +25,7 @@ export function settleRegions(
   const deltaOf = (id: string): PlayerRegionDelta => {
     let d = deltas.get(id);
     if (!d) {
-      d = { score: 0, pointsByCategory: { road: 0, city: 0, field: 0, monastery: 0 }, meeplesReturned: 0 };
+      d = { score: 0, pointsByCategory: new Map(), unitsReturned: new Map() };
       deltas.set(id, d);
     }
     return d;
@@ -38,31 +41,45 @@ export function settleRegions(
     // Снимок для анимации может устареть. Для удаления и возврата используем одну
     // проекцию текущей доски. Несогласованность с DSU обнаруживаем до любой оценки.
     const meeples = getRegionMeeples(board, meta);
-    const counts = new Map<string, number>();
-    for (const { playerId } of meeples) counts.set(playerId, (counts.get(playerId) ?? 0) + 1);
-    if (counts.size !== meta.meepleCounts.size ||
-        [...counts].some(([id, count]) => meta.meepleCounts.get(id) !== count)) {
-      throw new Error(`Миплы региона ${root} не согласованы с доской`);
+    const counts: RegionUnitCounts = new Map();
+    for (const { playerId, unitType } of meeples) addRegionUnitCount(counts, unitType, playerId);
+    if (counts.size !== meta.unitCounts.size || [...counts].some(([type, owners]) => {
+      const expected = meta.unitCounts.get(type);
+      return expected?.size !== owners.size || [...owners].some(([id, count]) => expected.get(id) !== count);
+    })) {
+      throw new Error(`Юниты региона ${root} не согласованы с доской`);
     }
 
-    settled.push({ ...region, rootKey: root, winners: getRegionWinners(counts), meeples });
+    settled.push({
+      ...region, rootKey: root, winners: getRegionWinners(rm.getMajorityWeights(counts)),
+      meeples: meeples.filter(({ unitType }) => rm.getUnitRules(unitType).returnsOnScoring),
+    });
   }
 
   for (const region of settled) {
+    const category = region.category ?? region.type;
     for (const winnerId of region.winners) {
       const d = deltaOf(winnerId);
       d.score += region.points;
-      d.pointsByCategory[region.type] += region.points;
+      d.pointsByCategory.set(category, (d.pointsByCategory.get(category) ?? 0) + region.points);
     }
-    for (const { tileKey, playerId } of region.meeples) {
+    for (const { playerId, unitType } of region.meeples) {
+      const returns = deltaOf(playerId).unitsReturned;
+      returns.set(unitType, (returns.get(unitType) ?? 0) + 1);
+    }
+  }
+
+  // Сначала проверяем лимиты всего возврата, затем снимаем фигуры и отмечаем оценку.
+  const nextPlayers = deltas.size ? applyDeltasToPlayers(players, deltas) : players;
+  for (const region of settled) {
+    for (const { tileKey, unitId } of region.meeples) {
       const tile = board.get(tileKey)!;
-      board.set(tileKey, { ...tile, meeple: undefined });
-      deltaOf(playerId).meeplesReturned++;
+      board.set(tileKey, withPlacedUnits(tile, getPlacedUnits(tile).filter(unit => unit.id !== unitId)));
     }
     rm.markScored(region.rootKey, region.points, region.isComplete);
   }
 
-  return { players: deltas.size ? applyDeltasToPlayers(players, deltas) : players, deltas, regions: settled };
+  return { players: nextPlayers, deltas, regions: settled };
 }
 
 /** Иммутабельно применяет дельты к списку игроков (для рабочего снимка игры) */
@@ -73,25 +90,34 @@ function applyDeltasToPlayers(
   return players.map(p => {
     const d = deltas.get(p.id);
     if (!d) return p;
+    let inventory = p.inventory;
+    for (const [type, count] of d.unitsReturned) inventory = returnUnits(inventory, type, count);
+    const pointsByCategory = { ...p.pointsByCategory };
+    for (const [id, points] of d.pointsByCategory) {
+      if (!Object.prototype.hasOwnProperty.call(pointsByCategory, id)) {
+        throw new Error(`Категория очков «${id}» отсутствует в составе партии`);
+      }
+      pointsByCategory[id] += points;
+    }
     return {
       ...p,
       score: p.score + d.score,
-      meepleCount: p.meepleCount + d.meeplesReturned,
-      pointsByCategory: {
-        road: p.pointsByCategory.road + d.pointsByCategory.road,
-        city: p.pointsByCategory.city + d.pointsByCategory.city,
-        field: p.pointsByCategory.field + d.pointsByCategory.field,
-        monastery: p.pointsByCategory.monastery + d.pointsByCategory.monastery,
-      },
+      inventory,
+      pointsByCategory,
     };
   });
 }
 
 /** Финальный расчёт использует тот же механизм оценки и возврата миплов. */
-export function finalizeRegions(board: Map<string, PlacedTile>, rm: RegionManager, players: Player[]) {
+export function finalizeRegions(
+  board: Map<string, PlacedTile>,
+  rm: RegionManager,
+  players: Player[],
+  scoreCategories: readonly ScoreCategoryDefinition[],
+) {
   const nextBoard = new Map(board);
   const nextRM = rm.clone();
-  const candidates = findUnscoredRegionsWithMeeples(nextBoard, nextRM);
+  const candidates = findUnscoredRegionsWithMeeples(nextBoard, nextRM, new Set(scoreCategories.map(({ id }) => id)));
   const settled = settleRegions(nextBoard, nextRM, players, candidates);
   return { ...settled, board: nextBoard, regionManager: nextRM };
 }

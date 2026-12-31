@@ -16,7 +16,7 @@ const Legend = memo(() => (
       { label: 'Дорога', color: COLORS.road },
       { label: 'Город', color: COLORS.city },
       { label: 'Монастырь', color: COLORS.monastery },
-      { label: 'Площадь', color: COLORS.plaza },
+      { label: 'Перекрёсток', color: COLORS.junction },
       { label: 'Щит', color: COLORS.shield },
       { label: 'Мипл', color: COLORS.meeple },
     ].map((item) => (

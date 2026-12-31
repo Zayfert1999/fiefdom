@@ -18,8 +18,13 @@ import { auditTile, type TileAudit } from '../diagnostics/geometryAudit';
 import { monasteryModel } from '../monasteryModel.fixture';
 import { getTileBundle } from '../cache/geometryBundleCache';
 import { getSolidMesh } from '@/renderer3d/tiles/solidTileMesh';
+import { TILE_SIZE } from '@fiefdom/shared/game/constants';
+import type { Point } from '@fiefdom/shared/geometry/types';
+import { generateTileGeometry } from './generateTileGeometry';
+import { blendTerrainFlatten, terrainFlattenWeight, tileTerrainFlattenAreas } from '../terrain/terrainFlatten';
 import { intersectPolygons } from '../math/booleanOps';
 import {
+    buildFieldRegionMesh,
     buildTileMesh,
     type MeshParams,
     findMeshGroup,
@@ -37,10 +42,10 @@ const meshOf = (id: string, params: MeshParams = MESH): TileMeshData => {
     return buildTileMesh(audit.geometry, audit.features, params);
 };
 
-describe('Модели на принятых площадях базовой колоды', () => {
+describe('Модели на перекрёстках базовой колоды', () => {
     it('ставит одну модель только в узлах отдельных дорог', () => {
         for (const tile of tiles) {
-            const props = meshOf(tile.id).modelSites?.filter(site => site.kind !== 'monastery') ?? [];
+            const props = meshOf(tile.id).modelSites?.filter(site => site.kind !== 'monastery' && site.kind !== 'garden') ?? [];
             if (tile.id === 'tile_RRRR') {
                 expect(props).toHaveLength(1);
                 expect(props[0].kind).toMatch(/^well_/);
@@ -57,12 +62,12 @@ describe('Модели на принятых площадях базовой к�
             expect(getSolidMesh(bundle).modelSites).toEqual(bundle.mesh.modelSites);
         }
     });
-    it('сохраняет выбор при отключении шума и ставит основание на высоту площади', () => {
+    it('сохраняет выбор при отключении шума и ставит основание на общую высоту дороги и перекрёстка', () => {
         const tile = tiles.find(t => t.id === 'tile_RRRR')!;
         const withNoise = auditTile(tile, GENERATED);
         const flat = auditTile(tile, { ...GENERATED, noiseEnabled: false });
         expect(flat.geometry.junctionProps).toEqual(withNoise.geometry.junctionProps);
-        const raised = buildTileMesh(flat.geometry, flat.features, { ...MESH, baseHeight: 6, heights: { ...MESH.heights, plaza: 3 } });
+        const raised = buildTileMesh(flat.geometry, flat.features, { ...MESH, baseHeight: 6, heights: { ...MESH.heights, road: 3 } });
         expect(raised.modelSites?.[0].y).toBe(9);
         const off = auditTile(tile, { geometryParams: { ...GEOMETRY_PARAMS,
             junctionProps: { ...GEOMETRY_PARAMS.junctionProps, enabled: false } } });
@@ -75,6 +80,28 @@ describe('Модели на принятых площадях базовой к�
 
 const ids = tiles.map((t) => t.id);
 const MAX_Y = MESH.baseHeight + Math.max(...Object.values(MESH.heights));
+
+describe('Локальный рельеф одиночных тайлов', () => {
+    it.each(['tile_CRFR', 'tile_CFFF-G', 'tile_FFFF-M'])('строит рельеф и кэширует сплошной меш %s', id => {
+        const definition = tiles.find(tile => tile.id === id)!;
+        const bundle = getTileBundle({ ...definition, geometrySeed: 'solid-terrain' }, GEOMETRY_PARAMS);
+        const solid = getSolidMesh(bundle);
+        expect(solid.fieldShade).toBeDefined();
+        expect(solid.groups.some(({ surface }) => surface === 'field')).toBe(true);
+        expect(getSolidMesh(bundle)).toBe(solid);
+    });
+
+    it('строит плоские поля при отключённом рельефе', () => {
+        const definition = tiles.find(tile => tile.id === 'tile_CRFR')!;
+        const bundle = getTileBundle({ ...definition, geometrySeed: 'solid-terrain' }, {
+            ...GEOMETRY_PARAMS,
+            mesh: { ...MESH, terrain: { ...MESH.terrain, enabled: false } },
+        });
+        const solid = getSolidMesh(bundle);
+        expect(solid.fieldShade).toBeUndefined();
+        expect(solid.groups.some(({ surface }) => surface === 'field')).toBe(true);
+    });
+});
 
 /**
  * Треугольники с |нормаль| меньше этого порога считаются вырожденными (площадь < 5e-4 юнит²).
@@ -195,11 +222,12 @@ describe('Т-перекрёсток с городом', () => {
             }
             return faces;
         };
-        const plaza = triangles('__plaza_0');
+        const junction = triangles('__junction_0');
         const top = (a: number) => normals[a + 1] === 1;
         let seamCount = 0;
-        for (const [id, cuts] of geometry.decorations.plazaCuts) {
+        for (const [id, cuts] of geometry.decorations.junctionCuts) {
             expect(cuts).toHaveLength(1);
+            expect(geometry.clipping.unclippedLines.has(id)).toBe(true);
             const [{ index, atStart }] = cuts;
             const line = geometry.tessellation.lines.get(id)!;
             const sections = atStart ? line.center.length - index : index + 1;
@@ -207,16 +235,16 @@ describe('Т-перекрёсток с городом', () => {
             const caps = road.filter(([a]) => top(a));
             expect(caps).toHaveLength(2 * (sections - 1));
             const polygons = geometry.clipping.clippedLines.get(id)!;
-            expect(intersectPolygons(polygons, [[geometry.decorations.plazas[0]]], 4)).toEqual([]);
+            expect(intersectPolygons(polygons, [[geometry.decorations.junctionRings[0]]], 4)).toEqual([]);
             for (const city of geometry.tessellation.areas.values()) {
                 expect(intersectPolygons(polygons, city, 4)).toEqual([]);
-                expect(intersectPolygons([[geometry.decorations.plazas[0]]], city, 4)).toEqual([]);
+                expect(intersectPolygons([[geometry.decorations.junctionRings[0]]], city, 4)).toEqual([]);
             }
 
             const isSeam = (face: number[]) => [line.left[index], line.right[index]].every(([x, z]) =>
                 face.some(v => positions[v] === Math.fround(x) && positions[v + 2] === Math.fround(z)));
             expect(road.filter(isSeam).map(([v]) => top(v))).toEqual([true]);
-            expect(plaza.filter(isSeam).map(([v]) => top(v))).toEqual([true]);
+            expect(junction.filter(isSeam).map(([v]) => top(v))).toEqual([true]);
             seamCount++;
 
             let area = 0;
@@ -330,5 +358,119 @@ describe('ориентация и стены', () => {
             })
         );
         expect(sizes).toMatchSnapshot();
+    });
+});
+
+it('масштаб сада меняет площадку, сохраняя центр и базовые контуры тайла', () => {
+    const definition = getTileDefinitions().find(tile => tile.id === 'tile_CCFC-G')!;
+    const tile = { ...definition, geometrySeed: 'garden-scale' };
+    const { noiseByType } = GEOMETRY_PARAMS;
+    const params = { ...GEOMETRY_PARAMS, noiseByType: { ...noiseByType, city: { ...noiseByType.city, areaAmplitude: 0 } } };
+    const bundle = getTileBundle(tile, params);
+    const smaller = getTileBundle(tile, { ...params, garden: { ...params.garden, scale: 0.4 } });
+    const original = getTileBundle({ ...tile, id: 'tile_CCFC', garden: undefined }, params);
+    expect(bundle.mesh.positions).toEqual(original.mesh.positions);
+    const first = bundle.mesh.modelSites?.find(site => site.kind === 'garden');
+    const second = smaller.mesh.modelSites?.find(site => site.kind === 'garden');
+    expect(first?.worldScale).toBeGreaterThan(second?.worldScale ?? Infinity);
+    expect(second).toEqual({ ...first, worldScale: second?.worldScale });
+    expect(getSolidMesh(bundle).modelSites).toEqual(bundle.mesh.modelSites);
+    expect(smaller.mesh.positions).toEqual(bundle.mesh.positions);
+});
+
+describe('посадка декоративных садов', () => {
+    it('смешивает переходы двух оснований на одном тайле независимо от порядка', () => {
+        const definition = tiles.find(tile => tile.id === 'tile_FFFF-M')!;
+        const tile = { ...definition, geometrySeed: 'two-sites',
+            garden: { position: { x: 34, y: 0 }, rotation: 0 } };
+        const { result } = generateTileGeometry(tile, {
+            ...GEOMETRY_PARAMS,
+            garden: { ...GEOMETRY_PARAMS.garden, flattenFade: 8 },
+            shapes: { ...GEOMETRY_PARAMS.shapes,
+                monastery: { ...GEOMETRY_PARAMS.shapes.monastery, flattenFade: 8 } },
+        }, { monasteryModel });
+        const areas = tileTerrainFlattenAreas(result, MESH);
+        expect(areas).toHaveLength(2);
+        const [monastery, garden] = areas;
+        const x = ((monastery.bounds.maxX - monastery.fade) + (garden.bounds.minX + garden.fade)) / 2;
+        const a = terrainFlattenWeight(monastery, x, 0);
+        const b = terrainFlattenWeight(garden, x, 0);
+        expect(a).toBeGreaterThan(0);
+        expect(b).toBeGreaterThan(0);
+        expect(blendTerrainFlatten(areas, x, 0)).toEqual(blendTerrainFlatten([garden, monastery], x, 0));
+        const blend = blendTerrainFlatten(areas, x, 0)!;
+        expect(blend.weight).toBeCloseTo(a + b - a * b);
+        expect(blend.targetY).toBeCloseTo((a * monastery.targetY + b * garden.targetY) / (a + b));
+        expect(terrainFlattenWeight(garden, 49, 0)).toBeGreaterThan(0);
+        expect(blendTerrainFlatten(areas, 50, 0)).toBeUndefined();
+    });
+
+    it('сохраняет полосу затухания поля вдоль края дороги или города', () => {
+        const terrain = { ...MESH.terrain, enabled: true, featureFade: 10, gridStep: 5 };
+        const params = { ...MESH, terrain };
+        const polygons = [[[[0, -50], [50, -50], [50, 50], [0, 50], [0, -50]]]] as const;
+        const original = buildFieldRegionMesh(polygons, 'field', params);
+        const adjusted = buildFieldRegionMesh(polygons, 'field', params, [{
+            footprint: [[[-10, -25], [40, -25], [40, 25], [-10, 25]]],
+            bounds: { minX: -20, minY: -35, maxX: 50, maxY: 35 }, tileCenter: [0, 0],
+            fade: 10, targetY: MESH.baseHeight + MESH.heights.field + terrain.amplitude, strength: 1,
+        }]);
+        let protectedVertices = 0;
+        let adjustedVertices = 0;
+        for (let i = 0; i < original.positions.length; i += 3) {
+            const x = original.positions[i];
+            const before = original.positions[i + 1];
+            const after = adjusted.positions[i + 1];
+            if (x <= terrain.featureFade) {
+                expect(after).toBe(before);
+                protectedVertices++;
+            } else if (after !== before) {
+                adjustedVertices++;
+            }
+        }
+        expect(protectedVertices).toBeGreaterThan(0);
+        expect(adjustedVertices).toBeGreaterThan(0);
+    });
+
+    it.each(tiles.filter(tile => tile.garden))('сохраняет границы и высоту тайла $id', tile => {
+        const halfFoundation = TILE_SIZE * GEOMETRY_PARAMS.garden.scale * 0.175;
+        const rotations = [0, 90, 180, 270] as const;
+        for (const seed of ['baseline', 'near', 'garden', 'lot', 'placement', 'garden-fit']) {
+            const gardenParams = { ...GEOMETRY_PARAMS.garden, groundLevel: 0.7, flattenStrength: 1, flattenFade: 15 };
+            const params = { ...GEOMETRY_PARAMS, garden: gardenParams };
+            const { features, result } = generateTileGeometry({ ...tile, geometrySeed: seed }, params, {
+                noiseEnabled: seed !== 'baseline',
+            });
+            const garden = result.garden!;
+            const radians = garden.rotation * Math.PI / 180;
+            const corners: Point[] = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => [
+                garden.x + halfFoundation * (x * Math.cos(radians) - z * Math.sin(radians)),
+                garden.z + halfFoundation * (x * Math.sin(radians) + z * Math.cos(radians)),
+            ]);
+            const footprint = [[[...corners, corners[0]]]];
+            for (const city of features.filter(feature => feature.type === 'city')) {
+                const polygons = result.tessellation.areas.get(city.id) ?? [];
+                expect(intersectPolygons(footprint, polygons, 4), seed).toEqual([]);
+            }
+            const site = buildTileMesh(result, features, MESH).modelSites?.find(site => site.kind === 'garden');
+            for (const rotation of rotations) {
+                for (const [x, z] of corners) {
+                    const point = rotatePoint(x, z, rotation);
+                    expect(Math.max(Math.abs(point.x), Math.abs(point.y))).toBeLessThan(TILE_SIZE / 2);
+                }
+                const [area] = tileTerrainFlattenAreas(result, MESH, 3, -2, rotation);
+                const point = rotatePoint(garden.x, garden.z, rotation);
+                for (const [index, [x, z]] of corners.entries()) {
+                    const corner = rotatePoint(x, z, rotation);
+                    expect(area.footprint[0][index][0]).toBeCloseTo(corner.x + 3 * TILE_SIZE);
+                    expect(area.footprint[0][index][1]).toBeCloseTo(corner.y - 2 * TILE_SIZE);
+                }
+                expect(area.targetY).toBe(site?.y);
+                expect(area.targetY).toBeCloseTo(MESH.baseHeight + MESH.heights.field + MESH.terrain.amplitude * 0.7);
+                expect(area.fade).toBe(15);
+                expect(terrainFlattenWeight(area, point.x + 3 * TILE_SIZE, point.y - 2 * TILE_SIZE)).toBeCloseTo(1);
+                expect(terrainFlattenWeight(area, 3 * TILE_SIZE + TILE_SIZE / 2, point.y - 2 * TILE_SIZE)).toBe(0);
+            }
+        }
     });
 });

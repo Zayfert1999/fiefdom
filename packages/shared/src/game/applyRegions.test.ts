@@ -6,6 +6,8 @@ import { buildCompletedRegion } from './scoring';
 import { applyTileToBoardAndRM } from './tileUtils';
 import { getTileDefinition } from '../content/tileData';
 import type { PlacedTile } from './types';
+import { initializeGame } from './initializeGame';
+import { getPlacedUnits, createPlacedUnit, withPlacedUnits } from './placedUnits';
 
 function roadPair() {
   const tile = getTileDefinition('tile_FFRF-M')!;
@@ -18,8 +20,8 @@ function roadPair() {
   }
   for (const [key, id] of [['0,0', 'a'], ['0,1', 'b'], ['2,0', 'a']]) {
     const tile = board.get(key)!;
-    board.set(key, { ...tile, meeple: { playerId: id, featureId: 'road_s', color: '#000', x: 0, y: 0 } });
-    rm.addMeeple(`${key}:road_s`, id);
+    board.set(key, withPlacedUnits(tile, [createPlacedUnit({ playerId: id, featureId: 'road_s', color: '#000', x: 0, y: 0 }, 'meeple')]));
+    rm.addUnit(`${key}:road_s`, id, 'meeple');
   }
   return { board, rm };
 }
@@ -31,21 +33,37 @@ it('возвращает миплов по текущей доске и дваж
   expect(regions).toHaveLength(1);
   expect(regions[0].meeples).toEqual(event.meeples);
   for (const id of ['a', 'b']) {
-    expect(deltas.get(id)).toMatchObject({ score: 2, meeplesReturned: 1 });
+    expect(deltas.get(id)).toMatchObject({ score: 2, unitsReturned: new Map([['meeple', 1]]) });
   }
-  expect(board.get('0,0')?.meeple).toBeUndefined();
-  expect(board.get('0,1')?.meeple).toBeUndefined();
-  expect(board.get('2,0')?.meeple).toBeDefined();
+  expect(getPlacedUnits(board.get('0,0'))).toHaveLength(0);
+  expect(getPlacedUnits(board.get('0,1'))).toHaveLength(0);
+  expect(getPlacedUnits(board.get('2,0'))).toHaveLength(1);
   expect(settleRegions(board, rm, [], [event]).deltas.size).toBe(0);
 });
 
 it('обнаруживает рассогласование доски и DSU до оценки любого региона группы', () => {
   const { board, rm } = roadPair();
   const events = ['0,0:road_s', '2,0:road_s'].map(root => buildCompletedRegion(board, rm, root)!);
-  const damaged = new Map(board).set('2,0', { ...board.get('2,0')!, meeple: undefined });
+  const damaged = new Map(board).set('2,0', withPlacedUnits(board.get('2,0')!, []));
   const expectedBoard = new Map(damaged);
   const expectedRegions = rm.serialize();
   expect(() => settleRegions(damaged, rm, [], events)).toThrow(/не согласованы с доской/);
   expect(damaged).toEqual(expectedBoard);
   expect(rm.serialize()).toEqual(expectedRegions);
+});
+
+it('отклоняет переполнение запаса до снятия фигурок и выставления отметки оценки', () => {
+  const { board, rm } = roadPair();
+  const { players } = initializeGame({
+    config: { expansions: [] },
+    players: ['a', 'b'].map(id => ({ id, name: id, color: '#000' })),
+    seed: 'full-inventory',
+    deriveGeometrySeed: seed => seed,
+  });
+  const event = buildCompletedRegion(board, rm, '0,0:road_s')!;
+  const before = rm.serialize();
+  expect(() => settleRegions(board, rm, players, [event])).toThrow(/Недопустимое изменение запаса/);
+  expect(getPlacedUnits(board.get('0,0'))).toHaveLength(1);
+  expect(getPlacedUnits(board.get('0,1'))).toHaveLength(1);
+  expect(rm.serialize()).toEqual(before);
 });

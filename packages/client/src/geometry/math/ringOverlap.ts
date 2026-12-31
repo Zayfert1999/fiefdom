@@ -105,20 +105,30 @@ function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
     return o1 * o2 < 0 && o3 * o4 < 0;
 }
 
-export function ringsTouch(first: Ring, second: Ring): boolean {
+/** Проверяет пересечение границ и расстояние между ними в пределах допуска. */
+export function ringsTouch(first: Ring, second: Ring, margin = 1e-9): boolean {
     return first.some((a, i) => {
         const b = first[(i + 1) % first.length];
         return second.some((c, j) => {
             const d = second[(j + 1) % second.length];
-            return segmentsCross(a, b, c, d) || distanceToSegment(a, c, d) <= 1e-9 ||
-                distanceToSegment(b, c, d) <= 1e-9 || distanceToSegment(c, a, b) <= 1e-9 ||
-                distanceToSegment(d, a, b) <= 1e-9;
+            return segmentsCross(a, b, c, d) || distanceToSegment(a, c, d) <= margin ||
+                distanceToSegment(b, c, d) <= margin || distanceToSegment(c, a, b) <= margin ||
+                distanceToSegment(d, a, b) <= margin;
         });
     });
 }
 
 /** Число самопересечений замкнутого кольца (O(n²), кольца небольшие) */
 export function countSelfIntersections(ring: Ring, includeTouches = false): number {
+    return scanSelfIntersections(ring, includeTouches, Infinity);
+}
+
+/** Останавливает перебор после первого недопустимого пересечения. */
+export function hasSelfIntersections(ring: Ring, includeTouches = false): boolean {
+    return scanSelfIntersections(ring, includeTouches, 1) !== 0;
+}
+
+function scanSelfIntersections(ring: Ring, includeTouches: boolean, limit: number): number {
     const n = ring.length;
     if (n < 4) return 0;
 
@@ -137,7 +147,10 @@ export function countSelfIntersections(ring: Ring, includeTouches = false): numb
             if (segmentsCross(a, b, c, d) || (includeTouches && (
                 distanceToSegment(a, c, d) <= 1e-9 || distanceToSegment(b, c, d) <= 1e-9 ||
                 distanceToSegment(c, a, b) <= 1e-9 || distanceToSegment(d, a, b) <= 1e-9
-            ))) count++;
+            ))) {
+                count++;
+                if (count === limit) return count;
+            }
         }
     }
     return count;

@@ -14,8 +14,8 @@ import type { WallParams } from '../walls/wallParams';
 
 /** Центры уже мировые. Отдельное зерно не сдвигает последовательность улиц и домов. */
 export function townCenterProps(squares: TownLayout['squares'], seed: string, params: TownParams['centerProps']) {
-    return squares.flatMap(({ x, z, radius }, index) => {
-        const prop = resolveSquareProp(radius, params);
+    return squares.flatMap(({ x, z, radius, kind: squareKind }, index) => {
+        const prop = resolveSquareProp(radius, params, squareKind);
         if (!prop) return [];
         const kind = prop === 'well'
             ? wells[Math.floor(createSeededRandom(`${seed}|square|${index}`)() * wells.length)]

@@ -1,4 +1,4 @@
-// 🌿 ПОЛЯ С РЕЛЬЕФОМ (общие меши регионов)
+/** Отрисовывает общие принимающие и отбрасывающие тени меши полей. */
 // Рисует по одному мешу на регион полей: вершины уже в мировых координатах доски,
 // поэтому позиция и поворот не нужны. Кликов нет — клик по полю доходит до плоскости
 // земли в GameBoard3D (она определяет клетку). Если рельеф выключен, слой пустой:
@@ -8,10 +8,12 @@ import type { FieldRegionMesh } from '@/geometry/terrain/fieldRegions';
 import { useMeshGeometry } from '@/renderer3d/tiles/TileMeshObjects';
 import { useFieldTerrain } from './useFieldTerrain';
 import { useSurfaceMaterial } from '../materials/surfaceMaterials';
+import { useShadowCaster } from '../lighting/shadowInvalidation';
 
 const FieldRegionMesh3D = memo(({ region }: { region: FieldRegionMesh }) => {
   const geometry = useMeshGeometry(region.mesh);
-  const material = useSurfaceMaterial('terrain');
+  useShadowCaster(geometry);
+  const material = useSurfaceMaterial(region.mesh.fieldShade ? 'fieldTerrain' : 'terrain');
 
   return <mesh geometry={geometry} material={material} castShadow receiveShadow frustumCulled={false} />;
 });

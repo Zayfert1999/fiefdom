@@ -96,7 +96,7 @@ function curbBlocks(
     const sections = [a, ...edge.filter((_, i) => arc[i] > cursor + EPS && arc[i] < cursor + size - EPS), b];
     cursor += size + gap;
     const rise = height * params.heightRatio * width;
-    // Лента и площадь плоские. Камень опирается на их уровень, а верх
+    // Лента и перекрёсток плоские. Камень опирается на их уровень, а верх
     // отсчитывается от более высокой из двух поверхностей у кромки.
     const base = Math.min(surface, field) - rise * 0.15;
     const top = Math.max(surface, field) + rise;
@@ -110,7 +110,7 @@ function curbBlocks(
 }
 
 /** Оставляем продольные части исходного края, которые сохранились после Clipper.
- * Поперечные рёбра отсечения у города и чужой площади бордюр не получают. */
+ * Поперечные рёбра отсечения у города и чужого перекрёстка бордюр не получают. */
 function visibleRuns(edge: readonly EdgePoint[], clipped: MultiPolygon): EdgePoint[][] {
   const runs: EdgePoint[][] = [];
   let run: EdgePoint[] = [];
@@ -157,14 +157,14 @@ export function buildTileRoadCurbs(
   geometry: TileGeometryResult, mesh: MeshParams, width: number, params: RoadCurbParams, seed: string,
 ) {
   const roads = new Map<string, RoadCurbSegment>();
-  const plazaBlocks: CurbBlock[] = [];
+  const junctionBlocks: CurbBlock[] = [];
   const { decorations, tessellation, clipping, monastery } = geometry;
   const field = mesh.baseHeight + mesh.heights.field;
   const roadY = mesh.baseHeight + mesh.heights.road;
   for (const [id, line] of tessellation.lines) {
     const polygon = clipping.clippedLines.get(id);
     if (!polygon) continue;
-    const cuts = decorations.plazaCuts.get(id) ?? [];
+    const cuts = decorations.junctionCuts.get(id) ?? [];
     const [from, to] = roadSectionRange(line, cuts);
     if (to <= from) continue;
     const center = line.center.slice(from, to + 1);
@@ -190,7 +190,7 @@ export function buildTileRoadCurbs(
     };
     const blocks = params.enabled ? sides.flatMap(({ edge, runs }, sideIndex) =>
       runs.flatMap((run, index) => {
-        // У порта и поперечного среза площади оставляем ровно ползазора.
+        // У порта и поперечника перекрёстка оставляем ровно ползазора.
         // У ворот и порога заканчиваем кладку раньше, чтобы сохранить проход.
         const trim = ({ point }: EdgePoint, start: boolean) => {
           if (same(point, edge[start ? 0 : edge.length - 1].point)) {
@@ -229,8 +229,8 @@ export function buildTileRoadCurbs(
     roads.set(id, { blocks, ends: [at(start), at(end)], length: end - start, width, axisAt });
   }
 
-  decorations.plazas.forEach((source, plazaIndex) => {
-    const junction = decorations.junctions[plazaIndex];
+  decorations.junctionRings.forEach((source, junctionIndex) => {
+    const junction = decorations.junctions[junctionIndex];
     if (!params.enabled || !junction || junction.cuts.length < 3) return;
     const ring = same(source[0], last(source)) ? source.slice(0, -1) : source;
     const cuts = junction.cuts.map(({ roadId, index }) => {
@@ -263,12 +263,12 @@ export function buildTileRoadCurbs(
         edge.push({ point, outward, axis: 0 });
         if (openings[i]) break;
       }
-      if (edge.length > 1) plazaBlocks.push(...curbBlocks(
-        edge, width, params, `${seed}:plaza:${plazaIndex}:${index}`, 0, mesh.baseHeight + mesh.heights.plaza, field,
+      if (edge.length > 1) junctionBlocks.push(...curbBlocks(
+        edge, width, params, `${seed}:junction:${junctionIndex}:${index}`, 0, mesh.baseHeight + mesh.heights.road, field,
       ));
     });
   });
-  return { roads, plazaBlocks };
+  return { roads, junctionBlocks };
 }
 
 /** Индексирует грани по секциям камня. У общего ребра смежных граней разные

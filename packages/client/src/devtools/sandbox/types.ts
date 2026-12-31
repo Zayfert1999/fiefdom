@@ -1,7 +1,8 @@
 // Данные шаблонов, экземпляров и диагностических слоёв песочницы геометрии.
-import type { TileInstance } from '@fiefdom/shared/game/types';
+import type { TileDefinition, TileInstance } from '@fiefdom/shared/game/types';
 
 export interface SandboxTileInstance extends TileInstance {
+  readonly garden?: TileDefinition['garden'];
   readonly instanceIndex: number;
 }
 

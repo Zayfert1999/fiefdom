@@ -58,7 +58,7 @@ export function prepareRoadBollardModel(scene: THREE.Group) {
     if (!(node instanceof THREE.Mesh) || Array.isArray(node.material) || node.material.name !== slot) {
       throw new Error(`В модели столбика ожидается меш ${name} со слотом ${slot}`);
     }
-    return prepareModel(node, bollardModel).geometry;
+    return prepareModel(node, { ...bollardModel, gradient: slot === 'Stone' ? 'roadProps' : undefined }).geometry;
   };
   const stone = part('Bollard_Stone', 'Stone');
   const band = part('Bollard_Color', 'PlayerColor');

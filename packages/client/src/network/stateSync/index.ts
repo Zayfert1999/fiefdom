@@ -10,6 +10,7 @@ import { registerGameHandlers } from './gameHandlers';
 
 // Реэкспортируем applyServerState для внешнего использования (если нужно)
 export { applyServerState } from './applyServerState';
+export { applySnapshot } from './lobbyHandlers';
 
 // 🛡️ ФЛАГ ЗАЩИТЫ ОТ ПОВТОРНОЙ РЕГИСТРАЦИИ
 let handlersRegistered = false;

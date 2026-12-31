@@ -1,15 +1,16 @@
 /** Контракт, проверка и сериализация порогов площадей и общей конфигурации геометрии игры и песочницы. */
 import type { ShapeParams } from '../tile/generators/shapeParams';
 import type { JunctionProps } from '../tile/roads/junctionPlacement';
-import type { PlazaParams } from '../tile/roads/plaza';
+import type { JunctionParams } from '../tile/roads/junction';
 import type { SpotParams } from '../tile/spots';
-import type { CommonNoiseSettings, CityNoiseSettings, RoadNoiseSettings } from '../tile/geometryPostProcessor';
+import type { CommonNoiseSettings, CityNoiseSettings, RoadDeformationSettings } from '../tile/geometryPostProcessor';
 import type { TessellationParams } from '../tile/tessellate';
 import type { MeshParams } from '../tile/tileMesh';
 import type { WallParams } from '../city/walls/wallParams';
 import type { TownParams } from '../city/town/townParams';
 import type { RoadCurbParams, RoadBollardParams } from '../tile/roads/curbParams';
 import type { NatureParams } from '../tile/naturePlacement';
+import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { HALF } from '../tile/generators/sides';
 import { configRange, configRecord, validateConfigShape } from '../../configValidation';
 
@@ -18,12 +19,13 @@ export interface GeometryParams {
     shapes: ShapeParams;
     tessellation: TessellationParams;
     noise: CommonNoiseSettings;
-    noiseByType: { city: CityNoiseSettings; road: RoadNoiseSettings };
-    plaza: PlazaParams;
+    noiseByType: { city: CityNoiseSettings; road: RoadDeformationSettings };
+    junction: JunctionParams;
     junctionProps: JunctionProps;
     roadCurbs: RoadCurbParams;
     roadBollards: RoadBollardParams;
     nature: NatureParams;
+    garden: ShapeParams['monastery'];
     spots: SpotParams;
     mesh: MeshParams;
     /** Городские стены: башни, ворота, зубцы. В хэш бандлов тайлов не входят */
@@ -48,8 +50,7 @@ const label = '';
 
 const geometryShape = {
   shapes: {
-    city: { capDepth: numeric, roadArcDepth: numeric, diagBulge: numeric },
-    monastery: { size: numeric, groundLevel: numeric, flattenStrength: numeric, flattenFade: numeric },
+    monastery: { scale: numeric, groundLevel: numeric, flattenStrength: numeric, flattenFade: numeric },
     road: {
       width: numeric,
       cornerRadius: numeric,
@@ -59,31 +60,26 @@ const geometryShape = {
       entranceTaperLength: numeric,
     }
   },
+  garden: { scale: numeric, groundLevel: numeric, flattenStrength: numeric, flattenFade: numeric },
   tessellation: {
     curveDensity: numeric,
     minCurveSegments: numeric,
     maxCurveSegments: numeric,
-    lineDensity: numeric,
     citySampleSpacing: numeric,
     roadSampleSpacing: numeric,
-    lineSubdivideThreshold: numeric,
-    subdivideBoundaryEdges: flag,
-    minRingPoints: numeric,
     maxRingPoints: numeric,
-    minLinePoints: numeric,
   },
   noise: { useSeedOffset: flag, offsetX: numeric, offsetY: numeric },
   noiseByType: {
     city: { areaAmplitude: numeric, areaFrequency: numeric, fadeDistance: numeric },
     road: {
-      lineAmplitude: numeric,
-      lineFrequency: numeric,
-      widthVariation: numeric,
+      noiseAmplitude: numeric,
+      noiseFrequency: numeric,
+      deformationAmplitude: numeric,
       endpointLockLength: numeric,
-      fadeDistance: numeric,
     }
   },
-  plaza: { depth: numeric, cornerRadius: numeric, cornerRoundness: numeric, clusterTolerance: numeric },
+  junction: { depth: numeric, cornerRadius: numeric },
   junctionProps: { enabled: flag, wellSizeRatio: numeric, signpostSizeRatio: numeric },
   roadCurbs: {
     enabled: flag,
@@ -111,7 +107,7 @@ const geometryShape = {
   },
   mesh: {
     baseHeight: numeric,
-    heights: { field: numeric, road: numeric, plaza: numeric, city: numeric },
+    heights: { field: numeric, road: numeric, city: numeric },
     wallCreaseAngle: numeric,
     boundaryWalls: flag,
     terrain: {
@@ -173,7 +169,6 @@ const geometryShape = {
       mainSmoothing: numeric,
       sideSmoothing: numeric,
       archRun: numeric,
-      entranceMinSep: numeric,
       maxRays: numeric,
       raySep: numeric,
       wobble: numeric,
@@ -227,22 +222,70 @@ function validateNumbers<T extends object>(
 function validateNoiseByType(profile: GeometryParams['noiseByType'], path: string): void {
     validateNumbers(profile.city, path + '.city', { areaFrequency: [Number.MIN_VALUE, Infinity] });
     validateNumbers(profile.road, path + '.road', {
-        lineFrequency: [Number.MIN_VALUE, Infinity], widthVariation: [0, HALF],
-        endpointLockLength: [0, HALF], fadeDistance: [Number.MIN_VALUE, Infinity],
+        noiseFrequency: [Number.MIN_VALUE, Infinity],
+        endpointLockLength: [0, HALF],
     });
 }
 
-/** Принимает полную конфигурацию и возвращает её без изменения значений. */
+function migrateModelScale(section: Record<string, unknown>): Record<string, unknown> {
+    if ('scale' in section || typeof section.size !== 'number') return section;
+    const { size, ...rest } = section;
+    return { ...rest, scale: size / TILE_SIZE };
+}
+
+/** Проверяет пресет, включая перенос устаревших настроек. */
 export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     const path = 'geometryParams';
-    validateConfigShape(raw, geometryShape, path);
-    const params = raw as GeometryParams;
-    const { shapes, tessellation, noiseByType, plaza, junctionProps, roadCurbs, roadBollards, nature, spots, mesh, walls, town } = params;
+    // Старые пресеты брали параметры посадки сада из настроек монастыря.
+    let normalized = raw;
+    if (configRecord(raw) && configRecord(raw.shapes) && configRecord(raw.shapes.monastery) && configRecord(raw.garden)) {
+        const monastery = migrateModelScale(raw.shapes.monastery);
+        const garden = migrateModelScale(raw.garden);
+        const { groundLevel, flattenStrength, flattenFade } = monastery;
+        const inheritsGround = Object.keys(garden).length === 1 && 'scale' in garden;
+        if (monastery !== raw.shapes.monastery || garden !== raw.garden || inheritsGround) {
+            normalized = {
+                ...raw, shapes: { ...raw.shapes, monastery },
+                garden: inheritsGround ? { groundLevel, flattenStrength, flattenFade, ...garden } : garden,
+            };
+        }
+    }
+    // У старых пресетов формы городов теперь определяет каталог тайлов.
+    if (configRecord(normalized) && configRecord(normalized.shapes) && configRecord(normalized.shapes.city)) {
+        const shapes = Object.fromEntries(Object.entries(normalized.shapes).filter(([key]) => key !== 'city'));
+        normalized = { ...normalized, shapes };
+    }
+    if (configRecord(normalized) && configRecord(normalized.plaza) && !('junction' in normalized)) {
+        // Пресеты до перехода на общие поперечники сохраняют глубину и радиус.
+        const { plaza, ...rest } = normalized;
+        const { depth, cornerRadius } = plaza;
+        normalized = { ...rest, junction: { depth, cornerRadius } };
+        if (configRecord(rest.mesh) && configRecord(rest.mesh.heights)) {
+            const { plaza: oldHeight, ...heights } = rest.mesh.heights;
+            if (oldHeight !== undefined) normalized = { ...rest, junction: { depth, cornerRadius }, mesh: { ...rest.mesh, heights } };
+        }
+    }
+    if (configRecord(normalized) && configRecord(normalized.noiseByType) && configRecord(normalized.noiseByType.road)) {
+        const { noiseByType } = normalized;
+        const road = noiseByType.road;
+        if (configRecord(road) && typeof road.lineAmplitude === 'number' && !('deformationAmplitude' in road)) {
+            const { lineAmplitude, lineFrequency, endpointLockLength } = road;
+            const deformationAmplitude = lineAmplitude / 2;
+            normalized = { ...normalized, noiseByType: { ...noiseByType, road: {
+                deformationAmplitude,
+                noiseAmplitude: 0.15 * deformationAmplitude,
+                noiseFrequency: lineFrequency,
+                endpointLockLength,
+            } } };
+        }
+    }
+    validateConfigShape(normalized, geometryShape, path);
+    const params = normalized as GeometryParams;
+    const { shapes, tessellation, noiseByType, junction, junctionProps, roadCurbs, roadBollards, nature, spots, mesh, walls, town } = params;
     const positive = [Number.MIN_VALUE, Infinity] as const;
     const fraction = [0, 1] as const;
-    validateNumbers(shapes.city, path + '.shapes.city', { capDepth: [0, HALF], roadArcDepth: [0, HALF], diagBulge: [0, HALF] });
     validateNumbers(shapes.monastery, path + '.shapes.monastery', {
-        size: [Number.MIN_VALUE, 2 * HALF], groundLevel: fraction, flattenStrength: fraction,
+        scale: [Number.MIN_VALUE, 1], groundLevel: fraction, flattenStrength: fraction,
     });
     validateNumbers(shapes.road, path + '.shapes.road', {
         width: [0.1, HALF], endOverlap: [0, HALF],
@@ -250,18 +293,16 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
         entranceWidthRatio: [Number.MIN_VALUE, 1],
     });
     validateNumbers(tessellation, path + '.tessellation', {
-        curveDensity: [0.01, 100], lineDensity: [0.01, 100], citySampleSpacing: [0.1, Infinity], roadSampleSpacing: [0.1, Infinity],
+        curveDensity: [0.01, 100], citySampleSpacing: [0.1, Infinity], roadSampleSpacing: [0.1, Infinity],
     });
     // Ограничение рабочего бюджета: тесселяция выделяет массивы по числу вершин.
     const tessPath = path + '.tessellation';
     configInteger(tessellation.minCurveSegments, 1, 16384, tessPath + '.minCurveSegments');
     configInteger(tessellation.maxCurveSegments, tessellation.minCurveSegments, 16384, tessPath + '.maxCurveSegments');
-    configInteger(tessellation.minRingPoints, 3, 16384, tessPath + '.minRingPoints');
-    configInteger(tessellation.maxRingPoints, tessellation.minRingPoints, 16384, tessPath + '.maxRingPoints');
-    configInteger(tessellation.minLinePoints, 2, 16384, tessPath + '.minLinePoints');
+    configInteger(tessellation.maxRingPoints, 3, 16384, tessPath + '.maxRingPoints');
 
     validateNoiseByType(noiseByType, path + '.noiseByType');
-    validateNumbers(plaza, path + '.plaza', { depth: positive, cornerRoundness: fraction });
+    validateNumbers(junction, path + '.junction', { depth: positive });
     validateNumbers(junctionProps, path + '.junctionProps', { wellSizeRatio: positive, signpostSizeRatio: positive });
     validateNumbers(roadCurbs, path + '.roadCurbs', {
         // Массив камней выделяется пропорционально длине контура / длине блока.
@@ -271,6 +312,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     validateNumbers(roadBollards, path + '.roadBollards', { heightRatio: positive });
     validateNumbers(spots, path + '.spots', { precision: [0.01, Infinity], roadSampleStep: [0.1, Infinity], centerBias: fraction });
 
+    validateNumbers(params.garden, path + '.garden', { scale: [0.3, 1], groundLevel: fraction, flattenStrength: fraction });
     validateNumbers(nature.clearance, path + '.nature.clearance', {});
     for (const category of ['trees', 'bushes', 'rocks'] as const) {
         const base = path + '.nature.' + category;
@@ -351,11 +393,12 @@ export function serializeGeometryParams(params: GeometryParams): string {
     return JSON.stringify(params, null, 2) + '\n';
 }
 
-/** Стены, застройка, природа и столбики строятся поверх бандла и имеют собственные зависимости. */
+/** Толщина включённых стен влияет на резерв у садов. Остальной декор строится поверх бандла. */
 export function hashGeometryParams(params: GeometryParams, mode: 'all' | 'tile' = 'all'): string {
-    const { shapes, tessellation, noise, noiseByType, plaza, junctionProps, roadCurbs, spots, mesh } = params;
+    const { shapes, tessellation, noise, noiseByType, junction, junctionProps, roadCurbs, spots, mesh, garden, walls } = params;
     const source = mode === 'tile'
-        ? { shapes, tessellation, noise, noiseByType, plaza, junctionProps, roadCurbs, spots, mesh }
+        ? { shapes, tessellation, noise, noiseByType, junction, junctionProps, roadCurbs, spots, mesh, garden,
+            gardenWallWidth: walls.enabled ? walls.wall.width : 0 }
         : params;
     return fnv1a(JSON.stringify(source, (_, value: unknown) =>
         configRecord(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value

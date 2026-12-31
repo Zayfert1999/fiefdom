@@ -10,7 +10,9 @@ import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { tileYaw, type TileMeshData, type TileModelSite } from '@/geometry/tile/tileMesh';
 import type { TilePlacement, InstanceHit } from '@/renderer3d/tiles/TileMeshObjects';
 import { useSurfaceMaterial } from '../materials/surfaceMaterials';
-import { getTileModel, junctionModelScale } from './tileModelRegistry';
+import { useShadowCaster } from '../lighting/shadowInvalidation';
+import { junctionModelScale } from '@/geometry/tile/decorBounds';
+import { getTileModel, hasTileModel, useTileDecorReady } from './tileModelRegistry';
 
 const skipRaycast = () => {};
 const origin: readonly TilePlacement[] = [{ key: 'origin', col: 0, row: 0, rotation: 0 }];
@@ -28,11 +30,12 @@ function ModelBatch({ site, wireframe, placements = origin, onHover, onClick }: 
   const { geometry } = getTileModel(site.kind);
   const material = useSurfaceMaterial('structure', wireframe);
   const ref = useRef<THREE.InstancedMesh>(null);
+  useShadowCaster(geometry, placements, site, wireframe);
   useLayoutEffect(() => {
     const batch = ref.current;
     if (!batch) return;
     const tile = new THREE.Object3D();
-    const scale = site.kind === 'monastery' ? site.size : junctionModelScale(site.kind, site.size);
+    const scale = (site.kind === 'monastery' || site.kind === 'garden') ? site.worldScale : junctionModelScale(site.kind, site.size);
     const local = new THREE.Matrix4().makeScale(scale, scale, scale);
     local.premultiply(new THREE.Matrix4().makeRotationY(tileYaw(site.rotation)));
     local.setPosition(site.x, site.y, site.z);
@@ -60,7 +63,9 @@ function ModelBatch({ site, wireframe, placements = origin, onHover, onClick }: 
 }
 
 export function TileModels({ mesh, ...props }: ModelProps & { mesh: TileMeshData }) {
+  const ready = useTileDecorReady();
   return <>{mesh.modelSites?.map(site =>
+    (site.kind === 'monastery' || site.kind === 'garden' || (ready && hasTileModel(site.kind))) &&
     <ModelBatch key={site.id} site={site} {...props} />
   )}</>;
 }

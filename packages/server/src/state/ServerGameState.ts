@@ -9,8 +9,9 @@ import { initializeGame } from '@fiefdom/shared/game/initializeGame';
 import type { GameConfig } from '@fiefdom/shared/game/gameConfig';
 import type { ResolvedGameContent } from '@fiefdom/shared/content/types';
 import { finalizeRegions } from '@fiefdom/shared/game/applyRegions';
-import { applyMove, type MovePlacement } from '@fiefdom/shared/game/applyMove';
-import type { ClockState, SerializedGameState } from '@fiefdom/shared/serialization/serialization';
+import { applyMove } from '@fiefdom/shared/game/applyMove';
+import type { MoveAction, MovePlacement } from '@fiefdom/shared/game/moveActions';
+import { serializePlayer, type ClockState, type SerializedGameState } from '@fiefdom/shared/serialization/serialization';
 import { logger } from '../utils/logger';
 
 export type ServerPhase = 'lobby' | 'playing' | 'gameOver';
@@ -27,8 +28,7 @@ export class ServerGameState {
   public revision = 0;
 
   /**
-   * 🚪 Игроки, выбывшие из партии (вышли сами или пропустили слишком много ходов
-   * офлайн). В очереди ходов они пропускаются автоматически и без таймера,
+   * 🚪 Игроки, выбывшие из партии (вышли сами или исчерпали банк времени). В очереди ходов они пропускаются автоматически и без таймера,
    * но их очки и миплы на доске остаются и учитываются в финальном подсчёте.
    */
   private leftPlayerIds = new Set<string>();
@@ -92,9 +92,9 @@ export class ServerGameState {
   }
 
   /** Успешный результат Shared публикуется целиком в одном синхронном шаге. */
-  commitMove(playerId: string, placement: MovePlacement, featureId: string | null) {
+  commitMove(playerId: string, placement: MovePlacement, action: MoveAction) {
     if (this.phase !== 'playing') return { ok: false, error: 'GAME_NOT_STARTED' } as const;
-    const result = applyMove(this, playerId, placement, featureId);
+    const result = applyMove(this, playerId, placement, action);
     if (!result.ok) return result;
     this.board = result.board;
     this.regionManager = result.regionManager;
@@ -108,16 +108,14 @@ export class ServerGameState {
   }
 
   /**
-   * Пропуск хода (таймаут или автопропуск).
-   * 🗑️ Тайл из руки ВЫБРАСЫВАЕТСЯ (в колоду не возвращается): иначе при игроках,
-   * которые не ходят, один и тот же тайл вечно ходил бы по кругу, а партия не заканчивалась.
+   * Сброс открытого тайла при окончательном выбывании его владельца.
+   * Тайл не возвращается в колоду.
    */
-  skipTurn(): void {
+  discardDrawnTile(): void {
     if (this.drawnTile) {
-      logger.info('[GameState]', `Тайл ${this.drawnTile.id} выброшен из-за пропуска хода`);
+      logger.info('[GameState]', `Тайл ${this.drawnTile.id} выброшен при выбывании игрока`);
       this.drawnTile = null;
     }
-    this.nextTurn();
   }
 
   // 🚪 ВЫБЫВШИЕ ИГРОКИ
@@ -161,7 +159,8 @@ export class ServerGameState {
 
   /** Применяет финальный подсчёт теми же правилами, что и локальный режим. */
   finalizeGame() {
-    const result = finalizeRegions(this.board, this.regionManager, this.players);
+    if (!this.content) throw new Error('Партия ещё не инициализирована');
+    const result = finalizeRegions(this.board, this.regionManager, this.players, this.content.scoreCategories);
     this.board = result.board;
     this.regionManager = result.regionManager;
     this.players = result.players;
@@ -200,7 +199,7 @@ export class ServerGameState {
       timedOutPlayerIds: this.timedOutIds,
       board: boardRecord,
       regionManager: this.regionManager.serialize(),
-      players: this.players,
+      players: this.players.map(serializePlayer),
       expansions: this.content.expansions.map(ref => ({ ...ref })),
       currentTurn: this.currentTurn,
       phase: this.phase,

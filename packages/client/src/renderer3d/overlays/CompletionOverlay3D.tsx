@@ -21,7 +21,7 @@ import {
 } from './CompletionSurface';
 
 type Area = ReturnType<typeof monasteryCompletionArea>;
-interface MonasteryPulse {
+interface NeighborhoodPulse {
   area: Area;
   clock: CompletionClock;
 }
@@ -38,7 +38,7 @@ interface BoardCompletionOverlayProps {
   fields: readonly FieldRegionMesh[];
   roads: RoadCompletionStates;
   cities: ReadonlyMap<string, CitySurfacePulse>;
-  monasteries: readonly MonasteryPulse[];
+  neighborhoods: readonly NeighborhoodPulse[];
   params: CompletionRenderParams;
 }
 
@@ -60,10 +60,10 @@ function fieldsByCell(fields: readonly FieldRegionMesh[]) {
   return index;
 }
 
-function prepareSurfaces({ tileAt, fields, roads, cities, monasteries, params }: BoardCompletionOverlayProps) {
+function prepareSurfaces({ tileAt, fields, roads, cities, neighborhoods, params }: BoardCompletionOverlayProps) {
   const cells = new Map<string, { x: number; y: number; pulses: TilePulse[] }>();
   const { delayPerTile, duration } = monasteryPulseTiming(params.monastery);
-  for (const { area, clock } of monasteries) {
+  for (const { area, clock } of neighborhoods) {
     for (const { key, x, y, distance } of area) {
       const cell = cells.get(key) ?? { x, y, pulses: [] };
       cell.pulses.push({ clock, delay: distance * delayPerTile, duration });
@@ -131,9 +131,9 @@ function prepareSurfaces({ tileAt, fields, roads, cities, monasteries, params }:
 }
 
 export const BoardCompletionOverlay = memo((props: BoardCompletionOverlayProps) => {
-  const { tileAt, fields, roads, cities, monasteries, params } = props;
-  const surfaces = useMemo(() => prepareSurfaces({ tileAt, fields, roads, cities, monasteries, params }),
-    [tileAt, fields, roads, cities, monasteries, params]);
+  const { tileAt, fields, roads, cities, neighborhoods, params } = props;
+  const surfaces = useMemo(() => prepareSurfaces({ tileAt, fields, roads, cities, neighborhoods, params }),
+    [tileAt, fields, roads, cities, neighborhoods, params]);
   return <>
     {surfaces.tiles.map(({ tile, key, surfaces }) => (
       <TileTransform key={key} x={tile.col} y={tile.row} rotation={tile.rotation}>
@@ -160,17 +160,19 @@ export const CompletionOverlay3D = memo(({ roads }: { roads: RoadCompletionState
 
   const detail = useMemo(() => {
     const cities = new Map<string, CitySurfacePulse>();
-    const monasteries: MonasteryPulse[] = [];
+    const neighborhoods: NeighborhoodPulse[] = [];
     for (const event of active) {
       const { region, startTime } = event;
-      if (!region.isComplete) continue;
+      // Последний тайл может одновременно окружить отзываемого аббата. Тип события
+      // сохраняет короткий показ отзыва и в этом случае.
+      if (!region.isComplete || region.reason === 'recall') continue;
       if (region.type === 'city') {
         const model = towns.find(town => town.rootKey === region.rootKey)?.model;
         if (!model?.wave) continue;
         const { center, distance } = model.wave;
         const wave = { center, ...cityPulseTiming(params.city.town, params, distance), clock: createCompletionClock(startTime) };
         for (const key of model.featureKeys) cities.set(key, wave);
-      } else if (region.type === 'monastery') {
+      } else if (region.type === 'monastery' || region.type === 'garden') {
         let area = confirmedAreas.get(event);
         if (!area) {
           const center = parseFeatureKey(region.rootKey);
@@ -178,12 +180,12 @@ export const CompletionOverlay3D = memo(({ roads }: { roads: RoadCompletionState
           area = monasteryCompletionArea(board, center.x, center.y);
           confirmedAreas.set(event, area);
         }
-        // Финальный подсчёт оценивает и незамкнутые монастыри.
+        // Финальный подсчёт оценивает и незамкнутые монастыри и сады.
         // В игре золотая волна соответствует физическому завершению.
-        if (area.length === 9) monasteries.push({ area, clock: createCompletionClock(startTime) });
+        if (area.length === 9) neighborhoods.push({ area, clock: createCompletionClock(startTime) });
       }
     }
-    return { cities, monasteries };
+    return { cities, neighborhoods };
   }, [active, board, params, towns]);
 
   const tileAt = useMemo(() => (key: string) => {
@@ -192,7 +194,7 @@ export const CompletionOverlay3D = memo(({ roads }: { roads: RoadCompletionState
     if (tile && bundle) return { bundle, col: tile.x, row: tile.y, rotation: tile.rotation };
   }, [board]);
 
-  if (!roads.size && !detail.cities.size && !detail.monasteries.length) return null;
+  if (!roads.size && !detail.cities.size && !detail.neighborhoods.length) return null;
   return <BoardCompletionOverlay tileAt={tileAt} fields={terrain.regions} roads={roads} params={params} {...detail} />;
 });
 CompletionOverlay3D.displayName = 'CompletionOverlay3D';

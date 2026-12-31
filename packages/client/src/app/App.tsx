@@ -1,7 +1,9 @@
 /** Корневая композиция клиента: экраны, доска и подключение аудио к игровому состоянию. */
+import { useTranslation } from 'react-i18next';
 import { Bug } from 'lucide-react';
 import { useEffect, useRef, useState, useMemo, useCallback, lazy, Suspense } from 'react';
 import { useGameStore } from '@/state/useGameStore';
+import { ownsTurn as playerOwnsTurn } from '@/state/unitActionSelectors';
 import { getValidPlacementCells } from '@fiefdom/shared/game/tileUtils';
 import { HOTKEY_DEFINITIONS } from '../ui/hotkeys/hotkeys';
 import { useHotkeys } from '@/ui/hotkeys/useHotkeys';
@@ -16,10 +18,11 @@ import { MainMenu } from '@/ui/menu/MainMenu';
 import { ReconnectingOverlay } from '@/ui/common/ReconnectingOverlay';
 import { ToastContainer } from '@/ui/common/ToastContainer';
 import { useLocalClock } from '@/app/useLocalClock';
-import { useActivityReporter } from '@/network/useActivityReporter';
 import { startGameAudio } from '@/audio/audioEvents';
 import { audioManager } from '@/audio/audioManager';
 import { diagnosticSource, logger } from '@/utils/logger';
+import { guardUpdates } from '@/pwa/runtime';
+import { useGameLifecycle } from '@/pwa/useGameLifecycle';
 
 // Ленивый импорт
 const LocalLobby = lazy(() => import('@/ui/lobby/LocalLobby').then(m => ({ default: m.Lobby })));
@@ -35,7 +38,10 @@ const GeometrySandbox = import.meta.env.DEV
 const GameBoard3D = lazy(() => import('@/renderer3d/board/GameBoard3D').then(m => ({ default: m.GameBoard3D })));
 
 // 🌟 Fallback для Suspense — минимальный, не мешает UX
-const LazyFallback = () => <div className={stylesDebugger.loading} role="status">Загрузка…</div>;
+function LazyFallback() {
+  const { t } = useTranslation();
+  return <div className={stylesDebugger.loading} role="status">{t('common.loading')}</div>;
+}
 
 /**
  * 🌟 Корень приложения: экраны + toast-уведомления поверх любого экрана
@@ -44,6 +50,12 @@ const LazyFallback = () => <div className={stylesDebugger.loading} role="status"
  */
 export default function App() {
   useEffect(startGameAudio, []);
+  useGameLifecycle();
+  useEffect(() => guardUpdates(() => {
+    const state = useGameStore.getState();
+    return state.phase === 'lobby' && state.lobbyScreen === 'modeSelect' && state.roomId === null &&
+      !state.isReconnectingToRoom;
+  }), []);
   useEffect(() => {
     const unregister = diagnosticSource('game', () => {
       const state = useGameStore.getState();
@@ -70,14 +82,6 @@ export default function App() {
     });
     return () => { unsubscribe(); unregister(); };
   }, []);
-  useEffect(() => {
-    const onVisibilityChange = () => {
-      if (document.hidden) useGameStore.getState().skipScoreAnimations();
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    onVisibilityChange();
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, []);
   return (
     <>
       <AppScreens />
@@ -103,7 +107,6 @@ function AppScreens() {
   }, [debugOpen]);
   // 🕐 Часы локальной игры и сигнал «я на месте» для онлайн-игры (каждый сам решает, нужен ли он)
   useLocalClock();
-  useActivityReporter();
 
   // 🎯 ЗНАЧЕНИЯ — рендеримся только когда меняются
   const drawnTile = useGameStore(s => s.drawnTile);
@@ -174,8 +177,8 @@ function AppScreens() {
     const state = useGameStore.getState();
     if (state.phase === 'placeTile' && state.previewTile) {
       state.confirmPreview();
-    } else if (state.phase === 'placeMeeple') {
-      state.confirmMeeple();
+    } else if (state.phase === 'unitAction') {
+      state.confirmUnitAction();
     }
   }, []);
 
@@ -183,7 +186,7 @@ function AppScreens() {
     const state = useGameStore.getState();
     if (state.phase === 'placeTile' && state.previewTile) {
       state.cancelPreview();
-    } else if (state.phase === 'placeMeeple') {
+    } else if (state.phase === 'unitAction') {
       state.rollbackMove();
     }
   }, []);
@@ -193,11 +196,10 @@ function AppScreens() {
   }, []);
 
   // ⌨️ РЕГИСТРАЦИЯ ХОТКЕЕВ
-  const ownsTurn = useGameStore(s => s.roomId === null ||
-    (s.isConnected && !s.isReconnecting && s.players[s.currentTurn]?.id === s.playerId));
+  const ownsTurn = useGameStore(playerOwnsTurn);
   const isGameLocked = !ownsTurn || phase === 'endTurn';
 
-  const confirmEnabled = (!isGameLocked && phase === 'placeTile' && previewTile !== null) || (ownsTurn && phase === 'placeMeeple');
+  const confirmEnabled = (!isGameLocked && phase === 'placeTile' && previewTile !== null) || (ownsTurn && phase === 'unitAction');
   const rotateEnabled = !isGameLocked && phase === 'placeTile' && previewTile !== null;
 
   useHotkeys([

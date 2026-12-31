@@ -1,12 +1,7 @@
-/** Редактирует флаги и сохраняет общий файл настроек рендера, включая строительство дорог. */
-import { useState } from 'react';
+/** Редактирует параметры флагов в общем пресете рендера. */
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
-import {
-  parseRenderParams, RENDER_PARAMS, RENDER_PARAMS_FILE,
-  RENDER_PARAMS_ROUTE, serializeRenderParams, type FlagWindParams, type RenderParams,
-} from '@/renderer3d/config/renderParams';
+import type { FlagWindParams, RenderParams } from '@/renderer3d/config/renderParams';
 import { ParamGroup } from '../ParamGroup';
-import { SandboxParamsBar } from '../SandboxParamsBar';
 import { ParamCheckbox, ParamSelect, ParamNumber } from './base';
 
 const colors = AVAILABLE_COLORS.map((value, i) => ({ value, label: `Игрок ${i + 1} · ${value}` }));
@@ -27,16 +22,14 @@ interface FlagControlsProps {
 }
 
 export function FlagControls({ params, onChange, color, onColorChange }: FlagControlsProps) {
-  const [saved, setSaved] = useState(RENDER_PARAMS);
   const { flags } = params.props;
-  const dirty = serializeRenderParams(saved) !== serializeRenderParams(params);
   const changeFlags = (patch: Partial<RenderParams['props']['flags']>) =>
     onChange({ ...params, props: { ...params.props, flags: { ...flags, ...patch } } });
   const changeWind = (patch: Partial<FlagWindParams>) =>
     changeFlags({ wind: { ...flags.wind, ...patch } });
 
   return (
-    <ParamGroup id="flags" title="Флаги" changed={dirty}>
+    <ParamGroup id="flags" title="Флаги">
       <ParamCheckbox label="Показывать флаги" checked={flags.enabled} onChange={enabled => changeFlags({ enabled })} />
       <ParamNumber label="Масштаб флагов" value={flags.scale} onChange={scale => changeFlags({ scale })} />
       <ParamNumber label="Момент появления флагов" value={flags.appearFrom} onChange={appearFrom => changeFlags({ appearFrom })} />
@@ -47,10 +40,6 @@ export function FlagControls({ params, onChange, color, onColorChange }: FlagCon
       {windFields.map(([key, label]) => (
         <ParamNumber key={key} label={label} value={flags.wind[key]} onChange={value => changeWind({ [key]: value })} />
       ))}
-      <SandboxParamsBar params={params} filePath={RENDER_PARAMS_FILE} route={RENDER_PARAMS_ROUTE}
-        dirty={dirty} fileWarnings={[]} parse={parseRenderParams} serialize={serializeRenderParams}
-        onSaved={setSaved} onLoad={onChange} onRevert={() => onChange(saved)}
-        onResetDefaults={() => onChange(RENDER_PARAMS)} />
     </ParamGroup>
   );
 }

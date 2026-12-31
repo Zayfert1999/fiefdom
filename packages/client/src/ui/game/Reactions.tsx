@@ -1,11 +1,12 @@
 /** Временные реакции живут только в HUD текущей сетевой партии. */
+import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import { SmilePlus, X } from 'lucide-react';
 import { REACTIONS, REACTION_MS, type PlayerReaction, type Reaction } from '@fiefdom/shared/protocol/events';
 import { getSocket } from '@/network/socket';
 import styles from './game.module.css';
 
-const labels = ['Хороший ход', 'Браво', 'Смешно', 'Удивление', 'Грустно', 'Злюсь', 'Думаю', 'Любовь'];
+const labels = ["reactions.goodMove", "reactions.bravo", "reactions.funny", "reactions.surprised", "reactions.sad", "reactions.angry", "reactions.thinking", "reactions.love"];
 
 export function useReactions(roomId: string | null) {
     const [active, setActive] = useState(new Map<string, Reaction>());
@@ -44,6 +45,7 @@ export function useReactions(roomId: string | null) {
 }
 
 export function ReactionPicker({ disabled }: { disabled: boolean }) {
+  const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const box = useRef<HTMLDivElement>(null);
     useEffect(() => {
@@ -66,13 +68,13 @@ export function ReactionPicker({ disabled }: { disabled: boolean }) {
     }, [open]);
     return (
         <div ref={box} className={styles.reactionPicker} data-camera-occluder>
-            <button type="button" className={styles.controlButton} aria-label="Реакции"
+            <button type="button" className={styles.controlButton} aria-label={t("reactions.title")}
                 disabled={disabled} aria-expanded={open} onClick={() => setOpen(!open)}>
                 {open ? <X aria-hidden="true" /> : <SmilePlus aria-hidden="true" />}
             </button>
-            {open && <div role="group" aria-label="Выберите реакцию">
+            {open && <div role="group" aria-label={t("reactions.choose")}>
                 {REACTIONS.map((face, i) => (
-                    <button type="button" key={face} aria-label={labels[i]} disabled={disabled}
+                    <button type="button" key={face} aria-label={t(labels[i])} disabled={disabled}
                         onClick={() => {
                             setOpen(false);
                             box.current?.querySelector('button')?.focus();

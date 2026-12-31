@@ -14,9 +14,14 @@
 import { rotateFeatures } from '@fiefdom/shared/game/tileUtils';
 import type { RegionManager } from '@fiefdom/shared/game/regionManager';
 import type { FeatureType, PlacedTile, Player, PreviewTile } from '@fiefdom/shared/game/types';
+import type { GameStore } from '@/state/useGameStore';
 
 /** Цвет игрока, которого нет в списке (как в SVG-версии) */
 const UNKNOWN_OWNER_COLOR = '#ffffff';
+
+export function selectFieldHighlights({ content, showRegions }: Pick<GameStore, 'content' | 'showRegions'>): boolean {
+  return showRegions && (content?.scoreCategories.some(({ id }) => id === 'field') ?? false);
+}
 
 export interface FeatureHighlight {
   readonly featureId: string;
@@ -38,9 +43,10 @@ export interface RegionHighlights {
 
 export interface HighlightInput {
   readonly board: ReadonlyMap<string, PlacedTile>;
-  readonly regionManager: Pick<RegionManager, 'getFeatureOwners' | 'getMetadata'>;
+  readonly regionManager: Pick<RegionManager, 'getFeatureOwners' | 'getMetadata' | 'getMajorityWeights'>;
   readonly players: readonly Pick<Player, 'id' | 'color'>[];
   readonly visibleFeatureTypes: readonly FeatureType[];
+  readonly showFieldHighlights: boolean;
   readonly previewTile: PreviewTile | null;
   /** Ключ "x,y" тайла, который сейчас падает (анимация установки): его подсветку пропускаем */
   readonly skipTileKey: string | null;
@@ -63,8 +69,10 @@ export function regionColors(
   const meta = regionManager.getMetadata(featureKey);
   if (!meta) return null;
 
-  const countOf = (id: string): number => (meta.isScored ? meta.scoredMeepleCounts : meta.meepleCounts).get(id) ?? 0;
+  const weights = regionManager.getMajorityWeights(meta.isScored ? meta.scoredUnitCounts : meta.unitCounts);
+  const countOf = (id: string): number => weights.get(id) ?? 0;
   const maxCount = Math.max(...owners.map(countOf));
+  if (maxCount <= 0) return null;
   const dominant = owners.filter((id) => countOf(id) === maxCount);
   const colors = dominant.map((id) => players.find((p) => p.id === id)?.color ?? UNKNOWN_OWNER_COLOR);
 
@@ -73,7 +81,9 @@ export function regionColors(
 }
 
 export function computeRegionHighlights(input: HighlightInput): RegionHighlights {
-  const { board, regionManager, players, visibleFeatureTypes, previewTile, skipTileKey, fieldRegions } = input;
+  const { board, regionManager, players, visibleFeatureTypes, showFieldHighlights, previewTile, skipTileKey, fieldRegions } = input;
+  const isVisible = (type: FeatureType) =>
+    visibleFeatureTypes.includes(type) && (type !== 'field' || showFieldHighlights);
   const fieldsInRegions = fieldRegions !== undefined;
 
   const byTile = new Map<string, FeatureHighlight[]>();
@@ -83,7 +93,7 @@ export function computeRegionHighlights(input: HighlightInput): RegionHighlights
 
     const list: FeatureHighlight[] = [];
     for (const feature of tile.features) {
-      if (!visibleFeatureTypes.includes(feature.type)) continue;
+      if (!isVisible(feature.type)) continue;
       // Поля при рельефе рисуются общим мешем региона — их подсвечивает fieldRegions
       if (fieldsInRegions && feature.type === 'field') continue;
       const colors = regionColors(regionManager, `${tileKey}:${feature.id}`, players);
@@ -95,7 +105,7 @@ export function computeRegionHighlights(input: HighlightInput): RegionHighlights
   // Регион полей — один меш на несколько фич: берём цвета первой фичи с владельцем
   // (фичи одного меша — один игровой регион, у них общие владельцы)
   const fieldHighlights = new Map<string, readonly string[]>();
-  if (fieldRegions && visibleFeatureTypes.includes('field')) {
+  if (fieldRegions && isVisible('field')) {
     for (const region of fieldRegions) {
       for (const featureKey of region.featureKeys) {
         const colors = regionColors(regionManager, featureKey, players);
@@ -111,7 +121,7 @@ export function computeRegionHighlights(input: HighlightInput): RegionHighlights
   if (previewTile) {
     const tileKey = `${previewTile.x},${previewTile.y}`;
     for (const feature of rotateFeatures(previewTile.tile.features, previewTile.rotation)) {
-      if (!visibleFeatureTypes.includes(feature.type)) continue;
+      if (!isVisible(feature.type)) continue;
       const colors = regionColors(regionManager, `${tileKey}:${feature.id}`, players);
       if (colors) preview.push({ featureId: feature.id, colors });
     }

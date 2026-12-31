@@ -3,7 +3,7 @@ import type { Point, Polygon } from '@fiefdom/shared/geometry/types';
 import { pointInPolygon } from '../../math/pointInPolygon';
 import { clamp, dist, lerp, segmentsNear, type Segment } from './townSpatial';
 import type { TownParams } from './townParams';
-import type { TownStreet, TownHouse } from './townGeometry';
+import type { TownStreet, TownHouse, TownSquare } from './townGeometry';
 import type { GateSpec, TowerSpec } from '../walls/wallLayout';
 
 function unit(a: Point, b: Point): Point {
@@ -82,6 +82,7 @@ interface HouseInput {
     readonly inset: number;
     readonly center: Point;
     readonly radius: number;
+    readonly squares: readonly TownSquare[];
     readonly streets: readonly TownStreet[];
     readonly params: TownParams;
     readonly rnd: () => number;
@@ -102,7 +103,7 @@ export function placeHouses(input: HouseInput) {
 
     const fits = (o: Box): boolean => {
         if (!pointInPolygon([o.x, o.z], polygon) || bounds.some(([a, b]) => boxNearSegment(o, a, b, inset))) return false;
-        if (R > 0 && boxPointGap(o, c) < R + params.square.gap) return false;
+        if (input.squares.some(q => boxPointGap(o, [q.x, q.z]) < q.radius + params.square.gap)) return false;
         if (towers.some(tower => boxPointGap(o, [tower.x, tower.z]) < tower.radius + 0.6)) return false;
         if (gateBoxes.some(gate => boxesOverlap(o, gate, 0.6))) return false;
         if (streetSegments.some(({ a, b, radius }) => boxNearSegment(o, a, b, radius))) return false;

@@ -1,15 +1,14 @@
-// 🌟 Универсальный менеджер сохранений игры.
+/** Текущий формат локальных сохранений и работа с localStorage. */
 // Инкапсулирует сериализацию/десериализацию состояния
 // и работу с localStorage по ключам.
 
 import { logger } from '@/utils/logger';
-import type { PlacedTile, TileInstance, Player } from '@fiefdom/shared/game/types';
+import type { PlacedTile, TileInstance, Player, PlayerProfile } from '@fiefdom/shared/game/types';
 import type { ExpansionRef, ResolvedGameContent } from '@fiefdom/shared/content/types';
-import { resolveGameContent, restoreGameContent } from '@fiefdom/shared/content/resolveGameContent';
+import { restoreGameContent } from '@fiefdom/shared/content/resolveGameContent';
 import { toast } from '@/state/useToastStore';
-import { checkRegionCompleteness, calculateMonasteryPoints } from '@fiefdom/shared/game/scoring';
-import { RegionManager } from '@fiefdom/shared/game/regionManager';
-import type { SerializedRegionManager } from '@fiefdom/shared/serialization/serialization';
+import type { RegionManager } from '@fiefdom/shared/game/regionManager';
+import { deserializePlayer, restoreBoardState, serializePlayer, type SerializedPlayer, type SerializedRegionManager } from '@fiefdom/shared/serialization/serialization';
 import type { GamePhase, LastPlacedTile } from '@/state/types';
 import type { TimeControl } from '@fiefdom/shared/game/fischerClock';
 
@@ -22,12 +21,10 @@ export const SAVE_KEYS = {
 } as const;
 
 export type SaveKey = typeof SAVE_KEYS[keyof typeof SAVE_KEYS];
+const SAVE_VERSION = 4;
 
 // 🕐 ЧАСЫ В СОХРАНЕНИИ
-/**
- * Состояние шахматных часов локальной партии. Поле опционально: сохранения, сделанные
- * до появления часов, его не содержат (партия продолжится со свежими банками).
- */
+/** Состояние шахматных часов локальной партии на момент сохранения. */
 export interface SavedClockState {
     /** Контроль времени партии; null — партия без таймера */
     timeControl: TimeControl | null;
@@ -39,12 +36,12 @@ export interface SavedClockState {
 
 // 📦 СТРУКТУРА СОХРАНЕНИЯ
 export interface SerializedLocalGame {
-    saveVersion: 1;
+    saveVersion: typeof SAVE_VERSION;
     expansions: readonly ExpansionRef[];
     // Игровое состояние
     board: Record<string, PlacedTile>;
     regionManager: SerializedRegionManager;
-    players: Player[];
+    players: SerializedPlayer[];
     deck: TileInstance[];
     currentTurn: number;
     phase: GamePhase;
@@ -58,7 +55,7 @@ export interface SerializedLocalGame {
     // Время игры
     gameStartTime: number | null;
     // Лобби (для восстановления)
-    lobbyPlayers: Omit<Player, 'score' | 'meepleCount' | 'pointsByCategory'>[];
+    lobbyPlayers: PlayerProfile[];
     // Часы (опционально: в старых сохранениях нет)
     clock?: SavedClockState;
     // Мета-данные
@@ -81,7 +78,7 @@ export interface GameStateForSave {
     showDeadCells: boolean;
     enabledDeckView: boolean;
     gameStartTime: number | null;
-    lobbyPlayers: Omit<Player, 'score' | 'meepleCount' | 'pointsByCategory'>[];
+    lobbyPlayers: PlayerProfile[];
     clock?: SavedClockState;
 }
 
@@ -89,7 +86,7 @@ export interface GameStateForSave {
 export interface DeserializedGameState {
     content: ResolvedGameContent;
     board: Map<string, PlacedTile>;
-    regionManager: SerializedRegionManager;  // Десериализуется в RegionManager на месте
+    regionManager: RegionManager;
     players: Player[];
     deck: TileInstance[];
     currentTurn: number;
@@ -101,7 +98,7 @@ export interface DeserializedGameState {
     showDeadCells: boolean;
     enabledDeckView: boolean;
     gameStartTime: number | null;
-    lobbyPlayers: Omit<Player, 'score' | 'meepleCount' | 'pointsByCategory'>[];
+    lobbyPlayers: PlayerProfile[];
     clock?: SavedClockState;
     savedAt: number;
 }
@@ -113,11 +110,11 @@ export interface DeserializedGameState {
  */
 export function serializeGameState(state: GameStateForSave): SerializedLocalGame {
     return {
-        saveVersion: 1,
+        saveVersion: SAVE_VERSION,
         expansions: state.content.expansions,
         board: Object.fromEntries(state.board),
         regionManager: state.regionManager.serialize(),
-        players: state.players,
+        players: state.players.map(serializePlayer),
         deck: state.deck,
         currentTurn: state.currentTurn,
         phase: state.phase,
@@ -139,83 +136,41 @@ export function serializeGameState(state: GameStateForSave): SerializedLocalGame
 /**
  * 🌟 Десериализует объект из сохранения.
  * Возвращает данные в формате, готовом для применения к store.
- * RegionManager десериализуется отдельно (нужен импорт класса).
  */
-/** Исторический формат хранил количество шаблона и мог не хранить зерно экземпляра. */
-type LegacyTile = Omit<TileInstance, 'geometrySeed'> & { geometrySeed?: string; quantity?: number };
-type SavedGameInput = Omit<SerializedLocalGame, 'saveVersion' | 'expansions' | 'deck' | 'drawnTile'> & {
+type SavedGameInput = Omit<SerializedLocalGame, 'saveVersion' | 'expansions'> & {
     saveVersion?: number;
     expansions?: unknown;
-    deck?: LegacyTile[];
-    drawnTile?: LegacyTile | null;
 };
 
-export function deserializeGameState(data: SavedGameInput): Omit<DeserializedGameState, 'regionManager'> & { regionManagerData: SerializedRegionManager } {
-    // Только сохранения до введения версий формата мигрируют к базовому набору.
-    const legacy = data.saveVersion === undefined && !Object.prototype.hasOwnProperty.call(data, 'expansions');
-    if (!legacy && data.saveVersion !== 1) throw new Error('Неизвестный формат сохранения');
-
-    const content = legacy ? resolveGameContent({ expansions: [] }) : restoreGameContent(data.expansions);
-    const definitions = new Map(content.tiles.map(tile => [tile.id, tile]));
-    const restoreShields = (id: string, features: TileInstance['features']): TileInstance['features'] => {
-        const definition = definitions.get(id);
-        if (!definition) throw new Error(`Тайл «${id}» отсутствует в составе партии`);
-        // Старые сохранения содержат только положение эмблемы. Игровое свойство
-        // восстанавливаем из каталога, сохраняя исходные споты и поворот фич.
-        const shieldIds = definition.features.filter(feature => feature.hasShield).map(feature => feature.id);
-        if (!shieldIds.some(id => features.some(feature => feature.id === id && feature.hasShield === undefined))) {
-            return features;
-        }
-        return features.map(feature => shieldIds.includes(feature.id) ? { ...feature, hasShield: true } : feature);
-    };
-    const restoreInstance = ({ id, features, geometrySeed }: LegacyTile): TileInstance => {
-        const restoredFeatures = restoreShields(id, features);
-        // До появления зерна геометрия использовала ID шаблона. Сохраняем этот результат.
-        if (legacy && geometrySeed === undefined) return { id, features: restoredFeatures, geometrySeed: id };
-        if (typeof geometrySeed !== 'string' || geometrySeed.length === 0) {
-            throw new Error(`Тайл «${id}» содержит некорректное зерно геометрии`);
-        }
-        return { id, features: restoredFeatures, geometrySeed };
-    };
-    const board = new Map(Object.entries(data.board));
-    for (const [key, tile] of board) {
-        const features = restoreShields(tile.templateId, tile.features);
-        if (features !== tile.features || tile.geometrySeed === undefined) {
-            board.set(key, { ...tile, features, geometrySeed: tile.geometrySeed ?? tile.templateId });
-        }
+export function deserializeGameState(data: SavedGameInput): DeserializedGameState {
+    if (data.saveVersion !== SAVE_VERSION) {
+        throw new Error('Неизвестный формат сохранения');
+    }
+    if (typeof data.showRegions !== 'boolean') {
+        throw new Error('Некорректная настройка подсветки полей');
     }
 
-    let regionManagerData = data.regionManager;
-    if (Object.values(regionManagerData.metadata).some(meta => meta.isComplete && meta.isScored === undefined)) {
-        const manager = RegionManager.deserialize(regionManagerData);
-        for (const [key, historical] of Object.entries(regionManagerData.metadata)) {
-            if (!historical.isComplete || historical.isScored !== undefined) continue;
-            const meta = manager.getMetadata(key);
-            if (!meta) continue;
-            const tile = board.get(key.split(':')[0]);
-            // Ранее финальный расчёт ставил флаг завершённости для открытых регионов.
-            // Сохраняем их очки и владельцев, а завершённость уточняем по доске.
-            meta.isComplete = meta.type === 'monastery'
-                ? !!tile && calculateMonasteryPoints(board, tile.x, tile.y).isComplete
-                : checkRegionCompleteness(board, manager, key, meta.type);
-        }
-        regionManagerData = manager.serialize();
+    const content = restoreGameContent(data.expansions);
+    const { board, regionManager } = restoreBoardState(data, content);
+    const phase: unknown = data.phase;
+    if (phase !== 'placeTile' && phase !== 'startTurn' && phase !== 'endTurn' && phase !== 'gameOver') {
+        throw new Error('Недопустимая фаза сохранённой партии');
     }
 
     return {
         content,
         board,
-        regionManagerData,
-        players: data.players,
-        deck: (data.deck ?? []).map(restoreInstance),
+        regionManager,
+        players: data.players.map(player => deserializePlayer(player, content.units, content.scoreCategories)),
+        deck: data.deck,
         currentTurn: data.currentTurn,
-        phase: data.phase as GamePhase,
-        drawnTile: data.drawnTile ? restoreInstance(data.drawnTile) : null,
+        phase,
+        drawnTile: data.drawnTile,
         totalTiles: data.totalTiles,
         lastPlacedTiles: new Map<string, LastPlacedTile>(
             Object.entries(data.lastPlacedTiles || {})
         ),
-        showRegions: data.showRegions ?? true,
+        showRegions: data.showRegions,
         showDeadCells: data.showDeadCells ?? true,
         enabledDeckView: data.enabledDeckView ?? true,
         gameStartTime: data.gameStartTime ?? null,
@@ -243,7 +198,7 @@ export function saveGameState(key: SaveKey, state: GameStateForSave): void {
  * 🌟 Загружает состояние игры по ключу.
  * Возвращает десериализованные данные или null.
  */
-export function loadGameState(key: SaveKey): Omit<DeserializedGameState, 'regionManager'> & { regionManagerData: SerializedRegionManager } | null {
+export function loadGameState(key: SaveKey): DeserializedGameState | null {
     try {
         const json = localStorage.getItem(key);
         if (!json) {
@@ -254,7 +209,7 @@ export function loadGameState(key: SaveKey): Omit<DeserializedGameState, 'region
         return deserializeGameState(data);
     } catch (e) {
         logger.error('storage', 'game-save-manager-error-3', 'Ошибка загрузки', { error: e });
-        toast.error(`Не удалось загрузить сохранение. ${e instanceof Error ? e.message : String(e)}`);
+        toast.error('errors.loadSave');
         return null;
     }
 }
@@ -288,6 +243,7 @@ export function getSaveMeta(key: SaveKey): {
         if (!json) return null;
 
         const data = JSON.parse(json);
+        if (data.saveVersion !== SAVE_VERSION) return null;
         if (data.phase === 'gameOver' || data.phase === 'lobby') return null;
 
         const boardSize = Object.keys(data.board || {}).length;

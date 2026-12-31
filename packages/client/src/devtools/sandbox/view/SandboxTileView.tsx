@@ -91,11 +91,11 @@ export const SandboxTileView = memo(({
       monasteryModel: getTileModel('monastery').metadata,
       garden: gardenPlacement(tile.garden, params.garden, getTileModel('garden').metadata.bounds),
       gardenWallWidth,
-      onRoadDiagnostic: layers.roadDiagnostics ? (id, info) => roadDiagnostics.set(id, info) : undefined,
+      onRoadDiagnostic: (id, info) => roadDiagnostics.set(id, info),
       onCityDiagnostic: info => { cityDiagnostic = info; },
     });
     return { result, roadDiagnostics, cityDiagnostic };
-  }, [tile.garden, params.garden, gardenWallWidth, generation.features, seed, noiseEnabled, params.noise, params.noiseByType, params.tessellation, params.junction, params.junctionProps, params.roadCurbs, shapes, layers.roadDiagnostics]);
+  }, [tile.garden, params.garden, gardenWallWidth, generation.features, seed, noiseEnabled, params.noise, params.noiseByType, params.tessellation, params.junction, params.junctionProps, params.roadCurbs, shapes]);
 
   // 🧱 ПОРЯДОК ОТРИСОВКИ
   const orderedFeatures = useMemo(
@@ -113,12 +113,12 @@ export const SandboxTileView = memo(({
         instanceIndex: tile.instanceIndex,
         seed,
         features: generation.features,
-        result,
+        result, roadDiagnostics,
         tessellation: params.tessellation,
         spots: params.spots,
         warnings: generation.warnings,
       }),
-    [tile.id, tile.instanceIndex, seed, generation.features, generation.warnings, result, params.tessellation, params.spots]
+    [tile.id, tile.instanceIndex, seed, generation.features, generation.warnings, result, roadDiagnostics, params.tessellation, params.spots]
   );
 
   return (
@@ -135,7 +135,7 @@ export const SandboxTileView = memo(({
             result={result}
             audit={audit}
             meepleRadius={params.spots.meepleRadius}
-            roadDiagnostics={roadDiagnostics}
+            roadDiagnostics={layers.roadDiagnostics ? roadDiagnostics : new Map()}
           />
           {cityDiagnostic && (
             <div data-city-diagnostic style={{ color: '#e5e7eb', fontSize: 12, padding: '4px 24px' }}>
@@ -144,7 +144,7 @@ export const SandboxTileView = memo(({
               {cityDiagnostic.problem && ` (${cityDiagnostic.problem.map(value => value.toFixed(2)).join(', ')})`}
             </div>
           )}
-          {roadDiagnostics.size > 0 && (
+          {layers.roadDiagnostics && roadDiagnostics.size > 0 && (
             <div style={{ color: '#e5e7eb', fontSize: 12, padding: '0 24px' }}>
               <ul style={{ margin: '0 0 4px', paddingLeft: 16 }}>
                 {[...roadDiagnostics].map(([id, { type, scale, reason, maxOffset }]) => (

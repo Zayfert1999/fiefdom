@@ -125,7 +125,7 @@ function createPipeline(gl: WebGLRenderer, scene: Scene, camera: Camera) {
       ao.configuration.halfRes = profile.halfRes && !settings.neuralDenoise;
       ao.configuration.aoRadius = TILE_SIZE * settings.radiusTileRatio;
       ao.configuration.intensity = settings.intensity;
-      ao.configuration.screenSpaceRadius = settings.screenSpaceRadius;
+      ao.configuration.screenSpaceRadius = false;
       ao.setDisplayMode(mask ? 'AO' : 'Combined');
       output.material.uniforms.uAOMask.value = mask;
       gl.getDrawingBufferSize(size);

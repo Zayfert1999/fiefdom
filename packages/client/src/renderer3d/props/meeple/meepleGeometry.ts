@@ -105,3 +105,37 @@ export function useUnitGeometry(model: ReturnType<typeof getUnitModel>) {
 export function lyingMeepleOffset({ min, max }: THREE.Box3): [number, number, number] {
   return [0, -min.z, (min.y + max.y) / 2];
 }
+
+// Резерв до асинхронной загрузки. Проверяется по обеим игровым GLB.
+const initialFrame = { height: 23.6, hitRadius: 15 };
+const frames = new WeakMap<THREE.BufferGeometry, ReturnType<typeof measureUnitFrame>>();
+
+/** Радиус проекции измеряем по вершинам, чтобы не учитывать пустые углы габаритного бокса. */
+export function measureUnitFrame(geometry: THREE.BufferGeometry) {
+  const box = geometry.boundingBox!;
+  const centerY = lyingMeepleOffset(box)[2];
+  const vertices = geometry.getAttribute('position');
+  let standing = 0, lying = 0;
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i);
+    standing = Math.max(standing, Math.hypot(x, vertices.getZ(i)));
+    lying = Math.max(lying, Math.hypot(x, vertices.getY(i) - centerY));
+  }
+  // Для камеры, очков и выбора сохраняем общий запас обеих поз без скачка при повороте.
+  return {
+    height: Math.max(box.max.y, box.max.z - box.min.z),
+    hitRadius: Math.max(initialFrame.hitRadius, Math.max(standing, lying) / Math.cos(Math.PI / 12)),
+    standing, lying,
+  };
+}
+
+export function unitFrame(unitType: UnitTypeId) {
+  const geometry = getUnitModel(unitType).getSnapshot();
+  if (!geometry) return initialFrame;
+  let frame = frames.get(geometry);
+  if (!frame) {
+    frame = measureUnitFrame(geometry);
+    frames.set(geometry, frame);
+  }
+  return frame;
+}

@@ -65,14 +65,9 @@ const geometryShape = {
     curveDensity: numeric,
     minCurveSegments: numeric,
     maxCurveSegments: numeric,
-    lineDensity: numeric,
     citySampleSpacing: numeric,
     roadSampleSpacing: numeric,
-    lineSubdivideThreshold: numeric,
-    subdivideBoundaryEdges: flag,
-    minRingPoints: numeric,
     maxRingPoints: numeric,
-    minLinePoints: numeric,
   },
   noise: { useSeedOffset: flag, offsetX: numeric, offsetY: numeric },
   noiseByType: {
@@ -285,15 +280,13 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
         entranceWidthRatio: [Number.MIN_VALUE, 1],
     });
     validateNumbers(tessellation, path + '.tessellation', {
-        curveDensity: [0.01, 100], lineDensity: [0.01, 100], citySampleSpacing: [0.1, Infinity], roadSampleSpacing: [0.1, Infinity],
+        curveDensity: [0.01, 100], citySampleSpacing: [0.1, Infinity], roadSampleSpacing: [0.1, Infinity],
     });
     // Ограничение рабочего бюджета: тесселяция выделяет массивы по числу вершин.
     const tessPath = path + '.tessellation';
     configInteger(tessellation.minCurveSegments, 1, 16384, tessPath + '.minCurveSegments');
     configInteger(tessellation.maxCurveSegments, tessellation.minCurveSegments, 16384, tessPath + '.maxCurveSegments');
-    configInteger(tessellation.minRingPoints, 3, 16384, tessPath + '.minRingPoints');
-    configInteger(tessellation.maxRingPoints, tessellation.minRingPoints, 16384, tessPath + '.maxRingPoints');
-    configInteger(tessellation.minLinePoints, 2, 16384, tessPath + '.minLinePoints');
+    configInteger(tessellation.maxRingPoints, 3, 16384, tessPath + '.maxRingPoints');
 
     validateNoiseByType(noiseByType, path + '.noiseByType');
     validateNumbers(junction, path + '.junction', { depth: positive });

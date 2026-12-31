@@ -31,10 +31,12 @@ import type { UnitTypeId } from '@fiefdom/shared/game/unitRegistry';
 import type { CompletionAnimation, UnitActionSelection } from '@/state/types';
 import { useGameStore } from '@/state/useGameStore';
 import { activeUnitDraft } from '@/state/unitActionSelectors';
-import { fieldSurfaceY, type BoardFieldTerrain } from '../../terrain/fieldTerrain';
+import { sampleMeshHeight } from '@/geometry/tile/tileMesh';
+import type { BoardFieldTerrain } from '../../terrain/fieldTerrain';
 import { clamp01, fromStorePoint, lerp, localToWorld } from '../../board/boardMath';
 import { unitTargetEvents } from '../../board/boardTap';
-import { MEEPLE_HEIGHT, UnitBody, useMeepleMaterial, useUnitVisual } from './MeepleModel';
+import { unitFrame } from './meepleGeometry';
+import { UnitBody, useMeepleMaterial, useUnitVisual } from './MeepleModel';
 import { UnitHitTarget } from './UnitHitTarget';
 import { resolveMeeplePlacement } from './spotUtils';
 import { getBundle } from '@/assets/tileGeometry';
@@ -103,7 +105,8 @@ const MeepleActor3D = memo(({ item, terrain, onSelect }: MeepleActor3DProps) => 
   const bundle = getBundle(item.templateId, item.geometrySeed);
   const fieldMesh = type === 'field' ? fieldContactMesh(terrain.regions, `${tileX},${tileY}:${featureId}`) : undefined;
   // Пока тайл падает, его собственный меш заменяет соответствующий участок поля.
-  const tileMesh = isDropping && bundle ? getSolidMesh(bundle) : bundle?.mesh;
+  const localField = type === 'field' && !fieldMesh && bundle?.fieldsOmitted;
+  const tileMesh = bundle && (isDropping || localField) ? getSolidMesh(bundle) : bundle?.mesh;
   const surface = useMemo(() => unitContactSurface(tileMesh, fieldMesh, featureId, type, tileX, tileY, rotation),
     [tileMesh, fieldMesh, featureId, type, tileX, tileY, rotation]);
   // Позиция: спот из геометрии → поворот тайла → мир; высота — поверхность фичи
@@ -113,9 +116,11 @@ const MeepleActor3D = memo(({ item, terrain, onSelect }: MeepleActor3DProps) => 
 
     const world = localToWorld(tileX, tileY, rotation, anchor.local);
     // Поле с рельефом — не плоскость: ставим на холм под мипл
-    const hill = type === 'field' && terrain.tiles ? fieldSurfaceY(terrain, world.x, world.z) : null;
+    const hill = type !== 'field' ? null
+      : fieldMesh ? sampleMeshHeight(fieldMesh, world.x, world.z)
+      : tileMesh ? sampleMeshHeight(tileMesh, anchor.local.x, anchor.local.y) : null;
     return { x: world.x, y: hill ?? anchor.surfaceY, z: world.z };
-  }, [bundle, featureId, type, stored.x, stored.y, tileX, tileY, rotation, terrain]);
+  }, [bundle, featureId, type, stored.x, stored.y, tileX, tileY, rotation, fieldMesh, tileMesh]);
 
   const overlay = item.featureType === 'monastery' || item.featureType === 'garden';
   const material = useMeepleMaterial(item.color, { transparent: true });
@@ -214,7 +219,7 @@ const MeepleActor3D = memo(({ item, terrain, onSelect }: MeepleActor3DProps) => 
         onPointerOut={interactive ? () => setHovered(false) : undefined}
       >
         <UnitBody visual={visual} material={material} overlay={overlay} />
-        {interactive && <UnitHitTarget name={recall ? `recall-${item.key}` : `selected-${item.key}`} overlay={overlay} />}
+        {interactive && <UnitHitTarget unitType={item.unitType} name={recall ? `recall-${item.key}` : `selected-${item.key}`} overlay={overlay} />}
       </group>
 
       {recall && <mesh name="recall-highlight" position={[0, 0.6, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={100}>
@@ -224,7 +229,7 @@ const MeepleActor3D = memo(({ item, terrain, onSelect }: MeepleActor3DProps) => 
       </mesh>}
 
       {completion && item.points !== undefined && (
-        <Html position={[0, MEEPLE_HEIGHT + 18, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+        <Html position={[0, unitFrame(item.unitType).height + 18, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
           <span className="board3d-points" style={{
             '--points-player-color': item.color,
             animationDuration: completion.finalScoring || isRecall

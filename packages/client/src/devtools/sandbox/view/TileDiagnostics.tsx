@@ -104,7 +104,7 @@ export const TileDiagnostics = memo(({ size, result, orderedFeatures, audit, war
   {audit.spots.size > 0 && (
     <details style={{ fontSize: 12, color: '#ccc' }}>
       <summary style={{ cursor: 'pointer', color: '#fff', fontWeight: 600 }}>
-        📍 Споты ({audit.spots.size}) · наименьший запас {audit.minSpotClearance.toFixed(1)} при радиусе мипла {meepleRadius}
+        📍 Споты ({audit.spots.size}) · наименьший запас {audit.minSpotClearance.toFixed(1)} при пороге {meepleRadius}
       </summary>
       <table style={{ borderCollapse: 'collapse', fontFamily: 'monospace', fontSize: 11.5, marginTop: 4 }}>
         <thead>

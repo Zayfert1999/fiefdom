@@ -6,13 +6,37 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it, vi } from 'vitest';
 import { logger } from '@/utils/logger';
 import * as modelLoader from '../../models/modelLoader';
-import { getUnitModel, loadMeepleGeometry, lyingMeepleOffset, prepareMeepleGeometry } from './meepleGeometry';
-import { MEEPLE_HEIGHT, MEEPLE_HIT_RADIUS } from './MeepleModel';
+import { getUnitModel, loadMeepleGeometry, lyingMeepleOffset, measureUnitFrame, prepareMeepleGeometry, unitFrame } from './meepleGeometry';
+import { getUnitFootprint } from '../../lighting/contactShadows/unitFootprint';
 
 async function readFigure(name: 'meeple' | 'abbot' = 'meeple') {
   const file = await readFile(new URL(`../../../../public/models/${name}.glb`, import.meta.url));
   return new GLTFLoader().parseAsync(Uint8Array.from(file).buffer, '');
 }
+
+it.each(['meeple', 'abbot'] as const)('рамка %s покрывает обе позы и опору контактной тени', async name => {
+  const geometry = prepareMeepleGeometry((await readFigure(name)).scene);
+  try {
+    const frame = measureUnitFrame(geometry);
+    expect(frame.height).toBeCloseTo(unitFrame(name).height, 4);
+    expect(frame.hitRadius).toBe(15);
+    expect(frame.standing).toBeCloseTo(name === 'meeple' ? 11.96 : 11.34, 2);
+    expect(frame.lying).toBeCloseTo(name === 'meeple' ? 14.354 : 14.4, 2);
+    const lying = new Matrix4().makeRotationX(-Math.PI / 2).setPosition(...lyingMeepleOffset(geometry.boundingBox!));
+    for (const pose of [new Matrix4(), lying]) {
+      const base = getUnitFootprint(geometry, pose, 0.15)!;
+      expect(base.baseY).toBeCloseTo(0, 4);
+      expect(Math.abs(base.centerX) + base.width / 2).toBeLessThan(frame.hitRadius);
+      expect(Math.abs(base.centerZ) + base.depth / 2).toBeLessThan(frame.hitRadius);
+    }
+    geometry.scale(2, 2, 2);
+    const larger = measureUnitFrame(geometry);
+    expect(larger.height).toBeCloseTo(2 * frame.height);
+    expect(larger.hitRadius).toBeGreaterThan(2 * frame.lying);
+  } finally {
+    geometry.dispose();
+  }
+});
 
 it('проверяет один статический меш, 380 треугольников и опору мипла из игрового GLB', async () => {
   const { scene, animations } = await readFigure();
@@ -31,7 +55,7 @@ it('проверяет один статический меш, 380 треуго�
     const bounds = geometry.boundingBox!;
     const size = bounds.getSize(new Vector3());
     expect(size.x).toBeCloseTo(23.1551, 2);
-    expect(size.y).toBeCloseTo(MEEPLE_HEIGHT, 2);
+    expect(size.y).toBeCloseTo(23.6, 2);
     expect(size.z).toBeCloseTo(8.2, 2);
     expect(bounds.min.y).toBeCloseTo(0, 3);
     expect(bounds.min.x + bounds.max.x).toBeCloseTo(0, 3);
@@ -51,7 +75,7 @@ it('проверяет один статический меш, 380 треуго�
       const x = position.getX(i);
       footprint = Math.max(footprint, Math.hypot(x, position.getZ(i)), Math.hypot(x, position.getY(i) - offset[2]));
     }
-    expect(MEEPLE_HIT_RADIUS * Math.cos(Math.PI / 12)).toBeGreaterThan(footprint);
+    expect(measureUnitFrame(geometry).hitRadius * Math.cos(Math.PI / 12)).toBeGreaterThan(footprint);
   } finally {
     geometry.dispose();
   }
@@ -72,7 +96,7 @@ it('использует отдельный GLB аббата с той же вы
     expect(animations).toHaveLength(0);
     const bounds = geometry!.boundingBox!;
     expect(bounds.min.y).toBeCloseTo(0, 3);
-    expect(bounds.max.y).toBeCloseTo(MEEPLE_HEIGHT, 3);
+    expect(bounds.max.y).toBeCloseTo(23.6, 3);
     expect(bounds.min.x + bounds.max.x).toBeCloseTo(0, 3);
     expect(bounds.min.z + bounds.max.z).toBeCloseTo(0, 3);
   } finally {

@@ -17,7 +17,7 @@ export {
     subtractPolygons, subtractOne, unionPolygons, intersectPolygons,
 } from './math/booleanOps';
 export {
-    tessellateArea, sampleCity, tessellateLine, tessellateFeature,
+    tessellateArea, sampleCity,
     computeLineNormals,
 } from './tile/tessellate';
 export type { TessellatedLine, TessellationParams } from './tile/tessellate';

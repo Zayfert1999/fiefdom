@@ -44,6 +44,10 @@ describe('глубина отдельного города', () => {
         const tile = { ...tileById(CITY_CAP), geometrySeed: 'cache' };
         const edited = { ...editCity(CITY_CAP, -22), geometrySeed: 'cache' };
         expect(tileBundleCacheKey(edited, GEOMETRY_PARAMS)).not.toBe(tileBundleCacheKey(tile, GEOMETRY_PARAMS));
+        const draft = structuredClone(GEOMETRY_PARAMS);
+        const key = tileBundleCacheKey(tile, draft);
+        draft.tessellation.roadSampleSpacing += 0.5;
+        expect(tileBundleCacheKey(tile, draft)).not.toBe(key);
     });
 
     it.each([[CITY_CAP, -22], [CITY_DIAG, 0]] as const)('меняет контур %s', (id, depth) => {

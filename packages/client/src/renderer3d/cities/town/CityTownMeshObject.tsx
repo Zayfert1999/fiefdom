@@ -11,8 +11,8 @@
 // `progress` — линейный прогресс анимации 0–1; числом (песочница) или функцией, которую зовут
 // каждый кадр (игра: время считается по часам, без перерисовки React).
 // Застройка не участвует в рейкасте: пикинг клеток и фич под ней остаётся доступен.
-import { TILE_SIZE } from '@fiefdom/shared/game/constants';
-import { getTileModel, junctionModelScale } from '../../tiles/tileModelRegistry';
+import { townModelScale } from '@/geometry/tile/decorBounds';
+import { getTileModel, hasTileModel, useTileDecorReady } from '../../tiles/tileModelRegistry';
 import { RENDER_PARAMS, type RenderParams } from '../../config/renderParams';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -230,14 +230,15 @@ function TownCenterProps({ sites, progress, stagger, wireframe, lift }: GrowthPr
   lift: number;
 }) {
   const ref = useTownGrowth<THREE.Group>(progress, 0, stagger);
-  useShadowCaster(sites, lift, wireframe);
+  const ready = useTileDecorReady();
+  useShadowCaster(sites, lift, wireframe, ready);
   const material = useSurfaceMaterial('structure', wireframe);
 
   return (
     <group ref={ref} position={[0, lift, 0]} dispose={null}>
-      {sites.map(({ x, z, kind }, index) => (
+      {ready && sites.map(({ x, z, kind }, index) => hasTileModel(kind) && (
         <mesh key={index} name={kind} position={[x, 0, z]} geometry={getTileModel(kind).geometry}
-          material={material} scale={kind === 'fountain' ? TILE_SIZE : junctionModelScale(kind, 6)}
+          material={material} scale={townModelScale(kind)}
           castShadow receiveShadow raycast={noRaycast} />
       ))}
     </group>

@@ -24,7 +24,7 @@ const renderShape = {
     monastery: brightnessPair, garden: brightnessPair, wells: brightnessPair, roadProps: brightnessPair,
   },
   ambientOcclusion: {
-    enabled: flag, intensity: numeric, radiusTileRatio: numeric, screenSpaceRadius: flag, neuralDenoise: flag,
+    enabled: flag, intensity: numeric, radiusTileRatio: numeric, neuralDenoise: flag,
     desktop: aoProfile, mobile: aoProfile,
   },
   renderer: { toneMappingExposure: numeric },

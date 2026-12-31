@@ -20,7 +20,7 @@ export const ShapeControls = memo(({ params, onChange, onReset }: ShapeControlsP
       <ParamSection title="Дорога">
         <ParamNumber
           label="Ширина" value={params.road.width}
-          hint="Если ширина больше радиуса мипла × 2, мипл помещается на дороге."
+          hint="Запас у спота близок к половине ширины дороги. Фигурка может выступать за её края."
           onChange={(v) => onChange('road', { width: v })}
         />
         <ParamNumber

@@ -1,9 +1,12 @@
 /** Глобальные настройки устройства для интерфейса и доски, независимые от партии. */
+import { RENDER_PARAMS } from '@/renderer3d/config/renderParams';
 import { create } from 'zustand';
 import { isLanguage, type LanguagePreference } from '@/i18n/languages';
 
 // Используем прежнюю запись, чтобы сохранить настройку теней у существующих игроков.
 const STORAGE_KEY = 'fiefdom.graphics.v1';
+
+export const isAOAvailable = () => RENDER_PARAMS.ambientOcclusion.enabled;
 
 interface DeviceSettings {
   dynamicShadows: boolean;

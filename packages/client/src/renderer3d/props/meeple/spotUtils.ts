@@ -10,7 +10,7 @@
 // Координаты на выходе — локальные логические [-50, 50] (центр тайла в 0,
 // поворот не применён).
 import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
-import { GARDEN_REGION_ID, type RegionType, type PlacedTile, type Player, type TileFeature } from '@fiefdom/shared/game/types';
+import { GARDEN_REGION_ID, type RegionType, type PlacedTile, type Player } from '@fiefdom/shared/game/types';
 import type { RegionManager } from '@fiefdom/shared/game/regionManager';
 import { checkUnitPlacement } from '@fiefdom/shared/game/moveActions';
 import { getUnitCount } from '@fiefdom/shared/game/unitInventory';
@@ -57,7 +57,7 @@ export function availableUnitSpots(tile: PlacedTile, regions: RegionManager, pla
       feature.type === 'garden' ? tile.gardenCenter : feature.meepleSpot);
     if (!placement) return [];
     return [{
-      feature,
+      feature, unitType,
       ...placement,
       world: localToWorld(tile.x, tile.y, tile.rotation, placement.local),
     }];
@@ -74,10 +74,5 @@ export function draftPlacementSpots(tile: PlacedTile, regions: RegionManager, pl
   }
   return [...targets].flatMap(([unitType, features]) =>
     availableUnitSpots(tile, regions, player, unitType)
-      .filter(({ feature }) => features.has(feature.id))
-      .map(spot => ({ ...spot, unitType })));
+      .filter(({ feature }) => features.has(feature.id)));
 }
-
-/** Фича тайла по id */
-export const findFeature = (features: readonly TileFeature[], featureId: string): TileFeature | undefined =>
-  features.find((feature) => feature.id === featureId);

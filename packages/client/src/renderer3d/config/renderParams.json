@@ -62,7 +62,6 @@
     "enabled": true,
     "intensity": 1,
     "radiusTileRatio": 0.07,
-    "screenSpaceRadius": false,
     "neuralDenoise": false,
     "desktop": {
       "quality": "Medium",

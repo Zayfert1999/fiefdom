@@ -90,7 +90,7 @@ describe('parseGeometryParams', () => {
         config.mesh.terrain.octaves = 1.5;
         expect(() => parseGeometryParams(config)).toThrow('geometryParams.mesh.terrain.octaves');
         config.mesh.terrain.octaves = GEOMETRY_PARAMS.mesh.terrain.octaves;
-        config.tessellation.maxRingPoints = config.tessellation.minRingPoints - 1;
+        config.tessellation.maxRingPoints = 2;
         expect(() => parseGeometryParams(config)).toThrow('geometryParams.tessellation.maxRingPoints');
     });
 

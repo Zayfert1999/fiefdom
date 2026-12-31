@@ -6,7 +6,8 @@ import { parseRenderParams, RENDER_PARAMS, RENDER_PARAMS_FILE, RENDER_PARAMS_ROU
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { generateGameSeed } from '@fiefdom/shared/prng/seedRandom';
 import { PAINTERLY_PALETTE } from '@/theme/renderPalette';
-import { parseGeometryParams, serializeGeometryParams, type GeometryParams } from '@/geometry/config/geometryParams';
+import { importGeometryPreset } from './importGeometryPreset';
+import { serializeGeometryParams, type GeometryParams } from '@/geometry/config/geometryParams';
 import { GEOMETRY_PARAMS_FILE } from '@/geometry/config/loadedGeometryParams';
 import type { SandboxParamsActions } from '../state/useSandboxParams';
 import type { TileDefinition } from '@fiefdom/shared/game/types';
@@ -191,7 +192,7 @@ export const ParamsPanel = ({
           key="geometry"
           filePath={GEOMETRY_PARAMS_FILE}
           route="__geometry-params"
-          parse={parseGeometryParams}
+          parse={importGeometryPreset}
           serialize={serializeGeometryParams}
           params={params}
           dirty={dirty}

@@ -20,8 +20,8 @@ export const SpotControls = memo(({ params, onChange, onReset }: SpotControlsPro
       дорога — середина видимого участка оси. Прежние ручные споты в данных не используются.
     </div>
     <ParamNumber
-      label="Радиус мипла" value={params.meepleRadius}
-      hint="Если запас вокруг спота меньше радиуса, аудит предупреждает: фигурка не помещается. У дорог запас ≈ половина ширины."
+      label="Запас у спота" value={params.meepleRadius}
+      hint="Радиус для аудита и резерва растительности. Отступ природы добавляется отдельно. На узкой дороге фигурка может выступать."
       onChange={(v) => onChange({ meepleRadius: v })}
     />
     <ParamNumber

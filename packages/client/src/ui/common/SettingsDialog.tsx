@@ -2,7 +2,7 @@
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, Keyboard } from 'lucide-react';
 import { useId, useState } from 'react';
-import { updateDeviceSettings, useDeviceSettings } from '@/state/graphicsSettings';
+import { isAOAvailable, updateDeviceSettings, useDeviceSettings } from '@/state/graphicsSettings';
 import { isLanguage, languages } from '@/i18n/languages';
 import { AudioSettingsControls } from './AudioSettingsControls';
 import { PushSettingsControls } from './PushSettingsControls';
@@ -43,10 +43,10 @@ export function SettingsDialog({ onClose, onOpenHotkeys }: { onClose: () => void
           <input type="checkbox" checked={dynamicShadows} onChange={event => updateDeviceSettings({ dynamicShadows: event.target.checked })} />
           {t("settings.shadows")}
         </label>
-        <label className={styles.settingsToggle}>
+        {isAOAvailable() && <label className={styles.settingsToggle}>
           <input type="checkbox" checked={ambientOcclusion} onChange={event => updateDeviceSettings({ ambientOcclusion: event.target.checked })} />
           {t("settings.ambientOcclusion")}
-        </label>
+        </label>}
       </div>
       <label className={styles.settingsToggle}>
         <input type="checkbox" checked={reduced} onChange={event => {

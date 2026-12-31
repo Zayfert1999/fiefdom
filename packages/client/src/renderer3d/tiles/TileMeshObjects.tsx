@@ -1,4 +1,5 @@
 /** Меши поверхностей тайлов и регионов, модели и атрибуты дорожного покрытия. */
+import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -13,8 +14,7 @@ import { encodeRoadState, getRoadVertexData, ROAD_SLOTS } from '@/renderer3d/mat
 import type { RoadCurbSegment } from '@/geometry/tile/roads/roadCurbs';
 import type { RoadSurfaceStates, Wave } from '@/renderer3d/roads/roadPlayback';
 
-/** Сторона тайла в мировых единицах */
-export const TILE_SIZE = 100;
+export { TILE_SIZE };
 
 /** Где и как стоит тайл на доске */
 export interface TilePlacement {

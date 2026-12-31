@@ -4,6 +4,7 @@
 // применяются к готовой геометрии.
 import { generateTileGeometry, type TileGeometryInput } from '../tile/generateTileGeometry';
 import { hashGeometryParams, type GeometryParams } from '../config/geometryParams';
+import { GEOMETRY_PARAMS } from '../config/loadedGeometryParams';
 import { buildTileBundle, type TileBundle } from '../tile/tileMesh';
 import type { ModelMetadata } from '../tile/types';
 import { computeTileSpots } from '../tile/spots';
@@ -14,8 +15,13 @@ const cache = new Map<string, TileBundle>();
 let hits = 0;
 let misses = 0;
 
+// Кэшируем только собственный глубоко замороженный пресет. Копии редактора
+// могут меняться без смены ссылки даже при замороженном верхнем уровне.
+const releaseHash = import.meta.env.PROD ? hashGeometryParams(GEOMETRY_PARAMS, 'tile') : undefined;
+
 export function tileBundleCacheKey(tile: TileGeometryInput, params: GeometryParams): string {
-    return JSON.stringify([tile.id, tile.geometrySeed, tile.garden, tile.features.map(({ id, depth }) => [id, depth]), hashGeometryParams(params, 'tile')]);
+    const hash = params === GEOMETRY_PARAMS && releaseHash !== undefined ? releaseHash : hashGeometryParams(params, 'tile');
+    return JSON.stringify([tile.id, tile.geometrySeed, tile.garden, tile.features.map(({ id, depth }) => [id, depth]), hash]);
 }
 
 /** Бандл тайла из кэша или построенный заново */

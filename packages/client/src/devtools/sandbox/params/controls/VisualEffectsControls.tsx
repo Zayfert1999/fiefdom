@@ -1,4 +1,5 @@
 /** Локальное сравнение материалов, контактных и динамических теней в Geometry Lab. */
+import { updateDeviceSettings, useDeviceSettings } from '@/state/graphicsSettings';
 import { useEffect, useState } from 'react';
 import { AO_QUALITIES, MODEL_GRADIENT_KINDS, type ModelGradientKind,
   type VisualParams } from '@/renderer3d/config/renderParams';
@@ -49,6 +50,7 @@ export function VisualEffectsControls({
   const changeField = (patch: Partial<typeof field>) => onChange({ ...params, fieldShading: { ...field, ...patch } });
   const changeHeight = (patch: Partial<typeof height>) => changeField({ heightGradient: { ...height, ...patch } });
   const changeModel = (patch: Partial<typeof model>) => onChange({ ...params, modelGradient: { ...model, ...patch } });
+  const deviceAO = useDeviceSettings(state => state.ambientOcclusion);
   const changeAO = (patch: Partial<typeof ao>) => onChange({ ...params, ambientOcclusion: { ...ao, ...patch } });
   const changeContact = (patch: Partial<typeof contact>) => onChange({ ...params, unitContactShadows: { ...contact, ...patch } });
   const changeVignette = (patch: Partial<typeof vignette>) => onChange({ ...params, vignette: { ...vignette, ...patch } });
@@ -96,8 +98,10 @@ export function VisualEffectsControls({
       <ParamNumber label="Окончание затухания" value={vignette.end} onChange={end => changeVignette({ end })} />
     </ParamSection>
     <ParamSection title="Ambient Occlusion" defaultOpen>
-      <ParamCheckbox label="Включить N8AO" checked={ao.enabled} onChange={enabled => changeAO({ enabled })} />
-      <ParamCheckbox label="Только маска AO" checked={mask} onChange={onMask} disabled={!ao.enabled} />
+      <ParamCheckbox label="Разрешить N8AO в пресете" checked={ao.enabled} onChange={enabled => changeAO({ enabled })} />
+      <ParamCheckbox label="AO на устройстве (включая игру)" checked={deviceAO} disabled={!ao.enabled}
+        onChange={ambientOcclusion => updateDeviceSettings({ ambientOcclusion })} />
+      <ParamCheckbox label="Только маска AO" checked={mask} onChange={onMask} disabled={!ao.enabled || !deviceAO} />
       <ParamNumber label="Интенсивность AO" value={ao.intensity} onChange={intensity => changeAO({ intensity })} />
       <ParamNumber label="Радиус AO (доля тайла)" value={ao.radiusTileRatio}
         onChange={radiusTileRatio => changeAO({ radiusTileRatio })} />

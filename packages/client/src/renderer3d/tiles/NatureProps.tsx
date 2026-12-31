@@ -11,7 +11,8 @@ import { sampleMeshHeight, tileYaw, type TileBundle, type TileMeshData } from '@
 import { localToWorld } from '../board/boardMath';
 import { useSurfaceMaterial } from '../materials/surfaceMaterials';
 import { fieldSurfaceY, type BoardFieldTerrain } from '../terrain/fieldTerrain';
-import { getTileModel, junctionModelScale, modelFootprintRadius, natureModels } from './tileModelRegistry';
+import { junctionRadius, modelFootprintRadius } from '@/geometry/tile/decorBounds';
+import { getTileModel, hasTileModel, useTileDecorReady, natureModels } from './tileModelRegistry';
 
 type NatureModels = typeof natureModels;
 type Name = { [K in keyof NatureModels]: keyof NatureModels[K] }[keyof NatureModels];
@@ -25,7 +26,7 @@ const model = (name: Name) => ({ name, radius: footprint(name) });
 let catalog: ReturnType<typeof makeCatalog> | undefined;
 function makeCatalog() {
   const footprints = <K extends keyof NatureModels>(category: K) =>
-    (Object.keys(natureModels[category]) as Name[]).map(model);
+    (Object.keys(natureModels[category]) as Name[]).filter(hasTileModel).map(model);
   return {
     trees: footprints('trees'),
     bushes: footprints('bushes'),
@@ -33,8 +34,8 @@ function makeCatalog() {
   };
 }
 
-const junction = ({ kind, size }: NonNullable<TileBundle['geometry']['junctionProps']>[number]) =>
-  footprint(kind) * junctionModelScale(kind, size);
+const junction = (site: NonNullable<TileBundle['geometry']['junctionProps']>[number]) =>
+  hasTileModel(site.kind) ? junctionRadius(site) : 0;
 
 interface NatureTile {
   readonly bundle: TileBundle;
@@ -96,9 +97,10 @@ function Batch({ name, matrices, material }: {
 
 export const NatureProps = memo(({ tiles, params = GEOMETRY_PARAMS, terrain, solidMesh, wireframe }: Props) => {
   const material = useSurfaceMaterial('structure', wireframe);
+  const ready = useTileDecorReady();
   const groups = useMemo(() => {
     const batches = new Map<Name, Matrix4[]>();
-    if (!params.nature.enabled) return batches;
+    if (!ready || !params.nature.enabled) return batches;
     const transform = new Object3D();
     for (const { bundle, col, row, rotation, seed } of tiles) {
       const { baseHeight, heights } = bundle.meshParams;
@@ -118,7 +120,7 @@ export const NatureProps = memo(({ tiles, params = GEOMETRY_PARAMS, terrain, sol
       }
     }
     return batches;
-  }, [tiles, params, terrain, solidMesh]);
+  }, [ready, tiles, params, terrain, solidMesh]);
   return <>{[...groups].map(([name, matrices]) =>
     <Batch key={name} name={name} matrices={matrices} material={material} />)}</>;
 });

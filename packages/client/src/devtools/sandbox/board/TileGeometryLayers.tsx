@@ -12,7 +12,7 @@ interface TileGeometryLayersProps {
   showVertices?: boolean;
   /** Рисовать вычисленные споты миплов и щиты из данных тайла */
   showSpots?: boolean;
-  /** Радиус фигурки мипла для кружка спота */
+  /** Радиус кружка запаса вокруг спота */
   spotRadius?: number;
 }
 

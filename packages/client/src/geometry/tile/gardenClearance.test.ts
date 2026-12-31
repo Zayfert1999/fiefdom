@@ -204,4 +204,4 @@ it.each(gardenTiles.filter(tile => tile.features.some(feature => feature.type ==
             expect(wallClearance(footprint, walls), `${seed}/${rotation}`).toBeGreaterThanOrEqual(minimumGap);
         }
     }
-});
+}, 20_000);

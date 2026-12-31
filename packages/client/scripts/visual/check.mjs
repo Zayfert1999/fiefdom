@@ -403,9 +403,13 @@ async function checkBrowser() {
       group.open = true;
       const find = text => [...group.querySelectorAll('label')].find(label => label.textContent.trim() === text).querySelector('input');
       find('Динамические тени').click();
-      const ao = find('Включить N8AO');
+      const ao = find('Разрешить N8AO в пресете');
       if (!ao.checked) ao.click();
-      find('Только маска AO').click();
+      const device = find('AO на устройстве (включая игру)');
+      if (!device.checked) device.click();
+      const mask = find('Только маска AO');
+      mask.click();
+      if (!mask.checked) throw new Error('Маска AO не включилась');
     })()`);
     await delay(500);
     const sandboxShot = await call('Page.captureScreenshot', { format: 'png' });

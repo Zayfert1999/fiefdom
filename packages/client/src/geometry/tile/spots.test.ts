@@ -185,12 +185,12 @@ describe('споты на тайлах', () => {
         expect([...again.spots]).toEqual([...first.spots]);
     });
 
-    it('меньший радиус мипла не создаёт предупреждений, больший ловит узкие фичи', () => {
+    it('меньший порог запаса не создаёт предупреждений, больший ловит узкие фичи', () => {
         const tile = tiles.find((t) => t.id === 'tile_CRRR')!;
         const roomy = auditTile(tile, { ...GENERATED, geometryParams: { ...GEOMETRY_PARAMS, spots: { ...GEOMETRY_PARAMS.spots, meepleRadius: 4 } } });
         const cramped = auditTile(tile, { ...GENERATED, geometryParams: { ...GEOMETRY_PARAMS, spots: { ...GEOMETRY_PARAMS.spots, meepleRadius: 14 } } });
         expect(roomy.issues.some((i) => i.code === 'spot-tight')).toBe(false);
-        // у дорог запас около половины ширины (10), для мипла радиусом 14 он мал
+        // у дорог запас около половины ширины, ниже порога 14
         expect(cramped.issues.some((i) => i.code === 'spot-tight')).toBe(true);
     });
 });

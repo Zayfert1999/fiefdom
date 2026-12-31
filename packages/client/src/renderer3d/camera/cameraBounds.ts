@@ -1,4 +1,5 @@
 /** Пространственные границы тайлов, завершённых регионов и панорамирования камеры. */
+import { decorBounds, junctionModelScale, townModelScale } from '@/geometry/tile/decorBounds';
 import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
 import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
 import type { CompletedRegion } from '@fiefdom/shared/game/scoring';
@@ -8,7 +9,7 @@ import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import { BOARD_TOP_Y } from '../board/boardRenderSettings';
 import { getTileModel } from '../tiles/tileModelRegistry';
 import { cellToWorld, parseFeatureKey } from '../board/boardMath';
-import { MEEPLE_HEIGHT } from '../props/meeple/MeepleModel';
+import { unitFrame } from '../props/meeple/meepleGeometry';
 import { unionBounds, type BoardBounds } from './cameraFraming';
 
 export const ground = tileBounds(0, 0);
@@ -27,7 +28,8 @@ export function tileBounds(x: number, y: number, radius = 0.5, height = BOARD_TO
 export function tileHeight(templateId: string, seed?: string) {
   const sites = getBundle(templateId, seed)?.mesh.modelSites ?? [];
   return sites.reduce((height, site) => site.kind === 'monastery' || site.kind === 'garden'
-    ? Math.max(height, site.y + getTileModel(site.kind).metadata.bounds.max[1] * site.size) : height, BOARD_TOP_Y);
+    ? Math.max(height, site.y + getTileModel(site.kind).metadata.bounds.max[1] * site.size)
+    : Math.max(height, site.y + decorBounds[site.kind].max[1] * junctionModelScale(site.kind, site.size)), BOARD_TOP_Y);
 }
 
 function cityHeight() {
@@ -38,7 +40,9 @@ function cityHeight() {
     : 0;
   const { houses } = town;
   const houseHeight = town.enabled ? (houses.wallHeightMax + houses.roofHeightMax) * houses.scale : 0;
-  return BOARD_TOP_Y + Math.max(wallHeight, houseHeight);
+  const decorHeight = town.enabled ? Math.max(...(['fountain', 'well_open', 'well_bucket', 'well_roof'] as const)
+    .map(kind => decorBounds[kind].max[1] * townModelScale(kind))) : 0;
+  return BOARD_TOP_Y + Math.max(wallHeight, houseHeight, decorHeight);
 }
 
 export function completionBounds(region: CompletedRegion, board: ReadonlyMap<string, PlacedTile>) {
@@ -63,11 +67,16 @@ export function boardBounds(board: ReadonlyMap<string, PlacedTile>) {
   let last: PlacedTile | undefined;
   for (const tile of board.values()) {
     last = tile;
+    // Для перекрёстка нужны как минимум три отдельных дороги.
+    const building = tile.gardenCenter || tile.features.some(feature => feature.type === 'monastery');
+    const junction = tile.features.filter(feature => feature.type === 'road').length >= 3;
+    const tileTop = building || junction ? tileHeight(tile.templateId, tile.geometrySeed) : BOARD_TOP_Y;
+    const unitTop = getPlacedUnits(tile).reduce((top, unit) =>
+      Math.max(top, BOARD_TOP_Y + unitFrame(unit.unitType).height), tileTop);
     const height = tile.features.reduce((top, feature) => {
-      if (feature.type === 'monastery') return Math.max(top, tileHeight(tile.templateId, tile.geometrySeed));
       if (feature.type === 'city') return Math.max(top, cityTop);
       return top;
-    }, getPlacedUnits(tile).length ? BOARD_TOP_Y + MEEPLE_HEIGHT : BOARD_TOP_Y);
+    }, unitTop);
     bounds = unionBounds(bounds, tileBounds(tile.x, tile.y, 0.5, height));
   }
   return { bounds: bounds ?? ground, last };

@@ -35,7 +35,7 @@ import { generateTileGeometry, type TileGenerationOptions, type TileGeometryInpu
 import { countSelfIntersections } from '../math/ringOverlap';
 import { HALF, getPortPoint } from '../tile/generators/sides';
 import { measureOutOfTile } from '../tile/geometryPostProcessor';
-import { roadRing } from '../tile/roads/roadDeformation';
+import { roadRing, type RoadDiagnostic } from '../tile/roads/roadDeformation';
 import {
     computeTileSpots,
     type FeatureSpot,
@@ -45,7 +45,7 @@ import { pointInRing, multiPolygonContainsPoint } from '../math/pointInPolygon';
 import {
     tessellateArea,
     sampleCity,
-    tessellateLine,
+    sampleRoad, buildLineRibbon,
     type TessellatedLine,
     type TessellationParams,
 } from '../tile/tessellate';
@@ -292,8 +292,9 @@ export interface AuditGeometryInput {
     readonly features: readonly TileFeature[];
     readonly result: TileGeometryResult;
     /** Параметры тесселяции — нужны, чтобы посчитать «чистую» форму без шума */
+    readonly roadDiagnostics?: ReadonlyMap<string, RoadDiagnostic>;
     readonly tessellation: TessellationParams;
-    /** Параметры расчёта спотов (радиус мипла, точность, притяжение к центру) */
+    /** Параметры расчёта спотов (запас, точность, притяжение к центру) */
     readonly spots: SpotParams;
     readonly warnings?: readonly string[];
     readonly thresholds?: Partial<AuditThresholds>;
@@ -432,7 +433,12 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
         } else if (geo.kind === 'line') {
             const line = tessellation.lines.get(feature.id);
             if (!line) continue;
-            areas = [ringArea(roadRing(tessellateLine(geo, input.tessellation))), ringArea(roadRing(line))];
+            // Базовая лента уже учитывает срезы перекрёстков и сужение у монастыря.
+            // Для отдельно переданных контуров без диагностики восстанавливаем ось по шагу.
+            const base = input.roadDiagnostics?.get(feature.id)?.base ?? buildLineRibbon(
+                sampleRoad(geo, GEOMETRY_PARAMS.noiseByType.road.endpointLockLength, input.tessellation.roadSampleSpacing).center,
+                geo.lineWidth / 2);
+            areas = [ringArea(roadRing(base)), ringArea(roadRing(line))];
         } else {
             continue;
         }
@@ -541,8 +547,8 @@ export function auditGeometry(input: AuditGeometryInput): TileAudit {
                 code: 'spot-tight',
                 featureId: feature.id,
                 message:
-                    `Фигурка не помещается в "${feature.id}": запас ${spot.clearance.toFixed(1)} ` +
-                    `< радиуса мипла ${spotParams.meepleRadius}`,
+                    `Малый запас у спота "${feature.id}": ${spot.clearance.toFixed(1)} ` +
+                    `< порога ${spotParams.meepleRadius}`,
             });
         }
 
@@ -620,9 +626,16 @@ export function auditTile(tile: AuditTile, options: AuditPipelineOptions = {}): 
     const { geometryParams = GEOMETRY_PARAMS, seedOverride, thresholds, ...generation } = options;
     // В каталожном аудите вход может быть самим шаблоном, без игрового зерна.
     const geometrySeed = seedOverride?.trim() || (tile.geometrySeed ?? tile.id);
-    const generated = generateTileGeometry({ ...tile, geometrySeed }, geometryParams, generation);
+    const roadDiagnostics = new Map<string, RoadDiagnostic>();
+    const generated = generateTileGeometry({ ...tile, geometrySeed }, geometryParams, {
+        ...generation,
+        onRoadDiagnostic(id, info) {
+            roadDiagnostics.set(id, info);
+            generation.onRoadDiagnostic?.(id, info);
+        },
+    });
     return auditGeometry({
-        ...generated,
+        ...generated, roadDiagnostics,
         tileId: tile.id,
         instanceIndex: tile.instanceIndex,
         thresholds,

@@ -7,7 +7,15 @@
 import rawParams from './geometryConfig';
 import { parseGeometryParams, type GeometryParams } from './geometryParams';
 
+// В релизе пресет неизменяем. Стенд разработки меняет вложенные параметры на месте.
+function freezePreset(value: unknown): void {
+    if (!value || typeof value !== 'object') return;
+    for (const child of Object.values(value)) freezePreset(child);
+    Object.freeze(value);
+}
+
 export const GEOMETRY_PARAMS: Readonly<GeometryParams> = parseGeometryParams(rawParams).params;
+if (import.meta.env.PROD) freezePreset(GEOMETRY_PARAMS);
 
 /** Путь файла относительно packages/client (для подсказок в интерфейсе) */
 export const GEOMETRY_PARAMS_FILE = 'src/geometry/config/geometryParams.json';

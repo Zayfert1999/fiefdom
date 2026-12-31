@@ -4,13 +4,8 @@ import * as THREE from 'three';
 import type { UnitTypeId } from '@fiefdom/shared/game/unitRegistry';
 import { getUnitModel, lyingMeepleOffset, useUnitGeometry } from './meepleGeometry';
 
-/** Общая высота GLB мипла и аббата в игровых единицах (тайл — 100). */
-export const MEEPLE_HEIGHT = 23.6;
 /** Поворот стоящего мипла вокруг вертикали: +90° — влево (против часовой сверху), лицом на восток */
 const STAND_YAW = Math.PI / 2;
-
-/** Радиус 12-угольной зоны клика, покрывающей и лежащего фермера. */
-export const MEEPLE_HIT_RADIUS = 15;
 
 const fallbackGeometry = new THREE.BoxGeometry(12, 16, 6).translate(0, 8, 0);
 fallbackGeometry.computeBoundingBox();

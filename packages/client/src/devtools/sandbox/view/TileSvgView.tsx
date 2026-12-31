@@ -23,7 +23,7 @@ interface TileSvgViewProps {
   result: TileGeometryResult;
   audit: TileAudit;
   roadDiagnostics: ReadonlyMap<string, RoadDiagnostic>;
-  /** Радиус мипла: размер круга вычисленного спота */
+  /** Радиус кружка запаса вокруг спота */
   meepleRadius: number;
 }
 

@@ -159,6 +159,39 @@ async function startLocal(page) {
   await expect(page.getByText('Выберите место')).toBeVisible();
 }
 
+test('меню и доска открываются до загрузки декора и переживают отказ отдельных GLB', async ({ page }) => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/models/nature/tree_oak.glb', async route => {
+    await pending;
+    await route.abort();
+  });
+  await page.route('**/models/well_open.glb', route => route.abort());
+  await page.route('**/models/city_flag.glb', route => route.abort());
+  await trackWebGL(page);
+  try {
+    await startLocal(page);
+    await expect.poll(() => page.evaluate(() => !!window.testGL.board)).toBe(true);
+  } finally {
+    release();
+  }
+  await expect(page.locator('[data-thumbnail=instance] img')).toHaveAttribute('src', /^blob:/);
+  expect(await page.evaluate(async () => {
+    const { hasTileModel } = await import('/src/renderer3d/tiles/tileModelRegistry.ts');
+    return ['tree_oak', 'tree_pine', 'well_open', 'well_roof', 'garden', 'monastery', 'shield'].map(hasTileModel);
+  })).toEqual([false, true, false, false, true, true, true]);
+  expect(errors).toEqual([]);
+});
+
+test('без обязательного монастыря запуск показывает ошибку ресурсов', async ({ page }) => {
+  await page.route('**/models/monastery.glb', route => route.abort());
+  await page.goto('/');
+  await expect(page.getByText('Не удалось загрузить ресурсы игры.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Локальная игра', exact: true })).toHaveCount(0);
+});
+
 test('миниатюры руки и колоды повторно используют WebP при отмене и изменении остатка', async ({ page }) => {
   await trackWebGL(page);
   await startLocal(page);

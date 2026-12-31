@@ -25,14 +25,9 @@
     "curveDensity": 0.15,
     "minCurveSegments": 4,
     "maxCurveSegments": 32,
-    "lineDensity": 0.15,
     "citySampleSpacing": 5,
     "roadSampleSpacing": 5,
-    "lineSubdivideThreshold": 4,
-    "subdivideBoundaryEdges": false,
-    "minRingPoints": 12,
-    "maxRingPoints": 512,
-    "minLinePoints": 4
+    "maxRingPoints": 512
   },
   "noise": {
     "useSeedOffset": true,

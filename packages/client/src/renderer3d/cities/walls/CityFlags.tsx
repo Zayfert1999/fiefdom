@@ -34,8 +34,7 @@ export function CityFlagScene({ params, children }: { params: FlagParams; childr
   const { enabled, scale, appearFrom, wind } = params;
   const windy = wind.enabled;
   useEffect(() => {
-    // В игре модель уже загружена. Песочница может впервые включить
-    // выключенные в файле флаги и тогда запрашивает GLB по требованию.
+    // Подхватываем фоновую загрузку игры или первое включение флагов в песочнице.
     if (!enabled || model) return;
     let active = true;
     void loadCityFlagModel().then(loaded => {

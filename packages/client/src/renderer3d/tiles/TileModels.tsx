@@ -11,7 +11,8 @@ import { tileYaw, type TileMeshData, type TileModelSite } from '@/geometry/tile/
 import type { TilePlacement, InstanceHit } from '@/renderer3d/tiles/TileMeshObjects';
 import { useSurfaceMaterial } from '../materials/surfaceMaterials';
 import { useShadowCaster } from '../lighting/shadowInvalidation';
-import { getTileModel, junctionModelScale } from './tileModelRegistry';
+import { junctionModelScale } from '@/geometry/tile/decorBounds';
+import { getTileModel, hasTileModel, useTileDecorReady } from './tileModelRegistry';
 
 const skipRaycast = () => {};
 const origin: readonly TilePlacement[] = [{ key: 'origin', col: 0, row: 0, rotation: 0 }];
@@ -62,7 +63,9 @@ function ModelBatch({ site, wireframe, placements = origin, onHover, onClick }: 
 }
 
 export function TileModels({ mesh, ...props }: ModelProps & { mesh: TileMeshData }) {
+  const ready = useTileDecorReady();
   return <>{mesh.modelSites?.map(site =>
+    (site.kind === 'monastery' || site.kind === 'garden' || (ready && hasTileModel(site.kind))) &&
     <ModelBatch key={site.id} site={site} {...props} />
   )}</>;
 }

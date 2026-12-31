@@ -440,20 +440,27 @@ describe('расширенный аудит дорожных лент', () => {
         expect(peaks[peaks.length / 2]).toBeGreaterThan(5);
     });
 
+    it('сужение дороги у монастыря входит в базовую площадь', () => {
+        const tile = tiles.find(t => t.id === 'tile_FFRF-M')!;
+        const clean = auditTile(tile, { ...GENERATED, noiseEnabled: false });
+        expect(clean.geometry.tessellation.lines.size).toBeGreaterThan(0);
+        expect(clean.maxAreaDrift).toBeCloseTo(0, 8);
+    });
+
     it('плотность тесселяции контуров не влияет на рабочую дорожную ось', () => {
         const tile = tiles.find(t => t.id === 'tile_FRRF')!;
         const coarse = auditTile(tile, {
             ...GENERATED,
             geometryParams: {
                 ...GEOMETRY_PARAMS,
-                tessellation: { ...GEOMETRY_PARAMS.tessellation, lineDensity: 0.01, curveDensity: 0.01 },
+                tessellation: { ...GEOMETRY_PARAMS.tessellation, curveDensity: 0.01 },
             },
         });
         const dense = auditTile(tile, {
             ...GENERATED,
             geometryParams: {
                 ...GEOMETRY_PARAMS,
-                tessellation: { ...GEOMETRY_PARAMS.tessellation, lineDensity: 2, curveDensity: 2 },
+                tessellation: { ...GEOMETRY_PARAMS.tessellation, curveDensity: 2 },
             },
         });
         expect(coarse.geometry.tessellation.lines).toEqual(dense.geometry.tessellation.lines);

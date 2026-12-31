@@ -65,6 +65,8 @@ interface VisualEffects {
 }
 
 function renderFixture(effects?: VisualEffects, showBoard = true) {
+  // Профиль стенда выбирает AO на устройстве без записи в localStorage.
+  if (effects) useDeviceSettings.setState({ ambientOcclusion: !!effects.quality });
   const defaults = RENDER_PARAMS;
   const profile = effects?.quality && { quality: effects.quality, halfRes: effects.halfRes ?? true };
   const overrides = effects ? {

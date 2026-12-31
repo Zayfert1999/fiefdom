@@ -152,7 +152,7 @@ export const GeometryGallery = ({
 interface GalleryGridProps {
   audits: readonly TileAudit[];
   selectedTileId?: string;
-  /** Радиус фигурки мипла для кружков спотов */
+  /** Радиус кружка запаса вокруг спота */
   spotRadius: number;
   onOpenTile: (tileId: string) => void;
 }

@@ -23,6 +23,7 @@ import { CameraButtons } from '@/ui/game/CameraButtons';
 import { CAMERA_PARAMS, type CameraView } from '../camera/cameraParams';
 import { FrameOutline } from '../primitives';
 import { BOARD_DRAG_THRESHOLD_PX, worldToCell } from './boardMath';
+import { clearBoardFieldTerrain } from '../terrain/fieldTerrain';
 import { clearGameTileBundles } from '@/assets/tileGeometry';
 import { clearBoardCities } from '../cities/boardCities';
 import { CellsLayer3D } from './CellsLayer3D';
@@ -187,6 +188,7 @@ export const GameBoard3D = ({
   useEffect(() => () => {
     clearBoardCities();
     clearBoardRoads();
+    clearBoardFieldTerrain();
     clearGameTileBundles();
   }, []);
 

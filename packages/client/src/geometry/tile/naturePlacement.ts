@@ -1,4 +1,5 @@
 /** Выбирает локальные позиции природных пропсов по контурам тайла и проверенному пресету. */
+import { junctionRadius as defaultJunctionRadius } from './decorBounds';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import type { GeometryParams } from '../config/geometryParams';
@@ -33,7 +34,7 @@ export function placeNature<Model extends ModelFootprint>(
     params: Pick<GeometryParams, 'nature' | 'walls' | 'spots' | 'roadCurbs' | 'shapes'>,
     models: Readonly<Record<NatureCategory, readonly Model[]>>,
     seed = bundle.geometrySeed,
-    junctionRadius = (site: NonNullable<TileBundle['geometry']['junctionProps']>[number]) => site.size,
+    junctionRadius = defaultJunctionRadius,
 ): NatureSite<Model>[] {
     const { nature, walls } = params;
     if (!nature.enabled || bundle.fieldPolygons.length === 0) return [];
@@ -54,6 +55,7 @@ export function placeNature<Model extends ModelFootprint>(
     const cityGap = gap.city * TILE_SIZE + wall;
     const monasteryGap = gap.monastery * TILE_SIZE;
     // Щит поднят над городом. Границу посадки задаёт контур города и его стен.
+    // Базовый запас спота задан в мировых единицах, дополнительный отступ — в долях тайла.
     const blockers = [...bundle.spots.values()].map(({ meeple }) => ({
         point: meeple, radius: params.spots.meepleRadius + gap.meeple * TILE_SIZE,
     }));

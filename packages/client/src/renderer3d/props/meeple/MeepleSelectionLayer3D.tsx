@@ -62,7 +62,7 @@ const SpotGhost = memo(({ featureId, unitType, lying, overlay, position, playerC
         {...unitTargetEvents(onSelect)}
       >
         <MeepleFigure unitType={unitType} material={material} lying={lying} overlay={overlay} />
-        <UnitHitTarget name={`hit-${featureId}`} overlay={overlay} />
+        <UnitHitTarget unitType={unitType} name={`hit-${featureId}`} overlay={overlay} />
       </group>
     </group>
   );

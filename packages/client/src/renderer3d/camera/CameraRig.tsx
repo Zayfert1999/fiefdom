@@ -15,7 +15,7 @@ import { useHotkeys } from '@/ui/hotkeys/useHotkeys';
 import { BOARD_DRAG_THRESHOLD_PX } from '../board/boardMath';
 import { registerBoardTap } from '../board/boardTap';
 import { BOARD_TOP_Y } from '../board/boardRenderSettings';
-import { MEEPLE_HEIGHT, MEEPLE_HIT_RADIUS } from '../props/meeple/MeepleModel';
+import { unitFrame } from '../props/meeple/meepleGeometry';
 import { availableUnitSpots, draftPlacementSpots } from '../props/meeple/spotUtils';
 import { CAMERA_PARAMS, type CameraView } from './cameraParams';
 import {
@@ -213,11 +213,12 @@ export function CameraRig({ commands, onViewChange, available }: {
       let bounds = lastBounds(spots.length ? Math.max(focus.meepleRadiusTiles, 0.5) : 0.5);
       // Добавляем габариты доступных фигур. Верхнюю границу рельефа берём
       // из настроек доски, чтобы кадр не зависел от перестроения меша поля.
-      for (const { world: { x, z }, surfaceY } of spots) {
+      for (const { world: { x, z }, surfaceY, unitType: type } of spots) {
+        const { height, hitRadius } = unitFrame(type);
         bounds = unionBounds(bounds, {
-          minX: x - MEEPLE_HIT_RADIUS, maxX: x + MEEPLE_HIT_RADIUS,
-          minZ: z - MEEPLE_HIT_RADIUS, maxZ: z + MEEPLE_HIT_RADIUS,
-          height: Math.max(BOARD_TOP_Y, surfaceY) + MEEPLE_HEIGHT,
+          minX: x - hitRadius, maxX: x + hitRadius,
+          minZ: z - hitRadius, maxZ: z + hitRadius,
+          height: Math.max(BOARD_TOP_Y, surfaceY) + height,
         });
       }
       const destination = switching?.to ?? current;
@@ -277,7 +278,7 @@ export function CameraRig({ commands, onViewChange, available }: {
         const tile = state.board.get(action.tileKey);
         if (!tile || !getPlacedUnits(tile).some(unit => unit.id === action.unitId && unit.unitType === draft.unitType)) continue;
         const bounds = tileBounds(tile.x, tile.y, 0.5,
-          Math.max(BOARD_TOP_Y + MEEPLE_HEIGHT, tileHeight(tile.templateId, tile.geometrySeed)));
+          Math.max(BOARD_TOP_Y + unitFrame(draft.unitType).height, tileHeight(tile.templateId, tile.geometrySeed)));
         if (isInFrame(frame, bounds, pose, pose.distance)) return;
         const center = boundsCenter(bounds);
         const gap = Math.hypot(center.x - pose.x, center.z - pose.z);

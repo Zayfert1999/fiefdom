@@ -13,6 +13,7 @@ import {
 } from './tessellate';
 import { intersectPolygons, subtractPolygons } from '../math/booleanOps';
 import { ringBounds, boundsOverlap, hasSelfIntersections, ringsTouch } from '../math/ringOverlap';
+import { junctionFootprint } from './decorBounds';
 import { junctionPlacement, type JunctionProps } from './roads/junctionPlacement';
 import { generateJunction, junctionPorts, junctionDepth, type JunctionParams } from './roads/junction';
 import { computeFieldPolygons, assignFieldFeaturesDetailed } from './generators/field';
@@ -41,8 +42,6 @@ import type {
     JunctionRoadCut,
 } from './types';
 
-/** Порог дробления прямых, который ничего не дробит (юниты) */
-const NO_SUBDIVIDE = 1e9;
 const CONTACT_PRECISION = 4;
 const GARDEN_CITY_GAP = 4;
 type TileSurface = Pick<TileGeometryResult, 'tessellation' | 'decorations' | 'monastery'>;
@@ -344,11 +343,7 @@ export function processTileGeometry(
             const site = junctionPlacement(junction, features, options.instanceSeed ?? options.noiseSeed ?? '',
                 roadShape.width, props);
             if (!site) return [];
-            const radius = site.size / 2;
-            const footprint: Ring = Array.from({ length: 8 }, (_, i) => {
-                const angle = i * Math.PI / 4;
-                return [site.x + radius * Math.cos(angle), site.z + radius * Math.sin(angle)];
-            });
+            const footprint = junctionFootprint(site);
             return propsObstacles.some(area => areaContacts(footprint, area).length) ? [] : [site];
         });
         if (placements.length) result = { ...result, junctionProps: placements };
@@ -456,12 +451,7 @@ function generateDecorations(
     // Прямые рёбра контура перекрёстка не дробим: часть из них общая с дорогами (срезы),
     // а добавленные посередине вершины лежали бы вне линии края после округления
     // координат в булевых операциях и давали осколки.
-    const ringParams: TessellationParams = {
-        ...params,
-        lineSubdivideThreshold: NO_SUBDIVIDE,
-        minRingPoints: 3,
-    };
-    const junctionRings = junctionGeometries.map(geo => tessellateArea(geo, ringParams));
+    const junctionRings = junctionGeometries.map(geo => tessellateArea(geo, params));
     if (junctionRings.some(ring => ring.length < 3 || hasSelfIntersections(ring, true))) {
         throw new Error('Некорректный контур перекрёстка');
     }

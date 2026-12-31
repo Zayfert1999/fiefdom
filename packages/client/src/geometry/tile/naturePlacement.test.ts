@@ -13,7 +13,8 @@ import { monasteryModel } from '../monasteryModel.fixture';
 import { placeNature } from './naturePlacement';
 import { signedDistanceToPolygon } from './spots';
 import { prepareModel, type ModelDefinition } from '@/renderer3d/models/modelLoader';
-import { junctionModelScale, modelFootprintRadius, natureModels, tileModels } from '@/renderer3d/tiles/tileModelRegistry';
+import { decorBounds, junctionFootprint, junctionModelScale, junctionRadius, modelFootprintRadius, townModelScale } from './decorBounds';
+import { natureModels, tileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import { localToWorld } from '@/renderer3d/board/boardMath';
 import { tileYaw } from './tileMesh';
 
@@ -39,6 +40,8 @@ const bundleFor = (id: string) => {
 
 it('фонтан опирается на центр основания и использует камень и воду', async () => {
     const { geometry, metadata: { bounds } } = await load(tileModels.fountain);
+    expect(bounds).toEqual(decorBounds.fountain);
+    expect(townModelScale('fountain')).toBe(TILE_SIZE);
     expect(bounds.min).toEqual([expect.closeTo(-0.06, 6), 0, expect.closeTo(-0.06, 6)]);
     expect(bounds.max).toEqual([expect.closeTo(0.06, 6), expect.closeTo(0.047, 6), expect.closeTo(0.06, 6)]);
     const colors = geometry.getAttribute('aPaintColor');
@@ -146,12 +149,26 @@ describe('природные пропсы', () => {
             const junction = (kind === 'signpost' ? bundleFor('tile_FRRR') : crossroads).geometry.junctionProps?.[0];
             if (!junction) throw new Error(`Нет перекрёстка для ${kind}`);
             const model = assets.get(kind)!;
-            const getScale = (size: number) => junctionModelScale(kind, size, reference => assets.get(reference)!);
+            expect(model.metadata.bounds).toEqual(decorBounds[kind]);
+            const getScale = (size: number) => junctionModelScale(kind, size);
+            if (kind !== 'signpost') expect(townModelScale(kind)).toBe(getScale(6));
             const scale = getScale(junction.size);
             const reference = assets.get(kind === 'signpost' ? 'signpost' : 'well_open')!;
             expect(scale * (reference.metadata.bounds.max[0] - reference.metadata.bounds.min[0])).toBeCloseTo(junction.size);
             const radius = model.radius * scale;
+            expect(junctionRadius({ ...junction, kind })).toBeCloseTo(radius, 8);
             const positions = model.geometry.getAttribute('position');
+            for (const rotation of [0, 90, 180, 270]) {
+                const site = { ...junction, kind, rotation, x: 7, z: -11 };
+                const ring = junctionFootprint(site);
+                const matrix = new Matrix4().makeRotationY(tileYaw(rotation)).setPosition(site.x, 0, site.z);
+                let minGap = Infinity;
+                for (let i = 0; i < positions.count; i++) {
+                    const point = new Vector3().fromBufferAttribute(positions, i).multiplyScalar(scale).applyMatrix4(matrix);
+                    minGap = Math.min(minGap, signedDistanceToPolygon(point.x, point.z, [ring]));
+                }
+                expect(minGap).toBeCloseTo(0, 6);
+            }
             for (let i = 0; i < positions.count; i++) {
                 expect(Math.hypot(positions.getX(i), positions.getZ(i)) * scale).toBeLessThanOrEqual(radius + 1e-6);
             }
@@ -161,7 +178,7 @@ describe('природные пропсы', () => {
                 geometry: { ...open.geometry, monastery: undefined, junctionProps: [{ ...junction, kind }] } };
             const seeds = Array.from({ length: 32 }, (_, i) => String(i));
             const sites = seeds.flatMap(i =>
-                placeNature(tile, params, models, i, site => model.radius * getScale(site.size)));
+                placeNature(tile, params, models, i));
             expect(seeds.some(seed => placeNature(tile, params, models, seed, () => 0).some(site =>
                 Math.hypot(site.x - junction.x, site.z - junction.z) < radius + site.radius))).toBe(true);
             expect(sites.length).toBeGreaterThan(0);

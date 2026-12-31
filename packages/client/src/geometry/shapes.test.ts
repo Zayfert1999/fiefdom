@@ -92,7 +92,7 @@ describe('глубина отдельного города', () => {
 
 describe('каждый параметр доходит до геометрии', () => {
     it('масштаб монастыря меняет подход к модели и сохраняет геометрию города', () => {
-        const shapes = { monastery: { size: 56 } };
+        const shapes = { monastery: { scale: 0.56 } };
         expect(signature(MONASTERY, shapes)).not.toBe(baseline(MONASTERY));
         expect(signature(CITY_CAP, shapes)).toBe(baseline(CITY_CAP));
     });
@@ -100,7 +100,7 @@ describe('каждый параметр доходит до геометрии',
     it('проекция GLB масштабируется для 2D-вида и не добавляет область в поле', () => {
         const size = 56;
         const audit = auditTile(tileById(MONASTERY), {
-            geometryParams: { ...GEOMETRY_PARAMS, shapes: fixtureShapes({ monastery: { size } }) },
+            geometryParams: { ...GEOMETRY_PARAMS, shapes: fixtureShapes({ monastery: { scale: 0.56 } }) },
             noiseEnabled: false,
             monasteryModel,
         });
@@ -127,8 +127,8 @@ describe('каждый параметр доходит до геометрии',
 
     it('размер монастыря учитывается в контексте тайла: дорога доходит до его границы', () => {
         const feature = tileById(MONASTERY).features;
-        const small = generateFeatureGeometries(feature, { shapes: fixtureShapes({ monastery: { size: 20 } }), monasteryModel });
-        const large = generateFeatureGeometries(feature, { shapes: fixtureShapes({ monastery: { size: 60 } }), monasteryModel });
+        const small = generateFeatureGeometries(feature, { shapes: fixtureShapes({ monastery: { scale: 0.2 } }), monasteryModel });
+        const large = generateFeatureGeometries(feature, { shapes: fixtureShapes({ monastery: { scale: 0.6 } }), monasteryModel });
         const road = feature.find((f) => f.type === 'road')!;
         const length = (g: ReadonlyMap<string, unknown>): number => {
             const geo = g.get(road.id) as { path: Array<{ to: [number, number] }>; start: [number, number] };

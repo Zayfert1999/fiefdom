@@ -97,7 +97,9 @@ describe('поле высоты (мировой шум)', () => {
         const params = { ...GEOMETRY_PARAMS.mesh, terrain: TERRAIN, boundaryWalls: true };
         const original = regionMesh([SQUARE], params);
         const leveled = buildFieldRegionMesh([[SQUARE]], 'r1', params, [{
-            x: 0, z: 0, radius: 16, fade: 12, strength: 1, targetY: FIELD_TOP,
+            footprint: [[[-16, -12], [16, -12], [16, 12], [-16, 12]]],
+            bounds: { minX: -28, minY: -24, maxX: 28, maxY: 24 },
+            tileCenter: [0, 0], fade: 12, strength: 1, targetY: FIELD_TOP,
         }]);
         const field = createTerrainField(TERRAIN);
         const shade = leveled.fieldShade!;

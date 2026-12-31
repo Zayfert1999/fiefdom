@@ -16,8 +16,8 @@ import { buildTileMesh, collectFieldPolygons, sampleMeshHeight } from '../tile/t
 import { createTileNoise } from '../tile/geometryPostProcessor';
 import { createNoise2D } from '../math/perlin';
 import { buildFieldRegionMeshes } from '../terrain/fieldRegions';
-import { flattenTerrainHeight, tileTerrainFlatten } from '../terrain/terrainFlatten';
-import { monasteryEntrance, monasteryRoadInset } from '../tile/monastery/monasteryPlacement';
+import { terrainFlattenWeight, tileTerrainFlattenAreas } from '../terrain/terrainFlatten';
+import { modelWorldScale, monasteryEntrance, monasteryRoadInset } from '../tile/monastery/monasteryPlacement';
 import { monasteryModel, monasteryScene } from '../monasteryModel.fixture';
 import { tileToWorld } from '../regions/regionStitch';
 import { rotatePoint } from '../tile/generators/sides';
@@ -65,9 +65,17 @@ describe('geometryParams.json', () => {
 
 // 🔍 РАЗБОР
 describe('parseGeometryParams', () => {
-    it('переводит размер сада из долей тайла в абсолютные единицы', () => {
-        expect(parseGeometryParams({ ...rawParams, garden: { scale: 0.6 } }).params.garden).toEqual({ ...rawParams.shapes.monastery, size: 60 });
-        expect(() => parseGeometryParams({ ...rawParams, garden: { size: 29 } })).toThrow('geometryParams.garden.size');
+    it('переносит прежние размеры моделей в доли тайла и сохраняет параметры посадки', () => {
+        const { scale: monasteryScale, ...monastery } = rawParams.shapes.monastery;
+        const { scale: gardenScale, ...garden } = rawParams.garden;
+        const legacy = { ...rawParams, shapes: { ...rawParams.shapes,
+            monastery: { size: modelWorldScale(monasteryScale), ...monastery },
+        }, garden: { size: modelWorldScale(gardenScale), ...garden } };
+        expect(parseGeometryParams(legacy).params).toEqual(rawParams);
+        for (const garden of [{ scale: 0.6 }, { size: 60 }]) {
+            expect(parseGeometryParams({ ...legacy, garden }).params.garden).toEqual({ scale: 0.6, ...monastery });
+        }
+        expect(() => parseGeometryParams({ ...rawParams, garden: { size: 29 } })).toThrow('geometryParams.garden.scale');
     });
 
     it('отклоняет старые поля, пропуски и неверный тип', () => {
@@ -263,24 +271,26 @@ describe('параметры доходят до геометрии', () => {
         const { geometry, features } = audit;
         const monastery = geometry.monastery!;
         const mesh = buildTileMesh(geometry, features, params, { fields: 'none' });
-        const site = mesh.modelSites![0];
+        const site = mesh.modelSites!.find(site => site.kind === 'monastery')!;
+        expect((monasteryModel.bounds.max[0] - monasteryModel.bounds.min[0]) * site.worldScale).toBeCloseTo(39.75);
+        expect((monasteryModel.bounds.max[2] - monasteryModel.bounds.min[2]) * site.worldScale).toBeCloseTo(34.7);
 
         expect(mesh.groups.some(group => group.surface === 'monastery')).toBe(false);
         expect(audit.spots.get(monastery.featureId)?.meeple).toEqual([site.x, site.z]);
         expect(site.y).toBeCloseTo(7.5);
         // При минимальной высоте поля фундамент из GLB уже ниже поверхности,
         // а номинальная отметка якоря совпадает с origin модели.
-        expect(site.y + monasteryModel.bounds.min[1] * site.size).toBeLessThan(params.baseHeight + params.heights.field);
+        expect(site.y + monasteryModel.bounds.min[1] * site.worldScale).toBeLessThan(params.baseHeight + params.heights.field);
         expect(monasteryModel.anchors.Anchor_Entrance?.[1]).toBe(0);
-        const entrance = monasteryEntrance(monasteryModel, monastery.size, monastery.turn)!;
+        const entrance = monasteryEntrance(monasteryModel, monastery.worldScale, monastery.turn)!;
         expect(sampleMeshHeight(mesh, ...entrance)).toBeCloseTo(params.baseHeight + params.heights.road);
         expect(sampleMeshHeight(mesh, 0, 50)).toBeCloseTo(params.baseHeight + params.heights.road);
 
-        // Два одинаковых тайла используют одну модель и дорогу. Радиальная
-        // поправка применяется к миру отдельно для каждого центра.
+        // Два одинаковых тайла используют одну модель и дорогу.
+        // Площадки выравнивания поворачиваются вместе с тайлами.
         const tiles = [0, 1].map(col => ({
             key: `${col},0`, col, row: 0, rotation: 90, tileId: audit.tileId,
-            fields: collectFieldPolygons(geometry), flatten: tileTerrainFlatten(geometry, params, col, 0),
+            fields: collectFieldPolygons(geometry), flattenAreas: tileTerrainFlattenAreas(geometry, params, col, 0, 90),
         }));
         const regions = buildFieldRegionMeshes(tiles, params);
         const fieldY = params.baseHeight + params.heights.field;
@@ -289,7 +299,7 @@ describe('параметры доходят до геометрии', () => {
             expect(underBuilding).toBeGreaterThan(fieldY);
         }
         // При переносе или повороте тайла обе маски дают исходную высоту на шве.
-        for (const tile of tiles) expect(flattenTerrainHeight(tile.flatten!, 50, 0, 9)).toBe(9);
+        for (const tile of tiles) expect(terrainFlattenWeight(tile.flattenAreas[0], 50, 0)).toBe(0);
     });
 
     it.each([0, 0.7, 1])('высота модели при выравнивании %s не зависит от шума', flattenStrength => {
@@ -297,48 +307,46 @@ describe('параметры доходят до геометрии', () => {
         const { geometry, features } = auditTile(tileById('tile_FFFF-M'), { geometryParams, monasteryModel });
         for (const seed of ['fiefdom', 'valley', 'hill']) {
             const params = { ...geometryParams.mesh, terrain: { ...geometryParams.mesh.terrain, seed } };
-            const flatten = tileTerrainFlatten(geometry, params, 3, 2);
+            const [flatten] = tileTerrainFlattenAreas(geometry, params, 3, 2);
             const mesh = buildTileMesh(geometry, features, params, { fields: 'terrain' });
             expect(mesh.modelSites![0].y).toBe(7.5);
-            // Проверяем обе границы диапазона высот, а не случайные точки, близкие к среднему.
-            for (const y of [6, 11]) {
-                expect(flatten ? flattenTerrainHeight(flatten, 300, 200, y) : y).toBeCloseTo(y + (7.5 - y) * flattenStrength);
-            }
+            expect(flatten ? terrainFlattenWeight(flatten, 300, 200) : 0).toBeCloseTo(flattenStrength);
             if (flatten) {
-                expect(flattenTerrainHeight(flatten, 350, 200, 9)).toBe(9);
-                expect(flattenTerrainHeight(flatten, 300 + flatten.radius + flatten.fade / 2, 200, 9))
-                    .toBeCloseTo(9 + (7.5 - 9) * flattenStrength / 2);
+                const side = flatten.bounds.maxX - flatten.fade;
+                expect(terrainFlattenWeight(flatten, 350, 200)).toBe(0);
+                expect(terrainFlattenWeight(flatten, side + flatten.fade / 2, 200)).toBeCloseTo(flattenStrength / 2);
+                expect(terrainFlattenWeight(flatten, side + flatten.fade, 200)).toBe(0);
             }
             const withoutTerrain = { ...params, terrain: { ...params.terrain, enabled: false } };
-            expect(tileTerrainFlatten(geometry, withoutTerrain)).toBeUndefined();
+            expect(tileTerrainFlattenAreas(geometry, withoutTerrain)).toEqual([]);
             expect(buildTileMesh(geometry, features, withoutTerrain).modelSites![0].y).toBe(6);
         }
     });
 
     it.each(['tile_FFFF-M', 'tile_FFRF-M'])('%s: спот поля находится за габаритами GLB', id => {
-        const inspect = (size: number) => {
-            const params = { ...GEOMETRY_PARAMS, shapes: { ...GEOMETRY_PARAMS.shapes, monastery: { ...GEOMETRY_PARAMS.shapes.monastery, size } } };
+        const inspect = (scale: number) => {
+            const params = { ...GEOMETRY_PARAMS, shapes: { ...GEOMETRY_PARAMS.shapes, monastery: { ...GEOMETRY_PARAMS.shapes.monastery, scale } } };
             const audit = auditTile(tileById(id), { geometryParams: params, monasteryModel });
             const site = audit.geometry.monastery!;
             const field = audit.features.find(feature => feature.type === 'field')!;
             const spot = audit.spots.get(field.id)!;
             expect(signedDistanceToPolygon(...spot.meeple, site.footprint!)).toBeLessThan(0);
             expect(spot.clearance).toBeGreaterThanOrEqual(params.spots.meepleRadius);
-            return site.radius!;
+            return Math.max(...site.footprint![0].map(([x]) => x)) - Math.min(...site.footprint![0].map(([x]) => x));
         };
-        expect(inspect(60)).toBeCloseTo(inspect(30) * 2);
+        expect(inspect(0.6)).toBeCloseTo(inspect(0.3) * 2);
     });
 
     it.each([0, 90, 180, 270])('подход, повёрнутый на %s°, стыкуется с якорем и портом', rotation => {
         const tile = tileById('tile_FFRF-M');
         const { geometry } = auditTile(tile, { geometryParams: GEOMETRY_PARAMS, monasteryModel });
-        const { size, turn } = geometry.monastery!;
+        const { worldScale, turn } = geometry.monastery!;
         const line = geometry.tessellation.lines.get('road_s')!;
         const world = ([x, z]: readonly [number, number]) => tileToWorld(3, -2, rotation, x, z);
-        const anchor = world(monasteryEntrance(monasteryModel, size, turn)!);
+        const anchor = world(monasteryEntrance(monasteryModel, worldScale, turn)!);
         const start = world(line.center[0]);
         const end = world(line.center[line.center.length - 1]);
-        const [dx, dz] = rotatePoint([0, -monasteryRoadInset(size)], rotation / 90);
+        const [dx, dz] = rotatePoint([0, -monasteryRoadInset(worldScale)], rotation / 90);
         expect(end[0] - anchor[0]).toBeCloseTo(dx);
         expect(end[1] - anchor[1]).toBeCloseTo(dz);
         expect(start).toEqual(world([0, 50]));
@@ -361,7 +369,7 @@ describe('параметры доходят до геометрии', () => {
             const { center } = bundle.geometry.tessellation.lines.get('road_s')!;
             return center[center.length - 1];
         };
-        expect(end(next)[0] - end(old)[0]).toBeCloseTo(0.08 * GEOMETRY_PARAMS.shapes.monastery.size);
+        expect(end(next)[0] - end(old)[0]).toBeCloseTo(0.08 * modelWorldScale(GEOMETRY_PARAMS.shapes.monastery.scale));
     });
 
     it('сужает тупиковую дорогу к монастырю, сохраняя ширину стыка с соседним тайлом', () => {

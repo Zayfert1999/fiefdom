@@ -13,7 +13,7 @@ import {
   collectFieldPolygons,
   type MeshParams,
 } from '@/geometry/tile/tileMesh';
-import { tileTerrainFlatten } from '@/geometry/terrain/terrainFlatten';
+import { tileTerrainFlattenAreas } from '@/geometry/terrain/terrainFlatten';
 import { buildFieldRegionMeshes } from '@/geometry/terrain/fieldRegions';
 import { TileInstances, TileMeshObject } from '@/renderer3d/tiles/TileMeshObjects';
 import type { TileFeature } from '@fiefdom/shared/game/types';
@@ -64,7 +64,7 @@ export const Tile3DView = memo(({
     });
     const tiles = terrainOn ? [{
       key: '0,0', ...location, tileId: 'sandbox', fields: collectFieldPolygons(result),
-      flatten: tileTerrainFlatten(result, params),
+      flattenAreas: tileTerrainFlattenAreas(result, params),
     }] : null;
     return { bundle, roads, roadSegments: bundle.roadCurbs,
       terrain: { tiles, regions: tiles ? buildFieldRegionMeshes(tiles, params) : [] } };

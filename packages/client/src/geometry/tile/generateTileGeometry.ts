@@ -5,6 +5,7 @@ import type { Point } from '@fiefdom/shared/geometry/types';
 import type { GeometryParams } from '../config/geometryParams';
 import { generateFeatureGeometries } from './generators';
 import type { CityDiagnostic } from './cities/cityDeformation';
+import { modelWorldScale } from './monastery/monasteryPlacement';
 import { processTileGeometry } from './geometryProcessor';
 import type { RoadDiagnostic } from './roads/roadDeformation';
 import type { ModelMetadata, TileGeometryResult } from './types';
@@ -33,14 +34,15 @@ export function gardenPlacement(
     bounds?: ModelMetadata['bounds'],
 ): TileGeometryResult['garden'] {
     if (!garden) return undefined;
-    const { size, groundLevel, flattenStrength, flattenFade } = placement;
+    const { scale, groundLevel, flattenStrength, flattenFade } = placement;
+    const worldScale = modelWorldScale(scale);
     const x = garden.position.x * TILE_SIZE / 100;
     const z = garden.position.y * TILE_SIZE / 100;
     // Для автономных расчётов без загрузчика используем штатные габариты основания.
-    const minX = (bounds?.min[0] ?? -0.175) * size;
-    const maxX = (bounds?.max[0] ?? 0.175) * size;
-    const minZ = (bounds?.min[2] ?? -0.175) * size;
-    const maxZ = (bounds?.max[2] ?? 0.175) * size;
+    const minX = (bounds?.min[0] ?? -0.175) * worldScale;
+    const maxX = (bounds?.max[0] ?? 0.175) * worldScale;
+    const minZ = (bounds?.min[2] ?? -0.175) * worldScale;
+    const maxZ = (bounds?.max[2] ?? 0.175) * worldScale;
     const angle = garden.rotation * Math.PI / 180;
     const cos = Math.cos(angle), sin = Math.sin(angle);
     const corners: Point[] = [[minX, minZ], [maxX, minZ], [maxX, maxZ], [minX, maxZ]];
@@ -54,7 +56,7 @@ export function gardenPlacement(
         x,
         z,
         rotation: garden.rotation,
-        size,
+        worldScale,
     };
 }
 

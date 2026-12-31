@@ -47,14 +47,12 @@ export const ShapeControls = memo(({ params, onChange, onReset }: ShapeControlsP
 ShapeControls.displayName = 'ShapeControls';
 
 export const MonasteryControls = memo(({ params, onChange, onReset }: ShapeControlsProps) => {
-  // Поле и ползунок работают напрямую с shapes.monastery.size, поэтому
-  // после загрузки пресета редактор показывает то же число, что и JSON.
   return (
     <>
       <ParamNumber
-        label="Размер модели" value={params.monastery.size}
-        hint="Значение size из настроек геометрии. Вход дороги перемещается вместе с моделью."
-        onChange={(size) => onChange('monastery', { size })}
+        label="Масштаб монастыря" value={params.monastery.scale}
+        hint="Множитель относительно стороны тайла. Вход дороги перемещается вместе с моделью."
+        onChange={(scale) => onChange('monastery', { scale })}
       />
       <ParamNumber
         label="Высота основания, %" value={params.monastery.groundLevel * 100}
@@ -73,7 +71,7 @@ export const MonasteryControls = memo(({ params, onChange, onReset }: ShapeContr
       />
       <ParamNumber
         label="Выравнивание рельефа, %" value={params.monastery.flattenStrength * 100}
-        hint="0% сохраняет естественный рельеф. 100% выравнивает поле внутри радиуса до высоты основания."
+        hint="0% сохраняет естественный рельеф. 100% выравнивает поле под основанием модели до высоты основания."
         onChange={(v) => onChange('monastery', { flattenStrength: v / 100 })}
       />
       <ParamNumber

@@ -21,7 +21,7 @@ import { getSolidMesh } from '@/renderer3d/tiles/solidTileMesh';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import type { Point } from '@fiefdom/shared/geometry/types';
 import { generateTileGeometry } from './generateTileGeometry';
-import { flattenTerrainHeight, tileTerrainFlatten } from '../terrain/terrainFlatten';
+import { blendTerrainFlatten, terrainFlattenWeight, tileTerrainFlattenAreas } from '../terrain/terrainFlatten';
 import { intersectPolygons } from '../math/booleanOps';
 import {
     buildFieldRegionMesh,
@@ -367,26 +367,53 @@ it('масштаб сада меняет площадку, сохраняя це
     const { noiseByType } = GEOMETRY_PARAMS;
     const params = { ...GEOMETRY_PARAMS, noiseByType: { ...noiseByType, city: { ...noiseByType.city, areaAmplitude: 0 } } };
     const bundle = getTileBundle(tile, params);
-    const smaller = getTileBundle(tile, { ...params, garden: { ...params.garden, size: 40 } });
+    const smaller = getTileBundle(tile, { ...params, garden: { ...params.garden, scale: 0.4 } });
     const original = getTileBundle({ ...tile, id: 'tile_CCFC', garden: undefined }, params);
     expect(bundle.mesh.positions).toEqual(original.mesh.positions);
     const first = bundle.mesh.modelSites?.find(site => site.kind === 'garden');
     const second = smaller.mesh.modelSites?.find(site => site.kind === 'garden');
-    expect(first?.size).toBeGreaterThan(second?.size ?? Infinity);
-    expect(second).toEqual({ ...first, size: second?.size });
+    expect(first?.worldScale).toBeGreaterThan(second?.worldScale ?? Infinity);
+    expect(second).toEqual({ ...first, worldScale: second?.worldScale });
     expect(getSolidMesh(bundle).modelSites).toEqual(bundle.mesh.modelSites);
     expect(smaller.mesh.positions).toEqual(bundle.mesh.positions);
 });
 
 describe('посадка декоративных садов', () => {
+    it('смешивает переходы двух оснований на одном тайле независимо от порядка', () => {
+        const definition = tiles.find(tile => tile.id === 'tile_FFFF-M')!;
+        const tile = { ...definition, geometrySeed: 'two-sites',
+            garden: { position: { x: 34, y: 0 }, rotation: 0 } };
+        const { result } = generateTileGeometry(tile, {
+            ...GEOMETRY_PARAMS,
+            garden: { ...GEOMETRY_PARAMS.garden, flattenFade: 8 },
+            shapes: { ...GEOMETRY_PARAMS.shapes,
+                monastery: { ...GEOMETRY_PARAMS.shapes.monastery, flattenFade: 8 } },
+        }, { monasteryModel });
+        const areas = tileTerrainFlattenAreas(result, MESH);
+        expect(areas).toHaveLength(2);
+        const [monastery, garden] = areas;
+        const x = ((monastery.bounds.maxX - monastery.fade) + (garden.bounds.minX + garden.fade)) / 2;
+        const a = terrainFlattenWeight(monastery, x, 0);
+        const b = terrainFlattenWeight(garden, x, 0);
+        expect(a).toBeGreaterThan(0);
+        expect(b).toBeGreaterThan(0);
+        expect(blendTerrainFlatten(areas, x, 0)).toEqual(blendTerrainFlatten([garden, monastery], x, 0));
+        const blend = blendTerrainFlatten(areas, x, 0)!;
+        expect(blend.weight).toBeCloseTo(a + b - a * b);
+        expect(blend.targetY).toBeCloseTo((a * monastery.targetY + b * garden.targetY) / (a + b));
+        expect(terrainFlattenWeight(garden, 49, 0)).toBeGreaterThan(0);
+        expect(blendTerrainFlatten(areas, 50, 0)).toBeUndefined();
+    });
+
     it('сохраняет полосу затухания поля вдоль края дороги или города', () => {
         const terrain = { ...MESH.terrain, enabled: true, featureFade: 10, gridStep: 5 };
         const params = { ...MESH, terrain };
         const polygons = [[[[0, -50], [50, -50], [50, 50], [0, 50], [0, -50]]]] as const;
         const original = buildFieldRegionMesh(polygons, 'field', params);
         const adjusted = buildFieldRegionMesh(polygons, 'field', params, [{
-            x: 15, z: 0, tileCenter: { x: 0, z: 0 },
-            radius: 25, fade: 10, targetY: MESH.baseHeight + MESH.heights.field + terrain.amplitude, strength: 1,
+            footprint: [[[-10, -25], [40, -25], [40, 25], [-10, 25]]],
+            bounds: { minX: -20, minY: -35, maxX: 50, maxY: 35 }, tileCenter: [0, 0],
+            fade: 10, targetY: MESH.baseHeight + MESH.heights.field + terrain.amplitude, strength: 1,
         }]);
         let protectedVertices = 0;
         let adjustedVertices = 0;
@@ -406,7 +433,7 @@ describe('посадка декоративных садов', () => {
     });
 
     it.each(tiles.filter(tile => tile.garden))('сохраняет границы и высоту тайла $id', tile => {
-        const halfFoundation = GEOMETRY_PARAMS.garden.size * 0.175;
+        const halfFoundation = TILE_SIZE * GEOMETRY_PARAMS.garden.scale * 0.175;
         const rotations = [0, 90, 180, 270] as const;
         for (const seed of ['baseline', 'near', 'garden', 'lot', 'placement', 'garden-fit']) {
             const gardenParams = { ...GEOMETRY_PARAMS.garden, groundLevel: 0.7, flattenStrength: 1, flattenFade: 15 };
@@ -431,14 +458,18 @@ describe('посадка декоративных садов', () => {
                     const point = rotatePoint(x, z, rotation);
                     expect(Math.max(Math.abs(point.x), Math.abs(point.y))).toBeLessThan(TILE_SIZE / 2);
                 }
-                const area = tileTerrainFlatten(result, MESH, 3, -2, rotation)!;
+                const [area] = tileTerrainFlattenAreas(result, MESH, 3, -2, rotation);
                 const point = rotatePoint(garden.x, garden.z, rotation);
-                expect([area.x, area.z]).toEqual([point.x + 3 * TILE_SIZE, point.y - 2 * TILE_SIZE]);
+                for (const [index, [x, z]] of corners.entries()) {
+                    const corner = rotatePoint(x, z, rotation);
+                    expect(area.footprint[0][index][0]).toBeCloseTo(corner.x + 3 * TILE_SIZE);
+                    expect(area.footprint[0][index][1]).toBeCloseTo(corner.y - 2 * TILE_SIZE);
+                }
                 expect(area.targetY).toBe(site?.y);
                 expect(area.targetY).toBeCloseTo(MESH.baseHeight + MESH.heights.field + MESH.terrain.amplitude * 0.7);
                 expect(area.fade).toBe(15);
-                expect(flattenTerrainHeight(area, area.x, area.z, area.targetY - 5)).toBeCloseTo(area.targetY);
-                expect(flattenTerrainHeight(area, 3 * TILE_SIZE + TILE_SIZE / 2, area.z, 42)).toBe(42);
+                expect(terrainFlattenWeight(area, point.x + 3 * TILE_SIZE, point.y - 2 * TILE_SIZE)).toBeCloseTo(1);
+                expect(terrainFlattenWeight(area, 3 * TILE_SIZE + TILE_SIZE / 2, point.y - 2 * TILE_SIZE)).toBe(0);
             }
         }
     });

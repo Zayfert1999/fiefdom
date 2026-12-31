@@ -59,19 +59,18 @@ export interface AssignmentResult {
 /** Экземпляр модели и параметры локального рельефа в координатах тайла. */
 export interface MonasteryPlacement {
     readonly featureId: string;
-    readonly size: number;
+    readonly worldScale: number;
     readonly turn: Side;
     readonly groundLevel: number;
     readonly flattenStrength: number;
     readonly flattenFade: number;
-    readonly radius?: number;
     /** Проекция габаритов для SVG и поиска свободного места для мипла поля. */
     readonly footprint?: Polygon;
 }
 
 /** Финальный результат процессора геометрии тайла. */
 export interface TileGeometryResult {
-    readonly garden?: { readonly x: number; readonly z: number; readonly rotation: number; readonly size: number;
+    readonly garden?: { readonly x: number; readonly z: number; readonly rotation: number; readonly worldScale: number;
         readonly radius: number; readonly footprint: Polygon;
         readonly groundLevel: number; readonly flattenStrength: number; readonly flattenFade: number };
     readonly junctionProps?: readonly JunctionPlacement[];

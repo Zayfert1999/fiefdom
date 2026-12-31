@@ -28,7 +28,7 @@ export function tileBounds(x: number, y: number, radius = 0.5, height = BOARD_TO
 export function tileHeight(templateId: string, seed?: string) {
   const sites = getBundle(templateId, seed)?.mesh.modelSites ?? [];
   return sites.reduce((height, site) => site.kind === 'monastery' || site.kind === 'garden'
-    ? Math.max(height, site.y + getTileModel(site.kind).metadata.bounds.max[1] * site.size)
+    ? Math.max(height, site.y + getTileModel(site.kind).metadata.bounds.max[1] * site.worldScale)
     : Math.max(height, site.y + decorBounds[site.kind].max[1] * junctionModelScale(site.kind, site.size)), BOARD_TOP_Y);
 }
 

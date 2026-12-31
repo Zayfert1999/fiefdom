@@ -1008,17 +1008,17 @@ async function checkBrowser() {
   assert.ok(await evaluate(`(() => {
     const summary = [...document.querySelectorAll("summary")].find(item => item.textContent.trim() === "Монастырь");
     const panel = summary?.parentElement?.textContent ?? "";
-    return ["Размер модели", "Высота основания", "Доля ширины у входа", "Длина сужения", "Выравнивание рельефа", "Затухание выравнивания"]
+    return ["Масштаб монастыря", "Высота основания", "Доля ширины у входа", "Длина сужения", "Выравнивание рельефа", "Затухание выравнивания"]
       .every(label => panel.includes(label));
   })()`));
-  // Числовое поле должно отображать размер из JSON без преобразования.
-  const monasterySize = () => evaluate(`(() => {
+  // Числовое поле должно отображать масштаб из JSON без преобразования.
+  const monasteryScale = () => evaluate(`(() => {
     const labels = [...document.querySelectorAll("span")];
-    const field = labels.find(label => label.textContent.trim() === "Размер модели")?.parentElement;
+    const field = labels.find(label => label.textContent.trim() === "Масштаб монастыря")?.parentElement;
     return [field?.querySelector('input[type="number"]')?.value,
       field?.querySelector('input[type="number"]')?.value].map(Number);
   })()`);
-  assert.deepEqual(await monasterySize(), [shapes.monastery.size, shapes.monastery.size]);
+  assert.deepEqual(await monasteryScale(), [shapes.monastery.scale, shapes.monastery.scale]);
   async function selectSandboxTile(id, instance = 0) {
     await evaluate(`(() => {
       const prefix = ${JSON.stringify(id + '#')};
@@ -1328,8 +1328,8 @@ async function checkBrowser() {
     input.dispatchEvent(new Event("change", { bubbles: true }));
   })()`);
   await waitFor(() => evaluate('document.body.textContent.includes("geometryParams.generation")'), 'legacy preset rejected');
-  assert.deepEqual(await monasterySize(), [shapes.monastery.size, shapes.monastery.size]);
-  const updatedGeometry = { ...geometry, shapes: { ...geometry.shapes, monastery: { ...shapes.monastery, size: 52 } },
+  assert.deepEqual(await monasteryScale(), [shapes.monastery.scale, shapes.monastery.scale]);
+  const updatedGeometry = { ...geometry, shapes: { ...geometry.shapes, monastery: { ...shapes.monastery, scale: 0.52 } },
     mesh: { ...geometry.mesh, baseHeight: 9 } };
   await evaluate(`(() => {
     const data = new DataTransfer();
@@ -1339,7 +1339,7 @@ async function checkBrowser() {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   await waitFor(() => evaluate('document.body.textContent.includes("Загружено: geometry.json")'), 'sandbox geometry preset');
-  assert.deepEqual(await monasterySize(), [52, 52]);
+  assert.deepEqual(await monasteryScale(), [0.52, 0.52]);
   assert.ok(await evaluate('document.body.textContent.includes("несохранённые изменения")'));
   assert.ok(await evaluate('Array.from(document.querySelectorAll("input[type=number]")).some(input => input.value === "9" && input.closest("details")?.textContent.includes("Подложка"))'));
 

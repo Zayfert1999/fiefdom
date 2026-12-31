@@ -88,7 +88,7 @@ export function placeNature<Model extends ModelFootprint>(
                 if (cities.some(polygon => signedDistanceToPolygon(x, z, polygon) > -radius - cityGap)) continue;
                 if (monastery && (monastery.footprint
                     ? signedDistanceToPolygon(x, z, monastery.footprint) > -radius - monasteryGap
-                    : Math.hypot(x, z) < radius + (monastery.radius ?? monastery.size / 2) + monasteryGap)) continue;
+                    : Math.hypot(x, z) < radius + (monastery.worldScale / 2) + monasteryGap)) continue;
                 if (blockers.some(({ point: [px, pz], radius: clearance }) =>
                     Math.hypot(x - px, z - pz) < clearance + radius)) continue;
                 if (sites.some(site => Math.hypot(x - site.x, z - site.z) < site.radius + radius + TILE_SIZE * 0.01)) continue;

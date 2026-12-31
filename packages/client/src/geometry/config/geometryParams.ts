@@ -50,7 +50,7 @@ const label = '';
 
 const geometryShape = {
   shapes: {
-    monastery: { size: numeric, groundLevel: numeric, flattenStrength: numeric, flattenFade: numeric },
+    monastery: { scale: numeric, groundLevel: numeric, flattenStrength: numeric, flattenFade: numeric },
     road: {
       width: numeric,
       cornerRadius: numeric,
@@ -60,7 +60,7 @@ const geometryShape = {
       entranceTaperLength: numeric,
     }
   },
-  garden: { size: numeric, groundLevel: numeric, flattenStrength: numeric, flattenFade: numeric },
+  garden: { scale: numeric, groundLevel: numeric, flattenStrength: numeric, flattenFade: numeric },
   tessellation: {
     curveDensity: numeric,
     minCurveSegments: numeric,
@@ -227,15 +227,28 @@ function validateNoiseByType(profile: GeometryParams['noiseByType'], path: strin
     });
 }
 
+function migrateModelScale(section: Record<string, unknown>): Record<string, unknown> {
+    if ('scale' in section || typeof section.size !== 'number') return section;
+    const { size, ...rest } = section;
+    return { ...rest, scale: size / TILE_SIZE };
+}
+
 /** Проверяет пресет, включая перенос устаревших настроек. */
 export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     const path = 'geometryParams';
     // Старые пресеты брали параметры посадки сада из настроек монастыря.
     let normalized = raw;
-    if (configRecord(raw) && configRecord(raw.garden) && Object.keys(raw.garden).length === 1 &&
-        configRecord(raw.shapes) && configRecord(raw.shapes.monastery)) {
-        const size = typeof raw.garden.scale === 'number' ? raw.garden.scale * TILE_SIZE : raw.garden.size;
-        if (typeof size === 'number') normalized = { ...raw, garden: { ...raw.shapes.monastery, size } };
+    if (configRecord(raw) && configRecord(raw.shapes) && configRecord(raw.shapes.monastery) && configRecord(raw.garden)) {
+        const monastery = migrateModelScale(raw.shapes.monastery);
+        const garden = migrateModelScale(raw.garden);
+        const { groundLevel, flattenStrength, flattenFade } = monastery;
+        const inheritsGround = Object.keys(garden).length === 1 && 'scale' in garden;
+        if (monastery !== raw.shapes.monastery || garden !== raw.garden || inheritsGround) {
+            normalized = {
+                ...raw, shapes: { ...raw.shapes, monastery },
+                garden: inheritsGround ? { groundLevel, flattenStrength, flattenFade, ...garden } : garden,
+            };
+        }
     }
     // У старых пресетов формы городов теперь определяет каталог тайлов.
     if (configRecord(normalized) && configRecord(normalized.shapes) && configRecord(normalized.shapes.city)) {
@@ -272,7 +285,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     const positive = [Number.MIN_VALUE, Infinity] as const;
     const fraction = [0, 1] as const;
     validateNumbers(shapes.monastery, path + '.shapes.monastery', {
-        size: [Number.MIN_VALUE, 2 * HALF], groundLevel: fraction, flattenStrength: fraction,
+        scale: [Number.MIN_VALUE, 1], groundLevel: fraction, flattenStrength: fraction,
     });
     validateNumbers(shapes.road, path + '.shapes.road', {
         width: [0.1, HALF], endOverlap: [0, HALF],
@@ -299,7 +312,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
     validateNumbers(roadBollards, path + '.roadBollards', { heightRatio: positive });
     validateNumbers(spots, path + '.spots', { precision: [0.01, Infinity], roadSampleStep: [0.1, Infinity], centerBias: fraction });
 
-    validateNumbers(params.garden, path + '.garden', { size: [30, TILE_SIZE], groundLevel: fraction, flattenStrength: fraction });
+    validateNumbers(params.garden, path + '.garden', { scale: [0.3, 1], groundLevel: fraction, flattenStrength: fraction });
     validateNumbers(nature.clearance, path + '.nature.clearance', {});
     for (const category of ['trees', 'bushes', 'rocks'] as const) {
         const base = path + '.nature.' + category;

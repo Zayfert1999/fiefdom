@@ -17,7 +17,7 @@ import { junctionFootprint } from './decorBounds';
 import { junctionPlacement, type JunctionProps } from './roads/junctionPlacement';
 import { generateJunction, junctionPorts, junctionDepth, type JunctionParams } from './roads/junction';
 import { computeFieldPolygons, assignFieldFeaturesDetailed } from './generators/field';
-import { modelFootprint, modelRadius, monasteryRoad, monasteryRoadInset, monasteryTurn } from './monastery/monasteryPlacement';
+import { modelFootprint, modelWorldScale, monasteryRoad, monasteryRoadInset, monasteryTurn } from './monastery/monasteryPlacement';
 import { buildContext, centerSides, cityArcSides, mod4 } from './generators/sides';
 import type { MonasteryShapeParams, RoadShapeParams } from './generators/shapeParams';
 import { createTileNoise, type CommonNoiseSettings, type CityNoiseSettings, type RoadDeformationSettings } from './geometryPostProcessor';
@@ -136,12 +136,12 @@ export function processTileGeometry(
     const monasteryFeature = features.find(feature => feature.type === 'monastery');
     const road = monasteryFeature && model?.anchors.Anchor_Entrance ? monasteryRoad(features) : undefined;
     const turn = monasteryTurn(road?.side);
-    const { size } = monasteryShape;
+    const { scale, groundLevel, flattenStrength, flattenFade } = monasteryShape;
+    const worldScale = modelWorldScale(scale);
     const monastery = monasteryFeature ? {
-        ...monasteryShape,
+        worldScale, groundLevel, flattenStrength, flattenFade,
         featureId: monasteryFeature.id, turn,
-        radius: model && modelRadius(model, size),
-        footprint: model && modelFootprint(model, size, turn),
+        footprint: model && modelFootprint(model, worldScale, turn),
     } : undefined;
     const baseLines = new Map<string, TessellatedLine>();
     const axes = new Map<string, ReturnType<typeof sampleRoad>>();
@@ -157,7 +157,7 @@ export function processTileGeometry(
         feature.geometry?.kind === 'line' ? [feature.geometry.lineWidth / 2] : [0]));
     const depth = junctionDepth(halfWidth, options.junction);
     const finish = (id: string, axis: ReturnType<typeof sampleRoad>, line: TessellatedLine) =>
-        id === road?.id ? taperRoadApproach(line, axis.arc, monasteryRoadInset(size),
+        id === road?.id ? taperRoadApproach(line, axis.arc, monasteryRoadInset(worldScale),
             roadShape.entranceWidthRatio, roadShape.entranceTaperLength, axis.lock) : line;
 
     for (const feature of features) {

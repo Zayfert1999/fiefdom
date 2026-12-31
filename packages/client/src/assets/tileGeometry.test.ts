@@ -51,8 +51,8 @@ it('строит и кеширует сад по опубликованным г
     expect(bundle).toBe(getTileBundle({ ...tile, geometrySeed: id }, GEOMETRY_PARAMS, undefined, bounds));
     const { x, y } = tile.garden!.position;
     expect(bundle.geometry.garden!.footprint[0][0]).toEqual([
-      x + bounds.min[0] * GEOMETRY_PARAMS.garden.size,
-      y + bounds.min[2] * GEOMETRY_PARAMS.garden.size,
+      x + bounds.min[0] * bundle.geometry.garden!.worldScale,
+      y + bounds.min[2] * bundle.geometry.garden!.worldScale,
     ]);
     setGardenModelBounds({ ...bounds, min: [-0.19, -0.02, -0.14] });
     expect(getTemplateBundle(id)).not.toBe(bundle);

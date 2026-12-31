@@ -37,7 +37,7 @@ import earcut from 'earcut';
 import type { JunctionKind } from './roads/junctionPlacement';
 import type { Point, Polygon, Ring } from '@fiefdom/shared/geometry/types';
 import type { FeatureType, TileFeature } from '@fiefdom/shared/game/types';
-import { terrainFlattenWeight, terrainGroundY, tileTerrainFlatten, type TerrainFlatten } from '../terrain/terrainFlatten';
+import { blendTerrainFlatten, terrainGroundY, tileTerrainFlattenAreas, type TerrainFlatten } from '../terrain/terrainFlatten';
 import { HALF } from './generators/sides';
 import type { FeatureSpot } from './spots';
 import {
@@ -113,13 +113,13 @@ interface TileModelSiteBase {
     readonly x: number;
     readonly y: number;
     readonly z: number;
-    /** Масштаб исходника монастыря либо целевая ширина декорации в координатах доски. */
-    readonly size: number;
     readonly rotation: number;
 }
 
 export type TileModelSite = TileModelSiteBase & (
-    { readonly kind: 'monastery'; readonly group: MeshGroup } | { readonly kind: JunctionKind | 'garden' }
+    { readonly kind: 'monastery'; readonly group: MeshGroup; readonly worldScale: number } |
+    { readonly kind: 'garden'; readonly worldScale: number } |
+    { readonly kind: JunctionKind; readonly size: number }
 );
 
 export interface TileMeshData {
@@ -421,18 +421,12 @@ class MeshBuilder {
             const elevation = terrain.field?.elevation(x, z) ?? 0;
             const height = top + tp.amplitude * elevation * factor;
             const placementFactor = featureFactor(distance - tp.featureFade, tp.gridStep);
-            let adjusted = height;
-            let retained = 1;
-            if (placementFactor > 0 && terrain.flattenAreas) {
-                for (const area of terrain.flattenAreas) {
-                    const weight = terrainFlattenWeight(area, x, z);
-                    adjusted += (area.targetY - adjusted) * weight;
-                    retained *= 1 - weight;
-                }
-            }
-            ys[v] = height + (adjusted - height) * placementFactor;
+            const flatten = placementFactor > 0 && terrain.flattenAreas?.length
+                ? blendTerrainFlatten(terrain.flattenAreas, x, z) : undefined;
+            const weight = flatten ? flatten.weight * placementFactor : 0;
+            ys[v] = flatten ? height + (flatten.targetY - height) * weight : height;
             shading[v * 3] = Math.round(elevation * 255);
-            shading[v * 3 + 1] = Math.round(factor * (1 - (1 - retained) * placementFactor) * 255);
+            shading[v * 3 + 1] = Math.round(factor * (1 - weight) * 255);
             shading[v * 3 + 2] = 255;
         }
 
@@ -651,7 +645,7 @@ export function buildTileMesh(
     const typeOf = new Map<string, FeatureType>(features.map((f) => [f.id, f.type]));
     const top = (surface: keyof MeshParams['heights']): number => p.baseHeight + p.heights[surface];
     const terrain = options.fields === 'terrain' && p.terrain.enabled && p.terrain.amplitude > 0;
-    const flatten = terrain ? tileTerrainFlatten(geometry, p) : undefined;
+    const flattenAreas = terrain ? tileTerrainFlattenAreas(geometry, p) : undefined;
     const field = terrain ? terrainFieldFor(p.terrain) : undefined;
 
     // Подложка: только стены по периметру, и только когда нужны (иначе их скрывают соседи)
@@ -667,7 +661,7 @@ export function buildTileMesh(
                 builder.addTerrainPolygon(featureId, polygon, top('field'), p.baseHeight, {
                     params: p.terrain,
                     field,
-                    flattenAreas: flatten && [flatten],
+                    flattenAreas,
                 });
             } else builder.addPolygon(featureId, 'field', polygon, top('field'), p.baseHeight);
         }
@@ -714,17 +708,17 @@ export function buildTileMesh(
     const monastery = geometry.monastery;
     const modelSites: TileModelSite[] = (geometry.junctionProps ?? []).map(site => ({ ...site, y: top('road') }));
     if (monastery) {
-        const { featureId, size, turn } = monastery;
+        const { featureId, worldScale, turn } = monastery;
         modelSites.push({
             kind: 'monastery', id: featureId,
             group: { featureId, surface: 'monastery', start: 0, count: 0 },
             x: 0, y: terrainGroundY(p, monastery.groundLevel), z: 0,
-            size, rotation: turn * 90,
+            worldScale, rotation: turn * 90,
         });
     }
     if (geometry.garden) {
-        const { x, z, size, rotation } = geometry.garden;
-        modelSites.push({ kind: 'garden', id: 'garden', x, z, size, rotation,
+        const { x, z, worldScale, rotation } = geometry.garden;
+        modelSites.push({ kind: 'garden', id: 'garden', x, z, worldScale, rotation,
             y: terrainGroundY(p, geometry.garden.groundLevel) });
     }
     return modelSites.length ? { ...mesh, modelSites } : mesh;

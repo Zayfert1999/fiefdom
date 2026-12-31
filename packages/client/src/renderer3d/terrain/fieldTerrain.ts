@@ -21,7 +21,7 @@ import {
   type FieldRegionMesh,
   type FieldRegionTile,
 } from '@/geometry/terrain/fieldRegions';
-import { tileTerrainFlatten } from '@/geometry/terrain/terrainFlatten';
+import { tileTerrainFlattenAreas } from '@/geometry/terrain/terrainFlatten';
 import { sampleMeshHeight, type TileMeshData } from '@/geometry/tile/tileMesh';
 import { getBundle } from '@/assets/tileGeometry';
 
@@ -65,7 +65,7 @@ function compute(board: ReadonlyMap<string, PlacedTile>, skipTileKey: string | n
       rotation: tile.rotation,
       tileId: geometryTileId(tile.templateId, bundle),
       fields: bundle.fieldPolygons,
-      flatten: tileTerrainFlatten(bundle.geometry, bundle.meshParams, tile.x, tile.y, tile.rotation),
+      flattenAreas: tileTerrainFlattenAreas(bundle.geometry, bundle.meshParams, tile.x, tile.y, tile.rotation),
     });
   }
 

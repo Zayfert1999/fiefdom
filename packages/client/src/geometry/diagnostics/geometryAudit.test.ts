@@ -737,28 +737,28 @@ describe('совместная проверка дорожных лент и п�
 
 describe('нормальная лента у монастыря', () => {
     const tile = tiles.find(t => t.id === 'tile_FFRF-M')!;
-    const approach = (size: number) => auditTile(tile, {
+    const approach = (scale: number) => auditTile(tile, {
         ...GENERATED,
         noiseEnabled: false,
         geometryParams: {
             ...GEOMETRY_PARAMS,
             shapes: {
                 ...GEOMETRY_PARAMS.shapes,
-                monastery: { ...GEOMETRY_PARAMS.shapes.monastery, size },
+                monastery: { ...GEOMETRY_PARAMS.shapes.monastery, scale },
                 road: { ...GEOMETRY_PARAMS.shapes.road, width: 24, entranceWidthRatio: 1, entranceTaperLength: 5 },
             },
         },
     });
 
     it('строит нормальную ленту для ширины 24 при размере модели 60', () => {
-        const result = approach(60);
+        const result = approach(0.6);
         const [line] = result.geometry.tessellation.lines.values();
         expect(result.geometry.invalidRoads).toBeUndefined();
         expect(checkRoadRibbon(line, line)).toBeUndefined();
     });
 
     it('строит нормальную ленту даже для самого короткого широкого подхода', () => {
-        const result = approach(80);
+        const result = approach(0.8);
         const [line] = result.geometry.tessellation.lines.values();
         expect(result.geometry.invalidRoads).toBeUndefined();
         expect(checkRoadRibbon(line)).toBeUndefined();

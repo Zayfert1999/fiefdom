@@ -240,8 +240,8 @@ export const ParamsPanel = ({
         </ParamGroup>}
 
         {show('monastery') && <ParamGroup id="garden" title="Сады" changed={paramsDiffer(params.garden, savedParams.garden)}>
-          <ParamNumber label="Размер сада" value={params.garden.size} hint="От 30 до 100 в единицах тайла."
-            onChange={size => actions.patchGarden({ size })} />
+          <ParamNumber label="Масштаб сада" value={params.garden.scale} hint="От 0.3 до 1 относительно стороны тайла."
+            onChange={scale => actions.patchGarden({ scale })} />
           <ParamNumber label="Высота основания сада, %" value={params.garden.groundLevel * 100}
             onChange={value => actions.patchGarden({ groundLevel: value / 100 })} />
           <ParamNumber label="Выравнивание рельефа сада, %" value={params.garden.flattenStrength * 100}

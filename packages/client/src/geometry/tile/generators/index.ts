@@ -13,7 +13,7 @@ import type { TileFeature } from '@fiefdom/shared/game/types';
 import { generateCity } from '../cities/city';
 import { generateRoad } from '../roads/road';
 import type { ShapeParams } from './shapeParams';
-import { monasteryEntrance, monasteryRoad, monasteryRoadInset } from '../monastery/monasteryPlacement';
+import { modelWorldScale, monasteryEntrance, monasteryRoad, monasteryRoadInset } from '../monastery/monasteryPlacement';
 import type { ModelMetadata } from '../types';
 import { buildContext, type Side } from './sides';
 
@@ -57,7 +57,8 @@ export function generateFeatureGeometries(
     const access = options.monasteryModel && features.some(f => f.type === 'monastery') ? monasteryRoad(features) : undefined;
     // Генератор рисует тупик от северной стороны и затем поворачивает его
     // к реальному порту. Поэтому вход тоже переводим в северную ориентацию.
-    const entrance = options.monasteryModel && access && monasteryEntrance(options.monasteryModel, shapes.monastery.size, 2);
+    const worldScale = modelWorldScale(shapes.monastery.scale);
+    const entrance = options.monasteryModel && access && monasteryEntrance(options.monasteryModel, worldScale, 2);
 
     const geometries = new Map<string, AreaGeometry | LineGeometry>();
     const warnings: string[] = [];
@@ -79,7 +80,7 @@ export function generateFeatureGeometries(
     for (const f of features) {
         if (f.type !== 'road') continue;
         const approach = entrance && f.id === access?.id
-            ? { entrance, inset: monasteryRoadInset(shapes.monastery.size) }
+            ? { entrance, inset: monasteryRoadInset(worldScale) }
             : undefined;
         const res = generateRoad(f, arcDepth, shapes.road, approach);
         if (!res) {

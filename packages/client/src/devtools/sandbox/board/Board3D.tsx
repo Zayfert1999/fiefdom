@@ -50,7 +50,7 @@ import {
 } from '@/renderer3d/overlays/completionTiming';
 import type { CitySurfacePulse } from '@/renderer3d/overlays/CompletionSurface';
 import { CityTownMeshObject } from '@/renderer3d/cities/town/CityTownMeshObject';
-import { tileTerrainFlatten } from '@/geometry/terrain/terrainFlatten';
+import { tileTerrainFlattenAreas } from '@/geometry/terrain/terrainFlatten';
 import { RegionMeshObject, TILE_SIZE, TileInstances, type RegionHit, type TilePlacement } from '@/renderer3d/tiles/TileMeshObjects';
 import { NatureProps } from '@/renderer3d/tiles/NatureProps';
 import type { GeometryParams } from '@/geometry/config/geometryParams';
@@ -278,7 +278,7 @@ export const Board3D = memo(({
         // Токен геометрии в id тайла: после смены шума и т. п. бандл новый, и кэш регионов не отдаст старый меш
         tileId: geometryTileId(placement.tileId, bundle),
         fields: bundle.fieldPolygons,
-        flatten: tileTerrainFlatten(bundle.geometry, bundle.meshParams, placement.col, placement.row, placement.rotation),
+        flattenAreas: tileTerrainFlattenAreas(bundle.geometry, bundle.meshParams, placement.col, placement.row, placement.rotation),
       });
     }
     return tiles;

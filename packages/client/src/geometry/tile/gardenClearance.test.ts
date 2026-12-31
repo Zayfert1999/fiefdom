@@ -122,15 +122,18 @@ it('основание GLB центрировано и опускается ни
     expect(bounds.min[2]).toBeCloseTo(-bounds.max[2], 6);
     expect(bounds.min[1]).toBeLessThan(0);
     expect(bounds.max[1]).toBeGreaterThan(0);
+    const worldScale = TILE_SIZE * params.garden.scale;
+    expect((bounds.max[0] - bounds.min[0]) * worldScale).toBeCloseTo(21);
+    expect((bounds.max[2] - bounds.min[2]) * worldScale).toBeCloseTo(21);
 });
 
 it.each(gardenTiles)('$id сохраняет опору аббата при изменении размера и повороте тайла', tile => {
     for (const size of [30, 60]) {
         const bundle = getTileBundle({ ...tile, geometrySeed: 'abbot-anchor' }, {
-            ...params, garden: { ...params.garden, size },
+            ...params, garden: { ...params.garden, scale: size / TILE_SIZE },
         }, undefined, bounds);
         const site = bundle.mesh.modelSites?.find(site => site.kind === 'garden');
-        expect(site?.size).toBe(size);
+        expect(site?.worldScale).toBe(size);
         const garden = bundle.geometry.garden!;
         expect(bundle.spots.get('garden')).toEqual({ meeple: [garden.x, garden.z], clearance: Infinity, method: 'anchor' });
         for (const field of tile.features.filter(feature => feature.type === 'field')) {
@@ -157,7 +160,7 @@ it.each(gardenTiles.filter(tile => tile.features.some(feature => feature.type ==
                 gardenBounds: bounds, noiseEnabled: seed !== null,
             });
             expect(result.invalidRoads).toBeUndefined();
-            const [expected] = gardenFootprint(tile, params.garden.size, 0);
+            const [expected] = gardenFootprint(tile, TILE_SIZE * params.garden.scale, 0);
             const [actual] = result.garden!.footprint;
             for (const [i, point] of actual.entries()) {
                 expect(point[0]).toBeCloseTo(expected[i][0]);

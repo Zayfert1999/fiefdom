@@ -19,6 +19,8 @@
 .tabs button { padding: 6px 12px; }
 .tabs [role=group] { margin-left: auto; }
 .presetPicker { display: flex; flex-wrap: wrap; gap: 6px; }
+.paramGroups { display: flex; flex-direction: column; gap: 6px; }
+.collapseParams { align-self: flex-end; padding: 2px 8px; }
 .workspace .presetPicker button { min-height: 34px; padding: 4px 10px; }
 .workspace button:disabled { cursor: default; }
 .workspace button:hover:not(:disabled) { filter: brightness(1.15); }
@@ -41,7 +43,7 @@
 .workspace button[aria-pressed=true] { border-color: var(--ui-accent); color: var(--ui-accent); }
 .workspace :is(button, input, select):focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
 @media (max-width: 760px) {
-  .workspace .presetPicker button { min-height: 44px; }
+  .workspace :is(.presetPicker button, .categories button, .collapseParams) { min-height: 44px; }
   .columns { flex-direction: column; overflow: auto; }
   .categories[open], .parameters[open] { resize: none; width: 100%; max-width: none; min-width: 0; }
   .categories nav { grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); }

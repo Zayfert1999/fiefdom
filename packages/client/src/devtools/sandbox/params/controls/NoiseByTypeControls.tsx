@@ -4,7 +4,6 @@ import type { CityNoiseSettings, RoadDeformationSettings } from '@/geometry/inde
 import type { GeometryParams } from '@/geometry/config/geometryParams';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
 import { ParamNumber, ResetButton } from './base';
-import { ParamSection } from '../ParamGroup';
 
 interface Field<Key> {
   key: Key;
@@ -24,28 +23,28 @@ const ROAD_FIELDS: readonly Field<keyof RoadDeformationSettings>[] = [
 ];
 
 interface NoiseByTypeControlsProps {
-  category: "all" | "general" | "city" | "road";
+  category: 'city' | 'road';
   byType: GeometryParams['noiseByType'];
-  onChange: (next: GeometryParams['noiseByType']) => void;
+  onChange: (patch: Partial<GeometryParams['noiseByType']>) => void;
   disabled?: boolean;
 }
 
 export const NoiseByTypeControls = memo(({ category, byType, onChange, disabled }: NoiseByTypeControlsProps) => (
-  <ParamSection title="Настройки по типу фичи" defaultOpen={false}>
-    {(category === "all" || category === "city") && <ParamSection title="Города">
+  <>
+    {category === 'city' && <>
       {CITY_FIELDS.map(({ key, ...field }) => (
         <ParamNumber key={key} {...field} value={byType.city[key]}
-          disabled={disabled} onChange={(v) => onChange({ ...byType, city: { ...byType.city, [key]: v } })} />
+          disabled={disabled} onChange={(v) => onChange({ city: { ...byType.city, [key]: v } })} />
       ))}
-      <ResetButton onClick={() => onChange({ ...byType, city: GEOMETRY_PARAMS.noiseByType.city })} label="↺ Сбросить города" />
-    </ParamSection>}
-    {(category === "all" || category === "road") && <ParamSection title="Дороги">
+      <ResetButton onClick={() => onChange({ city: GEOMETRY_PARAMS.noiseByType.city })} label="↺ Сбросить шум контура" />
+    </>}
+    {category === 'road' && <>
       {ROAD_FIELDS.map(({ key, ...field }) => (
         <ParamNumber key={key} {...field} value={byType.road[key]}
-          disabled={disabled} onChange={(v) => onChange({ ...byType, road: { ...byType.road, [key]: v } })} />
+          disabled={disabled} onChange={(v) => onChange({ road: { ...byType.road, [key]: v } })} />
       ))}
-      <ResetButton onClick={() => onChange({ ...byType, road: GEOMETRY_PARAMS.noiseByType.road })} label="↺ Сбросить дороги" />
-    </ParamSection>}
-  </ParamSection>
+      <ResetButton onClick={() => onChange({ road: GEOMETRY_PARAMS.noiseByType.road })} label="↺ Сбросить деформацию" />
+    </>}
+  </>
 ));
 NoiseByTypeControls.displayName = 'NoiseByTypeControls';

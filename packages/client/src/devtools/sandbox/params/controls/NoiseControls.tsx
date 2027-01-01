@@ -1,7 +1,6 @@
 /** Общий сдвиг пространственного поля Перлина для городов и дорог. */
 import { memo } from 'react';
 import { ParamNumber, ParamCheckbox, ResetButton } from './base';
-import { ParamSection } from '../ParamGroup';
 import type { CommonNoiseSettings } from '@/geometry/index.ts';
 
 interface NoiseControlsProps {
@@ -12,7 +11,7 @@ interface NoiseControlsProps {
 }
 
 export const NoiseControls = memo(({ params, onChange, onReset, disabled = false }: NoiseControlsProps) => (
-  <ParamSection title="Общие параметры" defaultOpen={false}>
+  <>
     <ParamCheckbox
       label="Сдвиг по seed" checked={params.useSeedOffset} disabled={disabled}
       hint="Сдвигает область выборки Перлина для каждого экземпляра тайла."
@@ -27,6 +26,6 @@ export const NoiseControls = memo(({ params, onChange, onReset, disabled = false
       onChange={(v) => onChange({ offsetY: v })}
     />
     <ResetButton onClick={onReset} label="↺ Сбросить сдвиг" />
-  </ParamSection>
+  </>
 ));
 NoiseControls.displayName = 'NoiseControls';

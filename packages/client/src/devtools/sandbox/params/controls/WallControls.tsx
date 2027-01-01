@@ -10,33 +10,24 @@ import type { WallParamsPatch } from '../../state/useSandboxParams';
 
 interface WallControlsProps {
   params: WallParams;
-  riseFraction: number;
-  onRiseFraction: (value: number) => void;
   onChange: (patch: WallParamsPatch) => void;
   onReset: () => void;
 }
 
 /** Параметры стен не пересобирают тайлы: смотреть результат — во вкладке «3D доска» */
-export const WallControls = memo(({ params, riseFraction, onRiseFraction, onChange, onReset }: WallControlsProps) => {
+export const WallControls = memo(({ params, onChange, onReset }: WallControlsProps) => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <ParamSection title="Общее" defaultOpen>
-        <ParamCheckbox
-          label="Строить стены" checked={params.enabled}
-          hint="Стены получают только завершённые (замкнутые) города. Результат — во вкладке «3D доска»."
-          onChange={(v) => onChange({ enabled: v })}
-        />
-        <ParamCheckbox
-          label="Обносить внутренние кольца" checked={params.innerRings}
-          hint="Если город обнимает поле или монастырь, вокруг них тоже встаёт стена."
-          onChange={(v) => onChange({ innerRings: v })}
-        />
-        <ParamNumber
-          label="Рост из земли (доля анимации)" value={riseFraction}
-          hint="За какую часть анимации завершения региона стены вырастают на полную высоту."
-          onChange={onRiseFraction}
-        />
-      </ParamSection>
+      <ParamCheckbox
+        label="Строить стены" checked={params.enabled}
+        hint="Стены получают только завершённые (замкнутые) города. Результат — во вкладке «3D доска»."
+        onChange={(v) => onChange({ enabled: v })}
+      />
+      <ParamCheckbox
+        label="Обносить внутренние кольца" checked={params.innerRings}
+        hint="Если город обнимает поле или монастырь, вокруг них тоже встаёт стена."
+        onChange={(v) => onChange({ innerRings: v })}
+      />
 
       <ParamSection title="Стена">
         <ParamNumber

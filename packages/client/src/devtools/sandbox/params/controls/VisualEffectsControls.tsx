@@ -3,6 +3,7 @@ import { updateDeviceSettings, useDeviceSettings } from '@/state/graphicsSetting
 import { useEffect, useState } from 'react';
 import { AO_QUALITIES, MODEL_GRADIENT_KINDS, type ModelGradientKind,
   type VisualParams } from '@/renderer3d/config/renderParams';
+import { paramsDiffer } from '../../state/paramsDiffer';
 import { ParamGroup, ParamSection } from '../ParamGroup';
 import { ParamCheckbox, ParamNumber, ParamSelect, ResetButton } from './base';
 import type { ShadowDiagnostics } from '@/renderer3d/lighting/shadowInvalidation';
@@ -55,28 +56,32 @@ export function VisualEffectsControls({
   const changeContact = (patch: Partial<typeof contact>) => onChange({ ...params, unitContactShadows: { ...contact, ...patch } });
   const changeVignette = (patch: Partial<typeof vignette>) => onChange({ ...params, vignette: { ...vignette, ...patch } });
 
-  return <ParamGroup id="visual-effects" title="Визуальные эффекты">
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-      <ResetButton label="Отключить новые эффекты" onClick={() => {
-        onChange({
-          fieldShading: { heightGradient: { ...height, enabled: false }, flatShadingStrength: 0 },
-          modelGradient: { ...model, enabled: false }, ambientOcclusion: { ...ao, enabled: false },
-          unitContactShadows: { ...contact, enabled: false }, vignette: { ...vignette, enabled: false },
-        });
-        onMask(false);
-      }} />
-      <ResetButton label="Восстановить из конфигурации" onClick={() => {
-        onChange(saved);
-        onShadows(true);
-        onCacheShadows(true);
-        onMask(false);
-      }} />
-    </div>
-    <ParamCheckbox label="Динамические тени" checked={shadows} onChange={onShadows} />
-    <ParamCheckbox label="Кешировать солнечную карту" checked={cacheShadows} onChange={onCacheShadows} />
-    {shadows && <ResetButton label="Обновить солнечную карту" onClick={() => diagnostics.invalidate('manual')} />}
-    <ShadowPasses diagnostics={diagnostics} />
-    <ParamSection title="Контактные тени">
+  return <>
+    <ParamGroup id="visual-effects" title="Сравнение эффектов">
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        <ResetButton label="Отключить новые эффекты" onClick={() => {
+          onChange({
+            fieldShading: { heightGradient: { ...height, enabled: false }, flatShadingStrength: 0 },
+            modelGradient: { ...model, enabled: false }, ambientOcclusion: { ...ao, enabled: false },
+            unitContactShadows: { ...contact, enabled: false }, vignette: { ...vignette, enabled: false },
+          });
+          onMask(false);
+        }} />
+        <ResetButton label="Восстановить из конфигурации" onClick={() => {
+          onChange(saved);
+          onShadows(true);
+          onCacheShadows(true);
+          onMask(false);
+        }} />
+      </div>
+    </ParamGroup>
+    <ParamGroup id="sun-shadows" title="Солнечные тени" meta={shadows ? 'вкл' : 'выкл'}>
+      <ParamCheckbox label="Динамические тени" checked={shadows} onChange={onShadows} />
+      <ParamCheckbox label="Кешировать солнечную карту" checked={cacheShadows} onChange={onCacheShadows} />
+      {shadows && <ResetButton label="Обновить солнечную карту" onClick={() => diagnostics.invalidate('manual')} />}
+      <ShadowPasses diagnostics={diagnostics} />
+    </ParamGroup>
+    <ParamGroup id="contact-shadows" title="Контактные тени" changed={paramsDiffer(contact, saved.unitContactShadows)}>
       <ParamCheckbox label="Показать фигуры для сравнения" checked={samples} onChange={onSamples} />
       <ParamCheckbox label="Включить контактные тени" checked={contact.enabled} onChange={enabled => changeContact({ enabled })} />
       <label>Цвет тени <input type="color" value={contact.color} onChange={event => changeContact({ color: event.target.value })} /></label>
@@ -89,15 +94,8 @@ export function VisualEffectsControls({
         onChange={factor => changeContact({ polygonOffset: { ...contact.polygonOffset, factor } })} />
       <ParamNumber label="Единицы смещения глубины" value={contact.polygonOffset.units}
         onChange={units => changeContact({ polygonOffset: { ...contact.polygonOffset, units } })} />
-    </ParamSection>
-    <ParamSection title="Виньетка">
-      <ParamCheckbox label="Включить виньетку" checked={vignette.enabled} onChange={enabled => changeVignette({ enabled })} />
-      <label>Цвет виньетки <input type="color" value={vignette.color} onChange={event => changeVignette({ color: event.target.value })} /></label>
-      <ParamNumber label="Интенсивность виньетки" value={vignette.strength} onChange={strength => changeVignette({ strength })} />
-      <ParamNumber label="Начало затухания" value={vignette.start} onChange={start => changeVignette({ start })} />
-      <ParamNumber label="Окончание затухания" value={vignette.end} onChange={end => changeVignette({ end })} />
-    </ParamSection>
-    <ParamSection title="Ambient Occlusion" defaultOpen>
+    </ParamGroup>
+    <ParamGroup id="ambient-occlusion" title="Контактное затенение (AO)" changed={paramsDiffer(ao, saved.ambientOcclusion)}>
       <ParamCheckbox label="Разрешить N8AO в пресете" checked={ao.enabled} onChange={enabled => changeAO({ enabled })} />
       <ParamCheckbox label="AO на устройстве (включая игру)" checked={deviceAO} disabled={!ao.enabled}
         onChange={ambientOcclusion => updateDeviceSettings({ ambientOcclusion })} />
@@ -114,15 +112,15 @@ export function VisualEffectsControls({
             onChange={halfRes => changeAO({ [profile]: { ...ao[profile], halfRes } })} />
         </ParamSection>;
       })}
-    </ParamSection>
-    <ParamSection title="Поля" defaultOpen>
+    </ParamGroup>
+    <ParamGroup id="field-shading" title="Окраска и гранёность полей" changed={paramsDiffer(field, saved.fieldShading)}>
       <ParamCheckbox label="Окраска по высоте" checked={height.enabled} onChange={enabled => changeHeight({ enabled })} />
       <ParamNumber label="Яркость низин" value={height.lowBrightness} onChange={lowBrightness => changeHeight({ lowBrightness })} />
       <ParamNumber label="Яркость возвышенностей" value={height.highBrightness} onChange={highBrightness => changeHeight({ highBrightness })} />
       <ParamNumber label="Гранёность (0–1)" value={field.flatShadingStrength}
         onChange={flatShadingStrength => changeField({ flatShadingStrength })} />
-    </ParamSection>
-    <ParamSection title="Модели" defaultOpen>
+    </ParamGroup>
+    <ParamGroup id="model-gradient" title="Градиенты моделей" changed={paramsDiffer(model, saved.modelGradient)}>
       <ParamCheckbox label="Градиент моделей" checked={model.enabled} onChange={enabled => changeModel({ enabled })} />
       {MODEL_GRADIENT_KINDS.map(kind => <ParamSection key={kind} title={CATEGORY_LABELS[kind]}>
         <ParamNumber label="Яркость основания" value={model[kind][0]}
@@ -130,6 +128,13 @@ export function VisualEffectsControls({
         <ParamNumber label="Яркость верхушки" value={model[kind][1]}
           onChange={value => changeModel({ [kind]: [model[kind][0], value] })} />
       </ParamSection>)}
-    </ParamSection>
-  </ParamGroup>;
+    </ParamGroup>
+    <ParamGroup id="vignette" title="Виньетка" changed={paramsDiffer(vignette, saved.vignette)}>
+      <ParamCheckbox label="Включить виньетку" checked={vignette.enabled} onChange={enabled => changeVignette({ enabled })} />
+      <label>Цвет виньетки <input type="color" value={vignette.color} onChange={event => changeVignette({ color: event.target.value })} /></label>
+      <ParamNumber label="Интенсивность виньетки" value={vignette.strength} onChange={strength => changeVignette({ strength })} />
+      <ParamNumber label="Начало затухания" value={vignette.start} onChange={start => changeVignette({ start })} />
+      <ParamNumber label="Окончание затухания" value={vignette.end} onChange={end => changeVignette({ end })} />
+    </ParamGroup>
+  </>;
 }

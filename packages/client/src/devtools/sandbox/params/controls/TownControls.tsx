@@ -1,8 +1,8 @@
 /** Контролы застройки, улиц и домов в песочнице. */
-import { type RenderParams, type TownAnimationParams } from '@/renderer3d/config/renderParams';
+import type { RenderParams, TownAnimationParams } from '@/renderer3d/config/renderParams';
 import { memo } from 'react';
 import { TEXT, FIELD_BG, FIELD_BORDER, ParamNumber, ParamCheckbox, ResetButton } from './base';
-import { ParamSection } from '../ParamGroup';
+import { ParamGroup, ParamSection } from '../ParamGroup';
 import { type TownParams } from '@/geometry/city/town/townParams';
 
 // 🏘 ЗАСТРОЙКА ГОРОДОВ
@@ -11,50 +11,44 @@ import type { TownParamsPatch } from '../../state/useSandboxParams';
 
 interface TownControlsProps {
   params: TownParams;
-  animation: TownAnimationParams;
-  onAnimation: (patch: Partial<TownAnimationParams>) => void;
-  roadStyle: RenderParams['materials']['townRoads'];
-  onRoadStyle: (patch: Partial<RenderParams['materials']['townRoads']>) => void;
   onChange: (patch: TownParamsPatch) => void;
   onReset: () => void;
 }
 
 /** Параметры застройки не пересобирают тайлы: смотреть результат — во вкладке «3D доска» */
-export const TownControls = memo(({ params, animation, onAnimation, roadStyle, onRoadStyle, onChange, onReset }: TownControlsProps) => {
+export const TownControls = memo(({ params, onChange, onReset }: TownControlsProps) => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <ParamSection title="Общее" defaultOpen>
-        <ParamCheckbox
-          label="Строить застройку" checked={params.enabled}
-          hint="Площадь, улицы и дома получают только завершённые (замкнутые) города. Результат — во вкладке «3D доска»."
-          onChange={(v) => onChange({ enabled: v })}
-        />
-        <label
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 12, color: TEXT }}
-          title="Добавка к seed города: другая раскладка при том же составе города. Пусто — по умолчанию."
-        >
-          <span>Seed</span>
-          <span style={{ display: 'flex', gap: 4 }}>
-            <input
-              type="text" value={params.seed} maxLength={64}
-              onChange={(e) => onChange({ seed: e.target.value })}
-              style={{ width: 96, fontSize: 12, color: TEXT, background: FIELD_BG, border: FIELD_BORDER, padding: '2px 4px' }}
-            />
-            <button
-              type="button" title="Другая раскладка"
-              onClick={() => onChange({ seed: Math.random().toString(36).slice(2, 8) })}
-              style={{ fontSize: 12, color: TEXT, background: FIELD_BG, border: FIELD_BORDER, cursor: 'pointer' }}
-            >
-              🎲
-            </button>
-          </span>
-        </label>
-        <ParamNumber
-          label="Отступ от контура" value={params.edgeInset}
-          hint="Застройка не подходит к контуру ближе этого: стена с башнями не должна упираться в дома."
-          onChange={(v) => onChange({ edgeInset: v })}
-        />
-      </ParamSection>
+      <ParamCheckbox
+        label="Строить застройку" checked={params.enabled}
+        hint="Площадь, улицы и дома получают только завершённые (замкнутые) города. Результат — во вкладке «3D доска»."
+        onChange={(v) => onChange({ enabled: v })}
+      />
+      <label
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 12, color: TEXT }}
+        title="Добавка к seed города: другая раскладка при том же составе города. Пусто — по умолчанию."
+      >
+        <span>Seed</span>
+        <span style={{ display: 'flex', gap: 4 }}>
+          <input
+            type="text" value={params.seed} maxLength={64}
+            onChange={(e) => onChange({ seed: e.target.value })}
+            style={{ width: 96, fontSize: 12, color: TEXT, background: FIELD_BG, border: FIELD_BORDER, padding: '2px 4px' }}
+          />
+          <button
+            type="button" title="Другая раскладка"
+            onClick={() => onChange({ seed: Math.random().toString(36).slice(2, 8) })}
+            style={{ fontSize: 12, color: TEXT, background: FIELD_BG, border: FIELD_BORDER, cursor: 'pointer' }}
+          >
+            🎲
+          </button>
+        </span>
+      </label>
+      <ParamNumber
+        label="Отступ от контура" value={params.edgeInset}
+        hint="Застройка не подходит к контуру ближе этого: стена с башнями не должна упираться в дома."
+        onChange={(v) => onChange({ edgeInset: v })}
+      />
 
       <ParamSection title="Главная площадь">
         <ParamNumber
@@ -235,21 +229,11 @@ export const TownControls = memo(({ params, animation, onAnimation, roadStyle, o
         />
       </ParamSection>
 
-      <ParamSection title="Отрисовка дорог (SDF)" defaultOpen={false}>
+      <ParamSection title="Разрешение текстуры улиц (SDF)" defaultOpen={false}>
         <ParamNumber
           label="Разрешение SDF (текселей на единицу)" value={params.sdf.texelsPerUnit}
           hint="1 — компромисс: текстура города на 16 тайлов около 0.6 МБ, ошибка расстояния ~0.2 единицы. Больше — точнее, но память растёт квадратично."
           onChange={(v) => onChange({ sdf: { texelsPerUnit: v } })}
-        />
-        <ParamNumber
-          label="Размытие края (единиц)" value={roadStyle.softness}
-          hint="Ширина мягкого края дорог при близком взгляде; вдалеке край всегда сглаживается по пикселям."
-          onChange={(v) => onRoadStyle({ softness: v })}
-        />
-        <ParamNumber
-          label="Высота плейна над городом" value={roadStyle.lift}
-          hint="Плейн дорог чуть выше поверхности города: ниже — мерцание, выше — дороги «парят» над землёй."
-          onChange={(v) => onRoadStyle({ lift: v })}
         />
         <ParamNumber
           label="Предел стороны текстуры" value={params.sdf.maxSize}
@@ -258,31 +242,67 @@ export const TownControls = memo(({ params, animation, onAnimation, roadStyle, o
         />
       </ParamSection>
 
-      <ParamSection title="Анимация появления" defaultOpen={false}>
-        <ParamNumber
-          label="Рост (доля анимации)" value={animation.riseFraction}
-          hint="За какую часть анимации завершения региона дома вырастают на полную высоту."
-          onChange={(v) => onAnimation({ riseFraction: v })}
-        />
-        <ParamNumber
-          label="Старт (доля анимации)" value={animation.startDelay}
-          hint="Через какую долю анимации региона начинают расти дома: стены уже поднимаются."
-          onChange={(v) => onAnimation({ startDelay: v })}
-        />
-        <ParamNumber
-          label="Волна от площади" value={animation.stagger}
-          hint="0 — все дома растут разом, как стены. Больше — дома встают по очереди от площади к краям."
-          onChange={(v) => onAnimation({ stagger: v })}
-        />
-        <ParamNumber
-          label="Частей роста" value={animation.buckets}
-          hint="На сколько ступеней разбита волна (отдельный меш на каждую). Больше — плавнее, но дороже."
-          onChange={(v) => onAnimation({ buckets: v })}
-        />
-      </ParamSection>
-
       <div><ResetButton onClick={onReset} label="↺ Сбросить застройку" /></div>
     </div>
   );
 });
 TownControls.displayName = 'TownControls';
+
+export function TownStreetMaterialControls({ params: roadStyle, changed, onChange: onRoadStyle, onReset }: {
+  params: RenderParams['materials']['townRoads'];
+  changed: boolean;
+  onChange: (patch: Partial<RenderParams['materials']['townRoads']>) => void;
+  onReset: () => void;
+}) {
+  return <ParamGroup id="town-street-material" title="Материал городских улиц" changed={changed}>
+    <ParamNumber
+      label="Размытие края (единиц)" value={roadStyle.softness}
+      hint="Ширина мягкого края дорог при близком взгляде; вдалеке край всегда сглаживается по пикселям."
+      onChange={(v) => onRoadStyle({ softness: v })}
+    />
+    <ParamNumber
+      label="Высота покрытия над городом" value={roadStyle.lift}
+      hint="Плейн дорог чуть выше поверхности города: ниже — мерцание, выше — дороги «парят» над землёй."
+      onChange={(v) => onRoadStyle({ lift: v })}
+    />
+    <ResetButton onClick={onReset} label="↺ Сбросить материал улиц" />
+  </ParamGroup>;
+}
+
+export function CityAppearanceControls({ riseFraction, onRiseFraction, animation, onAnimation, changed, onReset }: {
+  riseFraction: number;
+  onRiseFraction: (value: number) => void;
+  animation: TownAnimationParams;
+  onAnimation: (patch: Partial<TownAnimationParams>) => void;
+  changed: boolean;
+  onReset: () => void;
+}) {
+  return <ParamGroup id="city-appearance" title="Появление стен и застройки" changed={changed}>
+    <ParamNumber
+      label="Рост стен (доля анимации)" value={riseFraction}
+      hint="За какую часть анимации завершения региона стены вырастают на полную высоту."
+      onChange={onRiseFraction}
+    />
+    <ParamNumber
+      label="Рост домов (доля анимации)" value={animation.riseFraction}
+      hint="За какую часть анимации завершения региона дома вырастают на полную высоту."
+      onChange={(v) => onAnimation({ riseFraction: v })}
+    />
+    <ParamNumber
+      label="Начало роста домов (доля анимации)" value={animation.startDelay}
+      hint="Через какую долю анимации региона начинают расти дома: стены уже поднимаются."
+      onChange={(v) => onAnimation({ startDelay: v })}
+    />
+    <ParamNumber
+      label="Волна от площади" value={animation.stagger}
+      hint="0 — все дома растут разом, как стены. Больше — дома встают по очереди от площади к краям."
+      onChange={(v) => onAnimation({ stagger: v })}
+    />
+    <ParamNumber
+      label="Частей роста" value={animation.buckets}
+      hint="На сколько ступеней разбита волна (отдельный меш на каждую). Больше — плавнее, но дороже."
+      onChange={(v) => onAnimation({ buckets: v })}
+    />
+    <ResetButton onClick={onReset} label="↺ Сбросить анимацию города" />
+  </ParamGroup>;
+}

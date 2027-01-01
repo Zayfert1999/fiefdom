@@ -1,7 +1,9 @@
 // Регуляторы шага городских контуров, осей дорог и тесселяции прочих фич.
 import { memo } from 'react';
 import { ParamNumber, ResetButton } from './base';
-import { ParamSection } from '../ParamGroup';
+import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
+import { paramsDiffer } from '../../state/paramsDiffer';
+import { ParamGroup } from '../ParamGroup';
 import type {
   TessellationParams,
 } from '@/geometry/index.ts';
@@ -9,22 +11,31 @@ import type {
 // 📐 ТЕССЕЛЯЦИЯ
 
 interface TessellationControlsProps {
-  category: "all" | "general" | "city" | "road";
+  category: 'general' | 'city' | 'road';
   params: TessellationParams;
   onChange: (patch: Partial<TessellationParams>) => void;
-  onReset: () => void;
+  saved: TessellationParams;
 }
 
-export const TessellationControls = memo(({ category, params, onChange, onReset }: TessellationControlsProps) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-    {(category === "all" || category === "city") && <ParamSection title="Города">
+function selectSection({ citySampleSpacing, roadSampleSpacing, ...general }: TessellationParams, category: TessellationControlsProps['category']) {
+  switch (category) {
+    case 'city': return { citySampleSpacing };
+    case 'road': return { roadSampleSpacing };
+    case 'general': return general;
+  }
+}
+
+export const TessellationControls = memo(({ category, params, saved, onChange }: TessellationControlsProps) => (
+  <ParamGroup id={`tessellation-${category}`} title={category === 'road' ? 'Дорожная сетка' : category === 'city' ? 'Сетка городского контура' : 'Тесселяция кривых'}
+    changed={paramsDiffer(selectSection(params, category), selectSection(saved, category))}>
+    {category === 'city' && <>
       <ParamNumber
         label="Шаг городского контура" value={params.citySampleSpacing}
         hint="Целевое расстояние между точками свободного контура в юнитах."
         onChange={(v) => onChange({ citySampleSpacing: v })}
       />
-    </ParamSection>}
-    {(category === "all" || category === "general") && <ParamSection title="Кривые Безье (прочие фичи)">
+    </>}
+    {category === 'general' && <>
       <ParamNumber
         label="Плотность кривых" value={params.curveDensity}
         hint="Сегментов на юнит длины. Больше — гладче кривая и точнее нормали."
@@ -38,25 +49,23 @@ export const TessellationControls = memo(({ category, params, onChange, onReset 
         label="Макс. сегментов на кривую" value={params.maxCurveSegments}
         onChange={(v) => onChange({ maxCurveSegments: v })}
       />
-    </ParamSection>}
-
-    {(category === "all" || category === "road") && <ParamSection title="Дороги">
-      <ParamNumber
-        label="Шаг дорожной сетки" value={params.roadSampleSpacing}
-        hint="Целевое расстояние между сечениями вдоль оси дороги в юнитах."
-        onChange={(v) => onChange({ roadSampleSpacing: v })}
-      />
-    </ParamSection>}
-
-    {(category === "all" || category === "general") && <ParamSection title="Лимиты точек">
       <ParamNumber
         label="Макс. точек в кольце" value={params.maxRingPoints}
         hint="При превышении плотность снижается автоматически."
         onChange={(v) => onChange({ maxRingPoints: v })}
       />
-    </ParamSection>}
+    </>}
 
-    <div><ResetButton onClick={onReset} label="↺ Сбросить всю тесселяцию" /></div>
-  </div>
+    {category === 'road' && <>
+      <ParamNumber
+        label="Шаг дорожной сетки" value={params.roadSampleSpacing}
+        hint="Целевое расстояние между сечениями вдоль оси дороги в юнитах."
+        onChange={(v) => onChange({ roadSampleSpacing: v })}
+      />
+    </>}
+
+    <ResetButton onClick={() => onChange(selectSection(GEOMETRY_PARAMS.tessellation, category))}
+      label="↺ Сбросить тесселяцию раздела" />
+  </ParamGroup>
 ));
 TessellationControls.displayName = 'TessellationControls';

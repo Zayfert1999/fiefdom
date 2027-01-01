@@ -6,7 +6,8 @@ import {
 } from '@/geometry/tile/roads/curbParams';
 import { type RoadRenderParams } from '@/renderer3d/config/renderParams';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
-import { ParamGroup, paramsDiffer } from '../ParamGroup';
+import { ParamGroup } from '../ParamGroup';
+import { paramsDiffer } from '../../state/paramsDiffer';
 import { ParamCheckbox, ParamSelect, ParamNumber, ResetButton } from './base';
 
 export interface RoadPreview {

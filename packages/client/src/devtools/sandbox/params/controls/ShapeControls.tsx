@@ -1,7 +1,6 @@
 /** Настройки форм города и дороги, масштаба модели и рельефа вокруг неё. */
 import { memo } from 'react';
 import { ParamNumber, ResetButton } from './base';
-import { ParamSection } from '../ParamGroup';
 import type {
   ShapeParams,
 } from '@/geometry/index.ts';
@@ -17,29 +16,26 @@ interface ShapeControlsProps {
 export const ShapeControls = memo(({ params, onChange, onReset }: ShapeControlsProps) => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <ParamSection title="Дорога">
-        <ParamNumber
-          label="Ширина" value={params.road.width}
-          hint="Запас у спота близок к половине ширины дороги. Фигурка может выступать за её края."
-          onChange={(v) => onChange('road', { width: v })}
-        />
-        <ParamNumber
-          label="Радиус поворота" value={params.road.cornerRadius}
-          hint="Радиус дуги в поворотной дороге; у краёв тайла остаются прямые хвосты длиной 50 − R. Минимум = половина ширины + 15: при меньшем радиусе внутренний край поворота самопересекается."
-          onChange={(v) => onChange('road', { cornerRadius: v })}
-        />
-        <ParamNumber
-          label="Натяжение дуги" value={params.road.cornerTension}
-          hint="Вынос контрольных точек в долях радиуса. 0.55 — круговая дуга, меньше — срезанный угол, больше — раздутый."
-          onChange={(v) => onChange('road', { cornerTension: v })}
-        />
-        <ParamNumber
-          label="Заход под город" value={params.road.endOverlap}
-          hint="Тупиковая дорога заходит под город перед обрезкой. Должен перекрывать амплитуду шума на их контуре, иначе у торца видна щель, а при нуле поля по бокам дороги могут слиться (аудит: field-unassigned)."
-          onChange={(v) => onChange('road', { endOverlap: v })}
-        />
-      </ParamSection>
-
+      <ParamNumber
+        label="Ширина" value={params.road.width}
+        hint="Запас у спота близок к половине ширины дороги. Фигурка может выступать за её края."
+        onChange={(v) => onChange('road', { width: v })}
+      />
+      <ParamNumber
+        label="Радиус поворота" value={params.road.cornerRadius}
+        hint="Радиус дуги в поворотной дороге; у краёв тайла остаются прямые хвосты длиной 50 − R. Минимум = половина ширины + 15: при меньшем радиусе внутренний край поворота самопересекается."
+        onChange={(v) => onChange('road', { cornerRadius: v })}
+      />
+      <ParamNumber
+        label="Натяжение дуги" value={params.road.cornerTension}
+        hint="Вынос контрольных точек в долях радиуса. 0.55 — круговая дуга, меньше — срезанный угол, больше — раздутый."
+        onChange={(v) => onChange('road', { cornerTension: v })}
+      />
+      <ParamNumber
+        label="Заход под город" value={params.road.endOverlap}
+        hint="Тупиковая дорога заходит под город перед обрезкой. Должен перекрывать амплитуду шума на их контуре, иначе у торца видна щель, а при нуле поля по бокам дороги могут слиться (аудит: field-unassigned)."
+        onChange={(v) => onChange('road', { endOverlap: v })}
+      />
       <div><ResetButton onClick={onReset} label="↺ Сбросить настройки формы дороги" /></div>
     </div>
   );

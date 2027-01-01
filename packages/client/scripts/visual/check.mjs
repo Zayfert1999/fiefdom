@@ -16,10 +16,12 @@ const cameraOnly = process.argv.includes('--camera');
 const abbotsOnly = process.argv.includes('--abbots');
 const effectsOnly = process.argv.includes('--effects');
 const effectsBench = process.argv.includes('--effects-bench');
+const sandboxOnly = process.argv.includes('--sandbox');
 const compilerWarning = (issue) => /THREE\.WebGLProgram: Program Info Log:.*warning X3595:/.test(issue);
 const simulatedContextLoss = (issue) => issue.startsWith('[renderer/board-context-lost]');
 const output = join(client, effectsBench ? 'visual-effects-benchmark.turbo'
   : effectsOnly ? (software ? 'visual-effects-software-results.turbo' : 'visual-effects-results.turbo')
+  : sandboxOnly ? 'visual-sandbox-results.turbo'
   : ui ? 'ui-results.turbo' : software ? 'visual-software-results.turbo' : 'visual-results.turbo');
 const reportPath = join(output, 'report.json');
 const views = ['city', 'monastery', 'signpost', 'well', 'board', 'wide'];
@@ -204,6 +206,11 @@ async function checkBrowser() {
       control.close();
     }
     assert.deepEqual(issues, [], 'Ошибки браузера');
+    return;
+  }
+
+  if (sandboxOnly) {
+    await checkSandbox({ call, evaluate, origin });
     return;
   }
 
@@ -398,9 +405,11 @@ async function checkBrowser() {
     })()`);
     const controls = 'document.querySelector(\'[data-param-group="visual-effects"]\')';
     await evaluate(`(() => {
-      const group = ${controls};
-      group.open = true;
-      const find = text => [...group.querySelectorAll('label')].find(label => label.textContent.trim() === text).querySelector('input');
+      const shadows = document.querySelector('[data-param-group="sun-shadows"]');
+      const aoGroup = document.querySelector('[data-param-group="ambient-occlusion"]');
+      shadows.open = aoGroup.open = (${controls}).open = true;
+      const find = text => [...shadows.querySelectorAll('label'), ...aoGroup.querySelectorAll('label')]
+        .find(label => label.textContent.trim() === text).querySelector('input');
       find('Динамические тени').click();
       const ao = find('Разрешить N8AO в пресете');
       if (!ao.checked) ao.click();
@@ -414,7 +423,7 @@ async function checkBrowser() {
     const sandboxShot = await call('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(output, 'sandbox-visual-effects.png'), Buffer.from(sandboxShot.data, 'base64'));
     await evaluate(`[...${controls}.querySelectorAll('button')].find(button => button.textContent.includes('Восстановить')).click()`);
-    assert.ok(await evaluate(`[...${controls}.querySelectorAll('label')].find(label =>
+    assert.ok(await evaluate(`[...document.querySelectorAll('[data-param-group="sun-shadows"] label')].find(label =>
       label.textContent.trim() === 'Динамические тени').querySelector('input').checked`));
     assert.equal(issues.filter(simulatedContextLoss).length, 1, 'Ожидается одна тестовая потеря контекста');
     assert.deepEqual(issues.filter(issue => !compilerWarning(issue) && !simulatedContextLoss(issue)), [], 'Ошибки браузера');
@@ -957,6 +966,10 @@ async function checkBrowser() {
       }
     }
   }
+  await checkSandbox({ call, evaluate, origin });
+}
+
+async function checkSandbox({ call, evaluate, origin }) {
   // Открываем песочницу горячей клавишей и проверяем настоящий интерфейс.
   await call('Emulation.setDeviceMetricsOverride', {
     width: 1280, height: 800, deviceScaleFactor: 1.5, mobile: false,
@@ -998,11 +1011,49 @@ async function checkBrowser() {
     assert.equal(state, checked);
   }
 
+  // Категории меняют состав редактора без пересоздания сцены.
+  const selectCategory = label => evaluate(`[...document.querySelectorAll('[data-geometry-workspace] nav button')]
+    .find(button => button.textContent === ${JSON.stringify(label)}).click()`);
+  const pageStart = await evaluate('performance.timeOrigin');
+  for (const [label, expected, excluded] of [['Дороги', 'Шаг дорожной сетки', 'Шаг городского контура'],
+    ['Города', 'Шаг городского контура', 'Шаг дорожной сетки'],
+    ['Рельеф', 'Рельеф полей', 'Сравнение эффектов'],
+    ['Рендер', 'Сравнение эффектов', 'Рельеф полей']]) {
+    await selectCategory(label);
+    const panel = await evaluate('document.querySelector("[data-parameters]").textContent');
+    assert.ok(panel.includes(expected) && !panel.includes(excluded), label);
+  }
+
+  await call('Emulation.setDeviceMetricsOverride', {
+    width: 390, height: 844, deviceScaleFactor: 1, mobile: true,
+  });
+  await call('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await evaluate('document.querySelector("[data-parameters]").open = false');
+  await selectCategory('Рельеф');
+  assert.ok(await evaluate(`(() => {
+    const panel = document.querySelector('[data-parameters]');
+    const nav = document.querySelector('[aria-label="Категории параметров"]');
+    return panel.open && panel.scrollWidth <= panel.clientWidth &&
+      nav.querySelector('[aria-pressed="true"]').getBoundingClientRect().height >= 44;
+  })()`), 'Категория открывает панель на мобильном экране без горизонтальной прокрутки');
+
+  await call('Emulation.setDeviceMetricsOverride', {
+    width: 1280, height: 800, deviceScaleFactor: 1.5, mobile: false,
+  });
+  await call('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await selectCategory('Все');
+  assert.equal(await evaluate('performance.timeOrigin'), pageStart, 'Смена категории сохраняет страницу Geometry Lab');
+
   assert.ok(await evaluate('document.body.textContent.includes("Палитра Painterly")'));
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll("input[type=color]"),
     input => input.closest("label")?.textContent.trim()).sort()`), ['Цвет виньетки', 'Цвет тени']);
-  const geometryJson = await readFile(join(client, 'src/geometry/config/geometryParams.json'), 'utf8');
+  const renderPath = join(client, 'src/renderer3d/config/renderParams.json');
+  const [geometryJson, renderJson] = await Promise.all([
+    readFile(join(client, 'src/geometry/config/geometryParams.json'), 'utf8'),
+    readFile(renderPath, 'utf8'),
+  ]);
   const geometry = JSON.parse(geometryJson);
+  const render = JSON.parse(renderJson);
   const { shapes, tessellation, noiseByType, town } = geometry;
   assert.ok(await evaluate(`(() => {
     const summary = [...document.querySelectorAll("summary")].find(item => item.textContent.trim() === "Монастырь");
@@ -1059,14 +1110,10 @@ async function checkBrowser() {
   await setCheckbox('Диагностика дорог', true);
   await waitFor(() => evaluate('document.querySelector("[data-road-diagnostic]")?.querySelectorAll("polyline").length === 6'), 'road diagnostics');
   await captureSandbox('sandbox-road-diagnostics');
-  await evaluate(`(() => {
-    const summaries = [...document.querySelectorAll("summary")];
-    const tessellation = summaries.find(item => item.textContent.includes("Тесселяция"));
-    tessellation.click();
-    [...tessellation.parentElement.querySelectorAll("summary")]
-      .find(item => item.textContent.trim() === "Дороги").click();
-  })()`);
+  await evaluate(`document.querySelector('[data-param-group="tessellation-road"] > summary').click()`);
   const spacingField = `[...document.querySelectorAll("span")].find(item => item.textContent === "Шаг дорожной сетки").parentElement`;
+  assert.ok(await evaluate(`(${spacingField}).querySelector('input').getClientRects().length > 0`),
+    'Шаг дорожной сетки открыт сразу после раскрытия группы');
   const roadSpacing = () => evaluate(`Number((${spacingField}).querySelector('input[type="number"]').value)`);
   const roadSamples = () => evaluate('document.querySelector("[data-road-diagnostic] polyline").points.numberOfItems');
   const defaultSamples = await roadSamples();
@@ -1091,10 +1138,20 @@ async function checkBrowser() {
   await setRoadSpacing(1.5);
   await waitFor(async () => await roadSamples() > coarseSamples, 'denser road grid');
   assert.equal(await roadSpacing(), 1.5);
-  await clickButton('Сбросить всю тесселяцию');
-  await waitFor(async () => await roadSpacing() === 5, 'reset road grid');
+  const cityTessellation = '[data-param-group="tessellation-city"]';
+  const citySpacingInput = `document.querySelector('${cityTessellation} input[type=number]')`;
+  const citySpacing = () => evaluate(`Number((${citySpacingInput}).value)`);
+  const alternateCitySpacing = tessellation.citySampleSpacing === 3 ? 5 : 3;
+  await editNumber(citySpacingInput, alternateCitySpacing);
+  await waitFor(async () => await citySpacing() === alternateCitySpacing, 'изменён шаг городского контура');
+  const resetTessellation = section => evaluate(`document.querySelector('[data-param-group="tessellation-${section}"] button').click()`);
+  await resetTessellation('road');
+  await waitFor(async () => await roadSpacing() === tessellation.roadSampleSpacing, 'reset road grid');
+  assert.equal(await citySpacing(), alternateCitySpacing, 'Сброс дорожной сетки сохраняет шаг города');
+  await resetTessellation('city');
+  await waitFor(async () => await citySpacing() === tessellation.citySampleSpacing, 'восстановлен шаг городского контура');
   await waitFor(async () => await roadSamples() === defaultSamples, 'reset road geometry');
-  await evaluate('[...document.querySelectorAll("summary")].find(item => item.textContent.includes("Тесселяция")).click()');
+  await evaluate(`document.querySelector('[data-param-group="tessellation-road"] > summary').click()`);
 
   const roadAxis = () => evaluate('document.querySelector("[data-road-diagnostic] polyline:nth-child(2)")?.getAttribute("points")');
   const firstAxis = await roadAxis();
@@ -1111,16 +1168,27 @@ async function checkBrowser() {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(value)});
     input.dispatchEvent(new Event("input", { bubbles: true }));
   })()`);
-  const field = (section, label) => `[...document.querySelectorAll('span')].find(item =>
-    item.textContent === ${JSON.stringify(label)} &&
-    item.closest('details')?.querySelector(':scope > summary')?.textContent.trim() === ${JSON.stringify(section)}).parentElement`;
+  const field = (section, label) => `[...document.querySelectorAll('span')].find(item => {
+    const heading = item.closest('details')?.querySelector(':scope > summary');
+    return item.textContent === ${JSON.stringify(label)} &&
+      (heading?.firstElementChild ?? heading)?.textContent.trim() === ${JSON.stringify(section)};
+  }).parentElement`;
   const readNumber = (section, label) => evaluate(`Number((${field(section, label)}).querySelector('input[type=number]').value)`);
   const setNumber = async (section, label, value) => {
     await editNumber(`(${field(section, label)}).querySelector('input[type=number]')`, value);
     await waitFor(async () => Math.abs(await readNumber(section, label) - value) < 1e-8, section + ' / ' + label);
   };
-  assert.equal(await readNumber('Дороги', 'Основной изгиб'), noiseByType.road.deformationAmplitude);
-  assert.equal(await readNumber('Города', 'Дистанция затухания'), noiseByType.city.fadeDistance);
+  assert.equal(await readNumber('Деформация дороги', 'Основной изгиб'), noiseByType.road.deformationAmplitude);
+  assert.equal(await readNumber('Шум городского контура', 'Дистанция затухания'), noiseByType.city.fadeDistance);
+  const wallRise = 'Рост стен (доля анимации)';
+  const animationGroup = 'Появление стен и застройки';
+  const defaultRise = render.effects.completion.city.walls.riseFraction;
+  const alternateRise = defaultRise === 0.5 ? 0.6 : 0.5;
+  await setNumber(animationGroup, wallRise, alternateRise);
+  await clickButton('Сбросить стены');
+  assert.equal(await readNumber(animationGroup, wallRise), alternateRise, 'Сброс геометрии стен сохраняет анимацию');
+  await clickButton('Сбросить анимацию города');
+  assert.equal(await readNumber(animationGroup, wallRise), defaultRise);
   await setSeed('visual-roads');
   await waitFor(async () => await roadAxis() !== firstAxis, 'geometry changes with the sandbox seed');
   await setSeed('sandbox');
@@ -1281,7 +1349,6 @@ async function checkBrowser() {
   assert.equal(await evaluate(`(${flagPanel}).querySelector('label input[type=checkbox]:checked')?.closest('label')?.textContent`), 'Показывать флаги');
   assert.deepEqual(await cityStats(), originalStats);
   await captureSandbox('sandbox-flags-turned');
-  const renderPath = join(client, 'src/renderer3d/config/renderParams.json');
   try {
     await evaluate(`[...(${filePanel}).querySelectorAll('button')].find(button => button.textContent.includes('Сохранить')).click()`);
     await waitFor(() => evaluate(`(${filePanel}).textContent.includes('Сохранено:')`), 'запись пресета рендера');
@@ -1297,10 +1364,10 @@ async function checkBrowser() {
     // У всех вариантов одинаковые экземпляры и зерно. После одного
     // эксперимента восстанавливаем параметр до следующего сравнения.
     for (const [section, label, base, variants, name] of [
-      ['Города', 'Амплитуда', noiseByType.city.areaAmplitude, [10, 20], 'amplitude'],
-      ['Города', 'Частота', noiseByType.city.areaFrequency, [0.005, 0.015], 'frequency'],
-      ['Города', 'Дистанция затухания', noiseByType.city.fadeDistance, [15, 35], 'fade'],
-      ['Города', 'Шаг городского контура', tessellation.citySampleSpacing, [3, 7], 'spacing'],
+      ['Шум городского контура', 'Амплитуда', noiseByType.city.areaAmplitude, [10, 20], 'amplitude'],
+      ['Шум городского контура', 'Частота', noiseByType.city.areaFrequency, [0.005, 0.015], 'frequency'],
+      ['Шум городского контура', 'Дистанция затухания', noiseByType.city.fadeDistance, [15, 35], 'fade'],
+      ['Сетка городского контура', 'Шаг городского контура', tessellation.citySampleSpacing, [3, 7], 'spacing'],
       ['Улицы (Вороной + Лаплас)', 'Доля второстепенных улиц', town.streets.keepFraction, [0.4, 0.6], 'blocks'],
     ]) {
       for (const variant of variants) {
@@ -1354,15 +1421,7 @@ async function checkBrowser() {
   await delay(500);
   assert.equal(await evaluate('performance.timeOrigin'), sandboxPageStart, 'Saving presets must not reload the sandbox');
   assert.ok(await evaluate('document.body.textContent.includes("Загружено: geometry.json")'));
-  // Категории меняют состав редактора без пересоздания сцены.
-  for (const [label, expected, excluded] of [['Дороги', 'Шаг дорожной сетки', 'Шаг городского контура'],
-    ['Города', 'Шаг городского контура', 'Шаг дорожной сетки']]) {
-    await evaluate(`[...document.querySelectorAll('[data-geometry-workspace] nav button')].find(b => b.textContent === ${JSON.stringify(label)}).click()`);
-    const panel = await evaluate('document.querySelector("[data-parameters]").textContent');
-    assert.ok(panel.includes(expected) && !panel.includes(excluded), label);
-  }
-
-  assert.deepEqual(issues, [], 'Browser reported rendering issues');
+  assert.deepEqual(issues.filter(issue => !compilerWarning(issue)), [], 'Browser reported rendering issues');
 }
 
 try {

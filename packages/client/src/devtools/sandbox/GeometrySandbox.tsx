@@ -18,13 +18,13 @@
 //    (см. vite.config.ts). В прод-сборку песочница не попадает: App.tsx
 //    подключает её только при import.meta.env.DEV.
 import type { GeometryParams } from '@/geometry/config/geometryParams';
-import { useState, useMemo, useCallback, useEffect, useDeferredValue } from 'react';
+import { useState, useMemo, useCallback, useEffect, useDeferredValue, useRef } from 'react';
 import { AVAILABLE_COLORS } from '@fiefdom/shared/game/constants';
 import { RENDER_PARAMS, parseRenderParams, type VisualParams } from '@/renderer3d/config/renderParams';
 import { BoardVisualOverridesContext } from '@/renderer3d/board/BoardCanvas';
 import { createShadowInvalidation } from '@/renderer3d/lighting/shadowInvalidation';
 import { VisualEffectsControls } from './params/controls/VisualEffectsControls';
-import { paramsDiffer } from './params/ParamGroup';
+import { usePreset } from './state/usePreset';
 import { RoadWaveControls, type RoadPreview } from './params/controls/RoadControls';
 import { useGameStore } from '@/state/useGameStore';
 import { useLiveTiles } from '@/devtools/sandbox/state/useLiveTiles';
@@ -65,26 +65,17 @@ export const GeometrySandbox = () => {
 
   // 🎯 ВЫБОР ТАЙЛА И ВКЛАДКА
   const [selectedTileKey, setSelectedTileKey] = useState('');
-  const [category, setCategory] = useState<Category>("all");
+  const [category, setCategory] = useState<Category>('all');
+  const parametersPanel = useRef<HTMLDetailsElement>(null);
   const [viewMode, setViewMode] = useState<SandboxViewMode>('tile');
   const [layers, setLayers] = useState<TileLayers>(DEFAULT_TILE_LAYERS);
-  const [renderParams, setRenderParams] = useState(RENDER_PARAMS);
-  const [savedRenderParams, setSavedRenderParams] = useState(RENDER_PARAMS);
-  const renderDirty = paramsDiffer(renderParams, savedRenderParams);
+  const render = usePreset(RENDER_PARAMS, parseRenderParams);
+  const { params: renderParams, savedParams: savedRenderParams, dirty: renderDirty, error: renderError, update: changeRender } = render;
   const [dynamicShadows, setDynamicShadows] = useState(true);
   const [cacheShadows, setCacheShadows] = useState(true);
   const [showContactSamples, setShowContactSamples] = useState(false);
   const [shadowDiagnostics] = useState(createShadowInvalidation);
   const [aoMask, setAOMask] = useState(false);
-  const [renderError, setRenderError] = useState('');
-  const changeRender = (update: (params: typeof RENDER_PARAMS) => typeof RENDER_PARAMS) => {
-    try {
-      setRenderParams(parseRenderParams(update(renderParams)).params);
-      setRenderError('');
-    } catch (error) {
-      setRenderError(error instanceof Error ? error.message : String(error));
-    }
-  };
   const changeVisual = (visual: VisualParams) => {
     const { fieldShading, modelGradient, ambientOcclusion, unitContactShadows, vignette } = visual;
     changeRender(current => ({ ...current, fieldShading, modelGradient, ambientOcclusion, unitContactShadows, vignette }));
@@ -116,7 +107,8 @@ export const GeometrySandbox = () => {
   }, [definitions, deferredSeed, cityDepths]);
 
   // 🎛 ПАРАМЕТРЫ ГЕОМЕТРИИ (geometryParams.json)
-  const { params, error: geometryError, savedParams, deferredParams, tileParams, isPending, dirty, actions } = useSandboxParams();
+  const geometry = useSandboxParams();
+  const { error: geometryError, deferredParams, tileParams, isPending, dirty } = geometry;
   const roadPreview = useMemo<RoadPreview>(() => ({
     completed: roadCompleted, colors: roadColors,
     render: renderParams.effects.completion.road, bollards: deferredParams.roadBollards,
@@ -195,49 +187,41 @@ export const GeometrySandbox = () => {
             <summary>Категории</summary>
             <nav aria-label="Категории параметров">
               {categories.map(([id, label]) => (
-                <button key={id} aria-pressed={category === id} onClick={event => {
+                <button key={id} aria-pressed={category === id} onClick={() => {
                   setCategory(id);
-                  const panel = event.currentTarget.closest('[data-geometry-workspace]')
-                    ?.querySelector<HTMLDetailsElement>('[data-parameters]');
+                  const panel = parametersPanel.current;
                   if (panel) { panel.open = true; panel.scrollTop = 0; }
                 }}>{label}</button>
               ))}
             </nav>
           </details>
           {/* Панель параметров доступна рядом со сценой. */}
-          <details className={workspace.parameters} data-parameters open><summary>Параметры</summary>
-              {geometryError && <p role="alert">{geometryError}</p>}
-              {renderError && <p role="alert">{renderError}</p>}
-          <ParamsPanel category={category}
-            visualControls={<VisualEffectsControls params={renderParams} saved={savedRenderParams} onChange={changeVisual} shadows={dynamicShadows}
-              onShadows={setDynamicShadows} mask={aoMask} onMask={setAOMask}
-              cacheShadows={cacheShadows} onCacheShadows={setCacheShadows} diagnostics={shadowDiagnostics}
-              samples={showContactSamples} onSamples={setShowContactSamples} />}
-            flagControls={<FlagControls params={renderParams} onChange={next => changeRender(() => next)}
-              color={flagColor} onColorChange={setFlagColor} />}
-            roadControls={<RoadWaveControls preview={roadPreview}
-              onRender={patch => changeRender(current => ({ ...current, effects: { ...current.effects, completion: { ...current.effects.completion, road: { ...current.effects.completion.road, ...patch } } } }))}
-              onCompleted={viewMode === 'tile' ? setRoadCompleted : undefined} onColors={setRoadColors} />}
-            params={params}
-            renderParams={renderParams}
-            savedRenderParams={savedRenderParams}
-            onRenderSaved={setSavedRenderParams}
-            renderDirty={renderDirty}
-            onRender={changeRender}
-            savedParams={savedParams}
-            dirty={dirty}
-            actions={actions}
-            tiles={definitions}
-            selectedTile={selectedTile}
-            onCityDepth={setCityDepth}
-            noiseEnabled={noiseEnabled}
-            onNoiseEnabledChange={setNoiseEnabled}
-            sandboxSeed={sandboxSeed}
-            onSandboxSeedChange={setSandboxSeed}
-            seedOverride={seedOverrides[tileKey] ?? ''}
-            onSeedOverrideChange={setSeedOverride}
-          />
-
+          <details ref={parametersPanel} className={workspace.parameters} data-parameters open>
+            <summary>Параметры</summary>
+            {geometryError && <p role="alert">{geometryError}</p>}
+            {renderError && <p role="alert">{renderError}</p>}
+            <ParamsPanel category={category}
+              visualControls={<VisualEffectsControls params={renderParams} saved={savedRenderParams} onChange={changeVisual} shadows={dynamicShadows}
+                onShadows={setDynamicShadows} mask={aoMask} onMask={setAOMask}
+                cacheShadows={cacheShadows} onCacheShadows={setCacheShadows} diagnostics={shadowDiagnostics}
+                samples={showContactSamples} onSamples={setShowContactSamples} />}
+              flagControls={<FlagControls params={renderParams} onChange={next => changeRender(() => next)}
+                color={flagColor} onColorChange={setFlagColor} />}
+              roadControls={<RoadWaveControls preview={roadPreview}
+                onRender={patch => changeRender(current => ({ ...current, effects: { ...current.effects, completion: { ...current.effects.completion, road: { ...current.effects.completion.road, ...patch } } } }))}
+                onCompleted={viewMode === 'tile' ? setRoadCompleted : undefined} onColors={setRoadColors} />}
+              geometry={geometry}
+              render={render}
+              tiles={definitions}
+              selectedTile={selectedTile}
+              onCityDepth={setCityDepth}
+              noiseEnabled={noiseEnabled}
+              onNoiseEnabledChange={setNoiseEnabled}
+              sandboxSeed={sandboxSeed}
+              onSandboxSeedChange={setSandboxSeed}
+              seedOverride={seedOverrides[tileKey] ?? ''}
+              onSeedOverrideChange={setSeedOverride}
+            />
           </details>
           <div className={workspace.viewport}>
             {/* Режим просмотра */}

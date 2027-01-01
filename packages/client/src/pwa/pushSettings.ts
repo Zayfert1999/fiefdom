@@ -7,18 +7,27 @@ import { i18n } from '@/i18n';
 
 interface PushSettings { enabled: boolean; events: GamePushKind[] }
 export const usePushSettings = create<PushSettings>()(persist<PushSettings>(
-  () => ({ enabled: false, events: [...gamePushKinds] }),
+  () => ({ enabled: true, events: [...gamePushKinds] }),
   { name: 'fiefdom.push.v1' },
 ));
 
 let registration: ServiceWorkerRegistration | undefined;
-export const usePushAvailability = create<{ key: string | null; ready: boolean }>(() => ({ key: null, ready: false }));
+let pendingSubscription: Promise<PushSubscription> | undefined;
+let changing = false;
 
-export function supportsPush() {
-  return window.isSecureContext && 'Notification' in window && 'PushManager' in window && 'serviceWorker' in navigator;
+const supported = typeof window !== 'undefined' && window.isSecureContext &&
+  'Notification' in window && 'PushManager' in window && 'serviceWorker' in navigator;
+export const usePushAvailability = create<{ key: string | null; ready: boolean; permission: NotificationPermission | null }>(() => ({
+  key: null, ready: false, permission: supported ? Notification.permission : null,
+}));
+
+export function refreshPushPermission() {
+  if (supported && usePushAvailability.getState().permission !== Notification.permission) {
+    usePushAvailability.setState({ permission: Notification.permission });
+  }
 }
 
-if (typeof window !== 'undefined' && supportsPush()) {
+if (supported) {
   void navigator.serviceWorker.ready.then(value => {
     registration = value;
     usePushAvailability.setState({ ready: true });
@@ -26,21 +35,31 @@ if (typeof window !== 'undefined' && supportsPush()) {
 }
 
 export async function refreshPushConfig() {
-  if (!supportsPush()) return;
+  if (!supported) return;
   const socket = getSocket();
   if (!socket.connected) return;
   const key = await socket.timeout(3000).emitWithAck('push:config').catch(() => null);
   usePushAvailability.setState({ key });
 }
 
+function ensureSubscription(worker: ServiceWorkerRegistration, key: string) {
+  // Синхронизация и ручное включение используют одну подписку.
+  pendingSubscription ??= worker.pushManager.getSubscription()
+    .then(current => current ?? worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }))
+    .finally(() => { pendingSubscription = undefined; });
+  return pendingSubscription;
+}
+
 export async function syncPushSubscription() {
   if (!registration || !usePushSettings.getState().enabled || Notification.permission !== 'granted') return;
   const socket = getSocket();
   const socketId = socket.id;
-  const current = await registration.pushManager.getSubscription();
+  if (!socket.connected) return;
+  const { key } = usePushAvailability.getState();
+  const current = await (key ? ensureSubscription(registration, key) : registration.pushManager.getSubscription());
   const json = current?.toJSON();
   const settings = usePushSettings.getState();
-  if (!settings.enabled || !json?.endpoint || !json.keys?.p256dh || !json.keys.auth ||
+  if (!settings.enabled || Notification.permission !== 'granted' || !json?.endpoint || !json.keys?.p256dh || !json.keys.auth ||
       !socket.connected || socket.id !== socketId) return;
   await socket.timeout(3000).emitWithAck('push:subscribe', {
     endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
@@ -48,20 +67,42 @@ export async function syncPushSubscription() {
   }).catch(() => false);
 }
 
+export async function requestNetworkPushPermission() {
+  if (!supported || Notification.permission !== 'default' || !usePushSettings.getState().enabled) return;
+  // Вызываем запрос из обработчика нажатия «Сетевая игра», пока действует жест пользователя.
+  await setPushEnabled(true);
+}
+
 export async function setPushEnabled(enabled: boolean) {
-  const { key } = usePushAvailability.getState();
-  if (enabled) {
-    if (!registration || !key || await Notification.requestPermission() !== 'granted') return false;
-    await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    usePushSettings.setState({ enabled: true });
-    return true;
+  if (changing) return;
+  changing = true;
+  try {
+    if (enabled) {
+      const { key } = usePushAvailability.getState();
+      if (!registration || !key) return;
+      const permission = Notification.permission === 'default'
+        ? await Notification.requestPermission()
+        : Notification.permission;
+      if (permission !== 'granted') {
+        usePushSettings.setState({ enabled: false });
+        return;
+      }
+      await ensureSubscription(registration, key);
+      usePushSettings.setState({ enabled: true });
+      return;
+    }
+
+    usePushSettings.setState({ enabled: false });
+    // Удаляем и подписку, создание которой уже началось в фоне.
+    await pendingSubscription?.catch(() => undefined);
+    const subscription = await registration?.pushManager.getSubscription();
+    if (subscription) {
+      const socket = getSocket();
+      if (socket.connected) void socket.timeout(2000).emitWithAck('push:unsubscribe', subscription.endpoint).catch(() => undefined);
+      await subscription.unsubscribe();
+    }
+  } finally {
+    changing = false;
+    refreshPushPermission();
   }
-  usePushSettings.setState({ enabled: false });
-  const subscription = await registration?.pushManager.getSubscription();
-  if (subscription) {
-    const socket = getSocket();
-    if (socket.connected) void socket.timeout(2000).emitWithAck('push:unsubscribe', subscription.endpoint).catch(() => undefined);
-    await subscription.unsubscribe();
-  }
-  return true;
 }

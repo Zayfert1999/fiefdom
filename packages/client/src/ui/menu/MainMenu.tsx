@@ -7,6 +7,7 @@ import { useGameStore } from '@/state/useGameStore';
 import { useHotkeys } from '@/ui/hotkeys/useHotkeys';
 import { HOTKEY_DEFINITIONS } from '../hotkeys/hotkeys';
 import { getSaveMeta, SAVE_KEYS } from '@/state/gameSaveManager';
+import { requestNetworkPushPermission } from '@/pwa/pushSettings';
 
 import { Button } from '../common/Button';
 import { MainMenuView } from './MainMenuView';
@@ -67,6 +68,7 @@ export const MainMenu = () => {
         if (!isConnected || isReconnecting) return;
         clearError();
         setLobbyScreen('networkLobby');
+        void requestNetworkPushPermission().catch(() => undefined);
     };
 
     useHotkeys([{

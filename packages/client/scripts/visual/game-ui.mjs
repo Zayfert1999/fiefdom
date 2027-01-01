@@ -197,10 +197,9 @@ export async function checkGameUI({ origin, call, evaluate, waitFor, peer }) {
   const mainSettings = await evaluate(settingsControls);
   const aoToggle = `[...document.querySelectorAll('dialog[open] [aria-label="Графика"] label')].find(label =>
     label.textContent.trim() === 'Контактное затенение (AO)').querySelector('input')`;
-  assert.equal(await evaluate(`${aoToggle}.checked`), false);
+  assert.equal(await evaluate(`${aoToggle}.checked`), true);
   await evaluate(`${aoToggle}.click()`);
-  assert.equal(await evaluate(`JSON.parse(localStorage.getItem('fiefdom.graphics.v1')).ambientOcclusion`), true);
-  await evaluate(`${aoToggle}.click()`);
+  assert.equal(await evaluate(`JSON.parse(localStorage.getItem('fiefdom.graphics.v1')).ambientOcclusion`), false);
   const motionToggle = `[...document.querySelectorAll('dialog[open] label')].find(label =>
     label.textContent.trim() === 'Уменьшить движение интерфейса').querySelector('input')`;
   await evaluate(`${motionToggle}.click()`);

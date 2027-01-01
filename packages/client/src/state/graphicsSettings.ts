@@ -19,11 +19,11 @@ function loadSettings(): DeviceSettings {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
     return {
       dynamicShadows: saved?.dynamicShadows !== false,
-      ambientOcclusion: saved?.ambientOcclusion === true,
+      ambientOcclusion: saved?.ambientOcclusion !== false,
       language: isLanguage(saved?.language) ? saved.language : 'auto',
     };
   } catch {
-    return { dynamicShadows: true, ambientOcclusion: false, language: 'auto' };
+    return { dynamicShadows: true, ambientOcclusion: true, language: 'auto' };
   }
 }
 

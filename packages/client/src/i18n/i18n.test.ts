@@ -42,7 +42,7 @@ describe('Локализация клиента', () => {
 
     const { i18n } = await import('./index');
     const { updateDeviceSettings, useDeviceSettings } = await import('@/state/graphicsSettings');
-    expect(useDeviceSettings.getState()).toEqual({ language: 'auto', dynamicShadows: false, ambientOcclusion: false });
+    expect(useDeviceSettings.getState()).toEqual({ language: 'auto', dynamicShadows: false, ambientOcclusion: true });
     expect([1, 2, 5].map(count => i18n.t('count.tiles', { count }))).toEqual(['1 тайл', '2 тайла', '5 тайлов']);
     expect(i18n.t(protocolErrorKey('ROOM_NOT_FOUND'))).toBe('Комната не найдена');
     expect(i18n.t('notice.placedMeeple', { name: 'Ольга' })).toBe('Ольга · Новый тайл с миплом');
@@ -50,12 +50,12 @@ describe('Локализация клиента', () => {
     i18n.addResource('en', 'translation', 'testFallback', 'English fallback');
     expect(i18n.t('testFallback')).toBe('English fallback');
 
-    updateDeviceSettings({ language: 'en', ambientOcclusion: true });
+    updateDeviceSettings({ language: 'en', ambientOcclusion: false });
     expect(i18n.t('toast.showOnBoard')).toBe('Show on board');
     expect(i18n.t('count.tiles', { count: 2 })).toBe('2 tiles');
     expect(i18n.t(protocolErrorKey('NOT_HOST', 'HOST_ONLY_KICK'))).toBe('Only the host can remove players');
     expect(i18n.t(protocolErrorKey('NOT_HOST', 'UNKNOWN_DETAIL'))).toBe('Only the host can do this');
     expect(i18n.t(protocolErrorKey('UNKNOWN_CODE'))).toBe('Something went wrong');
-    expect(JSON.parse(cache.get('fiefdom.graphics.v1')!)).toEqual({ language: 'en', dynamicShadows: false, ambientOcclusion: true });
+    expect(JSON.parse(cache.get('fiefdom.graphics.v1')!)).toEqual({ language: 'en', dynamicShadows: false, ambientOcclusion: false });
   });
 });

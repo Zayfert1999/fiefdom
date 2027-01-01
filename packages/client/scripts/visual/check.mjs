@@ -289,14 +289,13 @@ async function checkBrowser() {
       if (viewport.name === 'desktop') {
         const device = await evaluate(`(async () => {
           const { updateDeviceSettings } = await import('/src/state/graphicsSettings.ts');
-          const direct = await window.visualCheck.setEffects();
-          updateDeviceSettings({ ambientOcclusion: true });
           const enabled = await window.visualCheck.setEffects();
+          const direct = await window.visualCheck.setEffects({});
           updateDeviceSettings({ ambientOcclusion: false });
           const disabled = await window.visualCheck.setEffects();
           return { direct, enabled, disabled };
         })()`);
-        assert.ok(device.enabled.textures > device.direct.textures, 'Настройка устройства включает AO на игровой доске');
+        assert.ok(device.enabled.textures > device.direct.textures, 'AO включён по умолчанию на игровой доске');
         assert.equal(device.disabled.textures, device.direct.textures, 'Настройка устройства освобождает буферы AO');
       }
       const captureEffects = async (label, effects) => {

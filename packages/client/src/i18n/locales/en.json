@@ -329,6 +329,7 @@
   "push": {
     "heading": "Notifications",
     "enable": "System notifications",
+    "allow": "Allow notifications",
     "description": "Get notified about important events while the game is in the background.",
     "unsupported": "Notifications are unavailable in this browser. On iPhone and iPad, open the game from your Home Screen.",
     "unavailable": "Connect to the server and wait for the app to finish setting up.",

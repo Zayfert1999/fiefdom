@@ -4,7 +4,7 @@ import { i18n } from '@/i18n';
 import { getSocket } from '@/network/socket';
 import { loadConnectionInfo } from '@/network/persistence';
 import { useGameStore } from '@/state/useGameStore';
-import { refreshPushConfig, syncPushSubscription, usePushAvailability, usePushSettings } from './pushSettings';
+import { refreshPushConfig, refreshPushPermission, syncPushSubscription, usePushAvailability, usePushSettings } from './pushSettings';
 
 let resumeRoom: string | null = null;
 
@@ -47,6 +47,7 @@ export function useGameLifecycle() {
         useGameStore.getState().skipScoreAnimations();
         return;
       }
+      refreshPushPermission();
       clearNotifications();
       resume();
       const state = useGameStore.getState();

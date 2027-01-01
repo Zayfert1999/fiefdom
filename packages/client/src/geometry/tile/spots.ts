@@ -19,12 +19,14 @@ import type { TileFeature } from '@fiefdom/shared/game/types';
 import { multiPolygonContainsPoint } from '../math/pointInPolygon';
 import type { TessellatedLine } from './tessellate';
 import type { TileGeometryResult } from './types';
-import { subtractOne } from '../math/booleanOps';
+import { subtractOne, subtractPolygons } from '../math/booleanOps';
 
 // ⚙️ ПАРАМЕТРЫ
 export interface SpotParams {
     /** Минимальный запас у спота в мировых единицах для аудита и резерва природы */
     meepleRadius: number;
+    /** Минимальное расстояние от центра щита до спота города в единицах тайла */
+    shieldClearance: number;
     /**
      * Притяжение к центру фичи (0..0.5). На широких фичах точек с почти одинаковым
      * расстоянием до границы много, и «чистый» polylabel выбирает любую из них.
@@ -44,7 +46,7 @@ export type SpotMethod = 'pole' | 'centerline' | 'anchor';
 export interface FeatureSpot {
     /** Где ставить мипла */
     readonly meeple: Point;
-    /** Расстояние от споты до границы фичи (юниты); у дорог — до границы видимой полосы */
+    /** Расстояние от спота до границы доступной части фичи в единицах тайла */
     readonly clearance: number;
     readonly method: SpotMethod;
 }
@@ -280,6 +282,25 @@ export function bestPole(
     return best;
 }
 
+/** Ищет городской спот после исключения зоны вокруг щита. */
+function cityPole(multi: MultiPolygon, shield: TileFeature['shieldSpot'], params: SpotParams): PoleResult | null {
+    if (!shield || params.shieldClearance === 0) {
+        return bestPole(multi, params.precision, params.centerBias)?.pole ?? null;
+    }
+
+    // Описанный многоугольник исключает весь круг, включая участки у рёбер.
+    const sides = 24;
+    const radius = params.shieldClearance / Math.cos(Math.PI / sides);
+    const ring = Array.from({ length: sides }, (_, index): Point => {
+        const angle = 2 * Math.PI * index / sides;
+        return [shield.x + radius * Math.cos(angle), shield.y + radius * Math.sin(angle)];
+    });
+    const free = subtractPolygons(multi, [[ring]]);
+    const safe = bestPole(free, params.precision, params.centerBias)?.pole;
+    // Если щит покрывает весь участок, сохраняем доступный спот внутри города.
+    return safe && safe.distance > 0 ? safe : bestPole(multi, params.precision, params.centerBias)?.pole ?? null;
+}
+
 // 🛣 СПОТ ДОРОГИ: СЕРЕДИНА ВИДИМОГО УЧАСТКА ОСИ
 
 function roadSpot(line: TessellatedLine, visible: MultiPolygon, params: SpotParams): FeatureSpot | null {
@@ -359,12 +380,12 @@ export function computeTileSpots(
             }
             case 'city': {
                 const multi = geometry.tessellation.areas.get(feature.id);
-                const found = multi ? bestPole(multi, params.precision, params.centerBias) : null;
+                const found = multi ? cityPole(multi, feature.shieldSpot, params) : null;
                 if (!found) break;
 
                 spots.set(feature.id, {
-                    meeple: found.pole.point,
-                    clearance: found.pole.distance,
+                    meeple: found.point,
+                    clearance: found.distance,
                     method: 'pole',
                 });
                 break;

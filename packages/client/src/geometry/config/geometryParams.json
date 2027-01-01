@@ -75,6 +75,7 @@
   },
   "spots": {
     "meepleRadius": 8,
+    "shieldClearance": 16,
     "centerBias": 0.05,
     "precision": 0.25,
     "roadSampleStep": 1

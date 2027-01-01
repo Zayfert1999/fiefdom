@@ -21,7 +21,8 @@ const releaseHash = import.meta.env.PROD ? hashGeometryParams(GEOMETRY_PARAMS, '
 
 export function tileBundleCacheKey(tile: TileGeometryInput, params: GeometryParams): string {
     const hash = params === GEOMETRY_PARAMS && releaseHash !== undefined ? releaseHash : hashGeometryParams(params, 'tile');
-    return JSON.stringify([tile.id, tile.geometrySeed, tile.garden, tile.features.map(({ id, depth }) => [id, depth]), hash]);
+    const features = tile.features.map(({ id, depth, shieldSpot }) => [id, depth, shieldSpot?.x, shieldSpot?.y]);
+    return JSON.stringify([tile.id, tile.geometrySeed, tile.garden, features, hash]);
 }
 
 /** Бандл тайла из кэша или построенный заново */

@@ -129,6 +129,33 @@ const SPOT_TYPES = new Set(['city', 'road', 'monastery', 'field']);
 const ids = tiles.map((t) => t.id);
 
 describe('споты на тайлах', () => {
+    it('учитывает круг щита в поиске, даже когда исходный спот уже вне круга', () => {
+        const id = 'tile_CCCC-S';
+        const tile = tiles.find(tile => tile.id === id)!;
+        const original = auditTile(tile, {
+            ...GENERATED,
+            geometryParams: { ...GEOMETRY_PARAMS, spots: { ...GEOMETRY_PARAMS.spots, shieldClearance: 0 } },
+        });
+        const shield = tile.features.find(feature => feature.id === 'city_nesw')!.shieldSpot!;
+        const before = original.spots.get('city_nesw')!.meeple;
+        const after = audits.get(id)!.spots.get('city_nesw')!.meeple;
+        const distanceToShield = ([x, y]: typeof before) => Math.hypot(x - shield.x, y - shield.y);
+
+        expect(distanceToShield(before)).toBeGreaterThan(GEOMETRY_PARAMS.spots.shieldClearance);
+        expect(distanceToShield(after)).toBeGreaterThan(distanceToShield(before));
+    });
+
+    it('городские споты на штатных тайлах находятся вне радиуса своих щитов', () => {
+        for (const [id, audit] of audits) {
+            for (const feature of audit.features) {
+                if (feature.type !== 'city' || !feature.shieldSpot) continue;
+                const [x, y] = audit.spots.get(feature.id)!.meeple;
+                const distance = Math.hypot(x - feature.shieldSpot.x, y - feature.shieldSpot.y);
+                expect(distance, `${id}/${feature.id}`).toBeGreaterThanOrEqual(GEOMETRY_PARAMS.spots.shieldClearance);
+            }
+        }
+    });
+
     it.each(ids)('%s: у каждой фичи есть спот с положительным запасом', (id) => {
         const audit = audits.get(id)!;
         const problems: string[] = [];

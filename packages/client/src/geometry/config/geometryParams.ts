@@ -14,6 +14,7 @@ import type { DecorSizes } from '../tile/decorBounds';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { HALF } from '../tile/generators/sides';
 import { configRange, configRecord, validateConfigShape } from '../../configValidation';
+import defaultGeometryParams from './geometryParams.json';
 
 export interface GeometryParams {
     /** Формы городов, монастырей и дорог */
@@ -94,7 +95,7 @@ const geometryShape = {
     heightVariation: numeric,
   },
   roadBollards: { enabled: flag, heightRatio: numeric, endClearanceRatio: numeric },
-  spots: { meepleRadius: numeric, centerBias: numeric, precision: numeric, roadSampleStep: numeric },
+  spots: { meepleRadius: numeric, shieldClearance: numeric, centerBias: numeric, precision: numeric, roadSampleStep: numeric },
   nature: {
     enabled: flag,
     trees: { count: [numeric, numeric], scale: [numeric, numeric] },
@@ -297,6 +298,10 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
             };
             normalized = { ...normalized, junctionProps, decor };
         }
+    }
+
+    if (configRecord(normalized) && configRecord(normalized.spots) && !('shieldClearance' in normalized.spots)) {
+        normalized = { ...normalized, spots: { ...normalized.spots, shieldClearance: defaultGeometryParams.spots.shieldClearance } };
     }
 
     validateConfigShape(normalized, geometryShape, path);

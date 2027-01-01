@@ -25,6 +25,11 @@ export const SpotControls = memo(({ params, onChange, onReset }: SpotControlsPro
       onChange={(v) => onChange({ meepleRadius: v })}
     />
     <ParamNumber
+      label="Отступ от щита" value={params.shieldClearance}
+      hint="Радиус в единицах тайла. Круг вокруг щита исключается из области поиска городского спота."
+      onChange={(v) => onChange({ shieldClearance: v })}
+    />
+    <ParamNumber
       label="Притяжение к центру" value={params.centerBias}
       hint="На широких фичах много равноценных точек. Небольшое притяжение к центроиду делает выбор симметричным. 0 — чистый polylabel."
       onChange={(v) => onChange({ centerBias: v })}

@@ -144,7 +144,7 @@
       }
     },
     "shields": {
-      "lift": 16,
+      "lift": 12,
       "minScreenWidth": 10,
       "maxScale": 2.5
     }

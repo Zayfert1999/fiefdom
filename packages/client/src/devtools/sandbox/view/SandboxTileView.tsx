@@ -79,6 +79,7 @@ export const SandboxTileView = memo(({
     const result = processTileGeometry(generation.features, {
       instanceSeed: seed,
       junctionProps: params.junctionProps,
+      decor: params.decor,
       noiseSeed: noiseEnabled ? seed : undefined,
       noise: params.noise,
       cityNoise: params.noiseByType.city,
@@ -95,7 +96,8 @@ export const SandboxTileView = memo(({
       onCityDiagnostic: info => { cityDiagnostic = info; },
     });
     return { result, roadDiagnostics, cityDiagnostic };
-  }, [tile.garden, params.garden, gardenWallWidth, generation.features, seed, noiseEnabled, params.noise, params.noiseByType, params.tessellation, params.junction, params.junctionProps, params.roadCurbs, shapes]);
+  }, [tile.garden, params.garden, gardenWallWidth, generation.features, seed, noiseEnabled, params.noise, params.noiseByType,
+    params.tessellation, params.junction, params.junctionProps, params.decor, params.roadCurbs, shapes]);
 
   // 🧱 ПОРЯДОК ОТРИСОВКИ
   const orderedFeatures = useMemo(

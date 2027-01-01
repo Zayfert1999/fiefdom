@@ -6,6 +6,7 @@ import { useShadowCaster, useShadowInvalidation } from '../lighting/shadowInvali
 import * as THREE from 'three';
 import { useGameStore } from '@/state/useGameStore';
 import { GEOMETRY_PARAMS } from '@/geometry/config/loadedGeometryParams';
+import { scaleToSize } from '@/geometry/modelSizing';
 import type { RoadWaveSegment } from '@/geometry/tile/roads/roadWave';
 import type { RoadBollardParams } from '@/geometry/tile/roads/curbParams';
 import { RENDER_PARAMS } from '../config/renderParams';
@@ -132,7 +133,7 @@ function RoadBollards({ model, sites, colors, wave, wireframe }: {
       dummy.rotation.set(0, yaw, 0);
       // Основание входит внутрь блока с запасом на изгиб кладки.
       const side = Math.min(block.length, block.width) * 0.8;
-      dummy.scale.set(side / model.size.x, height / model.size.y, side / model.size.z);
+      dummy.scale.set(scaleToSize(side, model.size.x), scaleToSize(height, model.size.y), scaleToSize(side, model.size.z));
       dummy.updateMatrix();
       body.setMatrixAt(index, dummy.matrix);
       stripe.setMatrixAt(index, dummy.matrix);

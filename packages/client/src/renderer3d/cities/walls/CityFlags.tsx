@@ -3,7 +3,7 @@ import { logger } from '@/utils/logger';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { TILE_SIZE } from '@fiefdom/shared/game/constants';
+import { modelWorldScale } from '@/geometry/modelSizing';
 import type { TowerSpec } from '@/geometry/city/walls/wallLayout';
 import { createClothMaterial, useSurfaceMaterial } from '@/renderer3d/materials/surfaceMaterials';
 import { getCityFlagModel, loadCityFlagModel } from '@/renderer3d/models/propModelRegistry';
@@ -84,8 +84,9 @@ function FlagInstances({ towers, colors, baseY, growth, scene }: CityFlagsProps 
   const matrix = useMemo(() => new THREE.Matrix4(), []);
   const rotation = useMemo(() => new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(directionDegrees)), [directionDegrees]);
   const scaleVector = useMemo(() => new THREE.Vector3(), []);
+  const worldScale = modelWorldScale(scale);
   const invalidate = useShadowInvalidation();
-  useShadowCaster(pole, towers, baseY, rotation, scale, appearFrom);
+  useShadowCaster(pole, towers, baseY, rotation, worldScale, appearFrom);
 
   const place = useMemo(() => () => {
     const p = poles.current;
@@ -94,7 +95,7 @@ function FlagInstances({ towers, colors, baseY, growth, scene }: CityFlagsProps 
     if (!p || !c || lastGrowth.current === value) return;
     lastGrowth.current = value;
     // Масштаб растёт от порога появления, а основание следует за крышей.
-    const size = THREE.MathUtils.smoothstep(value, appearFrom, 1) * TILE_SIZE * scale;
+    const size = THREE.MathUtils.smoothstep(value, appearFrom, 1) * worldScale;
     const wasVisible = p.visible;
     p.visible = c.visible = size > 0;
     if (wasVisible || size > 0) invalidate?.(value >= 1 ? 'animation end' : 'animation', value >= 1);
@@ -106,7 +107,7 @@ function FlagInstances({ towers, colors, baseY, growth, scene }: CityFlagsProps 
       c.setMatrixAt(i, matrix);
     }
     p.instanceMatrix.needsUpdate = c.instanceMatrix.needsUpdate = true;
-  }, [growth, appearFrom, scale, baseY, matrix, rotation, scaleVector, towers, invalidate]);
+  }, [growth, appearFrom, worldScale, baseY, matrix, rotation, scaleVector, towers, invalidate]);
 
   useLayoutEffect(() => {
     const c = cloths.current;

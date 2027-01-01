@@ -17,7 +17,8 @@ import { createTileNoise } from '../tile/geometryPostProcessor';
 import { createNoise2D } from '../math/perlin';
 import { buildFieldRegionMeshes } from '../terrain/fieldRegions';
 import { terrainFlattenWeight, tileTerrainFlattenAreas } from '../terrain/terrainFlatten';
-import { modelWorldScale, monasteryEntrance, monasteryRoadInset } from '../tile/monastery/monasteryPlacement';
+import { modelWorldScale } from '../modelSizing';
+import { monasteryEntrance, monasteryRoadInset } from '../tile/monastery/monasteryPlacement';
 import { monasteryModel, monasteryScene } from '../monasteryModel.fixture';
 import { tileToWorld } from '../regions/regionStitch';
 import { rotatePoint } from '../tile/generators/sides';
@@ -30,13 +31,22 @@ const tileById = (id: string) => ({ ...tiles.find((t) => t.id === id)!, geometry
 
 it('включает размеры декораций в ключ кеша тайла', () => {
     const old = parseGeometryParams(rawParams);
-    const { junctionProps } = old.params;
-    expect(junctionProps).toEqual(rawParams.junctionProps);
-    const changed = { ...old.params, junctionProps: { ...junctionProps, wellSizeRatio: junctionProps.wellSizeRatio / 2 } };
+    const { decor } = old.params;
+    const changed = { ...old.params, decor: { ...decor, wellDiameter: decor.wellDiameter / 2 } };
     expect(hashGeometryParams(changed, 'tile')).not.toBe(hashGeometryParams(old.params, 'tile'));
+    const fountain = { ...old.params, decor: { ...decor, fountainDiameter: decor.fountainDiameter / 2 } };
+    expect(hashGeometryParams(fountain, 'tile')).toBe(hashGeometryParams(old.params, 'tile'));
     const restored = parseGeometryParams(JSON.parse(serializeGeometryParams(changed)));
     expect(restored.warnings).toEqual([]);
-    expect(restored.params.junctionProps).toEqual(changed.junctionProps);
+    expect(restored.params.decor).toEqual(changed.decor);
+});
+
+it.each([[0.9, 0.06], [0.5, 0.05]])('переносит прежний размер дорожного колодца %s', (wellSizeRatio, wellDiameter) => {
+    const legacy = { ...rawParams, junctionProps: { enabled: false, wellSizeRatio, signpostSizeRatio: 0.8 } };
+    Reflect.deleteProperty(legacy, 'decor');
+    const { params } = parseGeometryParams(legacy);
+    expect(params.junctionProps).toEqual({ enabled: false });
+    expect(params.decor).toEqual({ wellDiameter, fountainDiameter: 0.12, signpostWidth: 0.08 });
 });
 
 const signature = (id: string, params: GeometryParams): string =>

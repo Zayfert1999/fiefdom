@@ -5,7 +5,7 @@ import type { Point } from '@fiefdom/shared/geometry/types';
 import type { GeometryParams } from '../config/geometryParams';
 import { generateFeatureGeometries } from './generators';
 import type { CityDiagnostic } from './cities/cityDeformation';
-import { modelWorldScale } from './monastery/monasteryPlacement';
+import { modelWorldScale } from '../modelSizing';
 import { processTileGeometry } from './geometryProcessor';
 import type { RoadDiagnostic } from './roads/roadDeformation';
 import type { ModelMetadata, TileGeometryResult } from './types';
@@ -75,6 +75,7 @@ export function generateTileGeometry(tile: TileGeometryInput, params: GeometryPa
         const result = processTileGeometry(features, {
             instanceSeed: seed,
             junctionProps: params.junctionProps,
+            decor: params.decor,
             noiseSeed: (options.noiseEnabled ?? true) ? seed : undefined,
             noise,
             cityNoise: noiseByType.city,

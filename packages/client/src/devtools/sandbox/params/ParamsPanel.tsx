@@ -177,8 +177,6 @@ export function ParamsPanel({
       <ParamGroup id="junction" title="Перекрёстки" changed={changed('junction') || changed('junctionProps')}>
         <ParamCheckbox label="Модели перекрёстков" checked={params.junctionProps.enabled}
           onChange={enabled => patch('junctionProps', { enabled })} />
-        <ParamNumber label="Диаметр колодца / ширина дороги" value={params.junctionProps.wellSizeRatio} onChange={wellSizeRatio => patch('junctionProps', { wellSizeRatio })} />
-        <ParamNumber label="Размах указателя / ширина дороги" value={params.junctionProps.signpostSizeRatio} onChange={signpostSizeRatio => patch('junctionProps', { signpostSizeRatio })} />
         <JunctionControls params={params.junction} onChange={value => patch('junction', value)} onReset={resetJunction} />
       </ParamGroup>
       <CurbControls curbs={params.roadCurbs} bollards={params.roadBollards} saved={savedParams}
@@ -261,6 +259,15 @@ export function ParamsPanel({
       </ParamGroup>
     </>,
     models: <>
+      <ParamGroup id="decor" title="Размеры декора" changed={changed('decor')}>
+        <ParamNumber label="Диаметр колодца (% стороны тайла)" value={params.decor.wellDiameter * 100}
+          onChange={value => patch('decor', { wellDiameter: value / 100 })} />
+        <ParamNumber label="Диаметр фонтана (% стороны тайла)" value={params.decor.fountainDiameter * 100}
+          onChange={value => patch('decor', { fountainDiameter: value / 100 })} />
+        <ParamNumber label="Размах указателя (% стороны тайла)" value={params.decor.signpostWidth * 100}
+          onChange={value => patch('decor', { signpostWidth: value / 100 })} />
+        <button type="button" onClick={() => reset('decor')}>Сбросить размеры декора</button>
+      </ParamGroup>
       {flagControls}
       <ParamGroup id="nature" title="Природные пропсы" changed={changed('nature')}>
         <ParamCheckbox label="Природные пропсы" checked={params.nature.enabled}

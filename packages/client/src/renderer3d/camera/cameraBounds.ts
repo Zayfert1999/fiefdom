@@ -1,5 +1,5 @@
 /** Пространственные границы тайлов, завершённых регионов и панорамирования камеры. */
-import { decorBounds, junctionModelScale, townModelScale } from '@/geometry/tile/decorBounds';
+import { decorBounds, decorWorldScale, wells } from '@/geometry/tile/decorBounds';
 import { getPlacedUnits } from '@fiefdom/shared/game/placedUnits';
 import { TILE_SIZE, WORLD_BOUNDS } from '@fiefdom/shared/game/constants';
 import type { CompletedRegion } from '@fiefdom/shared/game/scoring';
@@ -29,19 +29,19 @@ export function tileHeight(templateId: string, seed?: string) {
   const sites = getBundle(templateId, seed)?.mesh.modelSites ?? [];
   return sites.reduce((height, site) => site.kind === 'monastery' || site.kind === 'garden'
     ? Math.max(height, site.y + getTileModel(site.kind).metadata.bounds.max[1] * site.worldScale)
-    : Math.max(height, site.y + decorBounds[site.kind].max[1] * junctionModelScale(site.kind, site.size)), BOARD_TOP_Y);
+    : Math.max(height, site.y + decorBounds[site.kind].max[1] * site.worldScale), BOARD_TOP_Y);
 }
 
 function cityHeight() {
-  const { walls, town } = GEOMETRY_PARAMS;
+  const { walls, town, decor } = GEOMETRY_PARAMS;
   const wallHeight = walls.enabled
     ? Math.max(walls.wall.height, walls.tower.height, walls.gate.height, walls.gate.towerHeight) +
       (walls.merlon.enabled ? walls.merlon.height : 0)
     : 0;
   const { houses } = town;
   const houseHeight = town.enabled ? (houses.wallHeightMax + houses.roofHeightMax) * houses.scale : 0;
-  const decorHeight = town.enabled ? Math.max(...(['fountain', 'well_open', 'well_bucket', 'well_roof'] as const)
-    .map(kind => decorBounds[kind].max[1] * townModelScale(kind))) : 0;
+  const decorHeight = town.enabled ? Math.max(...(['fountain', ...wells] as const)
+    .map(kind => decorBounds[kind].max[1] * decorWorldScale(kind, decor))) : 0;
   return BOARD_TOP_Y + Math.max(wallHeight, houseHeight, decorHeight);
 }
 

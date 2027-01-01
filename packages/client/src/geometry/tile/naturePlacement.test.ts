@@ -13,7 +13,8 @@ import { monasteryModel } from '../monasteryModel.fixture';
 import { placeNature } from './naturePlacement';
 import { signedDistanceToPolygon } from './spots';
 import { prepareModel, type ModelDefinition } from '@/renderer3d/models/modelLoader';
-import { decorBounds, junctionFootprint, junctionModelScale, junctionRadius, modelFootprintRadius, townModelScale } from './decorBounds';
+import { decorBounds, decorRadius, decorWorldScale, junctionFootprint, modelFootprintRadius } from './decorBounds';
+import { townCenterProps } from '../city/town/cityTown';
 import { natureModels, tileModels } from '@/renderer3d/tiles/tileModelRegistry';
 import { localToWorld } from '@/renderer3d/board/boardMath';
 import { tileYaw } from './tileMesh';
@@ -41,7 +42,7 @@ const bundleFor = (id: string) => {
 it('фонтан опирается на центр основания и использует камень и воду', async () => {
     const { geometry, metadata: { bounds } } = await load(tileModels.fountain);
     expect(bounds).toEqual(decorBounds.fountain);
-    expect(townModelScale('fountain')).toBe(TILE_SIZE);
+    expect(decorWorldScale('fountain', GEOMETRY_PARAMS.decor) * (bounds.max[0] - bounds.min[0])).toBeCloseTo(0.12 * TILE_SIZE);
     expect(bounds.min).toEqual([expect.closeTo(-0.06, 6), 0, expect.closeTo(-0.06, 6)]);
     expect(bounds.max).toEqual([expect.closeTo(0.06, 6), expect.closeTo(0.047, 6), expect.closeTo(0.06, 6)]);
     const colors = geometry.getAttribute('aPaintColor');
@@ -150,13 +151,15 @@ describe('природные пропсы', () => {
             if (!junction) throw new Error(`Нет перекрёстка для ${kind}`);
             const model = assets.get(kind)!;
             expect(model.metadata.bounds).toEqual(decorBounds[kind]);
-            const getScale = (size: number) => junctionModelScale(kind, size);
-            if (kind !== 'signpost') expect(townModelScale(kind)).toBe(getScale(6));
-            const scale = getScale(junction.size);
+            const scale = junction.worldScale;
+            if (kind !== 'signpost') {
+                const [citySite] = townCenterProps([{ x: 0, z: 0, radius: 6, kind: 'secondary' }], 'test', params.town.centerProps, params.decor);
+                expect(citySite.worldScale).toBe(scale);
+            }
             const reference = assets.get(kind === 'signpost' ? 'signpost' : 'well_open')!;
-            expect(scale * (reference.metadata.bounds.max[0] - reference.metadata.bounds.min[0])).toBeCloseTo(junction.size);
+            expect(scale * (reference.metadata.bounds.max[0] - reference.metadata.bounds.min[0])).toBeCloseTo(kind === 'signpost' ? 9 : 6);
             const radius = model.radius * scale;
-            expect(junctionRadius({ ...junction, kind })).toBeCloseTo(radius, 8);
+            expect(decorRadius(kind, scale)).toBeCloseTo(radius, 8);
             const positions = model.geometry.getAttribute('position');
             for (const rotation of [0, 90, 180, 270]) {
                 const site = { ...junction, kind, rotation, x: 7, z: -11 };
@@ -172,18 +175,18 @@ describe('природные пропсы', () => {
             for (let i = 0; i < positions.count; i++) {
                 expect(Math.hypot(positions.getX(i), positions.getZ(i)) * scale).toBeLessThanOrEqual(radius + 1e-6);
             }
-            // Свободное поле изолирует влияние GLB: на исходном узком перекрёстке
-            // часть вариантов отсеивается уже контурами дорог и площадей.
-            const tile = { ...open, spots: new Map(),
-                geometry: { ...open.geometry, monastery: undefined, junctionProps: [{ ...junction, kind }] } };
+            // Ставим модель на место, которое заняла бы природа на свободном поле.
+            const field = { ...open, spots: new Map(), geometry: { ...open.geometry, monastery: undefined } };
+            const [unblocked] = placeNature(field, params, models, '0');
+            expect(unblocked).toBeDefined();
+            const { x, z } = unblocked;
+            const tile = { ...field, geometry: { ...field.geometry, junctionProps: [{ ...junction, kind, x, z }] } };
             const seeds = Array.from({ length: 32 }, (_, i) => String(i));
             const sites = seeds.flatMap(i =>
                 placeNature(tile, params, models, i));
-            expect(seeds.some(seed => placeNature(tile, params, models, seed, () => 0).some(site =>
-                Math.hypot(site.x - junction.x, site.z - junction.z) < radius + site.radius))).toBe(true);
             expect(sites.length).toBeGreaterThan(0);
             for (const site of sites) {
-                expect(Math.hypot(site.x - junction.x, site.z - junction.z)).toBeGreaterThanOrEqual(radius + site.radius);
+                expect(Math.hypot(site.x - x, site.z - z)).toBeGreaterThanOrEqual(radius + site.radius);
             }
         }
     });

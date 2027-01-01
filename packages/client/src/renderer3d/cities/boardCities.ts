@@ -57,7 +57,7 @@ export function getBoardCities(board: Board, manager: RegionManager): CityModels
   // В конце партии менеджер начисляет очки также открытым городам,
   // поэтому модель получает только город без открытых геометрических швов.
   const regions = buildCityRegions(tiles, complete).filter(region => region.closed);
-  const { walls, town } = GEOMETRY_PARAMS;
+  const { walls, town, decor } = GEOMETRY_PARAMS;
   const assignRoot = <T extends CityWallModel | CityTownModel>(model: T) => {
     if (model.warnings.length) logger.warn('renderer', 'city-model-warnings', 'Построение модели города завершилось с предупреждениями', {
       fields: { count: model.warnings.length },
@@ -66,7 +66,8 @@ export function getBoardCities(board: Board, manager: RegionManager): CityModels
   };
   const models = {
     walls: buildCityWallModels(regions, walls, wallCache).map(assignRoot),
-    towns: buildCityTownModels(regions, town.enabled ? town : { ...town, enabled: true }, RENDER_PARAMS.effects.completion.city.town.buckets, walls, townCache).map(assignRoot),
+    towns: buildCityTownModels(regions, town.enabled ? town : { ...town, enabled: true }, RENDER_PARAMS.effects.completion.city.town.buckets,
+      walls, decor, townCache).map(assignRoot),
   };
   boards.set(board, models);
   return models;

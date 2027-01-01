@@ -123,9 +123,8 @@ function subscribe(notify: () => void) {
 
 export const useTileDecorReady = () => useSyncExternalStore(subscribe, () => ready);
 
-// Варианты колодцев используют габариты открытого колодца как общий масштаб.
 export function hasTileModel(kind: TileModelKind) {
-  return prepared.has(kind) && (!kind.startsWith('well_') || prepared.has('well_open'));
+  return prepared.has(kind);
 }
 
 /** Снимки миниатюр и визуальный стенд ждут окончательный состав каталога. */

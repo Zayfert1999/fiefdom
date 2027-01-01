@@ -13,7 +13,8 @@ import type { TileFeature } from '@fiefdom/shared/game/types';
 import { generateCity } from '../cities/city';
 import { generateRoad } from '../roads/road';
 import type { ShapeParams } from './shapeParams';
-import { modelWorldScale, monasteryEntrance, monasteryRoad, monasteryRoadInset } from '../monastery/monasteryPlacement';
+import { modelWorldScale } from '../../modelSizing';
+import { monasteryEntrance, monasteryRoad, monasteryRoadInset } from '../monastery/monasteryPlacement';
 import type { ModelMetadata } from '../types';
 import { buildContext, type Side } from './sides';
 

@@ -334,8 +334,9 @@ export const Board3D = memo(({
   // Застройка замкнутых городов: площадь, улицы, дома (так же кэшируется)
   const townModels = useMemo(() => {
     if (!townParams) return [];
-    return buildCityTownModels(cityRegions, townParams.enabled ? townParams : { ...townParams, enabled: true }, townAnimation.buckets, natureParams.walls, townCache.current);
-  }, [cityRegions, townParams, townAnimation.buckets, natureParams.walls]);
+    return buildCityTownModels(cityRegions, townParams.enabled ? townParams : { ...townParams, enabled: true }, townAnimation.buckets,
+      natureParams.walls, natureParams.decor, townCache.current);
+  }, [cityRegions, townParams, townAnimation.buckets, natureParams.walls, natureParams.decor]);
 
   const cityPulses = useMemo(() => {
     const cities = new Map<string, CitySurfacePulse>();

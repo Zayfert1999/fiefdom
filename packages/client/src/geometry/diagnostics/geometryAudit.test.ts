@@ -87,6 +87,7 @@ function processTileGeometry(
     return processTile(features, {
         ...rest,
         junctionProps: GEOMETRY_PARAMS.junctionProps,
+        decor: GEOMETRY_PARAMS.decor,
         noise: GEOMETRY_PARAMS.noise,
         roadDeformation: { ...GEOMETRY_PARAMS.noiseByType.road, ...noise },
         cityNoise: { ...GEOMETRY_PARAMS.noiseByType.city, ...noise?.byType?.city },

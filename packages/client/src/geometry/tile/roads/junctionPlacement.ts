@@ -1,16 +1,14 @@
-/** Выбирает декорацию для перекрёстка по портам дорог и делит набор колодцев с городами. */
+/** Выбирает вид и поворот декора перекрёстка по портам дорог и зерну тайла. */
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
+import { decorWorldScale, wells, type DecorSizes, type WellKind } from '../decorBounds';
 import { ALL_SIDES, centerSides, mod4, type Side } from '../generators/sides';
 import type { Junction } from './junction';
 
 export interface JunctionProps {
   enabled: boolean;
-  wellSizeRatio: number;
-  signpostSizeRatio: number;
 }
-export const wells = ['well_open', 'well_bucket', 'well_roof'] as const;
-export type JunctionKind = typeof wells[number] | 'signpost';
+export type JunctionKind = WellKind | 'signpost';
 
 export interface JunctionPlacement {
     kind: JunctionKind;
@@ -18,14 +16,13 @@ export interface JunctionPlacement {
     x: number;
     z: number;
     rotation: number;
-    /** Диаметр общего основания колодцев или полный размах указателя. */
-    size: number;
+    worldScale: number;
 }
 
 export function junctionPlacement(junction: Junction, features: readonly TileFeature[], seed: string,
-    width: number, params: JunctionProps): JunctionPlacement | undefined {
+    sizes: DecorSizes): JunctionPlacement | undefined {
     const ids = [...new Set(junction.cuts.map(cut => cut.roadId))].sort();
-    if (!params.enabled || (ids.length !== 3 && ids.length !== 4)) return;
+    if (ids.length !== 3 && ids.length !== 4) return;
     const sides = new Set<Side>();
     for (const id of ids) {
         const road = features.find(f => f.id === id);
@@ -40,7 +37,10 @@ export function junctionPlacement(junction: Junction, features: readonly TileFea
     const missing = ALL_SIDES.find(side => !sides.has(side));
     // У исходного указателя отсутствует южная стрелка. Поворот самого
     // тайла будет применён к готовому экземпляру вместе с дорогами.
-    if (missing !== undefined) return { ...base, kind: 'signpost', rotation: mod4(missing - 2) * 90, size: width * params.signpostSizeRatio };
+    if (missing !== undefined) return {
+        ...base, kind: 'signpost', rotation: mod4(missing - 2) * 90, worldScale: decorWorldScale('signpost', sizes),
+    };
     const random = createSeededRandom(seed + '::junction::' + key);
-    return { ...base, kind: wells[Math.floor(random() * wells.length)], rotation: 0, size: width * params.wellSizeRatio };
+    const kind = wells[Math.floor(random() * wells.length)];
+    return { ...base, kind, rotation: 0, worldScale: decorWorldScale(kind, sizes) };
 }

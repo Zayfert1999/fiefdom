@@ -114,12 +114,12 @@ interface TileModelSiteBase {
     readonly y: number;
     readonly z: number;
     readonly rotation: number;
+    readonly worldScale: number;
 }
 
 export type TileModelSite = TileModelSiteBase & (
-    { readonly kind: 'monastery'; readonly group: MeshGroup; readonly worldScale: number } |
-    { readonly kind: 'garden'; readonly worldScale: number } |
-    { readonly kind: JunctionKind; readonly size: number }
+    { readonly kind: 'monastery'; readonly group: MeshGroup } |
+    { readonly kind: 'garden' | JunctionKind }
 );
 
 export interface TileMeshData {

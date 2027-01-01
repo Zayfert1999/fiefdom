@@ -52,9 +52,12 @@
     "cornerRadius": 6
   },
   "junctionProps": {
-    "enabled": true,
-    "wellSizeRatio": 0.9,
-    "signpostSizeRatio": 0.9
+    "enabled": true
+  },
+  "decor": {
+    "wellDiameter": 0.06,
+    "fountainDiameter": 0.12,
+    "signpostWidth": 0.09
   },
   "roadCurbs": {
     "enabled": true,

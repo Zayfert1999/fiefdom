@@ -1,5 +1,6 @@
 /** Выбирает локальные позиции природных пропсов по контурам тайла и проверенному пресету. */
-import { junctionRadius as defaultJunctionRadius } from './decorBounds';
+import { decorRadius } from './decorBounds';
+import { modelWorldScale } from '../modelSizing';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
 import type { GeometryParams } from '../config/geometryParams';
@@ -34,7 +35,8 @@ export function placeNature<Model extends ModelFootprint>(
     params: Pick<GeometryParams, 'nature' | 'walls' | 'spots' | 'roadCurbs' | 'shapes'>,
     models: Readonly<Record<NatureCategory, readonly Model[]>>,
     seed = bundle.geometrySeed,
-    junctionRadius = defaultJunctionRadius,
+    junctionRadius = ({ kind, worldScale }: NonNullable<TileBundle['geometry']['junctionProps']>[number]) =>
+        decorRadius(kind, worldScale),
 ): NatureSite<Model>[] {
     const { nature, walls } = params;
     if (!nature.enabled || bundle.fieldPolygons.length === 0) return [];
@@ -75,7 +77,7 @@ export function placeNature<Model extends ModelFootprint>(
         const count = min + Math.floor(random() * (max - min + 1));
         for (let i = 0; i < count; i++) {
             const model = variants[Math.floor(random() * variants.length)];
-            const scale = TILE_SIZE * (minScale + random() * (maxScale - minScale));
+            const scale = modelWorldScale(minScale + random() * (maxScale - minScale));
             const yaw = random() * Math.PI * 2;
             const radius = model.radius * scale;
             const extent = TILE_SIZE * (0.5 - gap.tileEdge) - radius;

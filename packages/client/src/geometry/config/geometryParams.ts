@@ -10,6 +10,7 @@ import type { WallParams } from '../city/walls/wallParams';
 import type { TownParams } from '../city/town/townParams';
 import type { RoadCurbParams, RoadBollardParams } from '../tile/roads/curbParams';
 import type { NatureParams } from '../tile/naturePlacement';
+import type { DecorSizes } from '../tile/decorBounds';
 import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import { HALF } from '../tile/generators/sides';
 import { configRange, configRecord, validateConfigShape } from '../../configValidation';
@@ -22,6 +23,7 @@ export interface GeometryParams {
     noiseByType: { city: CityNoiseSettings; road: RoadDeformationSettings };
     junction: JunctionParams;
     junctionProps: JunctionProps;
+    decor: DecorSizes;
     roadCurbs: RoadCurbParams;
     roadBollards: RoadBollardParams;
     nature: NatureParams;
@@ -80,7 +82,8 @@ const geometryShape = {
     }
   },
   junction: { depth: numeric, cornerRadius: numeric },
-  junctionProps: { enabled: flag, wellSizeRatio: numeric, signpostSizeRatio: numeric },
+  junctionProps: { enabled: flag },
+  decor: { wellDiameter: numeric, fountainDiameter: numeric, signpostWidth: numeric },
   roadCurbs: {
     enabled: flag,
     blockLengthRatio: numeric,
@@ -279,9 +282,26 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
             } } };
         }
     }
+    if (configRecord(normalized) && !('decor' in normalized) && configRecord(normalized.junctionProps) &&
+        configRecord(normalized.shapes) && configRecord(normalized.shapes.road)) {
+        const { wellSizeRatio, signpostSizeRatio, ...junctionProps } = normalized.junctionProps;
+        const { width } = normalized.shapes.road;
+        if (typeof wellSizeRatio === 'number' && wellSizeRatio > 0 && typeof signpostSizeRatio === 'number' &&
+            typeof width === 'number') {
+            // Штатный колодец наследует городской размер. Пользовательский размер
+            // пересчитывается по ширине дороги старого пресета и становится общим.
+            const decor = {
+                wellDiameter: wellSizeRatio === 0.9 ? 0.06 : wellSizeRatio * width / TILE_SIZE,
+                fountainDiameter: 0.12,
+                signpostWidth: signpostSizeRatio * width / TILE_SIZE,
+            };
+            normalized = { ...normalized, junctionProps, decor };
+        }
+    }
+
     validateConfigShape(normalized, geometryShape, path);
     const params = normalized as GeometryParams;
-    const { shapes, tessellation, noiseByType, junction, junctionProps, roadCurbs, roadBollards, nature, spots, mesh, walls, town } = params;
+    const { shapes, tessellation, noiseByType, junction, decor, roadCurbs, roadBollards, nature, spots, mesh, walls, town } = params;
     const positive = [Number.MIN_VALUE, Infinity] as const;
     const fraction = [0, 1] as const;
     validateNumbers(shapes.monastery, path + '.shapes.monastery', {
@@ -303,7 +323,7 @@ export function parseGeometryParams(raw: unknown): ParseGeometryParamsResult {
 
     validateNoiseByType(noiseByType, path + '.noiseByType');
     validateNumbers(junction, path + '.junction', { depth: positive });
-    validateNumbers(junctionProps, path + '.junctionProps', { wellSizeRatio: positive, signpostSizeRatio: positive });
+    validateNumbers(decor, path + '.decor', { wellDiameter: positive, fountainDiameter: positive, signpostWidth: positive });
     validateNumbers(roadCurbs, path + '.roadCurbs', {
         // Массив камней выделяется пропорционально длине контура / длине блока.
         blockLengthRatio: [0.1 / shapes.road.width, Infinity], widthRatio: positive, heightRatio: positive,
@@ -395,9 +415,10 @@ export function serializeGeometryParams(params: GeometryParams): string {
 
 /** Толщина включённых стен влияет на резерв у садов. Остальной декор строится поверх бандла. */
 export function hashGeometryParams(params: GeometryParams, mode: 'all' | 'tile' = 'all'): string {
-    const { shapes, tessellation, noise, noiseByType, junction, junctionProps, roadCurbs, spots, mesh, garden, walls } = params;
+    const { shapes, tessellation, noise, noiseByType, junction, junctionProps, decor, roadCurbs, spots, mesh, garden, walls } = params;
     const source = mode === 'tile'
-        ? { shapes, tessellation, noise, noiseByType, junction, junctionProps, roadCurbs, spots, mesh, garden,
+        ? { shapes, tessellation, noise, noiseByType, junction, junctionProps,
+            wellDiameter: decor.wellDiameter, signpostWidth: decor.signpostWidth, roadCurbs, spots, mesh, garden,
             gardenWallWidth: walls.enabled ? walls.wall.width : 0 }
         : params;
     return fnv1a(JSON.stringify(source, (_, value: unknown) =>

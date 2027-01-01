@@ -2,7 +2,6 @@
  * Размещение монастыря в локальных координатах тайла. Габариты и якоря
  * приходят из загрузчика GLB в виде чисел, пригодных для 2D и 3D.
  */
-import { TILE_SIZE } from '@fiefdom/shared/game/constants';
 import type { Point, Polygon } from '@fiefdom/shared/geometry/types';
 import type { TileFeature } from '@fiefdom/shared/game/types';
 import { centerSides, mod4, rotatePoint, type Side } from '../generators/sides';
@@ -22,8 +21,6 @@ export function monasteryTurn(roadSide: Side | undefined): Side {
     // В исходном положении фасад смотрит на юг (+Z). Без дороги оставляем этот поворот.
     return roadSide === undefined ? 0 : mod4(roadSide - 2);
 }
-
-export const modelWorldScale = (scale: number): number => TILE_SIZE * scale;
 
 export function monasteryEntrance(metadata: ModelMetadata, worldScale: number, turn: Side): Point | undefined {
     const anchor = metadata.anchors.Anchor_Entrance;

@@ -11,7 +11,6 @@
 // `progress` — линейный прогресс анимации 0–1; числом (песочница) или функцией, которую зовут
 // каждый кадр (игра: время считается по часам, без перерисовки React).
 // Застройка не участвует в рейкасте: пикинг клеток и фич под ней остаётся доступен.
-import { townModelScale } from '@/geometry/tile/decorBounds';
 import { getTileModel, hasTileModel, useTileDecorReady } from '../../tiles/tileModelRegistry';
 import { RENDER_PARAMS, type RenderParams } from '../../config/renderParams';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
@@ -236,9 +235,9 @@ function TownCenterProps({ sites, progress, stagger, wireframe, lift }: GrowthPr
 
   return (
     <group ref={ref} position={[0, lift, 0]} dispose={null}>
-      {ready && sites.map(({ x, z, kind }, index) => hasTileModel(kind) && (
+      {ready && sites.map(({ x, z, kind, worldScale }, index) => hasTileModel(kind) && (
         <mesh key={index} name={kind} position={[x, 0, z]} geometry={getTileModel(kind).geometry}
-          material={material} scale={townModelScale(kind)}
+          material={material} scale={worldScale}
           castShadow receiveShadow raycast={noRaycast} />
       ))}
     </group>

@@ -13,11 +13,12 @@ import {
 } from './tessellate';
 import { intersectPolygons, subtractPolygons } from '../math/booleanOps';
 import { ringBounds, boundsOverlap, hasSelfIntersections, ringsTouch } from '../math/ringOverlap';
-import { junctionFootprint } from './decorBounds';
+import { junctionFootprint, type DecorSizes } from './decorBounds';
+import { modelWorldScale } from '../modelSizing';
 import { junctionPlacement, type JunctionProps } from './roads/junctionPlacement';
 import { generateJunction, junctionPorts, junctionDepth, type JunctionParams } from './roads/junction';
 import { computeFieldPolygons, assignFieldFeaturesDetailed } from './generators/field';
-import { modelFootprint, modelWorldScale, monasteryRoad, monasteryRoadInset, monasteryTurn } from './monastery/monasteryPlacement';
+import { modelFootprint, monasteryRoad, monasteryRoadInset, monasteryTurn } from './monastery/monasteryPlacement';
 import { buildContext, centerSides, cityArcSides, mod4 } from './generators/sides';
 import type { MonasteryShapeParams, RoadShapeParams } from './generators/shapeParams';
 import { createTileNoise, type CommonNoiseSettings, type CityNoiseSettings, type RoadDeformationSettings } from './geometryPostProcessor';
@@ -63,6 +64,7 @@ export interface ProcessOptions {
     readonly noiseSeed?: string;
     readonly instanceSeed?: string;
     readonly junctionProps: JunctionProps;
+    readonly decor: DecorSizes;
     readonly noise: CommonNoiseSettings;
     readonly cityNoise: CityNoiseSettings;
     readonly roadDeformation: RoadDeformationSettings;
@@ -339,11 +341,13 @@ export function processTileGeometry(
         const propsObstacles = [...finalAreas.values()];
         if (monastery?.footprint) propsObstacles.push([monastery.footprint]);
         for (const footprint of footprints) propsObstacles.push([footprint]);
-        const placements = result.decorations.junctions.flatMap(junction => {
+        const placements = result.decorations.junctions.flatMap((junction, index) => {
             const site = junctionPlacement(junction, features, options.instanceSeed ?? options.noiseSeed ?? '',
-                roadShape.width, props);
+                options.decor);
             if (!site) return [];
             const footprint = junctionFootprint(site);
+            const surface = result.decorations.junctionRings[index];
+            if (subtractPolygons([[footprint]], [[surface]]).length) return [];
             return propsObstacles.some(area => areaContacts(footprint, area).length) ? [] : [site];
         });
         if (placements.length) result = { ...result, junctionProps: placements };

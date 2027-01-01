@@ -11,7 +11,7 @@ import { sampleMeshHeight, tileYaw, type TileBundle, type TileMeshData } from '@
 import { localToWorld } from '../board/boardMath';
 import { useSurfaceMaterial } from '../materials/surfaceMaterials';
 import { fieldSurfaceY, type BoardFieldTerrain } from '../terrain/fieldTerrain';
-import { junctionRadius, modelFootprintRadius } from '@/geometry/tile/decorBounds';
+import { decorRadius, modelFootprintRadius } from '@/geometry/tile/decorBounds';
 import { getTileModel, hasTileModel, useTileDecorReady, natureModels } from './tileModelRegistry';
 
 type NatureModels = typeof natureModels;
@@ -35,7 +35,7 @@ function makeCatalog() {
 }
 
 const junction = (site: NonNullable<TileBundle['geometry']['junctionProps']>[number]) =>
-  hasTileModel(site.kind) ? junctionRadius(site) : 0;
+  hasTileModel(site.kind) ? decorRadius(site.kind, site.worldScale) : 0;
 
 interface NatureTile {
   readonly bundle: TileBundle;

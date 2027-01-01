@@ -4,7 +4,7 @@
 //
 // Застройка, декор площадей и подсветка используют одну раскладку, в том числе в городе без домов.
 import { createSeededRandom } from '@fiefdom/shared/prng/seedRandom';
-import { wells } from '../../tile/roads/junctionPlacement';
+import { decorRadius, decorWorldScale, wells, type DecorSizes } from '../../tile/decorBounds';
 import type { CityRegion } from '../cityRegions';
 import { layoutCityTown, type TownLayout } from './townGeometry';
 import { buildTownMeshes, type TownMeshes } from './townMesh';
@@ -13,14 +13,16 @@ import { cityBoundaryKey } from '../walls/wallLayout';
 import type { WallParams } from '../walls/wallParams';
 
 /** Центры уже мировые. Отдельное зерно не сдвигает последовательность улиц и домов. */
-export function townCenterProps(squares: TownLayout['squares'], seed: string, params: TownParams['centerProps']) {
+export function townCenterProps(squares: TownLayout['squares'], seed: string, params: TownParams['centerProps'],
+    sizes: DecorSizes) {
     return squares.flatMap(({ x, z, radius, kind: squareKind }, index) => {
         const prop = resolveSquareProp(radius, params, squareKind);
         if (!prop) return [];
         const kind = prop === 'well'
             ? wells[Math.floor(createSeededRandom(`${seed}|square|${index}`)() * wells.length)]
             : prop;
-        return [{ x, z, kind }];
+        const worldScale = decorWorldScale(kind, sizes);
+        return decorRadius(kind, worldScale) <= radius ? [{ x, z, kind, worldScale }] : [];
     });
 }
 
@@ -79,6 +81,7 @@ export function buildCityTownModels(
     params: TownParams,
     bucketCount: number,
     walls: WallParams,
+    decor: DecorSizes,
     cache?: CityTownCache,
 ): CityTownModel[] {
     if (!params.enabled) {
@@ -86,7 +89,7 @@ export function buildCityTownModels(
         return [];
     }
 
-    const paramsKey = `${townParamsKey(params)}|${cityBoundaryKey(walls)}|${bucketCount}`;
+    const paramsKey = `${townParamsKey(params)}|${cityBoundaryKey(walls)}|${bucketCount}|${decor.wellDiameter}|${decor.fountainDiameter}`;
     const used = new Set<string>();
     const result: CityTownModel[] = [];
 
@@ -107,7 +110,7 @@ export function buildCityTownModels(
                     signature: region.geometrySignature,
                     meshes: meshes ?? { roads: null, buckets: [] },
                     squares: layout.squares,
-                    centerProps: townCenterProps(layout.squares, `${region.layoutSeed}|${params.seed}`, params.centerProps),
+                    centerProps: townCenterProps(layout.squares, `${region.layoutSeed}|${params.seed}`, params.centerProps, decor),
                     wave: layout.wave,
                     stats: {
                         squares: layout.squares.length,

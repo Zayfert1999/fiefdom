@@ -747,6 +747,7 @@ describe('buildTownMeshes', () => {
 });
 
 describe('Центры городских площадей', () => {
+    const { decor } = GEOMETRY_PARAMS;
     // Проверяем правила на фиксированных порогах, чтобы редактура пресета
     // Geometry Lab не меняла ожидаемые типы объектов в этих сценариях.
     const thresholds = { wellMinRadius: 9, fountainMinRadius: 15 };
@@ -765,10 +766,17 @@ describe('Центры городских площадей', () => {
     it('сохраняет мировые центры и выбирает варианты воспроизводимо', () => {
         const squares = [{ x: 1, z: 2, radius: 6, kind: 'main' }, { x: -73, z: 235, radius: 18, kind: 'secondary' },
             { x: 51, z: -64, radius: 18, kind: 'main' }] as const;
-        const sites = townCenterProps(squares, 'city', thresholds);
-        expect(sites).toEqual([{ x: -73, z: 235, kind: expect.stringMatching(/^well_(open|bucket|roof)$/) },
-            { x: 51, z: -64, kind: 'fountain' }]);
-        expect(townCenterProps(squares, 'city', thresholds)).toEqual(sites);
+        const sites = townCenterProps(squares, 'city', thresholds, decor);
+        expect(sites).toEqual([{ x: -73, z: 235, kind: expect.stringMatching(/^well_(open|bucket|roof)$/), worldScale: expect.any(Number) },
+            { x: 51, z: -64, kind: 'fountain', worldScale: expect.any(Number) }]);
+        expect(townCenterProps(squares, 'city', thresholds, decor)).toEqual(sites);
+    });
+
+    it('отбрасывает слишком крупные колодцы и фонтан даже при пройденных порогах', () => {
+        const squares = [{ x: 0, z: 0, radius: 6, kind: 'secondary' }, { x: 30, z: 0, radius: 12, kind: 'main' }] as const;
+        const { centerProps } = GEOMETRY_PARAMS.town;
+        expect(townCenterProps(squares, 'city', centerProps, decor)).toHaveLength(2);
+        expect(townCenterProps(squares, 'city', centerProps, { ...decor, wellDiameter: 0.2, fountainDiameter: 0.3 })).toEqual([]);
     });
 
     it('смена порогов не меняет улицы, дома и ключ тайла', () => {
@@ -776,15 +784,16 @@ describe('Центры городских площадей', () => {
         const town = { ...params, centerProps: { wellMinRadius: 1, fountainMinRadius: 2 } };
         const layout = layoutCityTown(region, params, GEOMETRY_PARAMS.walls);
         expect(layoutCityTown(region, town, GEOMETRY_PARAMS.walls)).toEqual(layout);
-        const [model] = buildCityTownModels([region], town, buckets, GEOMETRY_PARAMS.walls);
+        const [model] = buildCityTownModels([region], town, buckets, GEOMETRY_PARAMS.walls, decor);
         expect(model.squares).toEqual(layout.squares);
         const { x, z } = layout.squares[0];
-        expect(model.centerProps).toEqual([{ x, z, kind: 'fountain' }]);
+        expect(model.centerProps).toEqual([{ x, z, kind: 'fountain', worldScale: expect.any(Number) }]);
         expect(hashGeometryParams({ ...GEOMETRY_PARAMS, town }, 'tile')).toBe(hashGeometryParams(GEOMETRY_PARAMS, 'tile'));
     });
 });
 
 describe('buildCityTownModels', () => {
+    const { walls, decor } = GEOMETRY_PARAMS;
     it('берёт источник с главной площади и использует тот же масштаб, что и дома', () => {
         const layout = layoutCityTown(plainRegion('completion-square'), params, GEOMETRY_PARAMS.walls);
         const square = layout.squares[0];
@@ -798,7 +807,7 @@ describe('buildCityTownModels', () => {
 
     it('сохраняет центр волны у тесного города без площади, улиц и домов', () => {
         const region = plainRegion('completion-small', [[[[0, 0], [8, 0], [8, 8], [0, 8]]]]);
-        const [model] = buildCityTownModels([region], params, buckets, GEOMETRY_PARAMS.walls);
+        const [model] = buildCityTownModels([region], params, buckets, walls, decor);
         expect(model.centerProps).toEqual([]);
         expect(model.meshes).toEqual({ roads: null, buckets: [] });
         expect(model.wave?.center).toEqual([4, 4]);
@@ -808,23 +817,32 @@ describe('buildCityTownModels', () => {
     it('строит модель для замкнутого города; повторный вызов берёт её из кэша, смена параметров — перестраивает', () => {
         const cache = new CityTownCache();
         const tiles = lensTiles();
-        const first = buildCityTownModels(buildCityRegions(tiles), params, buckets, GEOMETRY_PARAMS.walls, cache);
+        const first = buildCityTownModels(buildCityRegions(tiles), params, buckets, walls, decor, cache);
         expect(first).toHaveLength(1);
         expect(first[0].stats.houses).toBeGreaterThan(0);
-        expect(buildCityTownModels(buildCityRegions(tiles), params, buckets, GEOMETRY_PARAMS.walls, cache)[0]).toBe(first[0]);
-        const changed = buildCityTownModels(buildCityRegions(tiles), { ...params, houses: { ...params.houses, fill: 0.5 } }, buckets, GEOMETRY_PARAMS.walls, cache);
+        expect(buildCityTownModels(buildCityRegions(tiles), params, buckets, walls, decor, cache)[0]).toBe(first[0]);
+        const changed = buildCityTownModels(buildCityRegions(tiles), { ...params, houses: { ...params.houses, fill: 0.5 } }, buckets, walls, decor, cache);
         expect(changed[0]).not.toBe(first[0]);
         expect(cache.size).toBe(1);
     });
 
+    it('обновляет кэш города при изменении общего диаметра колодца', () => {
+        const cache = new CityTownCache();
+        const regions = [plainRegion('well')];
+        const [first] = buildCityTownModels(regions, params, buckets, walls, decor, cache);
+        const [changed] = buildCityTownModels(regions, params, buckets, walls, { ...decor, wellDiameter: 0.03 }, cache);
+        expect(changed.centerProps[0].worldScale).toBe(first.centerProps[0].worldScale / 2);
+        expect(changed.squares).toEqual(first.squares);
+    });
+
     it('выключенная застройка даёт пустой список и очищает кэш', () => {
         const cache = new CityTownCache();
-        buildCityTownModels(buildCityRegions(lensTiles()), params, buckets, GEOMETRY_PARAMS.walls, cache);
-        expect(buildCityTownModels(buildCityRegions(lensTiles()), { ...params, enabled: false }, buckets, GEOMETRY_PARAMS.walls, cache)).toEqual([]);
+        buildCityTownModels(buildCityRegions(lensTiles()), params, buckets, walls, decor, cache);
+        expect(buildCityTownModels(buildCityRegions(lensTiles()), { ...params, enabled: false }, buckets, walls, decor, cache)).toEqual([]);
         expect(cache.size).toBe(0);
     });
 
     it('onlyFeatureKeys: города вне списка не застраиваются', () => {
-        expect(buildCityTownModels(buildCityRegions(lensTiles(), new Set()), params, buckets, GEOMETRY_PARAMS.walls)).toEqual([]);
+        expect(buildCityTownModels(buildCityRegions(lensTiles(), new Set()), params, buckets, walls, decor)).toEqual([]);
     });
 });

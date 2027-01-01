@@ -11,7 +11,6 @@ import { tileYaw, type TileMeshData, type TileModelSite } from '@/geometry/tile/
 import type { TilePlacement, InstanceHit } from '@/renderer3d/tiles/TileMeshObjects';
 import { useSurfaceMaterial } from '../materials/surfaceMaterials';
 import { useShadowCaster } from '../lighting/shadowInvalidation';
-import { junctionModelScale } from '@/geometry/tile/decorBounds';
 import { getTileModel, hasTileModel, useTileDecorReady } from './tileModelRegistry';
 
 const skipRaycast = () => {};
@@ -35,7 +34,7 @@ function ModelBatch({ site, wireframe, placements = origin, onHover, onClick }: 
     const batch = ref.current;
     if (!batch) return;
     const tile = new THREE.Object3D();
-    const scale = (site.kind === 'monastery' || site.kind === 'garden') ? site.worldScale : junctionModelScale(site.kind, site.size);
+    const scale = site.worldScale;
     const local = new THREE.Matrix4().makeScale(scale, scale, scale);
     local.premultiply(new THREE.Matrix4().makeRotationY(tileYaw(site.rotation)));
     local.setPosition(site.x, site.y, site.z);
